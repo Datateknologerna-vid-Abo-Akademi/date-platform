@@ -1,0 +1,10 @@
+allowBuilds:
+  esbuild: true
+  workerd: true
+minimumReleaseAgeExclude:
+  - cf@1.2.0
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+overrides:
+  esbuild: "^0.28.2"

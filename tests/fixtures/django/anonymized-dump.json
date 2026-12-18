@@ -1,0 +1,545 @@
+[
+  {
+    "model": "members.membershiptype",
+    "pk": 1,
+    "fields": {
+      "name": "Gulnäbb",
+      "permission_profile": "FRESHMAN"
+    }
+  },
+  {
+    "model": "members.membershiptype",
+    "pk": 2,
+    "fields": {
+      "name": "Ordinarie medlem",
+      "permission_profile": "ORDINARY"
+    }
+  },
+  {
+    "model": "members.member",
+    "pk": 1,
+    "fields": {
+      "password": "pbkdf2_sha256$216000$Pza41nldCcBB$s7ab3C1Ayvk67O89/3n8r4AZN5Qv8zWBMB39uRkGkYQ=",
+      "username": "admin",
+      "email": "admin@example.com",
+      "first_name": "Admin",
+      "last_name": "User",
+      "membership_type": 2,
+      "is_active": true,
+      "is_superuser": true
+    }
+  },
+  {
+    "model": "members.member",
+    "pk": 2,
+    "fields": {
+      "password": "pbkdf2_sha256$216000$Pza41nldCcBB$s7ab3C1Ayvk67O89/3n8r4AZN5Qv8zWBMB39uRkGkYQ=",
+      "username": "freshman",
+      "email": "freshman@example.com",
+      "first_name": "Freddy",
+      "last_name": "Freshman",
+      "membership_type": 1,
+      "is_active": true
+    }
+  },
+  {
+    "model": "members.member",
+    "pk": 3,
+    "fields": {
+      "password": "pbkdf2_sha256$216000$Pza41nldCcBB$s7ab3C1Ayvk67O89/3n8r4AZN5Qv8zWBMB39uRkGkYQ=",
+      "username": "member",
+      "email": "member@example.com",
+      "first_name": "Molly",
+      "last_name": "Member",
+      "membership_type": 2,
+      "is_active": true
+    }
+  },
+  {
+    "model": "staticpages.staticpagenav",
+    "pk": 1,
+    "fields": {
+      "category_name": "Föreningen",
+      "nav_element": 10
+    }
+  },
+  {
+    "model": "staticpages.staticpagenav",
+    "pk": 2,
+    "fields": {
+      "category_name": "Medlemmar",
+      "nav_element": 20
+    }
+  },
+  {
+    "model": "staticpages.staticpagenav",
+    "pk": 3,
+    "fields": {
+      "category_name": "Evenemang",
+      "nav_element": 30
+    }
+  },
+  {
+    "model": "staticpages.staticpagenav",
+    "pk": 4,
+    "fields": {
+      "category_name": "Arkiv",
+      "nav_element": 40
+    }
+  },
+  {
+    "model": "staticpages.staticpagenav",
+    "pk": 5,
+    "fields": {
+      "category_name": "Externa",
+      "nav_element": 50
+    }
+  },
+  {
+    "model": "staticpages.staticpage",
+    "pk": 1,
+    "fields": {
+      "title": "Om oss",
+      "slug": "om-oss",
+      "members_only": false,
+      "created_time": "2026-10-06T09:57:04Z",
+      "content": "<h1>Om Datateknologerna vid Åbo Akademi rf</h1><p>DaTe är en studentförening för de som studerar datateknik eller datavetenskap vid Åbo Akademi.</p><p><img src='https://via.placeholder.com/800x400' alt='Gängbild' style='width: 100%; height: auto;'/></p>"
+    }
+  },
+  {
+    "model": "staticpages.staticpage",
+    "pk": 2,
+    "fields": {
+      "title": "Styrelsen",
+      "slug": "styrelsen",
+      "members_only": false,
+      "created_time": "2026-10-06T09:57:04Z",
+      "content": "<h2>Styrelsen 2026</h2><p>Här hittar du årets styrelsemedlemmar och deras ansvarsområden.</p><ul><li><strong>Ordförande:</strong> Admin User</li><li><strong>Sekreterare:</strong> Molly Member</li></ul>"
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 1,
+    "fields": {
+      "title": "Nyheter",
+      "url": "/news/",
+      "category": 1,
+      "dropdown_element": 10,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 2,
+    "fields": {
+      "title": "Om oss",
+      "url": "/pages/om-oss/",
+      "category": 1,
+      "dropdown_element": 20,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 3,
+    "fields": {
+      "title": "Styrelsen",
+      "url": "/pages/styrelsen/",
+      "category": 1,
+      "dropdown_element": 30,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 4,
+    "fields": {
+      "title": "Logga in",
+      "url": "/members/login/",
+      "category": 2,
+      "dropdown_element": 10,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 5,
+    "fields": {
+      "title": "Min profil",
+      "url": "/members/info/",
+      "category": 2,
+      "dropdown_element": 20,
+      "logged_in_only": true
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 6,
+    "fields": {
+      "title": "Bli medlem",
+      "url": "/members/signup/",
+      "category": 2,
+      "dropdown_element": 30,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 7,
+    "fields": {
+      "title": "Trakasserianmälan",
+      "url": "/social/harassment/",
+      "category": 2,
+      "dropdown_element": 40,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 8,
+    "fields": {
+      "title": "Feedback",
+      "url": "/forms/",
+      "category": 2,
+      "dropdown_element": 50,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 9,
+    "fields": {
+      "title": "Kommande evenemang",
+      "url": "/events/",
+      "category": 3,
+      "dropdown_element": 10,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 10,
+    "fields": {
+      "title": "Omröstningar",
+      "url": "/polls/",
+      "category": 3,
+      "dropdown_element": 20,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 11,
+    "fields": {
+      "title": "CTF",
+      "url": "/ctf/",
+      "category": 3,
+      "dropdown_element": 30,
+      "logged_in_only": true
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 12,
+    "fields": {
+      "title": "Bilder",
+      "url": "/archive/pictures/",
+      "category": 4,
+      "dropdown_element": 10,
+      "logged_in_only": true
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 13,
+    "fields": {
+      "title": "Dokument",
+      "url": "/archive/documents/",
+      "category": 4,
+      "dropdown_element": 20,
+      "logged_in_only": true
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 14,
+    "fields": {
+      "title": "Tentarkiv",
+      "url": "/archive/exams/",
+      "category": 4,
+      "dropdown_element": 30,
+      "logged_in_only": true
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 15,
+    "fields": {
+      "title": "DaTe GitHub",
+      "url": "https://github.com/datateknologerna",
+      "category": 5,
+      "dropdown_element": 10,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 16,
+    "fields": {
+      "title": "Publikationer",
+      "url": "/publications/",
+      "category": 5,
+      "dropdown_element": 20,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "staticpages.staticurl",
+    "pk": 17,
+    "fields": {
+      "title": "Alumniregistrering",
+      "url": "/alumni/signup/",
+      "category": 5,
+      "dropdown_element": 30,
+      "logged_in_only": false
+    }
+  },
+  {
+    "model": "news.post",
+    "pk": 1,
+    "fields": {
+      "title": "Välkomna till vår nya hemsida!",
+      "content": "<p>Vi har äntligen lanserat vår nya hemsida. Hoppas ni gillar den!</p>",
+      "slug": "ny-hemsida",
+      "author": 1,
+      "created_time": "2026-09-16T09:57:04Z",
+      "published_time": "2026-09-16T09:57:04Z"
+    }
+  },
+  {
+    "model": "news.post",
+    "pk": 2,
+    "fields": {
+      "title": "Kommande evenemang i februari",
+      "content": "<p>Håll utkik efter roliga saker som händer i februari!</p>",
+      "slug": "februari-evenemang",
+      "author": 1,
+      "created_time": "2026-10-06T09:57:04Z",
+      "published_time": "2026-10-06T09:57:04Z"
+    }
+  },
+  {
+    "model": "news.post",
+    "pk": 3,
+    "fields": {
+      "title": "Styrelsens hälsning",
+      "content": "<p>Styrelsen ser fram emot ett spännande år!</p>",
+      "slug": "styrelsens-halsning",
+      "author": 1,
+      "created_time": "2026-10-11T09:57:04Z",
+      "published_time": "2026-10-11T09:57:04Z"
+    }
+  },
+  {
+    "model": "news.post",
+    "pk": 4,
+    "fields": {
+      "title": "Lunchguide för teknologer",
+      "content": "<p>Här är de bästa lunchställena nära Aurum just nu...</p>",
+      "slug": "lunchguide",
+      "author": 1,
+      "created_time": "2026-10-15T09:57:04Z",
+      "published_time": "2026-10-15T09:57:04Z"
+    }
+  },
+  {
+    "model": "events.event",
+    "pk": 1,
+    "fields": {
+      "title": "Årsfest 2025",
+      "content": "<p>En fantastisk fest!</p>",
+      "slug": "arsfest-2025",
+      "event_date_start": "2026-08-18T03:57:04Z",
+      "event_date_end": "2026-08-18T13:57:04Z",
+      "sign_up": false,
+      "author": 1,
+      "published_time": "2026-08-18T03:57:04Z"
+    }
+  },
+  {
+    "model": "events.event",
+    "pk": 2,
+    "fields": {
+      "title": "Alla hjärtans dags-sitsit",
+      "content": "<p>Välkommen på sitsit!</p>",
+      "slug": "valentines-sitsit",
+      "event_date_start": "2026-10-24T04:57:04Z",
+      "event_date_end": "2026-10-24T09:56:04Z",
+      "sign_up": true,
+      "sign_up_max_participants": 80,
+      "author": 1,
+      "published_time": "2026-10-15T09:57:04Z",
+      "sign_up_members": "2026-10-06T09:57:04Z",
+      "sign_up_others": "2026-10-08T09:57:04Z",
+      "sign_up_deadline": "2026-10-19T09:57:04Z"
+    }
+  },
+  {
+    "model": "events.eventregistrationform",
+    "pk": 1,
+    "fields": {
+      "event": 2,
+      "name": "Specialdieter",
+      "type": "text",
+      "required": false
+    }
+  },
+  {
+    "model": "events.eventregistrationform",
+    "pk": 2,
+    "fields": {
+      "event": 2,
+      "name": "Dryckesval",
+      "type": "select",
+      "choice_list": "Alkohol,Alkoholfritt",
+      "required": true
+    }
+  },
+  {
+    "model": "polls.question",
+    "pk": 1,
+    "fields": {
+      "question_text": "Vad vill du ha för program?",
+      "pub_date": "2026-10-11T09:57:04Z",
+      "published_time": "2026-10-11T09:57:04Z",
+      "show_results": true
+    }
+  },
+  {
+    "model": "polls.choice",
+    "pk": 1,
+    "fields": {
+      "question": 1,
+      "choice_text": "Brädspel",
+      "votes": 12
+    }
+  },
+  {
+    "model": "polls.choice",
+    "pk": 2,
+    "fields": {
+      "question": 1,
+      "choice_text": "Filmkväll",
+      "votes": 5
+    }
+  },
+  {
+    "model": "ctf.ctf",
+    "pk": 1,
+    "fields": {
+      "title": "DaTe CTF 2026",
+      "content": "<h1>CTF!</h1>",
+      "slug": "date-ctf-2026",
+      "published_time": "2026-09-16T09:57:04Z",
+      "start_date": "2026-09-16T09:57:04Z",
+      "end_date": "2026-11-15T09:57:04Z",
+      "pub_date": "2026-09-16T09:57:04Z"
+    }
+  },
+  {
+    "model": "ctf.flag",
+    "pk": 1,
+    "fields": {
+      "ctf": 1,
+      "title": "Utmaning 1",
+      "flag": "date{test}",
+      "slug": "challenge-1",
+      "clues": "Kolla källkoden"
+    }
+  },
+  {
+    "model": "gallery.album",
+    "pk": 1,
+    "fields": {
+      "title": "Årsfest 2025",
+      "pub_date": "2026-08-17T09:57:04Z",
+      "hide_for_gulis": false
+    }
+  },
+  {
+    "model": "archive.collection",
+    "pk": 2,
+    "fields": {
+      "title": "Mötesprotokoll 2026",
+      "type": "Documents",
+      "pub_date": "2026-09-16T09:57:04Z",
+      "hide_for_gulis": false
+    }
+  },
+  {
+    "model": "gallery.photo",
+    "pk": 1,
+    "fields": {
+      "album": 1,
+      "image": "archive/test/dummy.svg",
+      "favorite": true
+    }
+  },
+  {
+    "model": "gallery.photo",
+    "pk": 2,
+    "fields": {
+      "album": 1,
+      "image": "archive/test/dummy.svg",
+      "favorite": false
+    }
+  },
+  {
+    "model": "gallery.photo",
+    "pk": 3,
+    "fields": {
+      "album": 1,
+      "image": "archive/test/dummy.svg",
+      "favorite": false
+    }
+  },
+  {
+    "model": "publications.pdffile",
+    "pk": 1,
+    "fields": {
+      "title": "Stadgar",
+      "slug": "stadgar",
+      "is_public": true,
+      "requires_login": false,
+      "file": "pdfs/test/dummy.pdf",
+      "uploaded_at": "2026-07-08T09:57:04Z",
+      "updated_at": "2026-07-08T09:57:04Z",
+      "publication_date": "2026-07-08"
+    }
+  },
+  {
+    "model": "harassment.harassmentemailrecipient",
+    "pk": 1,
+    "fields": {
+      "recipient_email": "test-admin@example.com"
+    }
+  },
+  {
+    "model": "alumni.alumniemailrecipient",
+    "pk": 1,
+    "fields": {
+      "recipient_email": "alumni-test@example.com"
+    }
+  },
+  {
+    "model": "billing.eventbillingconfiguration",
+    "pk": 1,
+    "fields": {
+      "event": 2,
+      "due_date": "2026-10-30",
+      "integration_type": 0,
+      "price": "10.00",
+      "price_selector": ""
+    }
+  }
+]

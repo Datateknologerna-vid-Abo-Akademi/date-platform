@@ -1,0 +1,48 @@
+name: Feature request
+description: Propose a new capability or improvement.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe what you would like to add or change. For broken behavior, open a bug report instead.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should exist, and what should it let users or boards do?
+      placeholder: A ... that lets users ...
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or context
+      description: What need does this address, and which associations does it affect?
+      placeholder: As a ..., I want ..., so that ...
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Concrete outcomes that define done.
+      placeholder: |
+        - [ ] Users can ...
+    validations:
+      required: false
+  - type: textarea
+    id: notes
+    attributes:
+      label: Testing and rollout notes
+      description: Migrations, feature flags, translations, docs, or deployment considerations.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submit checks
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: false

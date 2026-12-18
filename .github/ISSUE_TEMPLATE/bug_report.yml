@@ -1,0 +1,62 @@
+name: Bug report
+description: Report broken or unexpected behavior in the platform or tooling.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem briefly. Reproduction steps, screenshots, and logs are helpful when available.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: What went wrong, and what did you expect instead?
+      placeholder: The page, form, or endpoint does X, but I expected Y.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: URLs, commands, or user roles that trigger the bug.
+      placeholder: |
+        1. Go to ...
+        2. Do ...
+        3. See ...
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Leave blank if not sure.
+      value: |
+        - Commit or branch:
+        - Browser/device:
+        - ASSOCIATION_ID:
+        - Local, staging, or production:
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      description: Paste browser console errors or Worker logs. Remove secrets and personal data first.
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or recordings
+      description: Attach images if helpful.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submit checks
+      options:
+        - label: I removed secrets, passwords, tokens, and private member data from this report.
+          required: true
