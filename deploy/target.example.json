@@ -1,0 +1,27 @@
+{
+  "name": "date-platform-example",
+  "associationId": "example",
+  "associationConfig": "./associations/example/config.json",
+  "assetsDir": "./associations/example/assets",
+  "customDomain": "example.org",
+  "enableLanguageFeatures": true,
+  "publicSiteUrl": "https://example.org",
+  "betterAuthUrl": "https://example.org",
+  "emailFrom": "Example Association <noreply@example.org>",
+  "d1DatabaseName": "date-platform-example",
+  "d1DatabaseId": "replace-with-real-d1-database-id",
+  "kvNamespaceId": "replace-with-real-kv-namespace-id",
+  "queueName": "date-platform-example-jobs",
+  "deadLetterQueueName": "date-platform-example-dlq",
+  "crons": ["0 3 * * *"],
+  "b2": {
+    "endpointUrl": "https://s3.eu-central-003.backblazeb2.com",
+    "region": "eu-central-003",
+    "publicBucket": "example-media-public",
+    "privateBucket": "example-media-private",
+    "publicPrefix": "public",
+    "privatePrefix": "media",
+    "publicCustomDomain": "",
+    "privateCustomDomain": ""
+  }
+}

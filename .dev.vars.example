@@ -1,0 +1,29 @@
+# Copy to .dev.vars for local development (never commit real secrets).
+# In production, set these per association using `wrangler secret put <NAME> --name date-platform-<assoc>`.
+
+# Optional: load an external association config or directory of configs in `pnpm dev`
+# ASSOCIATION_CONFIG_PATH="../infra/workers/date-platform/associations/date/config.json"
+# ASSOCIATIONS_DIR="../infra/workers/date-platform/associations"
+# ASSOCIATION_ID="default"
+
+BETTER_AUTH_SECRET="dev-only-replace-with-32-plus-byte-random-secret"
+BETTER_AUTH_URL="http://localhost:5173"
+SIGNING_SECRET="dev-only-hmac-signing-secret-for-event-management-links"
+
+# Backblaze B2 S3-compatible application key credentials
+B2_ACCESS_KEY_ID=""
+B2_SECRET_ACCESS_KEY=""
+
+TURNSTILE_SECRET_KEY=""
+# Public Turnstile site key. Without it the forms render no widget.
+TURNSTILE_SITE_KEY=""
+# Optional Resend fallback when the Cloudflare EMAIL binding is unavailable.
+EMAIL_API_KEY=""
+# Sender identity. Must belong to a domain onboarded to Cloudflare Email Sending.
+# Defaults to "<ShortName> <association email>".
+EMAIL_FROM=""
+GITHUB_CLIENT_ID=""
+GITHUB_CLIENT_SECRET=""
+# Alumni Google Sheets integration (associations with features.alumni).
+# JSON with the legacy Django shape: service account credentials and sheet id.
+# ALUMNI_SETTINGS={"auth":{"client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n"},"sheet":"<spreadsheet-id>"}

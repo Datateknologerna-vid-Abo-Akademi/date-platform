@@ -1,0 +1,22 @@
+# Normalize text files to LF in the repository and working tree.
+* text=auto eol=lf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.gif binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+
+# Generated files: exclude from GitHub language statistics and collapse their
+# diffs in review.
+migrations/meta/** linguist-generated=true
+pnpm-lock.yaml linguist-generated=true
+src/routeTree.gen.ts linguist-generated=true
+worker-configuration.d.ts linguist-generated=true

@@ -1,0 +1,3505 @@
+[
+  {
+    "model": "auth.group",
+    "pk": 2,
+    "fields": {
+      "name": "styrelse",
+      "permissions": [88]
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 1,
+    "fields": {
+      "name": "Can add medlem",
+      "content_type": 4,
+      "codename": "add_member"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 2,
+    "fields": {
+      "name": "Can change medlem",
+      "content_type": 4,
+      "codename": "change_member"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 3,
+    "fields": {
+      "name": "Can delete medlem",
+      "content_type": 4,
+      "codename": "delete_member"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 4,
+    "fields": {
+      "name": "Can view medlem",
+      "content_type": 4,
+      "codename": "view_member"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 5,
+    "fields": {
+      "name": "Can add prenumeration",
+      "content_type": 6,
+      "codename": "add_subscription"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 6,
+    "fields": {
+      "name": "Can change prenumeration",
+      "content_type": 6,
+      "codename": "change_subscription"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 7,
+    "fields": {
+      "name": "Can delete prenumeration",
+      "content_type": 6,
+      "codename": "delete_subscription"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 8,
+    "fields": {
+      "name": "Can view prenumeration",
+      "content_type": 6,
+      "codename": "view_subscription"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 9,
+    "fields": {
+      "name": "Can add prenumerationsbetalning",
+      "content_type": 7,
+      "codename": "add_subscriptionpayment"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 10,
+    "fields": {
+      "name": "Can change prenumerationsbetalning",
+      "content_type": 7,
+      "codename": "change_subscriptionpayment"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 11,
+    "fields": {
+      "name": "Can delete prenumerationsbetalning",
+      "content_type": 7,
+      "codename": "delete_subscriptionpayment"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 12,
+    "fields": {
+      "name": "Can view prenumerationsbetalning",
+      "content_type": 7,
+      "codename": "view_subscriptionpayment"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 13,
+    "fields": {
+      "name": "Can add Medlemskap",
+      "content_type": 5,
+      "codename": "add_membershiptype"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 14,
+    "fields": {
+      "name": "Can change Medlemskap",
+      "content_type": 5,
+      "codename": "change_membershiptype"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 15,
+    "fields": {
+      "name": "Can delete Medlemskap",
+      "content_type": 5,
+      "codename": "delete_membershiptype"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 16,
+    "fields": {
+      "name": "Can view Medlemskap",
+      "content_type": 5,
+      "codename": "view_membershiptype"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 17,
+    "fields": {
+      "name": "Can add Funktionärspost",
+      "content_type": 9,
+      "codename": "add_functionaryrole"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 18,
+    "fields": {
+      "name": "Can change Funktionärspost",
+      "content_type": 9,
+      "codename": "change_functionaryrole"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 19,
+    "fields": {
+      "name": "Can delete Funktionärspost",
+      "content_type": 9,
+      "codename": "delete_functionaryrole"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 20,
+    "fields": {
+      "name": "Can view Funktionärspost",
+      "content_type": 9,
+      "codename": "view_functionaryrole"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 21,
+    "fields": {
+      "name": "Can add Funktionär",
+      "content_type": 8,
+      "codename": "add_functionary"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 22,
+    "fields": {
+      "name": "Can change Funktionär",
+      "content_type": 8,
+      "codename": "change_functionary"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 23,
+    "fields": {
+      "name": "Can delete Funktionär",
+      "content_type": 8,
+      "codename": "delete_functionary"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 24,
+    "fields": {
+      "name": "Can view Funktionär",
+      "content_type": 8,
+      "codename": "view_functionary"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 25,
+    "fields": {
+      "name": "Can add nyhet",
+      "content_type": 11,
+      "codename": "add_post"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 26,
+    "fields": {
+      "name": "Can change nyhet",
+      "content_type": 11,
+      "codename": "change_post"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 27,
+    "fields": {
+      "name": "Can delete nyhet",
+      "content_type": 11,
+      "codename": "delete_post"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 28,
+    "fields": {
+      "name": "Can view nyhet",
+      "content_type": 11,
+      "codename": "view_post"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 29,
+    "fields": {
+      "name": "Can add kategori",
+      "content_type": 10,
+      "codename": "add_category"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 30,
+    "fields": {
+      "name": "Can change kategori",
+      "content_type": 10,
+      "codename": "change_category"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 31,
+    "fields": {
+      "name": "Can delete kategori",
+      "content_type": 10,
+      "codename": "delete_category"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 32,
+    "fields": {
+      "name": "Can view kategori",
+      "content_type": 10,
+      "codename": "view_category"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 33,
+    "fields": {
+      "name": "Can add Bildarkiv",
+      "content_type": 12,
+      "codename": "add_album"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 34,
+    "fields": {
+      "name": "Can change Bildarkiv",
+      "content_type": 12,
+      "codename": "change_album"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 35,
+    "fields": {
+      "name": "Can delete Bildarkiv",
+      "content_type": 12,
+      "codename": "delete_album"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 36,
+    "fields": {
+      "name": "Can view Bildarkiv",
+      "content_type": 12,
+      "codename": "view_album"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 37,
+    "fields": {
+      "name": "Can add bild",
+      "content_type": 13,
+      "codename": "add_photo"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 38,
+    "fields": {
+      "name": "Can change bild",
+      "content_type": 13,
+      "codename": "change_photo"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 39,
+    "fields": {
+      "name": "Can delete bild",
+      "content_type": 13,
+      "codename": "delete_photo"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 40,
+    "fields": {
+      "name": "Can view bild",
+      "content_type": 13,
+      "codename": "view_photo"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 41,
+    "fields": {
+      "name": "Can add Tentarkiv",
+      "content_type": 14,
+      "codename": "add_examarchive"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 42,
+    "fields": {
+      "name": "Can change Tentarkiv",
+      "content_type": 14,
+      "codename": "change_examarchive"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 43,
+    "fields": {
+      "name": "Can delete Tentarkiv",
+      "content_type": 14,
+      "codename": "delete_examarchive"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 44,
+    "fields": {
+      "name": "Can view Tentarkiv",
+      "content_type": 14,
+      "codename": "view_examarchive"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 45,
+    "fields": {
+      "name": "Can add tentamen",
+      "content_type": 16,
+      "codename": "add_examfile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 46,
+    "fields": {
+      "name": "Can change tentamen",
+      "content_type": 16,
+      "codename": "change_examfile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 47,
+    "fields": {
+      "name": "Can delete tentamen",
+      "content_type": 16,
+      "codename": "delete_examfile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 48,
+    "fields": {
+      "name": "Can view tentamen",
+      "content_type": 16,
+      "codename": "view_examfile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 49,
+    "fields": {
+      "name": "Can add Åtkomst till tentarkiv",
+      "content_type": 15,
+      "codename": "add_exambankaccesssettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 50,
+    "fields": {
+      "name": "Can change Åtkomst till tentarkiv",
+      "content_type": 15,
+      "codename": "change_exambankaccesssettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 51,
+    "fields": {
+      "name": "Can delete Åtkomst till tentarkiv",
+      "content_type": 15,
+      "codename": "delete_exambankaccesssettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 52,
+    "fields": {
+      "name": "Can view Åtkomst till tentarkiv",
+      "content_type": 15,
+      "codename": "view_exambankaccesssettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 53,
+    "fields": {
+      "name": "Can add Samling",
+      "content_type": 1,
+      "codename": "add_collection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 54,
+    "fields": {
+      "name": "Can change Samling",
+      "content_type": 1,
+      "codename": "change_collection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 55,
+    "fields": {
+      "name": "Can delete Samling",
+      "content_type": 1,
+      "codename": "delete_collection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 56,
+    "fields": {
+      "name": "Can view Samling",
+      "content_type": 1,
+      "codename": "view_collection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 57,
+    "fields": {
+      "name": "Can add dokument",
+      "content_type": 17,
+      "codename": "add_document"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 58,
+    "fields": {
+      "name": "Can change dokument",
+      "content_type": 17,
+      "codename": "change_document"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 59,
+    "fields": {
+      "name": "Can delete dokument",
+      "content_type": 17,
+      "codename": "delete_document"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 60,
+    "fields": {
+      "name": "Can view dokument",
+      "content_type": 17,
+      "codename": "view_document"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 61,
+    "fields": {
+      "name": "Can add Dokumentarkiv",
+      "content_type": 2,
+      "codename": "add_documentcollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 62,
+    "fields": {
+      "name": "Can change Dokumentarkiv",
+      "content_type": 2,
+      "codename": "change_documentcollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 63,
+    "fields": {
+      "name": "Can delete Dokumentarkiv",
+      "content_type": 2,
+      "codename": "delete_documentcollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 64,
+    "fields": {
+      "name": "Can view Dokumentarkiv",
+      "content_type": 2,
+      "codename": "view_documentcollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 65,
+    "fields": {
+      "name": "Can add Offentliga Filer",
+      "content_type": 3,
+      "codename": "add_publiccollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 66,
+    "fields": {
+      "name": "Can change Offentliga Filer",
+      "content_type": 3,
+      "codename": "change_publiccollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 67,
+    "fields": {
+      "name": "Can delete Offentliga Filer",
+      "content_type": 3,
+      "codename": "delete_publiccollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 68,
+    "fields": {
+      "name": "Can view Offentliga Filer",
+      "content_type": 3,
+      "codename": "view_publiccollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 69,
+    "fields": {
+      "name": "Can add fil",
+      "content_type": 18,
+      "codename": "add_publicfile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 70,
+    "fields": {
+      "name": "Can change fil",
+      "content_type": 18,
+      "codename": "change_publicfile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 71,
+    "fields": {
+      "name": "Can delete fil",
+      "content_type": 18,
+      "codename": "delete_publicfile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 72,
+    "fields": {
+      "name": "Can view fil",
+      "content_type": 18,
+      "codename": "view_publicfile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 73,
+    "fields": {
+      "name": "Can add evenemang",
+      "content_type": 19,
+      "codename": "add_event"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 74,
+    "fields": {
+      "name": "Can change evenemang",
+      "content_type": 19,
+      "codename": "change_event"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 75,
+    "fields": {
+      "name": "Can delete evenemang",
+      "content_type": 19,
+      "codename": "delete_event"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 76,
+    "fields": {
+      "name": "Can view evenemang",
+      "content_type": 19,
+      "codename": "view_event"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 77,
+    "fields": {
+      "name": "Can add deltagare",
+      "content_type": 20,
+      "codename": "add_eventattendees"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 78,
+    "fields": {
+      "name": "Can change deltagare",
+      "content_type": 20,
+      "codename": "change_eventattendees"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 79,
+    "fields": {
+      "name": "Can delete deltagare",
+      "content_type": 20,
+      "codename": "delete_eventattendees"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 80,
+    "fields": {
+      "name": "Can view deltagare",
+      "content_type": 20,
+      "codename": "view_eventattendees"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 81,
+    "fields": {
+      "name": "Can add Anmälningsfält",
+      "content_type": 21,
+      "codename": "add_eventregistrationform"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 82,
+    "fields": {
+      "name": "Can change Anmälningsfält",
+      "content_type": 21,
+      "codename": "change_eventregistrationform"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 83,
+    "fields": {
+      "name": "Can delete Anmälningsfält",
+      "content_type": 21,
+      "codename": "delete_eventregistrationform"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 84,
+    "fields": {
+      "name": "Can view Anmälningsfält",
+      "content_type": 21,
+      "codename": "view_eventregistrationform"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 85,
+    "fields": {
+      "name": "Can add Fråga",
+      "content_type": 23,
+      "codename": "add_question"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 86,
+    "fields": {
+      "name": "Can change Fråga",
+      "content_type": 23,
+      "codename": "change_question"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 87,
+    "fields": {
+      "name": "Can delete Fråga",
+      "content_type": 23,
+      "codename": "delete_question"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 88,
+    "fields": {
+      "name": "Can view Fråga",
+      "content_type": 23,
+      "codename": "view_question"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 89,
+    "fields": {
+      "name": "Can add Val",
+      "content_type": 22,
+      "codename": "add_choice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 90,
+    "fields": {
+      "name": "Can change Val",
+      "content_type": 22,
+      "codename": "change_choice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 91,
+    "fields": {
+      "name": "Can delete Val",
+      "content_type": 22,
+      "codename": "delete_choice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 92,
+    "fields": {
+      "name": "Can view Val",
+      "content_type": 22,
+      "codename": "view_choice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 93,
+    "fields": {
+      "name": "Can add Röstare",
+      "content_type": 24,
+      "codename": "add_vote"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 94,
+    "fields": {
+      "name": "Can change Röstare",
+      "content_type": 24,
+      "codename": "change_vote"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 95,
+    "fields": {
+      "name": "Can delete Röstare",
+      "content_type": 24,
+      "codename": "delete_vote"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 96,
+    "fields": {
+      "name": "Can view Röstare",
+      "content_type": 24,
+      "codename": "view_vote"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 97,
+    "fields": {
+      "name": "Can add ad url",
+      "content_type": 25,
+      "codename": "add_adurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 98,
+    "fields": {
+      "name": "Can change ad url",
+      "content_type": 25,
+      "codename": "change_adurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 99,
+    "fields": {
+      "name": "Can delete ad url",
+      "content_type": 25,
+      "codename": "delete_adurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 100,
+    "fields": {
+      "name": "Can view ad url",
+      "content_type": 25,
+      "codename": "view_adurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 101,
+    "fields": {
+      "name": "Can add ig url",
+      "content_type": 26,
+      "codename": "add_igurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 102,
+    "fields": {
+      "name": "Can change ig url",
+      "content_type": 26,
+      "codename": "change_igurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 103,
+    "fields": {
+      "name": "Can delete ig url",
+      "content_type": 26,
+      "codename": "delete_igurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 104,
+    "fields": {
+      "name": "Can view ig url",
+      "content_type": 26,
+      "codename": "view_igurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 105,
+    "fields": {
+      "name": "Can add harassment",
+      "content_type": 27,
+      "codename": "add_harassment"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 106,
+    "fields": {
+      "name": "Can change harassment",
+      "content_type": 27,
+      "codename": "change_harassment"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 107,
+    "fields": {
+      "name": "Can delete harassment",
+      "content_type": 27,
+      "codename": "delete_harassment"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 108,
+    "fields": {
+      "name": "Can view harassment",
+      "content_type": 27,
+      "codename": "view_harassment"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 109,
+    "fields": {
+      "name": "Can add Emailmottagare för Trakasserianmälan",
+      "content_type": 28,
+      "codename": "add_harassmentemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 110,
+    "fields": {
+      "name": "Can change Emailmottagare för Trakasserianmälan",
+      "content_type": 28,
+      "codename": "change_harassmentemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 111,
+    "fields": {
+      "name": "Can delete Emailmottagare för Trakasserianmälan",
+      "content_type": 28,
+      "codename": "delete_harassmentemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 112,
+    "fields": {
+      "name": "Can view Emailmottagare för Trakasserianmälan",
+      "content_type": 28,
+      "codename": "view_harassmentemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 113,
+    "fields": {
+      "name": "Can add static page nav",
+      "content_type": 30,
+      "codename": "add_staticpagenav"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 114,
+    "fields": {
+      "name": "Can change static page nav",
+      "content_type": 30,
+      "codename": "change_staticpagenav"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 115,
+    "fields": {
+      "name": "Can delete static page nav",
+      "content_type": 30,
+      "codename": "delete_staticpagenav"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 116,
+    "fields": {
+      "name": "Can view static page nav",
+      "content_type": 30,
+      "codename": "view_staticpagenav"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 117,
+    "fields": {
+      "name": "Can add static page",
+      "content_type": 29,
+      "codename": "add_staticpage"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 118,
+    "fields": {
+      "name": "Can change static page",
+      "content_type": 29,
+      "codename": "change_staticpage"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 119,
+    "fields": {
+      "name": "Can delete static page",
+      "content_type": 29,
+      "codename": "delete_staticpage"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 120,
+    "fields": {
+      "name": "Can view static page",
+      "content_type": 29,
+      "codename": "view_staticpage"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 121,
+    "fields": {
+      "name": "Can add static url",
+      "content_type": 31,
+      "codename": "add_staticurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 122,
+    "fields": {
+      "name": "Can change static url",
+      "content_type": 31,
+      "codename": "change_staticurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 123,
+    "fields": {
+      "name": "Can delete static url",
+      "content_type": 31,
+      "codename": "delete_staticurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 124,
+    "fields": {
+      "name": "Can view static url",
+      "content_type": 31,
+      "codename": "view_staticurl"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 125,
+    "fields": {
+      "name": "Can add Mottagare för feedback",
+      "content_type": 32,
+      "codename": "add_feedbackemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 126,
+    "fields": {
+      "name": "Can change Mottagare för feedback",
+      "content_type": 32,
+      "codename": "change_feedbackemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 127,
+    "fields": {
+      "name": "Can delete Mottagare för feedback",
+      "content_type": 32,
+      "codename": "delete_feedbackemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 128,
+    "fields": {
+      "name": "Can view Mottagare för feedback",
+      "content_type": 32,
+      "codename": "view_feedbackemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 129,
+    "fields": {
+      "name": "Can add Inskickad feedback",
+      "content_type": 34,
+      "codename": "add_feedbacksubmission"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 130,
+    "fields": {
+      "name": "Can change Inskickad feedback",
+      "content_type": 34,
+      "codename": "change_feedbacksubmission"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 131,
+    "fields": {
+      "name": "Can delete Inskickad feedback",
+      "content_type": 34,
+      "codename": "delete_feedbacksubmission"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 132,
+    "fields": {
+      "name": "Can view Inskickad feedback",
+      "content_type": 34,
+      "codename": "view_feedbacksubmission"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 133,
+    "fields": {
+      "name": "Can add Formulärtext",
+      "content_type": 33,
+      "codename": "add_feedbackformsettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 134,
+    "fields": {
+      "name": "Can change Formulärtext",
+      "content_type": 33,
+      "codename": "change_feedbackformsettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 135,
+    "fields": {
+      "name": "Can delete Formulärtext",
+      "content_type": 33,
+      "codename": "delete_feedbackformsettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 136,
+    "fields": {
+      "name": "Can view Formulärtext",
+      "content_type": 33,
+      "codename": "view_feedbackformsettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 137,
+    "fields": {
+      "name": "Can add ctf",
+      "content_type": 35,
+      "codename": "add_ctf"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 138,
+    "fields": {
+      "name": "Can change ctf",
+      "content_type": 35,
+      "codename": "change_ctf"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 139,
+    "fields": {
+      "name": "Can delete ctf",
+      "content_type": 35,
+      "codename": "delete_ctf"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 140,
+    "fields": {
+      "name": "Can view ctf",
+      "content_type": 35,
+      "codename": "view_ctf"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 141,
+    "fields": {
+      "name": "Can add Flag",
+      "content_type": 36,
+      "codename": "add_flag"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 142,
+    "fields": {
+      "name": "Can change Flag",
+      "content_type": 36,
+      "codename": "change_flag"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 143,
+    "fields": {
+      "name": "Can delete Flag",
+      "content_type": 36,
+      "codename": "delete_flag"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 144,
+    "fields": {
+      "name": "Can view Flag",
+      "content_type": 36,
+      "codename": "view_flag"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 145,
+    "fields": {
+      "name": "Can add Gissning",
+      "content_type": 37,
+      "codename": "add_guess"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 146,
+    "fields": {
+      "name": "Can change Gissning",
+      "content_type": 37,
+      "codename": "change_guess"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 147,
+    "fields": {
+      "name": "Can delete Gissning",
+      "content_type": 37,
+      "codename": "delete_guess"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 148,
+    "fields": {
+      "name": "Can view Gissning",
+      "content_type": 37,
+      "codename": "view_guess"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 149,
+    "fields": {
+      "name": "Can add post-mortem",
+      "content_type": 38,
+      "codename": "add_postmortem"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 150,
+    "fields": {
+      "name": "Can change post-mortem",
+      "content_type": 38,
+      "codename": "change_postmortem"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 151,
+    "fields": {
+      "name": "Can delete post-mortem",
+      "content_type": 38,
+      "codename": "delete_postmortem"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 152,
+    "fields": {
+      "name": "Can view post-mortem",
+      "content_type": 38,
+      "codename": "view_postmortem"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 153,
+    "fields": {
+      "name": "Can add PDF File",
+      "content_type": 39,
+      "codename": "add_pdffile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 154,
+    "fields": {
+      "name": "Can change PDF File",
+      "content_type": 39,
+      "codename": "change_pdffile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 155,
+    "fields": {
+      "name": "Can delete PDF File",
+      "content_type": 39,
+      "codename": "delete_pdffile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 156,
+    "fields": {
+      "name": "Can view PDF File",
+      "content_type": 39,
+      "codename": "view_pdffile"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 157,
+    "fields": {
+      "name": "Can add Publication collection",
+      "content_type": 40,
+      "codename": "add_publicationcollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 158,
+    "fields": {
+      "name": "Can change Publication collection",
+      "content_type": 40,
+      "codename": "change_publicationcollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 159,
+    "fields": {
+      "name": "Can delete Publication collection",
+      "content_type": 40,
+      "codename": "delete_publicationcollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 160,
+    "fields": {
+      "name": "Can view Publication collection",
+      "content_type": 40,
+      "codename": "view_publicationcollection"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 161,
+    "fields": {
+      "name": "Can add Emailmottagare för ÅAATK",
+      "content_type": 41,
+      "codename": "add_alumniemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 162,
+    "fields": {
+      "name": "Can change Emailmottagare för ÅAATK",
+      "content_type": 41,
+      "codename": "change_alumniemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 163,
+    "fields": {
+      "name": "Can delete Emailmottagare för ÅAATK",
+      "content_type": 41,
+      "codename": "delete_alumniemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 164,
+    "fields": {
+      "name": "Can view Emailmottagare för ÅAATK",
+      "content_type": 41,
+      "codename": "view_alumniemailrecipient"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 165,
+    "fields": {
+      "name": "Can add Alumni Update Token",
+      "content_type": 42,
+      "codename": "add_alumniupdatetoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 166,
+    "fields": {
+      "name": "Can change Alumni Update Token",
+      "content_type": 42,
+      "codename": "change_alumniupdatetoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 167,
+    "fields": {
+      "name": "Can delete Alumni Update Token",
+      "content_type": 42,
+      "codename": "delete_alumniupdatetoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 168,
+    "fields": {
+      "name": "Can view Alumni Update Token",
+      "content_type": 42,
+      "codename": "view_alumniupdatetoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 169,
+    "fields": {
+      "name": "Can add event billing configuration",
+      "content_type": 43,
+      "codename": "add_eventbillingconfiguration"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 170,
+    "fields": {
+      "name": "Can change event billing configuration",
+      "content_type": 43,
+      "codename": "change_eventbillingconfiguration"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 171,
+    "fields": {
+      "name": "Can delete event billing configuration",
+      "content_type": 43,
+      "codename": "delete_eventbillingconfiguration"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 172,
+    "fields": {
+      "name": "Can view event billing configuration",
+      "content_type": 43,
+      "codename": "view_eventbillingconfiguration"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 173,
+    "fields": {
+      "name": "Can add event invoice",
+      "content_type": 44,
+      "codename": "add_eventinvoice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 174,
+    "fields": {
+      "name": "Can change event invoice",
+      "content_type": 44,
+      "codename": "change_eventinvoice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 175,
+    "fields": {
+      "name": "Can delete event invoice",
+      "content_type": 44,
+      "codename": "delete_eventinvoice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 176,
+    "fields": {
+      "name": "Can view event invoice",
+      "content_type": 44,
+      "codename": "view_eventinvoice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 177,
+    "fields": {
+      "name": "Can add närvaroevenemang",
+      "content_type": 46,
+      "codename": "add_attendanceevent"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 178,
+    "fields": {
+      "name": "Can change närvaroevenemang",
+      "content_type": 46,
+      "codename": "change_attendanceevent"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 179,
+    "fields": {
+      "name": "Can delete närvaroevenemang",
+      "content_type": 46,
+      "codename": "delete_attendanceevent"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 180,
+    "fields": {
+      "name": "Can view närvaroevenemang",
+      "content_type": 46,
+      "codename": "view_attendanceevent"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 181,
+    "fields": {
+      "name": "Can add närvarokrav",
+      "content_type": 47,
+      "codename": "add_attendancepoll"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 182,
+    "fields": {
+      "name": "Can change närvarokrav",
+      "content_type": 47,
+      "codename": "change_attendancepoll"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 183,
+    "fields": {
+      "name": "Can delete närvarokrav",
+      "content_type": 47,
+      "codename": "delete_attendancepoll"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 184,
+    "fields": {
+      "name": "Can view närvarokrav",
+      "content_type": 47,
+      "codename": "view_attendancepoll"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 185,
+    "fields": {
+      "name": "Can add deltagare, icke-medlem",
+      "content_type": 48,
+      "codename": "add_nonmemberattendee"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 186,
+    "fields": {
+      "name": "Can change deltagare, icke-medlem",
+      "content_type": 48,
+      "codename": "change_nonmemberattendee"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 187,
+    "fields": {
+      "name": "Can delete deltagare, icke-medlem",
+      "content_type": 48,
+      "codename": "delete_nonmemberattendee"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 188,
+    "fields": {
+      "name": "Can view deltagare, icke-medlem",
+      "content_type": 48,
+      "codename": "view_nonmemberattendee"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 189,
+    "fields": {
+      "name": "Can add närvaroändring",
+      "content_type": 45,
+      "codename": "add_attendancechange"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 190,
+    "fields": {
+      "name": "Can change närvaroändring",
+      "content_type": 45,
+      "codename": "change_attendancechange"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 191,
+    "fields": {
+      "name": "Can delete närvaroändring",
+      "content_type": 45,
+      "codename": "delete_attendancechange"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 192,
+    "fields": {
+      "name": "Can view närvaroändring",
+      "content_type": 45,
+      "codename": "view_attendancechange"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 193,
+    "fields": {
+      "name": "Can add Bokningsinställningar",
+      "content_type": 50,
+      "codename": "add_bookingsettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 194,
+    "fields": {
+      "name": "Can change Bokningsinställningar",
+      "content_type": 50,
+      "codename": "change_bookingsettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 195,
+    "fields": {
+      "name": "Can delete Bokningsinställningar",
+      "content_type": 50,
+      "codename": "delete_bookingsettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 196,
+    "fields": {
+      "name": "Can view Bokningsinställningar",
+      "content_type": 50,
+      "codename": "view_bookingsettings"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 197,
+    "fields": {
+      "name": "Can add Utrymme",
+      "content_type": 52,
+      "codename": "add_room"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 198,
+    "fields": {
+      "name": "Can change Utrymme",
+      "content_type": 52,
+      "codename": "change_room"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 199,
+    "fields": {
+      "name": "Can delete Utrymme",
+      "content_type": 52,
+      "codename": "delete_room"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 200,
+    "fields": {
+      "name": "Can view Utrymme",
+      "content_type": 52,
+      "codename": "view_room"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 201,
+    "fields": {
+      "name": "Can add Stängd period",
+      "content_type": 51,
+      "codename": "add_closure"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 202,
+    "fields": {
+      "name": "Can change Stängd period",
+      "content_type": 51,
+      "codename": "change_closure"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 203,
+    "fields": {
+      "name": "Can delete Stängd period",
+      "content_type": 51,
+      "codename": "delete_closure"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 204,
+    "fields": {
+      "name": "Can view Stängd period",
+      "content_type": 51,
+      "codename": "view_closure"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 205,
+    "fields": {
+      "name": "Can add Bokning",
+      "content_type": 49,
+      "codename": "add_booking"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 206,
+    "fields": {
+      "name": "Can change Bokning",
+      "content_type": 49,
+      "codename": "change_booking"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 207,
+    "fields": {
+      "name": "Can delete Bokning",
+      "content_type": 49,
+      "codename": "delete_booking"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 208,
+    "fields": {
+      "name": "Can view Bokning",
+      "content_type": 49,
+      "codename": "view_booking"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 209,
+    "fields": {
+      "name": "Can add kostnadsersättning",
+      "content_type": 53,
+      "codename": "add_expenseclaim"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 210,
+    "fields": {
+      "name": "Can change kostnadsersättning",
+      "content_type": 53,
+      "codename": "change_expenseclaim"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 211,
+    "fields": {
+      "name": "Can delete kostnadsersättning",
+      "content_type": 53,
+      "codename": "delete_expenseclaim"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 212,
+    "fields": {
+      "name": "Can view kostnadsersättning",
+      "content_type": 53,
+      "codename": "view_expenseclaim"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 213,
+    "fields": {
+      "name": "Can add kvitto",
+      "content_type": 54,
+      "codename": "add_expensereceipt"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 214,
+    "fields": {
+      "name": "Can change kvitto",
+      "content_type": 54,
+      "codename": "change_expensereceipt"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 215,
+    "fields": {
+      "name": "Can delete kvitto",
+      "content_type": 54,
+      "codename": "delete_expensereceipt"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 216,
+    "fields": {
+      "name": "Can view kvitto",
+      "content_type": 54,
+      "codename": "view_expensereceipt"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 217,
+    "fields": {
+      "name": "Can add Skattmästarens signatur",
+      "content_type": 55,
+      "codename": "add_expensesignature"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 218,
+    "fields": {
+      "name": "Can change Skattmästarens signatur",
+      "content_type": 55,
+      "codename": "change_expensesignature"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 219,
+    "fields": {
+      "name": "Can delete Skattmästarens signatur",
+      "content_type": 55,
+      "codename": "delete_expensesignature"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 220,
+    "fields": {
+      "name": "Can view Skattmästarens signatur",
+      "content_type": 55,
+      "codename": "view_expensesignature"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 221,
+    "fields": {
+      "name": "Can add OAuth handle-nyckel",
+      "content_type": 57,
+      "codename": "add_oauthtokenhandlekey"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 222,
+    "fields": {
+      "name": "Can change OAuth handle-nyckel",
+      "content_type": 57,
+      "codename": "change_oauthtokenhandlekey"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 223,
+    "fields": {
+      "name": "Can delete OAuth handle-nyckel",
+      "content_type": 57,
+      "codename": "delete_oauthtokenhandlekey"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 224,
+    "fields": {
+      "name": "Can view OAuth handle-nyckel",
+      "content_type": 57,
+      "codename": "view_oauthtokenhandlekey"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 225,
+    "fields": {
+      "name": "Can add personlig agentnyckel",
+      "content_type": 58,
+      "codename": "add_personaltoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 226,
+    "fields": {
+      "name": "Can change personlig agentnyckel",
+      "content_type": 58,
+      "codename": "change_personaltoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 227,
+    "fields": {
+      "name": "Can delete personlig agentnyckel",
+      "content_type": 58,
+      "codename": "delete_personaltoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 228,
+    "fields": {
+      "name": "Can view personlig agentnyckel",
+      "content_type": 58,
+      "codename": "view_personaltoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 229,
+    "fields": {
+      "name": "Can add agentloggpost",
+      "content_type": 56,
+      "codename": "add_agentauditlog"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 230,
+    "fields": {
+      "name": "Can change agentloggpost",
+      "content_type": 56,
+      "codename": "change_agentauditlog"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 231,
+    "fields": {
+      "name": "Can delete agentloggpost",
+      "content_type": 56,
+      "codename": "delete_agentauditlog"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 232,
+    "fields": {
+      "name": "Can view agentloggpost",
+      "content_type": 56,
+      "codename": "view_agentauditlog"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 233,
+    "fields": {
+      "name": "Can add handle-mappning",
+      "content_type": 59,
+      "codename": "add_tokenhandlemapping"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 234,
+    "fields": {
+      "name": "Can change handle-mappning",
+      "content_type": 59,
+      "codename": "change_tokenhandlemapping"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 235,
+    "fields": {
+      "name": "Can delete handle-mappning",
+      "content_type": 59,
+      "codename": "delete_tokenhandlemapping"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 236,
+    "fields": {
+      "name": "Can view handle-mappning",
+      "content_type": 59,
+      "codename": "view_tokenhandlemapping"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 237,
+    "fields": {
+      "name": "Can add log entry",
+      "content_type": 60,
+      "codename": "add_logentry"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 238,
+    "fields": {
+      "name": "Can change log entry",
+      "content_type": 60,
+      "codename": "change_logentry"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 239,
+    "fields": {
+      "name": "Can delete log entry",
+      "content_type": 60,
+      "codename": "delete_logentry"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 240,
+    "fields": {
+      "name": "Can view log entry",
+      "content_type": 60,
+      "codename": "view_logentry"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 241,
+    "fields": {
+      "name": "Can add permission",
+      "content_type": 62,
+      "codename": "add_permission"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 242,
+    "fields": {
+      "name": "Can change permission",
+      "content_type": 62,
+      "codename": "change_permission"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 243,
+    "fields": {
+      "name": "Can delete permission",
+      "content_type": 62,
+      "codename": "delete_permission"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 244,
+    "fields": {
+      "name": "Can view permission",
+      "content_type": 62,
+      "codename": "view_permission"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 245,
+    "fields": {
+      "name": "Can add group",
+      "content_type": 61,
+      "codename": "add_group"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 246,
+    "fields": {
+      "name": "Can change group",
+      "content_type": 61,
+      "codename": "change_group"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 247,
+    "fields": {
+      "name": "Can delete group",
+      "content_type": 61,
+      "codename": "delete_group"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 248,
+    "fields": {
+      "name": "Can view group",
+      "content_type": 61,
+      "codename": "view_group"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 249,
+    "fields": {
+      "name": "Can add content type",
+      "content_type": 63,
+      "codename": "add_contenttype"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 250,
+    "fields": {
+      "name": "Can change content type",
+      "content_type": 63,
+      "codename": "change_contenttype"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 251,
+    "fields": {
+      "name": "Can delete content type",
+      "content_type": 63,
+      "codename": "delete_contenttype"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 252,
+    "fields": {
+      "name": "Can view content type",
+      "content_type": 63,
+      "codename": "view_contenttype"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 253,
+    "fields": {
+      "name": "Can add session",
+      "content_type": 64,
+      "codename": "add_session"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 254,
+    "fields": {
+      "name": "Can change session",
+      "content_type": 64,
+      "codename": "change_session"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 255,
+    "fields": {
+      "name": "Can delete session",
+      "content_type": 64,
+      "codename": "delete_session"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 256,
+    "fields": {
+      "name": "Can view session",
+      "content_type": 64,
+      "codename": "view_session"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 257,
+    "fields": {
+      "name": "Can add static device",
+      "content_type": 65,
+      "codename": "add_staticdevice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 258,
+    "fields": {
+      "name": "Can change static device",
+      "content_type": 65,
+      "codename": "change_staticdevice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 259,
+    "fields": {
+      "name": "Can delete static device",
+      "content_type": 65,
+      "codename": "delete_staticdevice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 260,
+    "fields": {
+      "name": "Can view static device",
+      "content_type": 65,
+      "codename": "view_staticdevice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 261,
+    "fields": {
+      "name": "Can add static token",
+      "content_type": 66,
+      "codename": "add_statictoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 262,
+    "fields": {
+      "name": "Can change static token",
+      "content_type": 66,
+      "codename": "change_statictoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 263,
+    "fields": {
+      "name": "Can delete static token",
+      "content_type": 66,
+      "codename": "delete_statictoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 264,
+    "fields": {
+      "name": "Can view static token",
+      "content_type": 66,
+      "codename": "view_statictoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 265,
+    "fields": {
+      "name": "Can add TOTP device",
+      "content_type": 67,
+      "codename": "add_totpdevice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 266,
+    "fields": {
+      "name": "Can change TOTP device",
+      "content_type": 67,
+      "codename": "change_totpdevice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 267,
+    "fields": {
+      "name": "Can delete TOTP device",
+      "content_type": 67,
+      "codename": "delete_totpdevice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 268,
+    "fields": {
+      "name": "Can view TOTP device",
+      "content_type": 67,
+      "codename": "view_totpdevice"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 269,
+    "fields": {
+      "name": "Can add WebAuthn credential",
+      "content_type": 69,
+      "codename": "add_webauthncredential"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 270,
+    "fields": {
+      "name": "Can change WebAuthn credential",
+      "content_type": 69,
+      "codename": "change_webauthncredential"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 271,
+    "fields": {
+      "name": "Can delete WebAuthn credential",
+      "content_type": 69,
+      "codename": "delete_webauthncredential"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 272,
+    "fields": {
+      "name": "Can view WebAuthn credential",
+      "content_type": 69,
+      "codename": "view_webauthncredential"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 273,
+    "fields": {
+      "name": "Can add WebAuthn attestation",
+      "content_type": 68,
+      "codename": "add_webauthnattestation"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 274,
+    "fields": {
+      "name": "Can change WebAuthn attestation",
+      "content_type": 68,
+      "codename": "change_webauthnattestation"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 275,
+    "fields": {
+      "name": "Can delete WebAuthn attestation",
+      "content_type": 68,
+      "codename": "delete_webauthnattestation"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 276,
+    "fields": {
+      "name": "Can view WebAuthn attestation",
+      "content_type": 68,
+      "codename": "view_webauthnattestation"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 277,
+    "fields": {
+      "name": "Can add WebAuthn user handle",
+      "content_type": 70,
+      "codename": "add_webauthnuserhandle"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 278,
+    "fields": {
+      "name": "Can change WebAuthn user handle",
+      "content_type": 70,
+      "codename": "change_webauthnuserhandle"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 279,
+    "fields": {
+      "name": "Can delete WebAuthn user handle",
+      "content_type": 70,
+      "codename": "delete_webauthnuserhandle"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 280,
+    "fields": {
+      "name": "Can view WebAuthn user handle",
+      "content_type": 70,
+      "codename": "view_webauthnuserhandle"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 281,
+    "fields": {
+      "name": "Can add application",
+      "content_type": 72,
+      "codename": "add_application"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 282,
+    "fields": {
+      "name": "Can change application",
+      "content_type": 72,
+      "codename": "change_application"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 283,
+    "fields": {
+      "name": "Can delete application",
+      "content_type": 72,
+      "codename": "delete_application"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 284,
+    "fields": {
+      "name": "Can view application",
+      "content_type": 72,
+      "codename": "view_application"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 285,
+    "fields": {
+      "name": "Can add access token",
+      "content_type": 71,
+      "codename": "add_accesstoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 286,
+    "fields": {
+      "name": "Can change access token",
+      "content_type": 71,
+      "codename": "change_accesstoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 287,
+    "fields": {
+      "name": "Can delete access token",
+      "content_type": 71,
+      "codename": "delete_accesstoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 288,
+    "fields": {
+      "name": "Can view access token",
+      "content_type": 71,
+      "codename": "view_accesstoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 289,
+    "fields": {
+      "name": "Can add grant",
+      "content_type": 74,
+      "codename": "add_grant"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 290,
+    "fields": {
+      "name": "Can change grant",
+      "content_type": 74,
+      "codename": "change_grant"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 291,
+    "fields": {
+      "name": "Can delete grant",
+      "content_type": 74,
+      "codename": "delete_grant"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 292,
+    "fields": {
+      "name": "Can view grant",
+      "content_type": 74,
+      "codename": "view_grant"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 293,
+    "fields": {
+      "name": "Can add refresh token",
+      "content_type": 76,
+      "codename": "add_refreshtoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 294,
+    "fields": {
+      "name": "Can change refresh token",
+      "content_type": 76,
+      "codename": "change_refreshtoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 295,
+    "fields": {
+      "name": "Can delete refresh token",
+      "content_type": 76,
+      "codename": "delete_refreshtoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 296,
+    "fields": {
+      "name": "Can view refresh token",
+      "content_type": 76,
+      "codename": "view_refreshtoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 297,
+    "fields": {
+      "name": "Can add id token",
+      "content_type": 75,
+      "codename": "add_idtoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 298,
+    "fields": {
+      "name": "Can change id token",
+      "content_type": 75,
+      "codename": "change_idtoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 299,
+    "fields": {
+      "name": "Can delete id token",
+      "content_type": 75,
+      "codename": "delete_idtoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 300,
+    "fields": {
+      "name": "Can view id token",
+      "content_type": 75,
+      "codename": "view_idtoken"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 301,
+    "fields": {
+      "name": "Can add device grant",
+      "content_type": 73,
+      "codename": "add_devicegrant"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 302,
+    "fields": {
+      "name": "Can change device grant",
+      "content_type": 73,
+      "codename": "change_devicegrant"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 303,
+    "fields": {
+      "name": "Can delete device grant",
+      "content_type": 73,
+      "codename": "delete_devicegrant"
+    }
+  },
+  {
+    "model": "auth.permission",
+    "pk": 304,
+    "fields": {
+      "name": "Can view device grant",
+      "content_type": 73,
+      "codename": "view_devicegrant"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 1,
+    "fields": {
+      "app_label": "archive",
+      "model": "collection"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 2,
+    "fields": {
+      "app_label": "archive",
+      "model": "documentcollection"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 3,
+    "fields": {
+      "app_label": "archive",
+      "model": "publiccollection"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 4,
+    "fields": {
+      "app_label": "members",
+      "model": "member"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 5,
+    "fields": {
+      "app_label": "members",
+      "model": "membershiptype"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 6,
+    "fields": {
+      "app_label": "members",
+      "model": "subscription"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 7,
+    "fields": {
+      "app_label": "members",
+      "model": "subscriptionpayment"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 8,
+    "fields": {
+      "app_label": "functionaries",
+      "model": "functionary"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 9,
+    "fields": {
+      "app_label": "functionaries",
+      "model": "functionaryrole"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 10,
+    "fields": {
+      "app_label": "news",
+      "model": "category"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 11,
+    "fields": {
+      "app_label": "news",
+      "model": "post"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 12,
+    "fields": {
+      "app_label": "gallery",
+      "model": "album"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 13,
+    "fields": {
+      "app_label": "gallery",
+      "model": "photo"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 14,
+    "fields": {
+      "app_label": "exambank",
+      "model": "examarchive"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 15,
+    "fields": {
+      "app_label": "exambank",
+      "model": "exambankaccesssettings"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 16,
+    "fields": {
+      "app_label": "exambank",
+      "model": "examfile"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 17,
+    "fields": {
+      "app_label": "archive",
+      "model": "document"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 18,
+    "fields": {
+      "app_label": "archive",
+      "model": "publicfile"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 19,
+    "fields": {
+      "app_label": "events",
+      "model": "event"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 20,
+    "fields": {
+      "app_label": "events",
+      "model": "eventattendees"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 21,
+    "fields": {
+      "app_label": "events",
+      "model": "eventregistrationform"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 22,
+    "fields": {
+      "app_label": "polls",
+      "model": "choice"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 23,
+    "fields": {
+      "app_label": "polls",
+      "model": "question"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 24,
+    "fields": {
+      "app_label": "polls",
+      "model": "vote"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 25,
+    "fields": {
+      "app_label": "ads",
+      "model": "adurl"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 26,
+    "fields": {
+      "app_label": "instagram",
+      "model": "igurl"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 27,
+    "fields": {
+      "app_label": "harassment",
+      "model": "harassment"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 28,
+    "fields": {
+      "app_label": "harassment",
+      "model": "harassmentemailrecipient"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 29,
+    "fields": {
+      "app_label": "staticpages",
+      "model": "staticpage"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 30,
+    "fields": {
+      "app_label": "staticpages",
+      "model": "staticpagenav"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 31,
+    "fields": {
+      "app_label": "staticpages",
+      "model": "staticurl"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 32,
+    "fields": {
+      "app_label": "feedback",
+      "model": "feedbackemailrecipient"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 33,
+    "fields": {
+      "app_label": "feedback",
+      "model": "feedbackformsettings"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 34,
+    "fields": {
+      "app_label": "feedback",
+      "model": "feedbacksubmission"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 35,
+    "fields": {
+      "app_label": "ctf",
+      "model": "ctf"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 36,
+    "fields": {
+      "app_label": "ctf",
+      "model": "flag"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 37,
+    "fields": {
+      "app_label": "ctf",
+      "model": "guess"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 38,
+    "fields": {
+      "app_label": "ctf",
+      "model": "postmortem"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 39,
+    "fields": {
+      "app_label": "publications",
+      "model": "pdffile"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 40,
+    "fields": {
+      "app_label": "publications",
+      "model": "publicationcollection"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 41,
+    "fields": {
+      "app_label": "alumni",
+      "model": "alumniemailrecipient"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 42,
+    "fields": {
+      "app_label": "alumni",
+      "model": "alumniupdatetoken"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 43,
+    "fields": {
+      "app_label": "billing",
+      "model": "eventbillingconfiguration"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 44,
+    "fields": {
+      "app_label": "billing",
+      "model": "eventinvoice"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 45,
+    "fields": {
+      "app_label": "attendance",
+      "model": "attendancechange"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 46,
+    "fields": {
+      "app_label": "attendance",
+      "model": "attendanceevent"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 47,
+    "fields": {
+      "app_label": "attendance",
+      "model": "attendancepoll"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 48,
+    "fields": {
+      "app_label": "attendance",
+      "model": "nonmemberattendee"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 49,
+    "fields": {
+      "app_label": "booking",
+      "model": "booking"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 50,
+    "fields": {
+      "app_label": "booking",
+      "model": "bookingsettings"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 51,
+    "fields": {
+      "app_label": "booking",
+      "model": "closure"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 52,
+    "fields": {
+      "app_label": "booking",
+      "model": "room"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 53,
+    "fields": {
+      "app_label": "expenses",
+      "model": "expenseclaim"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 54,
+    "fields": {
+      "app_label": "expenses",
+      "model": "expensereceipt"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 55,
+    "fields": {
+      "app_label": "expenses",
+      "model": "expensesignature"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 56,
+    "fields": {
+      "app_label": "agentaccess",
+      "model": "agentauditlog"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 57,
+    "fields": {
+      "app_label": "agentaccess",
+      "model": "oauthtokenhandlekey"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 58,
+    "fields": {
+      "app_label": "agentaccess",
+      "model": "personaltoken"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 59,
+    "fields": {
+      "app_label": "agentaccess",
+      "model": "tokenhandlemapping"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 60,
+    "fields": {
+      "app_label": "admin",
+      "model": "logentry"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 61,
+    "fields": {
+      "app_label": "auth",
+      "model": "group"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 62,
+    "fields": {
+      "app_label": "auth",
+      "model": "permission"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 63,
+    "fields": {
+      "app_label": "contenttypes",
+      "model": "contenttype"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 64,
+    "fields": {
+      "app_label": "sessions",
+      "model": "session"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 65,
+    "fields": {
+      "app_label": "otp_static",
+      "model": "staticdevice"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 66,
+    "fields": {
+      "app_label": "otp_static",
+      "model": "statictoken"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 67,
+    "fields": {
+      "app_label": "otp_totp",
+      "model": "totpdevice"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 68,
+    "fields": {
+      "app_label": "django_otp_webauthn",
+      "model": "webauthnattestation"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 69,
+    "fields": {
+      "app_label": "django_otp_webauthn",
+      "model": "webauthncredential"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 70,
+    "fields": {
+      "app_label": "django_otp_webauthn",
+      "model": "webauthnuserhandle"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 71,
+    "fields": {
+      "app_label": "oauth2_provider",
+      "model": "accesstoken"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 72,
+    "fields": {
+      "app_label": "oauth2_provider",
+      "model": "application"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 73,
+    "fields": {
+      "app_label": "oauth2_provider",
+      "model": "devicegrant"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 74,
+    "fields": {
+      "app_label": "oauth2_provider",
+      "model": "grant"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 75,
+    "fields": {
+      "app_label": "oauth2_provider",
+      "model": "idtoken"
+    }
+  },
+  {
+    "model": "contenttypes.contenttype",
+    "pk": 76,
+    "fields": {
+      "app_label": "oauth2_provider",
+      "model": "refreshtoken"
+    }
+  },
+  {
+    "model": "members.membershiptype",
+    "pk": 6,
+    "fields": {
+      "name": "Parity Ordinary",
+      "description": "",
+      "permission_profile": 2
+    }
+  },
+  {
+    "model": "members.subscription",
+    "pk": 2,
+    "fields": {
+      "name": "Parity Annual",
+      "does_expire": true,
+      "renewal_scale": "year",
+      "renewal_period": 1,
+      "price": "15.00"
+    }
+  },
+  {
+    "model": "members.member",
+    "pk": 2,
+    "fields": {
+      "password": "pbkdf2_sha256$1500000$BWioDLOpfkEbKEWv9M63sP$bUjjT59UEtY+7p+ieZKckP0sLmHXLOAf63vTN7FtjX8=",
+      "last_login": null,
+      "is_superuser": false,
+      "username": "parity-seed",
+      "email": "parity-seed@example.test",
+      "first_name": "Parity",
+      "last_name": "Seed",
+      "phone": "",
+      "address": "",
+      "zip_code": "",
+      "city": "",
+      "country": "Finland",
+      "membership_type": 6,
+      "year_of_admission": 2024,
+      "archive_access_eligible": false,
+      "github_id": null,
+      "is_active": true,
+      "groups": [2],
+      "user_permissions": []
+    }
+  },
+  {
+    "model": "members.subscriptionpayment",
+    "pk": 2,
+    "fields": {
+      "member": 2,
+      "subscription": 2,
+      "date_paid": "2026-09-01",
+      "date_expires": "2027-09-01",
+      "amount_paid": "12.35"
+    }
+  },
+  {
+    "model": "polls.question",
+    "pk": 3,
+    "fields": {
+      "question_text": "Restricted parity question",
+      "question_text_sv": "Restricted parity question",
+      "question_text_en": null,
+      "question_text_fi": null,
+      "pub_date": "2026-12-13T10:32:00.044Z",
+      "published_time": "2026-01-01T00:00:00Z",
+      "show_results": false,
+      "end_vote": false,
+      "multiple_choice": false,
+      "required_multiple_choices": null,
+      "voting_options": 3
+    }
+  },
+  {
+    "model": "polls.question",
+    "pk": 4,
+    "fields": {
+      "question_text": "Public parity question",
+      "question_text_sv": "Public parity question",
+      "question_text_en": null,
+      "question_text_fi": null,
+      "pub_date": "2026-12-13T10:32:00.049Z",
+      "published_time": "2026-01-01T00:00:00Z",
+      "show_results": false,
+      "end_vote": false,
+      "multiple_choice": false,
+      "required_multiple_choices": null,
+      "voting_options": 1
+    }
+  },
+  {
+    "model": "polls.choice",
+    "pk": 3,
+    "fields": {
+      "question": 3,
+      "choice_text": "Yes",
+      "choice_text_sv": "Yes",
+      "choice_text_en": null,
+      "choice_text_fi": null,
+      "votes": 7
+    }
+  },
+  {
+    "model": "polls.choice",
+    "pk": 4,
+    "fields": {
+      "question": 4,
+      "choice_text": "Maybe",
+      "choice_text_sv": "Maybe",
+      "choice_text_en": null,
+      "choice_text_fi": null,
+      "votes": 2
+    }
+  },
+  {
+    "model": "polls.vote",
+    "pk": 3,
+    "fields": {
+      "question": 3,
+      "user": 2,
+      "voted_at": "2026-12-13T10:32:00.047Z"
+    }
+  },
+  {
+    "model": "polls.vote",
+    "pk": 4,
+    "fields": {
+      "question": 4,
+      "user": 2,
+      "voted_at": "2026-12-13T10:32:00.051Z"
+    }
+  },
+  {
+    "model": "booking.bookingsettings",
+    "pk": 1,
+    "fields": {
+      "code_instructions": "Ask the board for the local test code."
+    }
+  },
+  {
+    "model": "booking.room",
+    "pk": 1,
+    "fields": {
+      "name": "Parity rehearsal room",
+      "description": "Local migration rehearsal",
+      "code_generation": 1,
+      "rotated_at": null,
+      "bookable_from": null,
+      "bookable_until": null
+    }
+  }
+]

@@ -1,0 +1,125 @@
+name: Deploy Association
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deployment environment (GitHub Environment name)"
+        required: true
+        type: choice
+        options:
+          - qa
+          - date
+          - kk
+          - biocum
+          - hf
+          - impuls
+          - pulterit
+          - sf
+      dry_run:
+        description: "Validate config and build without applying migrations or deploying"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compile Paraglide messages
+        run: pnpm i18n:compile
+
+      - name: Build application
+        run: pnpm build
+
+      - name: Generate and validate target Wrangler config
+        env:
+          WORKER_NAME: ${{ vars.WORKER_NAME }}
+          ASSOCIATION_ID: ${{ vars.ASSOCIATION_ID }}
+          ENABLE_LANGUAGE_FEATURES: ${{ vars.ENABLE_LANGUAGE_FEATURES }}
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          BETTER_AUTH_URL: ${{ vars.BETTER_AUTH_URL }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+          D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          KV_NAMESPACE_ID: ${{ secrets.KV_NAMESPACE_ID }}
+          QUEUE_NAME: ${{ vars.QUEUE_NAME }}
+          DEAD_LETTER_QUEUE_NAME: ${{ vars.DEAD_LETTER_QUEUE_NAME }}
+          CRON_TRIGGERS: ${{ vars.CRON_TRIGGERS }}
+          B2_ENDPOINT_URL: ${{ vars.B2_ENDPOINT_URL }}
+          B2_REGION: ${{ vars.B2_REGION }}
+          B2_PUBLIC_BUCKET: ${{ vars.B2_PUBLIC_BUCKET }}
+          B2_PRIVATE_BUCKET: ${{ vars.B2_PRIVATE_BUCKET }}
+          B2_PUBLIC_PREFIX: ${{ vars.B2_PUBLIC_PREFIX }}
+          B2_PRIVATE_PREFIX: ${{ vars.B2_PRIVATE_PREFIX }}
+          B2_PUBLIC_CUSTOM_DOMAIN: ${{ vars.B2_PUBLIC_CUSTOM_DOMAIN }}
+          B2_PRIVATE_CUSTOM_DOMAIN: ${{ vars.B2_PRIVATE_CUSTOM_DOMAIN }}
+        run: node scripts/build-deploy-config.mjs --out dist/server/wrangler.deploy.json
+
+      - name: Apply D1 migrations
+        if: ${{ !inputs.dry_run }}
+        env:
+          CI: "true"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm wrangler d1 migrations apply DB --remote -c dist/server/wrangler.deploy.json
+
+      - name: Sync permission catalogue
+        if: ${{ !inputs.dry_run }}
+        env:
+          CI: "true"
+          ASSOCIATION_ID: ${{ vars.ASSOCIATION_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm permissions:sync -- --association "${ASSOCIATION_ID}" --out /tmp/permissions-sync.sql
+          pnpm wrangler d1 execute DB --remote --yes --file /tmp/permissions-sync.sql -c dist/server/wrangler.deploy.json
+
+      - name: Deploy Worker
+        if: ${{ !inputs.dry_run }}
+        env:
+          CI: "true"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm wrangler deploy -c dist/server/wrangler.deploy.json
+
+      - name: Post-deploy health smoke check
+        if: ${{ !inputs.dry_run && vars.PUBLIC_SITE_URL != '' }}
+        env:
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          ASSOCIATION_ID: ${{ vars.ASSOCIATION_ID }}
+        run: |
+          BASE_URL="${PUBLIC_SITE_URL%/}"
+          for attempt in 1 2 3 4 5; do
+            BODY="$(curl -fsS --max-time 15 "${BASE_URL}/api/v1/health" 2>/dev/null || true)"
+            if echo "${BODY}" | grep -q "\"association\":\"${ASSOCIATION_ID}\""; then
+              echo "Health check passed on attempt ${attempt}: ${BODY}"
+              curl -fsS --max-time 15 -o /dev/null "${BASE_URL}/robots.txt"
+              curl -fsS --max-time 15 -o /dev/null "${BASE_URL}/sitemap.xml"
+              exit 0
+            fi
+            echo "Attempt ${attempt} waiting for ${BASE_URL}/api/v1/health..."
+            sleep 4
+          done
+          echo "Health check failed for ${BASE_URL}/api/v1/health (expected association=${ASSOCIATION_ID})"
+          exit 1

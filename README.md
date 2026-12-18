@@ -1,0 +1,142 @@
+# DaTe Platform
+
+DaTe Platform is a multi-association student organization web platform built on Cloudflare Workers. It powers public websites, member management, high-concurrency event registration, archives, and board administration for [Datateknologerna vid Åbo Akademi rf](https://datateknologerna.org) and six partner student associations in Turku, Finland, all deployed from a single codebase.
+
+## Multi-association architecture
+
+Each association runs as its own isolated Cloudflare Worker with a dedicated EU-jurisdiction D1 database, KV namespace, Queue, Backblaze B2 storage buckets, and an external association configuration (`config.json` + static branding `assets/`) validated against [`associations/schema.ts`](./associations/schema.ts).
+
+The repository itself ships only the schema, reusable homepage/hero presets, and one generic built-in `default` demo association ([`associations/default.ts`](./associations/default.ts)). Real association configs, logos, favicons, and hero artwork live outside this repository (for example in an infrastructure repo) and are staged into the built Worker bundle at deploy time with `scripts/build-deploy-config.mjs`.
+
+## What it includes
+
+- Public site and CMS: multilingual news, static pages, configurable navigation, sponsor banners, campus lunch menus, RSS/Atom news feeds, and iCalendar event feeds.
+- Members and authentication: email and username sign-in, optional GitHub OAuth, TOTP 2FA with backup codes, WebAuthn passkeys, membership types and subscriptions, GDPR export and erasure, and zero-reset password verification for accounts migrated from Django.
+- Events and burst registration: custom registration forms, passcodes, Avec links, waitlists, Finnish 7-3-1 billing reference numbers, and per-event Durable Object slot coordination with live WebSocket updates.
+- Media and archives: photo galleries, private and public document archives, exam banks, PDF publications, and polls, backed by direct presigned Backblaze B2 uploads.
+- Association modules: feature-flagged room booking, five-stage expense claims with PDF signatures, meeting attendance tracking, CTF competitions, alumni directory sync (Google Sheets), feedback and harassment reporting, Instagram embeds, Klotterplanket, and Lucia voting.
+- Board admin and agent access: database-backed staff groups, a typed permission catalogue with audit logging, a localized `/admin` interface, a REST API under `/api/v1/*`, and scoped OAuth 2.1 / MCP endpoints for staff tooling.
+
+## Stack
+
+| Layer | Technology |
+|---|---|
+| Full-stack framework | React 19 + TanStack Start (`@cloudflare/vite-plugin`) |
+| External HTTP API | Hono (`/api/v1/*`, `/api/auth/*`) |
+| Database and ORM | Cloudflare D1 (EU jurisdiction, per association) + Drizzle ORM |
+| Authentication | Better Auth (Drizzle adapter, 2FA, passkeys, Django `pbkdf2_sha256` migration) |
+| Burst coordination | Cloudflare Durable Objects (`EventRegistrationRoom` with SQLite and Hibernatable WebSockets) |
+| Async jobs | Cloudflare Queues + Cron Triggers |
+| Media and caching | Backblaze B2 (S3v4 via `aws4fetch`) + Cloudflare Workers Caching + KV |
+| Admin UI | shadcn/ui + TanStack Table |
+| Translations | Paraglide JS (`sv`, `en`, `fi`) + localized D1 columns |
+| Testing and linting | Vitest + `@cloudflare/vitest-plugin` + Playwright + Biome + TypeScript |
+
+## Quick start
+
+Requirements: Node.js 22+ and pnpm 10+.
+
+```bash
+cp .dev.vars.example .dev.vars
+pnpm install
+pnpm i18n:compile
+pnpm db:migrate:local
+pnpm dev
+```
+
+Open:
+
+- `http://localhost:5173` for the public site
+- `http://localhost:5173/admin` for the board dashboard
+- `http://localhost:5173/api/v1/health` for the Hono API health check
+
+To create a local superuser account for `/admin`:
+
+```bash
+pnpm createsuperuser
+```
+
+To run against an external association config locally, set `ASSOCIATION_CONFIG_PATH` (a single `config.json`) or `ASSOCIATIONS_DIR` (a directory of `<id>/config.json` + `<id>/assets/`) in `.dev.vars` or your shell before starting `pnpm dev`. When `ASSOCIATIONS_DIR` is set, you can preview any loaded association on localhost with `/?assoc=<id>`.
+
+## Repository layout
+
+```text
+associations/   Typed AssociationConfigSchema, homepage presets, external loader, and built-in default demo config
+deploy/         Example deployment target config (deploy/target.example.json)
+messages/       Paraglide UI translation catalogues (sv, en, fi)
+migrations/     Drizzle-generated Cloudflare D1 SQL migrations
+public/         Shared static headers and public assets (per-association branding is staged at deploy time into /branding/)
+scripts/        Deployment config builder, Django -> D1 migration tools, permission sync, superuser CLI
+specs/          Feature contracts, security map, performance budgets, and cutover runbook
+src/
+  api/          External Hono HTTP routes (/api/v1/*, /api/auth/*, /mcp)
+  components/   Shared UI, public layout, and admin primitives
+  features/     Vertical feature slices (schema, validation, service, server-fns, DO, UI)
+  platform/     Shared infrastructure (auth, database, permissions, storage, cache, jobs, security, i18n)
+  routes/       TanStack Router file-based public and admin routes
+tests/          Unit, parity, Workers runtime (D1 + DO + Hono), and Playwright E2E suites
+```
+
+## Verification and testing
+
+Run the full CI-equivalent check locally:
+
+```bash
+pnpm verify
+```
+
+`pnpm verify` compiles Paraglide messages, checks Wrangler types and the generated route tree for drift, runs TypeScript, Biome lint and formatting, unit and parity tests, Workers runtime tests, and the production build.
+
+Individual commands:
+
+```bash
+pnpm typecheck         # Strict TypeScript check
+pnpm lint              # Biome lint and format check
+pnpm test              # Unit and parity tests (Vitest)
+pnpm test:workers      # Real Workers runtime tests (D1, Durable Objects, Hono)
+pnpm test:e2e          # Playwright browser suite
+pnpm build             # Production client + Workers SSR build
+```
+
+Workers tests reuse up to two local runtimes; each test file starts with empty bindings and seeds its own fixtures. Use `pnpm test:workers --isolate` when debugging shared state.
+
+In GitHub Actions (`.github/workflows/ci.yml`), pushes to `main` run the core verification suite, and pull requests touching frontend, associations, translations, workflows, dependencies, or build configuration also run the public Playwright suite. Manual runs under Actions > CI > Run workflow support `parity` (desktop and mobile checks across all seven associations) and `full` (complete Playwright suite).
+
+## Multi-association deployment
+
+`wrangler.jsonc` defines the base local topology and bindings. Production and staging targets are generated from the built Vite bundle (`dist/server/wrangler.json`) using `scripts/build-deploy-config.mjs` and an external target JSON modeled on [`deploy/target.example.json`](./deploy/target.example.json) (or GitHub Environment variables/secrets in `.github/workflows/deploy.yml`).
+
+When a target specifies `associationConfig` (a JSON file matching `AssociationConfigSchema`) and `assetsDir` (logos, favicons, `hero.svg`, seasonal artwork, PDF marks), `build-deploy-config.mjs` stages only that association's assets into Cloudflare Workers Static Assets (`dist/client/branding/`) and writes `dist/server/association-bundle.mjs` without rebuilding the application:
+
+```bash
+pnpm i18n:compile
+pnpm build
+node scripts/build-deploy-config.mjs --config <path/to/target.json> --out dist/server/wrangler.deploy.json
+pnpm wrangler d1 migrations apply DB --remote -c dist/server/wrangler.deploy.json
+pnpm wrangler deploy -c dist/server/wrangler.deploy.json
+```
+
+See [`specs/cutover-runbook.md`](./specs/cutover-runbook.md) for provisioning Cloudflare D1, KV, Queues, Turnstile, Email Sending, Backblaze B2 keys, Worker secrets, and DNS cutover.
+
+## Migrating from `date-website`
+
+The repeatable Django to Cloudflare D1 import pipeline lives in [`scripts/migrate-from-django/`](./scripts/migrate-from-django/README.md) and is specified in [`specs/data-migration.md`](./specs/data-migration.md). It preserves member accounts, Django `pbkdf2_sha256` password hashes (upgraded lazily to scrypt on first sign-in), TOTP 2FA secrets, backup codes, passkeys, events, attendees, galleries, archives, publications, polls, and billing records.
+
+## Documentation
+
+- [`CONTRIBUTING.md`](./CONTRIBUTING.md): Branching, pull requests, and commit conventions
+- [`SECURITY.md`](./SECURITY.md): Reporting security issues
+- [`AGENTS.md`](./AGENTS.md): Architecture rules and Cloudflare Workers / D1 constraints for coding agents
+- [`specs/parity-status.md`](./specs/parity-status.md): Feature parity matrix and links to all domain contracts
+- [`specs/permissions-and-security-map.md`](./specs/permissions-and-security-map.md): Authorization model and security controls
+- [`specs/performance.md`](./specs/performance.md): Performance budgets, D1 query rules, and cache invalidation
+
+## History and credits
+
+DaTe Platform is a rewrite of [`date-website`](https://github.com/Datateknologerna-vid-Abo-Akademi/date-website) (the original Django, PostgreSQL, and Kubernetes codebase) on Cloudflare Workers, built to serve multiple student associations from one repository.
+
+Because this repository starts with a clean git history, individual commits from the legacy project do not appear here. Credit for the original features, workflows, and association customizations belongs to the people who designed, built, and maintained them in [`date-website`](https://github.com/Datateknologerna-vid-Abo-Akademi/date-website). See the [`date-website` contributors](https://github.com/Datateknologerna-vid-Abo-Akademi/date-website/graphs/contributors) and commit history for the full record of original authorship.
+
+## License
+
+Source code in this repository is licensed under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). See [`LICENSE`](./LICENSE) and [`LICENSE-NOTICE.md`](./LICENSE-NOTICE.md).

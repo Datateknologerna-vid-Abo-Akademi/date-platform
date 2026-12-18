@@ -1,0 +1,86 @@
+import { z } from "zod";
+
+const HttpOriginUrlSchema = z
+  .string()
+  .url()
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "https:" || parsed.protocol === "http:";
+    } catch {
+      return false;
+    }
+  }, "Origin URL must use http or https.");
+
+export const SendEmailJobSchema = z.object({
+  type: z.literal("email.send"),
+  to: z.string().email(),
+  subject: z.string().min(1),
+  textBody: z.string(),
+  htmlBody: z.string().optional(),
+  calendar: z
+    .object({ bookingId: z.string().regex(/^[a-zA-Z0-9_-]+$/), content: z.string().min(1) })
+    .optional(),
+  locale: z.enum(["sv", "en", "fi"]).default("sv"),
+});
+
+export const EventManagementLinkJobSchema = z.object({
+  type: z.literal("event.send_management_link"),
+  eventId: z.string(),
+  eventSlug: z.string(),
+  email: z.string().email(),
+  originUrl: HttpOriginUrlSchema,
+  locale: z.enum(["sv", "en", "fi"]).default("sv"),
+});
+
+export const EventBillingJobSchema = z.object({
+  type: z.literal("billing.create_event_invoice"),
+  eventId: z.string(),
+  attendeeId: z.string(),
+  locale: z.enum(["sv", "en", "fi"]).default("sv"),
+});
+
+export const AlumniSyncJobSchema = z.object({
+  type: z.literal("alumni.sync_sheet"),
+  alumniRecordId: z.string(),
+});
+
+export const AlumniUpdateTokenJobSchema = z.object({
+  type: z.literal("alumni.send_update_token"),
+  token: z.string().min(1),
+  email: z.string().email(),
+  locale: z.enum(["sv", "en", "fi"]).default("sv"),
+});
+
+export const BookingConfirmationJobSchema = z.object({
+  type: z.literal("booking.confirmation"),
+  bookingId: z.string(),
+  roomName: z.string(),
+  bookerEmail: z.string().email(),
+  title: z.string(),
+  purpose: z.string().optional(),
+  startsAtIso: z.string(),
+  endsAtIso: z.string(),
+  cancelCode: z.string().optional(),
+  isMemberBooking: z.boolean().optional(),
+  locale: z.enum(["sv", "en", "fi"]).default("sv"),
+  icsContent: z.string(),
+});
+
+export const ExpenseBoardNotificationJobSchema = z.object({
+  type: z.literal("expense.notify_board"),
+  claimId: z.string().min(1),
+  originUrl: HttpOriginUrlSchema.optional(),
+});
+
+export const PlatformJobSchema = z.discriminatedUnion("type", [
+  SendEmailJobSchema,
+  EventManagementLinkJobSchema,
+  EventBillingJobSchema,
+  AlumniSyncJobSchema,
+  AlumniUpdateTokenJobSchema,
+  BookingConfirmationJobSchema,
+  ExpenseBoardNotificationJobSchema,
+]);
+
+export type PlatformJob = z.infer<typeof PlatformJobSchema>;

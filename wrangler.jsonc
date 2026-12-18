@@ -1,0 +1,88 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Base Cloudflare Worker topology for local development, tests, and typegen.
+  // Production/staging association targets (domains, D1/KV IDs, queues, B2 buckets)
+  // are injected at deploy time via `scripts/build-deploy-config.mjs` from
+  // GitHub Environment vars/secrets or a gitignored `deploy/<target>.json` file.
+  "name": "date-platform",
+  "send_email": [{ "name": "EMAIL" }],
+  "main": "./src/server.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "placement": {
+    "mode": "smart"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "cache": {
+    "enabled": true
+  },
+  "vars": {
+    "ASSOCIATION_ID": "default",
+    "ENABLE_LANGUAGE_FEATURES": "true",
+    "PUBLIC_SITE_URL": "http://localhost:5173",
+    "B2_ENDPOINT_URL": "https://s3.eu-central-003.backblazeb2.com",
+    "B2_REGION": "eu-central-003",
+    "B2_PUBLIC_BUCKET": "local-media-public",
+    "B2_PRIVATE_BUCKET": "local-media-private",
+    "B2_PUBLIC_PREFIX": "public",
+    "B2_PRIVATE_PREFIX": "media",
+    "B2_PUBLIC_CUSTOM_DOMAIN": "",
+    "B2_PRIVATE_CUSTOM_DOMAIN": ""
+  },
+  // Provision D1 databases with EU jurisdiction (mutually exclusive with --location):
+  //   wrangler d1 create date-platform-<target> --jurisdiction eu
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "date-platform-local",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "./migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "00000000000000000000000000000001"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "EVENT_ROOM",
+        "class_name": "EventRegistrationRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["EventRegistrationRoom"]
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "JOBS",
+        "queue": "date-platform-local-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "date-platform-local-jobs",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3
+      }
+    ]
+  },
+  "triggers": {
+    "crons": ["0 3 * * *"]
+  }
+}

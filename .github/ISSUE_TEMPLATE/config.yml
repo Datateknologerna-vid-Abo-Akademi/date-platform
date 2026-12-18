@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Project setup guide
+    url: https://github.com/Datateknologerna-vid-Abo-Akademi/date-platform#quick-start
+    about: Local setup, development commands, testing, and deployment notes.
+  - name: Report a security issue
+    url: https://github.com/Datateknologerna-vid-Abo-Akademi/date-platform/blob/main/SECURITY.md
+    about: Please report security vulnerabilities privately rather than opening a public issue.

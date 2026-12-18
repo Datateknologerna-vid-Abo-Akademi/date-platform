@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      browser_suite:
+        description: Browser tests to run
+        type: choice
+        options:
+          - parity
+          - full
+        default: parity
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Compare the PR merge commit to its base parent.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+
+      - name: Select browser coverage
+        id: browser
+        if: github.event_name != 'push'
+        env:
+          REQUESTED_SUITE: ${{ inputs.browser_suite }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "suite=$REQUESTED_SUITE" >> "$GITHUB_OUTPUT"
+          elif ! git diff --quiet --no-renames HEAD^1 HEAD -- \
+            src/routes src/components src/styles src/lib src/platform/i18n src/router.tsx \
+            src/features ':(exclude)src/features/*/service.ts' \
+            ':(exclude)src/features/*/schema.ts' ':(exclude)src/features/*/*.do.ts' \
+            associations messages project.inlang public \
+            tests/e2e .github/workflows playwright.config.ts vite.config.ts \
+            package.json pnpm-lock.yaml wrangler.jsonc; then
+            echo "suite=public" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compile Paraglide messages
+        run: pnpm i18n:compile
+
+      - name: Verify Wrangler types
+        run: |
+          pnpm cf-typegen
+          git diff --exit-code -- worker-configuration.d.ts
+
+      - name: Production Vite + Workers build
+        run: pnpm build
+
+      - name: Verify generated route tree
+        run: git diff --exit-code -- src/routeTree.gen.ts
+
+      - name: Biome lint & format check
+        run: pnpm lint
+
+      - name: TypeScript, unit and parity tests
+        run: |
+          pnpm typecheck &
+          types_pid=$!
+          status=0
+          pnpm test || status=$?
+          wait "$types_pid" || status=$?
+          exit "$status"
+
+      - name: Cloudflare Workers runtime tests (D1 + DO + Hono)
+        run: pnpm test:workers
+
+      - name: Prepare Chromium and local D1
+        if: steps.browser.outputs.suite
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm db:migrate:local
+          pnpm exec wrangler d1 execute DB --local --file tests/e2e/admin-workflows.sql
+
+      # Admin list counts depend on the admin fixtures alone.
+      - name: Run Playwright admin tests
+        if: steps.browser.outputs.suite == 'full'
+        run: |
+          # Only the manual admin tests need local preview credentials.
+          {
+            echo "BETTER_AUTH_URL=http://localhost:5173"
+            echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)"
+            echo "SIGNING_SECRET=$(openssl rand -hex 32)"
+          } > dist/server/.dev.vars
+          pnpm exec playwright test --workers=2 'tests/e2e/admin-'
+
+      - name: Run Playwright tests
+        if: steps.browser.outputs.suite
+        env:
+          SUITE: ${{ steps.browser.outputs.suite }}
+        run: |
+          pnpm exec wrangler d1 execute DB --local --file tests/e2e/public-workflows.sql
+          case "$SUITE" in
+            public)
+              pnpm exec playwright test --workers=2 \
+                tests/e2e/smoke.spec.ts \
+                tests/e2e/login-layout.spec.ts \
+                tests/e2e/language-switch.spec.ts \
+                tests/e2e/public-workflows.spec.ts
+              ;;
+            parity)
+              pnpm exec playwright test --workers=2 \
+                -g "visual parity|responsive parity" tests/e2e/visual-parity.spec.ts
+              ;;
+            full) pnpm exec playwright test --workers=2 'tests/e2e/(?!admin-)' ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Upload deploy bundle artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: date-platform-bundle
+          path: |
+            dist
+            migrations
+            scripts/build-deploy-config.mjs
+            scripts/lib
+            package.json
+            pnpm-lock.yaml
+          retention-days: 7

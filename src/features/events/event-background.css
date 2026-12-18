@@ -1,0 +1,109 @@
+/* Event background image layouts scoped to /events/$slug/.
+   Mirrors legacy Django events/css/background.css:
+   - event-bg--full: viewport-sized fixed cover image clipped to the event wrapper so
+     tall pages and mobile browsers never over-zoom or bleed over the footer.
+   - event-bg--sides: uncropped banner above content on narrow screens, and sticky
+     left/right poster columns flanking the 800px content column on wide viewports. */
+
+.event-bg {
+  position: relative;
+  min-block-size: calc(100dvh - 4rem);
+}
+
+/* Dominant color extracted from the event image, darkened slightly so the
+   posters stand out and bright hues do not glare (matches Django background.css). */
+.event-bg--tinted {
+  background-color: color-mix(in srgb, var(--event-bg-color, transparent) 75%, black);
+}
+
+.event-bg__layer {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0);
+  pointer-events: none;
+}
+
+.event-bg__full {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100dvh;
+  object-fit: cover;
+}
+
+.event-bg__scrim {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0.56));
+}
+
+.event-bg__inner {
+  position: relative;
+  margin-inline: auto;
+  max-inline-size: 50rem;
+  padding: 1.5rem 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .event-bg__inner {
+    padding: 2rem 1.5rem;
+  }
+}
+
+.event-bg__body {
+  position: relative;
+  margin-block-start: 1rem;
+}
+
+.event-bg__side {
+  display: none;
+}
+
+.event-bg__banner {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  max-block-size: 60dvh;
+  margin-block-end: 1rem;
+  border-radius: 0.375rem;
+  object-fit: contain;
+}
+
+@media (min-width: 1200px) {
+  /* Clip horizontally without creating a scroll container, so position: sticky works. */
+  .event-bg--sides {
+    overflow-x: clip;
+  }
+
+  .event-bg--sides .event-bg__banner {
+    display: none;
+  }
+
+  .event-bg--sides .event-bg__side {
+    display: block;
+    position: absolute;
+    inset-block: 0;
+    inline-size: min(50vw - 50%, 90%);
+    pointer-events: none;
+  }
+
+  .event-bg--sides .event-bg__side--left {
+    inset-inline-end: 100%;
+  }
+
+  .event-bg--sides .event-bg__side--right {
+    inset-inline-start: 100%;
+  }
+
+  .event-bg--sides .event-bg__side img {
+    position: sticky;
+    inset-block-start: 5.5rem;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: auto;
+    max-block-size: min(100%, calc(100dvh - 7rem));
+    padding: 1.5rem;
+    object-fit: contain;
+    object-position: center top;
+  }
+}
