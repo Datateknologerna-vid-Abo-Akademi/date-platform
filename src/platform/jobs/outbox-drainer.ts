@@ -117,8 +117,6 @@ export async function drainJobOutbox(
 
     try {
       await enqueueJob(env, parsedJob);
-      await markOutboxEntryDispatched(env, row.id, now);
-      summary.dispatched++;
     } catch (error) {
       const nextAttempts = Number(row.attempts) + 1;
       const errorText = scrubPiiFromAlertText(
@@ -128,6 +126,7 @@ export async function drainJobOutbox(
         await env.DB.prepare(
           `UPDATE job_outbox
            SET status = 'failed',
+               payload_json = '{}',
                attempts = ?,
                last_error = ?,
                updated_at = ?
@@ -171,6 +170,25 @@ export async function drainJobOutbox(
           .run();
         summary.retried++;
       }
+      continue;
+    }
+
+    summary.dispatched++;
+    try {
+      await markOutboxEntryDispatched(env, row.id, now);
+    } catch (markError) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "outbox.cron_mark_dispatched_failed",
+          association: env.ASSOCIATION_ID,
+          outboxId: row.id,
+          jobType: row.job_type,
+          error: scrubPiiFromAlertText(
+            markError instanceof Error ? markError.message : String(markError),
+          ),
+        }),
+      );
     }
   }
 

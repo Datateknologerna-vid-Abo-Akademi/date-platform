@@ -58,6 +58,11 @@ export async function writeExpenseAuditLog(
   }
 }
 
+/**
+ * Builds an `admin_audit_log` insert statement to run immediately after a
+ * conditional UPDATE/DELETE inside the same `env.DB.batch([...])`. Uses SQLite
+ * `changes() > 0` so a lost concurrent race never writes a duplicate audit row.
+ */
 export function buildConditionalExpenseAuditLogStmt(
   env: Pick<PlatformEnv, "DB">,
   params: {
@@ -69,8 +74,6 @@ export function buildConditionalExpenseAuditLogStmt(
     details?: Record<string, unknown>;
     now?: Date;
   },
-  conditionSql: string,
-  conditionBindings: readonly unknown[],
 ): D1PreparedStatement {
   const createdMs = (params.now ?? new Date()).getTime();
   return env.DB.prepare(
@@ -80,7 +83,7 @@ export function buildConditionalExpenseAuditLogStmt(
      SELECT ?,
             CASE WHEN ? IS NOT NULL AND EXISTS (SELECT 1 FROM user WHERE id = ?) THEN ? ELSE NULL END,
             ?, ?, ?, ?, ?, ?
-     WHERE ${conditionSql}`,
+     WHERE changes() > 0`,
   ).bind(
     crypto.randomUUID(),
     params.actorUserId,
@@ -92,7 +95,6 @@ export function buildConditionalExpenseAuditLogStmt(
     params.summary,
     params.details ? JSON.stringify(params.details) : null,
     createdMs,
-    ...conditionBindings,
   );
 }
 
@@ -137,7 +139,10 @@ export async function prepareMemberDecisionEmailOutboxEntry(
         textBody: message.textBody,
         locale: message.locale,
       },
-      { now },
+      {
+        id: `expense:decision:${claim.id}:${claim.status}:${claim.reviewedAt.getTime()}`,
+        now,
+      },
     );
   } catch (error) {
     console.error(

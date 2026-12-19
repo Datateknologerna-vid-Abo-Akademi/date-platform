@@ -383,20 +383,15 @@ export async function signExpenseClaim(
 
   const batchStmts: D1PreparedStatement[] = [
     signUpdateStmt,
-    buildConditionalExpenseAuditLogStmt(
-      env,
-      {
-        actorUserId: treasurerId,
-        action: "expenses.claim.signed",
-        targetType: "expense_claim",
-        targetId: claimId,
-        summary: `Expense claim signed with ${activeSignature.name}`,
-        details: { signatureId, pdfStorageKey: pdfKey },
-        now,
-      },
-      `EXISTS (${signedMatchSql})`,
-      signedMatchBindings,
-    ),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: treasurerId,
+      action: "expenses.claim.signed",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: `Expense claim signed with ${activeSignature.name}`,
+      details: { signatureId, pdfStorageKey: pdfKey },
+      now,
+    }),
   ];
   if (!isLocalPreviewWithoutB2) {
     batchStmts.push(

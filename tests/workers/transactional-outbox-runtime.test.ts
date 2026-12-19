@@ -36,6 +36,7 @@ import { handleQueueBatch, handleScheduledEvent } from "@/platform/jobs/consumer
 import { drainJobOutbox, OUTBOX_MAX_ATTEMPTS, prepareOutboxEntry } from "@/platform/jobs/outbox";
 import { jobOutbox } from "@/platform/jobs/schema";
 import type { PlatformJob } from "@/platform/jobs/types";
+import { adminAuditLog } from "@/platform/permissions/schema";
 
 interface TestEnv extends PlatformEnv {
   TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
@@ -606,6 +607,45 @@ describe("Transactional job outbox and cross-store consistency", () => {
     const [failedRow] = await db.select().from(jobOutbox).where(eq(jobOutbox.id, failingEntry.id));
     expect(failedRow?.status).toBe("failed");
     expect(failedRow?.attempts).toBe(OUTBOX_MAX_ATTEMPTS);
+    expect(failedRow?.payloadJson).toBe("{}");
+
+    // Concurrent identical expense decisions must insert at most 1 audit log and 1 decision email outbox row.
+    const raceClaim = await submitExpenseClaim(brokenEnv, "outbox_submitter", {
+      recipientName: "Race Submitter",
+      description: "Concurrent decision test",
+      amountCents: 990,
+      paymentMethod: "cash",
+      bankAccount: "",
+    });
+    expect(raceClaim.ok).toBe(true);
+    if (!raceClaim.ok) return;
+    const todayIso = now.toISOString().slice(0, 10);
+    const raceDecisions = await Promise.all([
+      decideExpenseClaim(brokenEnv, raceClaim.claimId, "outbox_reviewer", {
+        decision: "approved",
+        decisionDate: todayIso,
+        decisionNote: "Race approval",
+      }),
+      decideExpenseClaim(brokenEnv, raceClaim.claimId, "outbox_reviewer", {
+        decision: "approved",
+        decisionDate: todayIso,
+        decisionNote: "Race approval",
+      }),
+    ]);
+    expect(raceDecisions.filter((res) => res.ok)).toHaveLength(1);
+    expect(raceDecisions.filter((res) => !res.ok && res.code === "not_pending")).toHaveLength(1);
+    const raceAudits = await db
+      .select()
+      .from(adminAuditLog)
+      .where(eq(adminAuditLog.targetId, raceClaim.claimId));
+    expect(raceAudits).toHaveLength(1);
+    const raceOutboxEmails = await db
+      .select()
+      .from(jobOutbox)
+      .where(eq(jobOutbox.jobType, "email.send"));
+    expect(
+      raceOutboxEmails.filter((row) => row.id.startsWith(`expense:decision:${raceClaim.claimId}:`)),
+    ).toHaveLength(1);
 
     // Seed an old dispatched row (> 7 days) and verify daily cron removes it.
     const oldDate = new Date(now.getTime() - 10 * 86_400_000);

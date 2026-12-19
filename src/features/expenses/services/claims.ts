@@ -227,20 +227,15 @@ async function executeExpenseStatusTransition(
 
   const batchStmts: D1PreparedStatement[] = [
     updateStmt,
-    buildConditionalExpenseAuditLogStmt(
-      env,
-      {
-        actorUserId: reviewerId,
-        action: `expenses.claim.${nextStatus}`,
-        targetType: "expense_claim",
-        targetId: existing.id,
-        summary: params.auditSummary,
-        details: params.auditDetails,
-        now,
-      },
-      `EXISTS (${existsMatchSql})`,
-      existsMatchBindings,
-    ),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: reviewerId,
+      action: `expenses.claim.${nextStatus}`,
+      targetType: "expense_claim",
+      targetId: existing.id,
+      summary: params.auditSummary,
+      details: params.auditDetails,
+      now,
+    }),
   ];
   if (decisionEmailEntry) {
     batchStmts.push(
@@ -498,20 +493,15 @@ export async function resetExpenseClaimToPending(
          AND treasurer_signature_date IS NULL
          AND paid_at IS NULL`,
     ).bind(claimId),
-    buildConditionalExpenseAuditLogStmt(
-      env,
-      {
-        actorUserId: actorId,
-        action: "expenses.claim.reset_pending",
-        targetType: "expense_claim",
-        targetId: claimId,
-        summary: "Expense claim reset to pending",
-        details: { previousStatus: existing.status },
-        now,
-      },
-      "EXISTS (SELECT 1 FROM expense_claims WHERE id = ? AND status = 'pending' AND treasurer_signature_date IS NULL AND paid_at IS NULL)",
-      [claimId],
-    ),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: actorId,
+      action: "expenses.claim.reset_pending",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: "Expense claim reset to pending",
+      details: { previousStatus: existing.status },
+      now,
+    }),
   ]);
 
   if (!updateResult?.meta?.changes) {
@@ -640,19 +630,14 @@ export async function deleteExpenseClaimAdmin(
   ).bind(claimId);
   const [deleteResult] = await env.DB.batch([
     deleteClaimStmt,
-    buildConditionalExpenseAuditLogStmt(
-      env,
-      {
-        actorUserId: actorId,
-        action: "expenses.claim.deleted",
-        targetType: "expense_claim",
-        targetId: claimId,
-        summary: `Expense claim deleted (${existing.recipientName}, ${(existing.amountCents / 100).toFixed(2)} EUR)`,
-        now,
-      },
-      "NOT EXISTS (SELECT 1 FROM expense_claims WHERE id = ?)",
-      [claimId],
-    ),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: actorId,
+      action: "expenses.claim.deleted",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: `Expense claim deleted (${existing.recipientName}, ${(existing.amountCents / 100).toFixed(2)} EUR)`,
+      now,
+    }),
   ]);
   if (!deleteResult?.meta?.changes) {
     return { ok: false, code: "signed_claim_locked" };

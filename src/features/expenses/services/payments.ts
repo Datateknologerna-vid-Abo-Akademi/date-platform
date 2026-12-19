@@ -54,20 +54,15 @@ export async function markExpenseClaimPaid(
          AND paid_at IS NULL
          AND (treasurer_signature_date IS NOT NULL OR signed_by_id IS NOT NULL)`,
     ).bind(paidAtMs, claimId),
-    buildConditionalExpenseAuditLogStmt(
-      env,
-      {
-        actorUserId: actorId,
-        action: "expenses.claim.paid",
-        targetType: "expense_claim",
-        targetId: claimId,
-        summary: `Expense claim marked paid (${parsed.data.paidDate})`,
-        details: { paidDate: parsed.data.paidDate },
-        now,
-      },
-      "EXISTS (SELECT 1 FROM expense_claims WHERE id = ? AND paid_at = ?)",
-      [claimId, paidAtMs],
-    ),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: actorId,
+      action: "expenses.claim.paid",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: `Expense claim marked paid (${parsed.data.paidDate})`,
+      details: { paidDate: parsed.data.paidDate },
+      now,
+    }),
   ]);
 
   if (!updateResult?.meta?.changes) {
@@ -137,19 +132,14 @@ export async function unpayExpenseClaim(
        SET paid_at = NULL
        WHERE id = ? AND paid_at IS NOT NULL`,
     ).bind(claimId),
-    buildConditionalExpenseAuditLogStmt(
-      env,
-      {
-        actorUserId: actorId,
-        action: "expenses.claim.unpaid",
-        targetType: "expense_claim",
-        targetId: claimId,
-        summary: "Payment undone on expense claim",
-        now,
-      },
-      "EXISTS (SELECT 1 FROM expense_claims WHERE id = ? AND paid_at IS NULL)",
-      [claimId],
-    ),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: actorId,
+      action: "expenses.claim.unpaid",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: "Payment undone on expense claim",
+      now,
+    }),
   ]);
 
   if (!updateResult?.meta?.changes) {
