@@ -2,7 +2,6 @@ import { and, asc, count, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-o
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import {
-  buildConditionalRawOutboxInsert,
   buildOutboxInsertStmt,
   dispatchOutboxEntriesFastPath,
   prepareOutboxEntry,
@@ -71,7 +70,7 @@ export async function submitAlumniForm(
       type: "alumni.sync_sheet",
       alumniRecordId: id,
     },
-    { now },
+    { now, subjectEmail: normalizedEmail },
   );
 
   await db.batch([
@@ -217,11 +216,21 @@ export async function submitAlumniUpdate(
       tokenHash,
       now.getTime(),
     ),
-    buildConditionalRawOutboxInsert(
-      env,
-      syncEntry,
-      "SELECT 1 FROM alumni_submissions WHERE id = ?",
-      [id],
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO job_outbox (
+         id, job_type, payload_json, recipient_email, subject_email, status, attempts, next_attempt_at, created_at, updated_at
+       )
+       SELECT ?, ?, ?, NULL, LOWER(TRIM(email)), 'pending', 0, ?, ?, ?
+       FROM alumni_submissions
+       WHERE id = ?`,
+    ).bind(
+      syncEntry.id,
+      syncEntry.jobType,
+      syncEntry.payloadJson,
+      syncEntry.nextAttemptAt.getTime(),
+      syncEntry.createdAt.getTime(),
+      syncEntry.createdAt.getTime(),
+      id,
     ),
   ]);
   if (!inserted?.meta.changes) return { ok: false as const, code: "invalid_token" as const };
@@ -388,7 +397,11 @@ export async function retryAlumniSubmissionSyncAdmin(
 ): Promise<{ ok: true } | { ok: false; code: "not_found" | "already_synced" | "enqueue_failed" }> {
   const db = createDb(env.DB);
   const rows = await db
-    .select({ id: alumniSubmissions.id, syncedAt: alumniSubmissions.syncedAt })
+    .select({
+      id: alumniSubmissions.id,
+      email: alumniSubmissions.email,
+      syncedAt: alumniSubmissions.syncedAt,
+    })
     .from(alumniSubmissions)
     .where(eq(alumniSubmissions.id, id))
     .limit(1);
@@ -405,7 +418,7 @@ export async function retryAlumniSubmissionSyncAdmin(
       type: "alumni.sync_sheet",
       alumniRecordId: row.id,
     },
-    { now },
+    { now, subjectEmail: row.email },
   );
   await db.batch([
     db

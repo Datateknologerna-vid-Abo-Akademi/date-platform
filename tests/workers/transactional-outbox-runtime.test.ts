@@ -35,7 +35,13 @@ import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { handleQueueBatch, handleScheduledEvent } from "@/platform/jobs/consumer";
-import { drainJobOutbox, OUTBOX_MAX_ATTEMPTS, prepareOutboxEntry } from "@/platform/jobs/outbox";
+import {
+  buildOutboxInsertStmt,
+  drainJobOutbox,
+  OUTBOX_MAX_ATTEMPTS,
+  prepareOutboxEntry,
+  purgeOutboxEntriesForEmail,
+} from "@/platform/jobs/outbox";
 import { jobOutbox } from "@/platform/jobs/schema";
 import type { PlatformJob } from "@/platform/jobs/types";
 import { adminAuditLog } from "@/platform/permissions/schema";
@@ -215,6 +221,8 @@ describe("Transactional job outbox and cross-store consistency", () => {
     const rowsAfterDrain = await db.select().from(jobOutbox);
     expect(rowsAfterDrain.every((row) => row.status === "dispatched")).toBe(true);
     expect(rowsAfterDrain.every((row) => row.payloadJson === "{}")).toBe(true);
+    expect(rowsAfterDrain.every((row) => row.recipientEmail === null)).toBe(true);
+    expect(rowsAfterDrain.every((row) => row.subjectEmail === null)).toBe(true);
 
     // Process the recovered billing jobs; each creates an invoice AND writes+dispatches email.send via outbox.
     const { env: billingCaptureEnv, jobs: emailJobs } = makeCaptureQueueEnv({
@@ -451,16 +459,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
       },
       { now },
     );
-    await db.insert(jobOutbox).values({
-      id: pendingEmailEntry.id,
-      jobType: pendingEmailEntry.jobType,
-      payloadJson: pendingEmailEntry.payloadJson,
-      status: "pending",
-      attempts: 0,
-      nextAttemptAt: pendingEmailEntry.nextAttemptAt,
-      createdAt: now,
-      updatedAt: now,
-    });
+    await buildOutboxInsertStmt(db, pendingEmailEntry);
 
     const erased = await anonymizeGdprDataByEmail(okEnv, "erase-do@example.org", { dryRun: false });
     expect(erased.eventRegistrationsAffected).toBe(1);
@@ -918,6 +917,8 @@ describe("Transactional job outbox and cross-store consistency", () => {
     expect(failedRow?.status).toBe("failed");
     expect(failedRow?.attempts).toBe(OUTBOX_MAX_ATTEMPTS);
     expect(failedRow?.payloadJson).toBe("{}");
+    expect(failedRow?.recipientEmail).toBeNull();
+    expect(failedRow?.subjectEmail).toBeNull();
 
     // Concurrent identical expense decisions must insert at most 1 audit log and 1 decision email outbox row.
     const raceClaim = await submitExpenseClaim(brokenEnv, "outbox_submitter", {
@@ -1019,5 +1020,290 @@ describe("Transactional job outbox and cross-store consistency", () => {
     expect(jobs.some((j) => j.type === "alumni.sync_sheet" && j.alumniRecordId === permId)).toBe(
       true,
     );
+  });
+
+  it("purges only exact recipient or subject matches on GDPR erasure without deleting substring-matching jobs", async () => {
+    await clearOutbox();
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+
+    const annDirect = prepareOutboxEntry(
+      {
+        type: "email.send",
+        to: "Ann@Example.org",
+        subject: "Direct email to Ann",
+        textBody: "Hello Ann",
+        locale: "sv",
+      },
+      { now },
+    );
+    const joannDirect = prepareOutboxEntry(
+      {
+        type: "email.send",
+        to: "joann@example.org",
+        subject: "Direct email to Joann",
+        textBody: "Hello Joann",
+        locale: "sv",
+      },
+      { now },
+    );
+    const aliceDirect = prepareOutboxEntry(
+      {
+        type: "email.send",
+        to: "alice@example.org",
+        subject: "Direct email to Alice",
+        textBody: "Mentions ann@example.org in unrelated text",
+        locale: "sv",
+      },
+      { now },
+    );
+    const adminNotifyForAnn = prepareOutboxEntry(
+      {
+        type: "email.send",
+        to: "board@example.org",
+        subject: "New signup: Ann",
+        textBody: "Email: ann@example.org",
+        locale: "sv",
+      },
+      { now, subjectEmail: "ANN@example.org" },
+    );
+    const adminNotifyForJoann = prepareOutboxEntry(
+      {
+        type: "email.send",
+        to: "board@example.org",
+        subject: "New signup: Joann",
+        textBody: "Email: joann@example.org",
+        locale: "sv",
+      },
+      { now, subjectEmail: "joann@example.org" },
+    );
+    const annBooking = prepareOutboxEntry(
+      {
+        type: "booking.confirmation",
+        bookingId: "bk-ann",
+        roomName: "Klubblokalen",
+        bookerEmail: "ann@example.org",
+        title: "Meeting",
+        startsAtIso: now.toISOString(),
+        endsAtIso: new Date(now.getTime() + 3_600_000).toISOString(),
+        locale: "sv",
+        icsContent: "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
+      },
+      { now },
+    );
+    const joannToken = prepareOutboxEntry(
+      {
+        type: "alumni.send_update_token",
+        token: "tok-joann",
+        email: "joann@example.org",
+        locale: "sv",
+      },
+      { now },
+    );
+
+    await db.batch([
+      buildOutboxInsertStmt(db, annDirect),
+      ...[
+        joannDirect,
+        aliceDirect,
+        adminNotifyForAnn,
+        adminNotifyForJoann,
+        annBooking,
+        joannToken,
+      ].map((entry) => buildOutboxInsertStmt(db, entry)),
+    ]);
+
+    const purged = await purgeOutboxEntriesForEmail(testEnv, "  ANN@Example.ORG ");
+    expect(purged).toBe(3);
+
+    const remainingIds = (await db.select({ id: jobOutbox.id }).from(jobOutbox)).map(
+      (row) => row.id,
+    );
+    expect(remainingIds).not.toContain(annDirect.id);
+    expect(remainingIds).not.toContain(adminNotifyForAnn.id);
+    expect(remainingIds).not.toContain(annBooking.id);
+    expect(remainingIds).toContain(joannDirect.id);
+    expect(remainingIds).toContain(aliceDirect.id);
+    expect(remainingIds).toContain(adminNotifyForJoann.id);
+    expect(remainingIds).toContain(joannToken.id);
+
+    // End-to-end: member signup admin notifications are addressed to the association inbox,
+    // so they must carry `subject_email` and be purged only for the erased applicant.
+    await clearOutbox();
+    const brokenEnv = makeBrokenQueueEnv();
+    const annSignup = await registerPublicMember(brokenEnv, {
+      username: "ann_gdpr_signup",
+      email: "ann-signup@example.org",
+      firstName: "Ann",
+      lastName: "Signup",
+      password: "VeryStrongPassword123!",
+      city: "Åbo",
+      consent: true,
+    });
+    expect(annSignup.ok).toBe(true);
+    const joannSignup = await registerPublicMember(brokenEnv, {
+      username: "joann_gdpr_signup",
+      email: "joann-signup@example.org",
+      firstName: "Joann",
+      lastName: "Signup",
+      password: "VeryStrongPassword123!",
+      city: "Åbo",
+      consent: true,
+    });
+    expect(joannSignup.ok).toBe(true);
+
+    await anonymizeGdprDataByEmail(brokenEnv, "ann-signup@example.org", { dryRun: false });
+    const remainingSignupOutbox = await db
+      .select({
+        subjectEmail: jobOutbox.subjectEmail,
+      })
+      .from(jobOutbox)
+      .where(eq(jobOutbox.jobType, "email.send"));
+    expect(remainingSignupOutbox.map((row) => row.subjectEmail)).toEqual([
+      "joann-signup@example.org",
+    ]);
+  });
+
+  it("persists GDPR event reconciliation outbox entries atomically within each 25-row anonymization batch", async () => {
+    await clearOutbox();
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    const totalEvents = 105;
+    const targetEmail = "large-history-gdpr@example.org";
+
+    const eventRows = Array.from({ length: totalEvents }, (_, idx) => {
+      const suffix = String(idx + 1).padStart(3, "0");
+      return {
+        id: `gdpr_batch_evt_${suffix}`,
+        slug: `gdpr-batch-evt-${suffix}`,
+        titleSv: `GDPR Batch Event ${suffix}`,
+        contentSv: "Event for atomic GDPR batch reconciliation test.",
+        eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
+        eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
+        signUpEnabled: true,
+        requireRegistrationTerms: false,
+        signUpOpenMembers: new Date(now.getTime() - 60_000),
+        signUpOpenOthers: new Date(now.getTime() - 60_000),
+        signUpDeadline: new Date(now.getTime() + 86_400_000),
+        signUpMaxParticipants: 20,
+        avecAllowed: false,
+        publishedAt: new Date(now.getTime() - 60_000),
+        createdAt: now,
+        updatedAt: now,
+      };
+    });
+    const attendeeRows = eventRows.map((evt, idx) => ({
+      id: `gdpr_batch_att_${String(idx + 1).padStart(3, "0")}`,
+      eventId: evt.id,
+      email: targetEmail,
+      firstName: "Large",
+      lastName: "History",
+      anonymous: false,
+      attendeeNr: 1,
+      preferencesJson: "{}",
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    for (let i = 0; i < eventRows.length; i += 15) {
+      const stmts = eventRows.slice(i, i + 15).map((row) => db.insert(events).values(row));
+      if (stmts[0]) {
+        await db.batch([stmts[0], ...stmts.slice(1)]);
+      }
+    }
+    for (let i = 0; i < attendeeRows.length; i += 15) {
+      const stmts = attendeeRows
+        .slice(i, i + 15)
+        .map((row) => db.insert(eventAttendees).values(row));
+      if (stmts[0]) {
+        await db.batch([stmts[0], ...stmts.slice(1)]);
+      }
+    }
+
+    // Intercept D1 batch calls so the 3rd event_attendees anonymization batch fails
+    // after the first two 25-row batches (50 rows) commit.
+    let attendeeBatchCount = 0;
+    const failingThirdBatchDb = new Proxy(testEnv.DB, {
+      get(target, prop, receiver) {
+        if (prop === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            if (statements.length === 50) {
+              attendeeBatchCount++;
+              if (attendeeBatchCount === 3) {
+                throw new Error("Simulated D1 failure between GDPR anonymization batches");
+              }
+            }
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const failingEnv = {
+      ...makeBrokenQueueEnv(),
+      DB: failingThirdBatchDb,
+    } as unknown as PlatformEnv;
+
+    await expect(
+      anonymizeGdprDataByEmail(failingEnv, targetEmail, { dryRun: false }),
+    ).rejects.toThrow("Simulated D1 failure between GDPR anonymization batches");
+
+    // Every single one of the 50 anonymized registrations from batches 1-2 must already
+    // have its matching event.reconcile_room entry persisted in job_outbox, and none of
+    // the 55 still-unanonymized events should have been queued yet.
+    const attendeesAfterFailure = await db
+      .select({
+        id: eventAttendees.id,
+        eventId: eventAttendees.eventId,
+        email: eventAttendees.email,
+      })
+      .from(eventAttendees)
+      .where(eq(eventAttendees.firstName, "Anonym"));
+    const committedAnonymizedEventIds = attendeesAfterFailure
+      .filter((row) => row.eventId.startsWith("gdpr_batch_evt_"))
+      .map((row) => row.eventId)
+      .sort();
+    expect(committedAnonymizedEventIds).toHaveLength(50);
+
+    const outboxAfterFailure = await db
+      .select()
+      .from(jobOutbox)
+      .where(eq(jobOutbox.jobType, "event.reconcile_room"));
+    const queuedEventIdsAfterFailure = outboxAfterFailure
+      .map((row) => (JSON.parse(row.payloadJson) as { storageEventId: string }).storageEventId)
+      .sort();
+    expect(queuedEventIdsAfterFailure).toEqual(committedAnonymizedEventIds);
+
+    // Retrying GDPR erasure completes the remaining 55 registrations and leaves
+    // reconciliation outbox entries covering all 105 events when DO sync is unavailable.
+    const unavailableDoEnv = {
+      ...makeBrokenQueueEnv(),
+      EVENT_ROOM: {
+        getByName: () => ({
+          reconcileFromD1: async () => {
+            throw new Error("DO unavailable");
+          },
+        }),
+      },
+    } as unknown as PlatformEnv;
+
+    const retrySummary = await anonymizeGdprDataByEmail(unavailableDoEnv, targetEmail, {
+      dryRun: false,
+    });
+    expect(retrySummary.eventRegistrationsAffected).toBe(55);
+
+    const outboxAfterRetry = await db
+      .select()
+      .from(jobOutbox)
+      .where(eq(jobOutbox.jobType, "event.reconcile_room"));
+    const allQueuedEventIds = Array.from(
+      new Set(
+        outboxAfterRetry.map(
+          (row) => (JSON.parse(row.payloadJson) as { storageEventId: string }).storageEventId,
+        ),
+      ),
+    ).sort();
+    expect(allQueuedEventIds).toEqual(eventRows.map((evt) => evt.id).sort());
   });
 });

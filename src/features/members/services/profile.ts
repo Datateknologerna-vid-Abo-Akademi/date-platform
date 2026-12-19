@@ -250,7 +250,7 @@ export async function registerPublicMember(
       email: input.email,
       membershipTypeName: requestedTypeName ?? null,
     }),
-    { now },
+    { now, subjectEmail: input.email },
   );
 
   try {

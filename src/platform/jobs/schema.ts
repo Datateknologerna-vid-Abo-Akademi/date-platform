@@ -30,6 +30,10 @@ export const jobOutbox = sqliteTable(
     id: text("id").primaryKey(),
     jobType: text("job_type").notNull(),
     payloadJson: text("payload_json").notNull(),
+    /** Normalized (trimmed, lowercase) recipient email for exact GDPR erasure matching. */
+    recipientEmail: text("recipient_email"),
+    /** Normalized (trimmed, lowercase) data-subject email when payload PII refers to another person. */
+    subjectEmail: text("subject_email"),
     /** 'pending' | 'dispatched' | 'failed' */
     status: text("status").notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
@@ -42,5 +46,7 @@ export const jobOutbox = sqliteTable(
   (table) => [
     index("idx_job_outbox_status_next_attempt").on(table.status, table.nextAttemptAt),
     index("idx_job_outbox_updated_at").on(table.updatedAt),
+    index("idx_job_outbox_recipient_email_status").on(table.recipientEmail, table.status),
+    index("idx_job_outbox_subject_email_status").on(table.subjectEmail, table.status),
   ],
 );

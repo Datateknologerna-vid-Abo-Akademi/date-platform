@@ -15,6 +15,13 @@
       "when": 1797710577839,
       "tag": "0001_transactional_job_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797713747785,
+      "tag": "0002_outbox_gdpr_email_identifiers",
+      "breakpoints": true
     }
   ]
 }

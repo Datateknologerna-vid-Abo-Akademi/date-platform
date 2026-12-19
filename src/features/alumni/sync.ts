@@ -343,6 +343,7 @@ async function enqueueAlumniNotifications(
         {
           id: `alumni:admin_notify:${params.submissionId}:${recipientHash}`,
           now,
+          subjectEmail: params.to,
         },
       ),
     );
