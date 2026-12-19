@@ -6,6 +6,7 @@ import type { PlatformEnv } from "@/platform/env";
 const LUNCHMENU_ORIGIN = "https://lunchmenu.fi";
 const LUNCH_CACHE_TTL_SECONDS = 300;
 const LUNCH_FETCH_TIMEOUT_MS = 3000;
+const MAX_UPSTREAM_COUNT = 10;
 const MAX_RESTAURANTS = 12;
 const MAX_ROWS_PER_LIST = 40;
 const MAX_DIETS_PER_ROW = 16;
@@ -270,6 +271,82 @@ export function parseLunchWidgetPayload(raw: unknown): LunchWidgetData | null {
   };
 }
 
+export type LunchRestaurantMatcher = number | string;
+
+export interface LunchRestaurantFilterOptions {
+  includeRestaurants?: readonly LunchRestaurantMatcher[];
+  excludeRestaurants?: readonly LunchRestaurantMatcher[];
+  count?: number;
+}
+
+function normalizeRestaurantMatchers(
+  entries: readonly LunchRestaurantMatcher[] | undefined,
+): string[] {
+  if (!entries || entries.length === 0) return [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const normalized = String(entry).trim().toLowerCase();
+    if (normalized) seen.add(normalized);
+  }
+  return Array.from(seen);
+}
+
+/**
+ * Extracts the language-independent restaurant slug from a `lunchmenu.fi` restaurant URL
+ * (for example, `https://lunchmenu.fi/sv/lunchlistor/abo/aurum` -> `"aurum"`).
+ */
+export function extractLunchRestaurantSlug(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const last = segments.at(-1)?.trim().toLowerCase();
+    return last || null;
+  } catch {
+    return null;
+  }
+}
+
+function matchesLunchRestaurant(
+  restaurant: LunchWidgetRestaurant,
+  matchers: ReadonlySet<string>,
+): boolean {
+  if (matchers.has(restaurant.id.trim().toLowerCase())) return true;
+  const slug = extractLunchRestaurantSlug(restaurant.url);
+  return slug !== null && matchers.has(slug);
+}
+
+/**
+ * Applies per-association allowlist (`includeRestaurants`), denylist (`excludeRestaurants`),
+ * and `count` cap to a normalized lunch widget payload. Matchers accept either a
+ * `lunchmenu.fi` numeric restaurant ID or its URL slug (case-insensitive).
+ */
+export function filterLunchWidgetData(
+  data: LunchWidgetData,
+  options: LunchRestaurantFilterOptions,
+): LunchWidgetData {
+  const includeList = normalizeRestaurantMatchers(options.includeRestaurants);
+  const excludeList = normalizeRestaurantMatchers(options.excludeRestaurants);
+  const includeSet = includeList.length > 0 ? new Set(includeList) : null;
+  const excludeSet = excludeList.length > 0 ? new Set(excludeList) : null;
+
+  let restaurants = data.restaurants;
+  if (includeSet) {
+    restaurants = restaurants.filter((restaurant) =>
+      matchesLunchRestaurant(restaurant, includeSet),
+    );
+  }
+  if (excludeSet) {
+    restaurants = restaurants.filter(
+      (restaurant) => !matchesLunchRestaurant(restaurant, excludeSet),
+    );
+  }
+  if (options.count !== undefined && options.count > 0) {
+    restaurants = restaurants.slice(0, options.count);
+  }
+  return { ...data, restaurants };
+}
+
 /**
  * Loads student lunch menus from `lunchmenu.fi`'s public JSON API server-side,
  * cached in Cloudflare KV for 5 minutes so homepage renders remain fast and
@@ -287,8 +364,14 @@ export async function loadAssociationLunchMenu(
     return null;
   }
 
-  const { lat, lng, count } = association.lunch;
-  const cacheKey = `lunch:student:v2:${association.id}:${locale}:${lat}:${lng}:${count}`;
+  const { lat, lng, count, includeRestaurants, excludeRestaurants } = association.lunch;
+  const normalizedInclude = normalizeRestaurantMatchers(includeRestaurants).sort();
+  const normalizedExclude = normalizeRestaurantMatchers(excludeRestaurants).sort();
+  const hasFilter = normalizedInclude.length > 0 || normalizedExclude.length > 0;
+  const filterKey = hasFilter
+    ? `:in=${normalizedInclude.join(",")}:ex=${normalizedExclude.join(",")}`
+    : "";
+  const cacheKey = `lunch:student:v2:${association.id}:${locale}:${lat}:${lng}:${count}${filterKey}`;
   try {
     const cached = await getOrSetKvJson<{ ok: boolean; data: LunchWidgetData | null }>(
       env,
@@ -299,7 +382,10 @@ export async function loadAssociationLunchMenu(
         endpoint.searchParams.set("lat", String(lat));
         endpoint.searchParams.set("lng", String(lng));
         endpoint.searchParams.set("lang", locale);
-        endpoint.searchParams.set("count", String(count));
+        // Fetch up to the upstream max when filtering so allowlists/denylists still
+        // yield up to `count` matching restaurants.
+        const upstreamCount = hasFilter ? MAX_UPSTREAM_COUNT : Math.min(MAX_UPSTREAM_COUNT, count);
+        endpoint.searchParams.set("count", String(upstreamCount));
         const source = toSafeSourceParam(association.siteUrl);
         if (source) {
           endpoint.searchParams.set("source", source);
@@ -321,7 +407,12 @@ export async function loadAssociationLunchMenu(
         if (!normalized) {
           throw new Error("lunchmenu.fi returned unexpected payload");
         }
-        return { ok: true, data: normalized };
+        const filtered = filterLunchWidgetData(normalized, {
+          includeRestaurants,
+          excludeRestaurants,
+          count,
+        });
+        return { ok: true, data: filtered };
       },
     );
     return cached.data;

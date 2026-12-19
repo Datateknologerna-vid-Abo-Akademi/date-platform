@@ -1,7 +1,13 @@
+import { AssociationConfigSchema } from "@associations/schema";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { LunchWidget } from "@/components/home/LunchWidget";
-import { parseLunchWidgetPayload, toSafeLunchMenuUrl } from "@/platform/lunch";
+import {
+  extractLunchRestaurantSlug,
+  filterLunchWidgetData,
+  parseLunchWidgetPayload,
+  toSafeLunchMenuUrl,
+} from "@/platform/lunch";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
 
 const REALISTIC_TURKU_PAYLOAD = {
@@ -196,5 +202,69 @@ describe("lunch widget payload parsing and rendering", () => {
     expect(html).toContain("Studentlunch");
     expect(html).toContain("Dagens studentlunch på lunchmenu.fi");
     expect(html).toContain("https://lunchmenu.fi/sv/lunchlistor/abo/idag");
+  });
+
+  it("extracts language-independent slugs and restricts restaurants by ID or slug per association", () => {
+    expect(extractLunchRestaurantSlug("https://lunchmenu.fi/sv/lunchlistor/abo/aurum")).toBe(
+      "aurum",
+    );
+    expect(extractLunchRestaurantSlug("https://lunchmenu.fi/en/lunch-lists/turku/aurum/")).toBe(
+      "aurum",
+    );
+    expect(extractLunchRestaurantSlug("https://lunchmenu.fi/lounaslistat/turku/karen")).toBe(
+      "karen",
+    );
+
+    const parsed = parseLunchWidgetPayload({
+      restaurants: [
+        { id: 2900, name: "Aurum", url: "https://lunchmenu.fi/sv/lunchlistor/abo/aurum" },
+        { id: 2901, name: "Kåren", url: "https://lunchmenu.fi/sv/lunchlistor/abo/karen" },
+        {
+          id: 2902,
+          name: "Assarin Ullakko",
+          url: "https://lunchmenu.fi/sv/lunchlistor/abo/assarin-ullakko",
+        },
+        {
+          id: 2903,
+          name: "Deli Pharma",
+          url: "https://lunchmenu.fi/sv/lunchlistor/abo/deli-pharma",
+        },
+      ],
+      messages: { title: "Studentlunch" },
+    });
+    expect(parsed).not.toBeNull();
+    if (!parsed) return;
+
+    const included = filterLunchWidgetData(parsed, {
+      includeRestaurants: ["AURUM", 2902],
+      count: 5,
+    });
+    expect(included.restaurants.map((r) => r.name)).toEqual(["Aurum", "Assarin Ullakko"]);
+
+    const excluded = filterLunchWidgetData(parsed, {
+      excludeRestaurants: ["karen", 2903],
+      count: 2,
+    });
+    expect(excluded.restaurants.map((r) => r.name)).toEqual(["Aurum", "Assarin Ullakko"]);
+
+    const combined = filterLunchWidgetData(parsed, {
+      includeRestaurants: ["aurum", "karen", "deli-pharma"],
+      excludeRestaurants: ["karen"],
+      count: 1,
+    });
+    expect(combined.restaurants.map((r) => r.name)).toEqual(["Aurum"]);
+
+    const parsedAssoc = AssociationConfigSchema.parse({
+      ...ASSOCIATIONS.default,
+      lunch: {
+        lat: 60.4565,
+        lng: 22.2797,
+        count: 3,
+        includeRestaurants: ["aurum", 2901],
+        excludeRestaurants: ["deli-pharma"],
+      },
+    });
+    expect(parsedAssoc.lunch?.includeRestaurants).toEqual(["aurum", 2901]);
+    expect(parsedAssoc.lunch?.excludeRestaurants).toEqual(["deli-pharma"]);
   });
 });

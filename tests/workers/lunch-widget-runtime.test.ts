@@ -106,4 +106,63 @@ describe("Lunch widget Workers runtime", () => {
     expect(result).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("fetches up to 10 upstream restaurants when per-association filters are configured and caches filtered results", async () => {
+    const seenUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      seenUrls.push(url);
+      return new Response(
+        JSON.stringify({
+          day_label: "I dag",
+          date: "Måndag 21.12.",
+          restaurants: [
+            { id: 2900, name: "Aurum", url: "https://lunchmenu.fi/sv/lunchlistor/abo/aurum" },
+            { id: 2901, name: "Kåren", url: "https://lunchmenu.fi/sv/lunchlistor/abo/karen" },
+            {
+              id: 2902,
+              name: "Assarin Ullakko",
+              url: "https://lunchmenu.fi/sv/lunchlistor/abo/assarin-ullakko",
+            },
+          ],
+          messages: { title: "Studentlunch" },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const assoc = {
+      ...ASSOCIATIONS.default,
+      id: "lunchfilter",
+      lunch: {
+        lat: 60.4565,
+        lng: 22.2797,
+        count: 2,
+        includeRestaurants: ["karen", 2902],
+      },
+    };
+
+    const filtered = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+    expect(filtered?.restaurants.map((r) => r.name)).toEqual(["Kåren", "Assarin Ullakko"]);
+    expect(seenUrls).toHaveLength(1);
+    expect(new URL(seenUrls[0] ?? "").searchParams.get("count")).toBe("10");
+
+    // Changing the filter uses a distinct KV cache key rather than returning stale results.
+    const narrower = await loadAssociationLunchMenu(
+      testEnv,
+      {
+        ...assoc,
+        lunch: {
+          lat: 60.4565,
+          lng: 22.2797,
+          count: 2,
+          includeRestaurants: ["karen"],
+        },
+      },
+      "sv",
+    );
+    expect(narrower?.restaurants.map((r) => r.name)).toEqual(["Kåren"]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
