@@ -66,7 +66,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@cloudflare/vite-plugin": "^1.72.1",
+    "@cloudflare/vite-plugin": "^2.0.3",
     "@cloudflare/vitest-plugin": "^1.13.0",
     "@cloudflare/workers-types": "^5.20261216.1",
     "@inlang/plugin-message-format": "^4.6.4",
