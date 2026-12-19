@@ -327,6 +327,14 @@ export const AssociationConfigSchema = z.object({
       lng: z.number(),
       count: z.number().int().positive().default(5),
       accent: z.string().optional(),
+      includeRestaurants: z
+        .array(z.union([z.number().int().positive(), z.string().trim().min(1)]))
+        .max(20)
+        .optional(),
+      excludeRestaurants: z
+        .array(z.union([z.number().int().positive(), z.string().trim().min(1)]))
+        .max(20)
+        .optional(),
     })
     .optional(),
   socialLinks: z
