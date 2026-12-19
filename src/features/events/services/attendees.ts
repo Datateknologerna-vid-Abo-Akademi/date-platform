@@ -8,7 +8,7 @@ import { adminAuditLog } from "@/platform/permissions/schema";
 import { escapeCsvCell } from "@/platform/security/csv";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
 import { parseStoredPreferenceRecord, validateDynamicRegistrationAnswers } from "../validation";
-import { syncEventRoomWithD1 } from "./reconciliation";
+import { scheduleEventRoomReconciliationFallback, syncEventRoomWithD1 } from "./reconciliation";
 import {
   EVENT_IN_CHUNK_SIZE,
   getEventSlugById,
@@ -533,6 +533,7 @@ export async function adminAddEventAttendee(
             error: releaseError instanceof Error ? releaseError.message : String(releaseError),
           }),
         );
+        await scheduleEventRoomReconciliationFallback(env, storageEventId);
       }
       if (isUniqueConstraintError(error)) {
         if (isAttendeeNrUniqueError(error)) {

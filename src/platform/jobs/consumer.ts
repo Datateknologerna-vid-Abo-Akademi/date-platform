@@ -1,31 +1,20 @@
-import { and, eq, isNotNull, isNull, lt, or } from "drizzle-orm";
-import {
-  agentAccessTokens,
-  agentAuditLogs,
-  agentHandleMappings,
-} from "@/features/agentaccess/schema";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { buildAlumniUpdateTokenEmail } from "@/features/alumni/emails";
-import { alumniUpdateTokens } from "@/features/alumni/schema";
-import {
-  lookupAlumniEmailInDirectory,
-  recoverPendingAlumniSubmissions,
-  syncAlumniSubmission,
-} from "@/features/alumni/sync";
+import { alumniSubmissions } from "@/features/alumni/schema";
+import { lookupAlumniEmailInDirectory, syncAlumniSubmission } from "@/features/alumni/sync";
 import { createInvoiceForAttendee } from "@/features/billing/service";
 import { eventAttendees, events } from "@/features/events/schema";
-import { buildManagementExpiry, signSignupManagementToken } from "@/features/events/service";
+import {
+  buildManagementExpiry,
+  signSignupManagementToken,
+  syncEventRoomWithD1,
+} from "@/features/events/service";
 import { isEventPublished } from "@/features/events/validation";
 import { buildExpenseBoardNotificationEmail } from "@/features/expenses/emails";
 import { expenseClaims, expenseReceipts } from "@/features/expenses/schema";
 import { renderExpenseClaimPdfForClaim } from "@/features/expenses/service";
 import { MAX_BOARD_EMAIL_PDF_BYTES } from "@/features/expenses/validation";
-import {
-  authRateLimit,
-  user as authUsers,
-  session,
-  verification,
-  webauthnChallenges,
-} from "@/platform/auth/schema";
+import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isPlaceholderEmail, sendEmail } from "@/platform/email";
 import {
@@ -36,21 +25,15 @@ import { getAssociationConfig, type PlatformEnv, resolveTrustedSiteOrigin } from
 import { pickLocalizedText } from "@/platform/i18n";
 import { notifyOperationalAlert, scrubPiiFromAlertText } from "@/platform/observability/alerts";
 import {
-  deleteMediaObjectsBestEffort,
-  hasB2Credentials,
-  type StorageVisibility,
-} from "@/platform/storage";
-import {
   claimQueueJob,
   completeQueueJob,
   QUEUE_JOB_RETRY_DELAY_SECONDS,
   releaseQueueJobClaim,
 } from "./idempotency";
 import { enqueueJob } from "./producer";
-import { jobIdempotency } from "./schema";
 import { PlatformJobSchema } from "./types";
 
-const JOB_IDEMPOTENCY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+export { handleScheduledEvent } from "./scheduled";
 
 async function releaseQueueJobClaimSafely(
   env: PlatformEnv,
@@ -100,10 +83,11 @@ export async function handleQueueBatch(
     }
 
     const job = parsed.data;
+    const messageKey = job.outboxId ? `outbox:${job.outboxId}` : message.id;
     try {
       switch (job.type) {
         case "email.send": {
-          const jobIdentity = { jobType: job.type, messageId: message.id };
+          const jobIdentity = { jobType: job.type, messageId: messageKey };
           const claim = await claimQueueJob(env, jobIdentity);
           if (claim === "completed") {
             console.info(
@@ -201,7 +185,7 @@ export async function handleQueueBatch(
           if (!getAssociationConfig(env).features.events) {
             break;
           }
-          const jobIdentity = { jobType: job.type, messageId: message.id };
+          const jobIdentity = { jobType: job.type, messageId: messageKey };
           const claim = await claimQueueJob(env, jobIdentity);
           if (claim === "completed") {
             break;
@@ -302,6 +286,7 @@ export async function handleQueueBatch(
                   textBody: managementEmail.textBody,
                   htmlBody: managementEmail.htmlBody,
                   locale: managementEmail.locale,
+                  outboxId: `derived:${job.type}:${messageKey}`,
                 });
               }
             }
@@ -335,6 +320,13 @@ export async function handleQueueBatch(
               outcome: outcome.status,
             }),
           );
+          break;
+        }
+        case "event.reconcile_room": {
+          await syncEventRoomWithD1(env, job.storageEventId, {
+            throwOnError: true,
+            dropAttendeeNrs: job.dropAttendeeNrs,
+          });
           break;
         }
         case "alumni.sync_sheet": {
@@ -371,6 +363,18 @@ export async function handleQueueBatch(
             result.status === "not_configured" ||
             result.status === "invalid_config"
           ) {
+            if (result.status === "permanent_error") {
+              const db = createDb(env.DB);
+              await db
+                .update(alumniSubmissions)
+                .set({ syncFailedAt: new Date() })
+                .where(
+                  and(
+                    eq(alumniSubmissions.id, job.alumniRecordId),
+                    isNull(alumniSubmissions.syncedAt),
+                  ),
+                );
+            }
             console.error(
               JSON.stringify({
                 level: "error",
@@ -402,7 +406,7 @@ export async function handleQueueBatch(
           if (!getAssociationConfig(env).features.alumni) {
             break;
           }
-          const jobIdentity = { jobType: job.type, messageId: message.id };
+          const jobIdentity = { jobType: job.type, messageId: messageKey };
           const claim = await claimQueueJob(env, jobIdentity);
           if (claim === "completed") {
             break;
@@ -461,6 +465,7 @@ export async function handleQueueBatch(
               textBody: updateEmail.textBody,
               htmlBody: updateEmail.htmlBody,
               locale: updateEmail.locale,
+              outboxId: `derived:${job.type}:${messageKey}`,
             });
           } catch (error) {
             await releaseQueueJobClaimSafely(env, jobIdentity);
@@ -476,7 +481,7 @@ export async function handleQueueBatch(
           if (isPlaceholderEmail(job.bookerEmail)) {
             break;
           }
-          const jobIdentity = { jobType: job.type, messageId: message.id };
+          const jobIdentity = { jobType: job.type, messageId: messageKey };
           const claim = await claimQueueJob(env, jobIdentity);
           if (claim === "completed") {
             break;
@@ -506,6 +511,7 @@ export async function handleQueueBatch(
               textBody: confirmationEmail.textBody,
               htmlBody: confirmationEmail.htmlBody,
               locale: confirmationEmail.locale,
+              outboxId: `derived:${job.type}:${messageKey}`,
             });
           } catch (error) {
             await releaseQueueJobClaimSafely(env, jobIdentity);
@@ -519,7 +525,7 @@ export async function handleQueueBatch(
           if (!association.features.expenses || !association.email) {
             break;
           }
-          const jobIdentity = { jobType: job.type, messageId: message.id };
+          const jobIdentity = { jobType: job.type, messageId: messageKey };
           const claimState = await claimQueueJob(env, jobIdentity);
           if (claimState === "completed") {
             break;
@@ -665,143 +671,6 @@ export async function handleQueueBatch(
         );
       }
       message.retry();
-    }
-  }
-}
-
-/**
- * Handles Cloudflare Cron Triggers (daily membership expiry reminders,
- * stale verification token cleanup, scheduled content checks).
- */
-export async function handleScheduledEvent(
-  controller: ScheduledController,
-  env: PlatformEnv,
-  ctx: ExecutionContext,
-): Promise<void> {
-  console.info(
-    JSON.stringify({
-      level: "info",
-      event: "cron.triggered",
-      association: env.ASSOCIATION_ID,
-      cron: controller.cron,
-      scheduledTime: new Date(controller.scheduledTime).toISOString(),
-    }),
-  );
-
-  try {
-    const db = createDb(env.DB);
-    const now = new Date();
-    const markerCutoff = new Date(now.getTime() - JOB_IDEMPOTENCY_RETENTION_MS);
-    const agentTokenRetentionCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const agentAuditRetentionCutoff = new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000);
-
-    // Best-effort cleanup of abandoned presigned uploads that expired without finalizing.
-    if (hasB2Credentials(env)) {
-      const expiredPendingUploads = await db
-        .select({ value: verification.value })
-        .from(verification)
-        .where(
-          and(eq(verification.identifier, "upload_pending_key"), lt(verification.expiresAt, now)),
-        )
-        .limit(100);
-      const orphanObjects: Array<{ visibility: StorageVisibility; key: string }> = [];
-      for (const row of expiredPendingUploads) {
-        try {
-          const parsed = JSON.parse(row.value) as { visibility?: string; key?: string };
-          if (
-            (parsed.visibility === "public" || parsed.visibility === "private") &&
-            typeof parsed.key === "string"
-          ) {
-            orphanObjects.push({ visibility: parsed.visibility, key: parsed.key });
-          }
-        } catch {
-          // Ignore malformed rows.
-        }
-      }
-      if (orphanObjects.length > 0) {
-        await deleteMediaObjectsBestEffort(env, orphanObjects);
-      }
-    }
-
-    await db.batch([
-      db.delete(authRateLimit).where(lt(authRateLimit.resetAt, now.getTime())),
-      db.delete(session).where(lt(session.expiresAt, now)),
-      db.delete(verification).where(lt(verification.expiresAt, now)),
-      db.delete(webauthnChallenges).where(lt(webauthnChallenges.expiresAt, now)),
-      db
-        .delete(alumniUpdateTokens)
-        .where(or(lt(alumniUpdateTokens.expiresAt, now), isNotNull(alumniUpdateTokens.usedAt))),
-      db.delete(jobIdempotency).where(lt(jobIdempotency.updatedAt, markerCutoff)),
-      // Purge expired/revoked agent tokens older than 30 days (cascades handles), stale handle mappings, and old audit logs (>180 days).
-      db
-        .delete(agentAccessTokens)
-        .where(
-          or(
-            lt(agentAccessTokens.expiresAt, agentTokenRetentionCutoff),
-            lt(agentAccessTokens.revokedAt, agentTokenRetentionCutoff),
-          ),
-        ),
-      db
-        .delete(agentHandleMappings)
-        .where(lt(agentHandleMappings.lastSeenAt, agentTokenRetentionCutoff)),
-      db.delete(agentAuditLogs).where(lt(agentAuditLogs.createdAt, agentAuditRetentionCutoff)),
-    ]);
-  } catch (error) {
-    const messageText = scrubPiiFromAlertText(
-      error instanceof Error ? error.message : String(error),
-    );
-    console.error(
-      JSON.stringify({
-        level: "error",
-        event: "cron.auth_cleanup_failed",
-        association: env.ASSOCIATION_ID,
-        error: messageText,
-      }),
-    );
-    notifyOperationalAlert(
-      env,
-      {
-        event: "cron.auth_cleanup_failed",
-        summary: messageText,
-        fingerprint: "cron:auth_cleanup",
-      },
-      ctx,
-    );
-  }
-
-  if (getAssociationConfig(env).features.alumni) {
-    try {
-      const recovery = await recoverPendingAlumniSubmissions(env);
-      console.info(
-        JSON.stringify({
-          level: "info",
-          event: "cron.alumni_recovery",
-          association: env.ASSOCIATION_ID,
-          pending: recovery.pending,
-          enqueued: recovery.enqueued,
-        }),
-      );
-    } catch (error) {
-      const messageText = scrubPiiFromAlertText(
-        error instanceof Error ? error.message : String(error),
-      );
-      console.error(
-        JSON.stringify({
-          level: "error",
-          event: "cron.alumni_recovery_failed",
-          association: env.ASSOCIATION_ID,
-          error: messageText,
-        }),
-      );
-      notifyOperationalAlert(
-        env,
-        {
-          event: "cron.alumni_recovery_failed",
-          summary: messageText,
-          fingerprint: "cron:alumni_recovery",
-        },
-        ctx,
-      );
     }
   }
 }

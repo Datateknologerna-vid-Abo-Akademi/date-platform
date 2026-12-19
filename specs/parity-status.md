@@ -257,8 +257,13 @@ publish and billing CSV export, and `/admin/events/new` is a dedicated create
 route. The detail route uses URL-backed Details, Attendees, and Registration
 fields tabs that load only the active tab's data. Attendees have server search
 and 25-row pagination; registration fields open add and edit forms in focused
-panels with permission-gated actions. Registration survives post-commit Queue/WebSocket hiccups without
-failing committed D1 writes, and cancellations release linked avec seats. The
+panels with permission-gated actions. Registration writes its billing job into
+the D1 transactional outbox (`job_outbox`) in the same batch so post-commit
+Queue/WebSocket hiccups never lose invoices or confirmations (drained every 5
+minutes by cron with `outbox:<id>` consumer deduplication and payload scrubbing
+on dispatch/failure). Cancellations and GDPR erasures reconcile
+`EventRegistrationRoom` Durable Object state (with an `event.reconcile_room`
+outbox fallback if DO release fails) and release linked avec seats. The
 detail page hides passcode inputs after unlock, shows localized remaining-place
 copy, renders `sides` backgrounds, switches Årsfest to `#/attendee-list` on
 signup, and applies background images to Tomtejakt/Wappmiddag; Tomtejakt scrolls

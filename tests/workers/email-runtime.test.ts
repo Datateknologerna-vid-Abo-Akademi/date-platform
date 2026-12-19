@@ -110,7 +110,11 @@ describe("Transactional email delivery", () => {
       }),
     );
     const mock = stubFetch(() => Response.json({ id: "ok" }));
-    await run(jobs[0], resendEnv());
+    const resendJob =
+      typeof jobs[0] === "object" && jobs[0] !== null
+        ? { ...(jobs[0] as Record<string, unknown>), outboxId: undefined }
+        : jobs[0];
+    await run(resendJob, resendEnv());
     const payload = JSON.parse(String(mock.mock.calls[0]?.[1]?.body));
     expect(payload.attachments).toEqual([
       {

@@ -3,7 +3,7 @@ import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isPlaceholderEmail } from "@/platform/email";
 import { getAssociationConfig, type PlatformEnv, resolveTrustedSiteOrigin } from "@/platform/env";
-import { enqueueJob } from "@/platform/jobs/producer";
+import { type PreparedOutboxEntry, prepareOutboxEntry } from "@/platform/jobs/outbox";
 import { adminAuditLog } from "@/platform/permissions/schema";
 import { deleteMediaObject, getMediaObject, isSafeStorageKey } from "@/platform/storage";
 import { buildExpenseDecisionEmail } from "../emails";
@@ -58,7 +58,47 @@ export async function writeExpenseAuditLog(
   }
 }
 
-export async function enqueueMemberDecisionEmailBestEffort(
+/**
+ * Builds an `admin_audit_log` insert statement to run immediately after a
+ * conditional UPDATE/DELETE inside the same `env.DB.batch([...])`. Uses SQLite
+ * `changes() > 0` so a lost concurrent race never writes a duplicate audit row.
+ */
+export function buildConditionalExpenseAuditLogStmt(
+  env: Pick<PlatformEnv, "DB">,
+  params: {
+    actorUserId: string | null;
+    action: string;
+    targetType: "expense_claim" | "expense_signature";
+    targetId: string;
+    summary: string;
+    details?: Record<string, unknown>;
+    now?: Date;
+  },
+): D1PreparedStatement {
+  const createdMs = (params.now ?? new Date()).getTime();
+  return env.DB.prepare(
+    `INSERT INTO admin_audit_log (
+       id, actor_user_id, action, target_type, target_id, summary, details_json, created_at
+     )
+     SELECT ?,
+            CASE WHEN ? IS NOT NULL AND EXISTS (SELECT 1 FROM user WHERE id = ?) THEN ? ELSE NULL END,
+            ?, ?, ?, ?, ?, ?
+     WHERE changes() > 0`,
+  ).bind(
+    crypto.randomUUID(),
+    params.actorUserId,
+    params.actorUserId,
+    params.actorUserId,
+    params.action,
+    params.targetType,
+    params.targetId,
+    params.summary,
+    params.details ? JSON.stringify(params.details) : null,
+    createdMs,
+  );
+}
+
+export async function prepareMemberDecisionEmailOutboxEntry(
   env: PlatformEnv,
   claim: {
     id: string;
@@ -71,8 +111,9 @@ export async function enqueueMemberDecisionEmailBestEffort(
     decisionNote: string;
   },
   originUrl?: string,
-): Promise<void> {
-  if (!claim.submittedById) return;
+  now = new Date(),
+): Promise<PreparedOutboxEntry | null> {
+  if (!claim.submittedById) return null;
   try {
     const db = createDb(env.DB);
     const submitter = await db
@@ -81,7 +122,7 @@ export async function enqueueMemberDecisionEmailBestEffort(
       .where(eq(authUsers.id, claim.submittedById))
       .limit(1);
     const email = submitter[0]?.email?.trim();
-    if (!email || isPlaceholderEmail(email)) return;
+    if (!email || isPlaceholderEmail(email)) return null;
     const association = getAssociationConfig(env);
     const base = resolveTrustedSiteOrigin(env, association.siteUrl, originUrl);
     const message = buildExpenseDecisionEmail({
@@ -90,23 +131,30 @@ export async function enqueueMemberDecisionEmailBestEffort(
       claim,
       claimUrl: `${base}/expenses/${encodeURIComponent(claim.id)}`,
     });
-    await enqueueJob(env, {
-      type: "email.send",
-      to: message.to,
-      subject: message.subject,
-      textBody: message.textBody,
-      locale: message.locale,
-    });
+    return prepareOutboxEntry(
+      {
+        type: "email.send",
+        to: message.to,
+        subject: message.subject,
+        textBody: message.textBody,
+        locale: message.locale,
+      },
+      {
+        id: `expense:decision:${claim.id}:${claim.status}:${claim.reviewedAt.getTime()}`,
+        now,
+      },
+    );
   } catch (error) {
     console.error(
       JSON.stringify({
         level: "error",
-        event: "expense.decision_email_enqueue_failed",
+        event: "expense.decision_email_prepare_failed",
         association: env.ASSOCIATION_ID,
         claimId: claim.id,
         error: error instanceof Error ? error.message : String(error),
       }),
     );
+    return null;
   }
 }
 

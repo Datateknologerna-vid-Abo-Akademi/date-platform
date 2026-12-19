@@ -26,6 +26,9 @@ export default defineConfig({
     },
     triggers: [
       triggers.scheduled({
+        schedule: "*/5 * * * *",
+      }),
+      triggers.scheduled({
         schedule: "0 3 * * *",
       }),
       triggers.queue({

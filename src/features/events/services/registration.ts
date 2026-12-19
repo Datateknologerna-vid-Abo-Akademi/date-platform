@@ -3,7 +3,12 @@ import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
 import { getFeatureFlags } from "@/platform/features";
-import { enqueueJob } from "@/platform/jobs/producer";
+import {
+  buildOutboxInsertStmt,
+  dispatchOutboxEntriesFastPath,
+  insertOutboxEntryStandalone,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
 import { extractPublicPreferences } from "../public-preferences";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
@@ -264,6 +269,19 @@ export async function registerEventSignup(
   const primaryNr = reservation.assignedNumbers[0] ?? reservation.nextCounter;
   const avecId = input.avec ? crypto.randomUUID() : null;
   const avecNr = reservation.assignedNumbers[1];
+  const invoiceLocale = options.locale ?? "sv";
+  const invoiceAttendeeIds = avecId && avecNr !== undefined ? [attendeeId, avecId] : [attendeeId];
+  const invoiceOutboxEntries = invoiceAttendeeIds.map((targetAttendeeId) =>
+    prepareOutboxEntry(
+      {
+        type: "billing.create_event_invoice",
+        eventId: event.id,
+        attendeeId: targetAttendeeId,
+        locale: invoiceLocale,
+      },
+      { now },
+    ),
+  );
 
   try {
     const updateCounterStmt = db
@@ -289,6 +307,8 @@ export async function registerEventSignup(
       updatedAt: now,
     });
 
+    const outboxInsertStmts = invoiceOutboxEntries.map((entry) => buildOutboxInsertStmt(db, entry));
+
     if (input.avec && avecId && avecNr !== undefined) {
       const insertAvecStmt = db.insert(eventAttendees).values({
         id: avecId,
@@ -306,9 +326,9 @@ export async function registerEventSignup(
         updatedAt: now,
       });
 
-      await db.batch([updateCounterStmt, insertPrimaryStmt, insertAvecStmt]);
+      await db.batch([updateCounterStmt, insertPrimaryStmt, insertAvecStmt, ...outboxInsertStmts]);
     } else {
-      await db.batch([updateCounterStmt, insertPrimaryStmt]);
+      await db.batch([updateCounterStmt, insertPrimaryStmt, ...outboxInsertStmts]);
     }
   } catch (error) {
     try {
@@ -326,6 +346,16 @@ export async function registerEventSignup(
           error: releaseError instanceof Error ? releaseError.message : String(releaseError),
         }),
       );
+      try {
+        const reconcileEntry = prepareOutboxEntry({
+          type: "event.reconcile_room",
+          storageEventId,
+        });
+        await insertOutboxEntryStandalone(env, reconcileEntry);
+        await dispatchOutboxEntriesFastPath(env, [reconcileEntry]);
+      } catch {
+        // Best-effort fallback when D1 itself may be unavailable.
+      }
     }
     if (isUniqueConstraintError(error)) {
       if (isAttendeeNrUniqueError(error)) {
@@ -390,40 +420,9 @@ export async function registerEventSignup(
     );
   }
 
-  let postCommitWarning: "invoice_queue_failed" | undefined;
-  const invoiceAttendeeIds = avecId ? [attendeeId, avecId] : [attendeeId];
-  for (const targetAttendeeId of invoiceAttendeeIds) {
-    const invoiceJob = {
-      type: "billing.create_event_invoice" as const,
-      eventId: event.id,
-      attendeeId: targetAttendeeId,
-      locale: options.locale ?? ("sv" as const),
-    };
-    let enqueued = false;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        await enqueueJob(env, invoiceJob);
-        enqueued = true;
-        break;
-      } catch (queueError) {
-        if (attempt === 2) {
-          console.error(
-            JSON.stringify({
-              level: "error",
-              event: "registration.post_commit_queue_failed",
-              eventId: event.id,
-              storageEventId,
-              attendeeId: targetAttendeeId,
-              error: queueError instanceof Error ? queueError.message : String(queueError),
-            }),
-          );
-        }
-      }
-    }
-    if (!enqueued) {
-      postCommitWarning = "invoice_queue_failed";
-    }
-  }
+  const dispatchResult = await dispatchOutboxEntriesFastPath(env, invoiceOutboxEntries, { now });
+  const postCommitWarning: "invoice_queue_failed" | undefined =
+    dispatchResult.failed > 0 ? "invoice_queue_failed" : undefined;
 
   return {
     ok: true,

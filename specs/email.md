@@ -40,7 +40,11 @@ binding. Provider precedence is:
 - Resend `429` and `5xx` responses, and network errors, are retryable. Other
   `4xx` responses are permanent.
 - A message may only be enqueued after the D1 write that produced it has
-  committed.
+  committed. Durable domain mutations write their queue jobs into `job_outbox`
+  inside the same D1 batch and immediately attempt fast-path dispatch; the
+  5-minute scheduled trigger drains any pending outbox rows with exponential
+  backoff, scrubs `payload_json` upon dispatch, and keys consumer idempotency
+  on `outbox:<id>` so re-dispatches never send duplicate emails.
 
 ## Privacy
 

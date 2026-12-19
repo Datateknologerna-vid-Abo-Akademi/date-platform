@@ -1,9 +1,12 @@
-import { and, asc, count, eq, gt, gte, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, isNull, lt, ne } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { enqueueJob } from "@/platform/jobs/producer";
-import { constantTimeEqual } from "@/platform/security/encoding";
-import { bookableRooms, bookingSettings, roomBookings, roomClosures } from "../schema";
+import {
+  buildConditionalRawOutboxInsert,
+  dispatchOutboxEntriesFastPath,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
+import { bookableRooms, roomBookings, roomClosures } from "../schema";
 import {
   BOOKING_PAST_GRACE_MS,
   deriveBookingCancelCode,
@@ -12,69 +15,8 @@ import {
   validateBookingWindow,
 } from "../validation";
 import { hasRoomAccess, verifyRoomCode } from "./access";
-import {
-  buildBookingCancelUrl,
-  getBookingHost,
-  getBookingSecret,
-  ROOM_PUBLIC_COLUMNS,
-} from "./shared";
-
-export async function listBookableRooms(env: PlatformEnv) {
-  const association = getAssociationConfig(env);
-  if (!association.features.booking) {
-    return [];
-  }
-  const db = createDb(env.DB);
-  return db
-    .select(ROOM_PUBLIC_COLUMNS)
-    .from(bookableRooms)
-    .where(eq(bookableRooms.isActive, true))
-    .orderBy(asc(bookableRooms.nameSv));
-}
-
-export async function countActiveBookableRooms(env: PlatformEnv): Promise<number> {
-  const association = getAssociationConfig(env);
-  if (!association.features.booking) {
-    return 0;
-  }
-  const db = createDb(env.DB);
-  const [row] = await db
-    .select({ total: count() })
-    .from(bookableRooms)
-    .where(eq(bookableRooms.isActive, true));
-  return Number(row?.total ?? 0);
-}
-
-export async function listUpcomingPublicBookings(env: PlatformEnv, limit = 20, now = new Date()) {
-  const association = getAssociationConfig(env);
-  if (!association.features.booking) {
-    return [];
-  }
-  const db = createDb(env.DB);
-  return db
-    .select({
-      id: roomBookings.id,
-      title: roomBookings.title,
-      startsAt: roomBookings.startsAt,
-      endsAt: roomBookings.endsAt,
-      roomId: bookableRooms.id,
-      roomSlug: bookableRooms.slug,
-      roomNameSv: bookableRooms.nameSv,
-      roomNameEn: bookableRooms.nameEn,
-      roomNameFi: bookableRooms.nameFi,
-    })
-    .from(roomBookings)
-    .innerJoin(bookableRooms, eq(bookableRooms.id, roomBookings.roomId))
-    .where(
-      and(
-        eq(bookableRooms.isActive, true),
-        ne(roomBookings.status, "cancelled"),
-        gte(roomBookings.endsAt, now),
-      ),
-    )
-    .orderBy(asc(roomBookings.startsAt))
-    .limit(limit);
-}
+import { findBookingByCancelCode } from "./queries";
+import { buildBookingCancelUrl, getBookingHost, getBookingSecret } from "./shared";
 
 export async function createRoomBooking(
   env: PlatformEnv,
@@ -179,7 +121,37 @@ export async function createRoomBooking(
   const startMs = input.startsAt.getTime();
   const endMs = input.endsAt.getTime();
   const nowMs = now.getTime();
-  const insertResult = await env.DB.prepare(
+  const confirmationOutboxEntry = cleanEmail
+    ? prepareOutboxEntry(
+        {
+          type: "booking.confirmation",
+          bookingId: id,
+          roomName: room.nameSv,
+          bookerEmail: cleanEmail,
+          title: cleanTitle,
+          purpose: cleanPurpose || undefined,
+          startsAtIso: input.startsAt.toISOString(),
+          endsAtIso: input.endsAt.toISOString(),
+          cancelCode,
+          isMemberBooking: Boolean(input.authorId),
+          locale: association.defaultLocale,
+          icsContent: generateBookingIcs({
+            bookingId: id,
+            roomName: room.nameSv,
+            title: cleanTitle,
+            description: cleanPurpose,
+            cancelUrl: buildBookingCancelUrl(env, cancelCode),
+            startsAt: input.startsAt,
+            endsAt: input.endsAt,
+            host: getBookingHost(env),
+            dtstamp: now,
+          }),
+        },
+        { now },
+      )
+    : null;
+
+  const insertBookingStmt = env.DB.prepare(
     `INSERT INTO room_bookings (
        id, room_id, author_id, title, booker_name, booker_email, purpose, starts_at, ends_at, status, created_at, cancel_code_hash
      )
@@ -196,30 +168,42 @@ export async function createRoomBooking(
        SELECT 1 FROM room_closures
        WHERE room_id = ? AND starts_at < ? AND ends_at > ?
      )`,
-  )
-    .bind(
-      id,
-      room.id,
-      input.authorId ?? null,
-      cleanTitle,
-      input.bookerName.trim(),
-      cleanEmail,
-      cleanPurpose,
-      startMs,
-      endMs,
-      nowMs,
-      cancelCodeHash,
-      room.id,
-      room.id,
-      endMs,
-      startMs,
-      room.id,
-      endMs,
-      startMs,
-    )
-    .run();
+  ).bind(
+    id,
+    room.id,
+    input.authorId ?? null,
+    cleanTitle,
+    input.bookerName.trim(),
+    cleanEmail,
+    cleanPurpose,
+    startMs,
+    endMs,
+    nowMs,
+    cancelCodeHash,
+    room.id,
+    room.id,
+    endMs,
+    startMs,
+    room.id,
+    endMs,
+    startMs,
+  );
 
-  if (!insertResult.meta?.changes) {
+  const [insertResult] = await env.DB.batch(
+    confirmationOutboxEntry
+      ? [
+          insertBookingStmt,
+          buildConditionalRawOutboxInsert(
+            env,
+            confirmationOutboxEntry,
+            "SELECT 1 FROM room_bookings WHERE id = ?",
+            [id],
+          ),
+        ]
+      : [insertBookingStmt],
+  );
+
+  if (!insertResult?.meta?.changes) {
     const [currentRoom, concurrentClosures] = await Promise.all([
       db
         .select({ isActive: bookableRooms.isActive })
@@ -247,100 +231,11 @@ export async function createRoomBooking(
     return { ok: false as const, code: "overlaps_existing" as const };
   }
 
-  if (cleanEmail) {
-    const icsContent = generateBookingIcs({
-      bookingId: id,
-      roomName: room.nameSv,
-      title: cleanTitle,
-      description: cleanPurpose,
-      cancelUrl: buildBookingCancelUrl(env, cancelCode),
-      startsAt: input.startsAt,
-      endsAt: input.endsAt,
-      host: getBookingHost(env),
-      dtstamp: now,
-    });
-    await enqueueJob(env, {
-      type: "booking.confirmation",
-      bookingId: id,
-      roomName: room.nameSv,
-      bookerEmail: cleanEmail,
-      title: cleanTitle,
-      purpose: cleanPurpose || undefined,
-      startsAtIso: input.startsAt.toISOString(),
-      endsAtIso: input.endsAt.toISOString(),
-      cancelCode,
-      isMemberBooking: Boolean(input.authorId),
-      locale: association.defaultLocale,
-      icsContent,
-    }).catch(() => undefined);
+  if (confirmationOutboxEntry) {
+    await dispatchOutboxEntriesFastPath(env, [confirmationOutboxEntry], { now });
   }
 
   return { ok: true as const, id, cancelCode };
-}
-
-/**
- * Resolves an upcoming booking by its 12-hex-char anonymous cancel/edit code.
- * Only upcoming bookings (`endsAt >= now`) are searchable, matching `booking/access.py`.
- */
-export async function findBookingByCancelCode(
-  env: PlatformEnv,
-  cancelCode: string,
-  now = new Date(),
-) {
-  const cleaned = cancelCode.trim().toLowerCase();
-  if (!cleaned) return null;
-
-  const db = createDb(env.DB);
-  const cancelCodeHash = await hashBookingCancelCode(cleaned);
-  const hashedRows = await db
-    .select()
-    .from(roomBookings)
-    .where(
-      and(
-        isNull(roomBookings.authorId),
-        ne(roomBookings.status, "cancelled"),
-        gte(roomBookings.endsAt, now),
-        eq(roomBookings.cancelCodeHash, cancelCodeHash),
-      ),
-    )
-    .limit(1);
-  const hashedMatch = hashedRows[0];
-  if (
-    hashedMatch?.cancelCodeHash &&
-    constantTimeEqual(hashedMatch.cancelCodeHash, cancelCodeHash)
-  ) {
-    return hashedMatch;
-  }
-
-  // Backward compatibility for anonymous bookings created before cancel_code_hash
-  // existed: only scan legacy rows with a NULL hash and lazily backfill a match.
-  const secret = getBookingSecret(env);
-  const legacyRows = await db
-    .select()
-    .from(roomBookings)
-    .where(
-      and(
-        isNull(roomBookings.authorId),
-        ne(roomBookings.status, "cancelled"),
-        gte(roomBookings.endsAt, now),
-        isNull(roomBookings.cancelCodeHash),
-      ),
-    );
-
-  let matched: (typeof legacyRows)[number] | null = null;
-  for (const row of legacyRows) {
-    const expected = await deriveBookingCancelCode(secret, row.id);
-    if (constantTimeEqual(cleaned, expected)) {
-      matched = row;
-    }
-  }
-  if (matched) {
-    await db
-      .update(roomBookings)
-      .set({ cancelCodeHash })
-      .where(and(eq(roomBookings.id, matched.id), isNull(roomBookings.cancelCodeHash)));
-  }
-  return matched;
 }
 
 /**
@@ -468,54 +363,9 @@ export async function editRoomBooking(
 
   const nextPurpose = input.purpose !== undefined ? input.purpose.trim() : existing.purpose;
 
-  // Guard against concurrent reassignment / cancellation and concurrent overlaps/closures atomically.
-  const noOverlapGuard = sql`NOT EXISTS (
-    SELECT 1 FROM room_bookings AS rb_conflict
-    WHERE rb_conflict.room_id = ${existing.roomId}
-      AND rb_conflict.id != ${existing.id}
-      AND rb_conflict.status != 'cancelled'
-      AND rb_conflict.starts_at < ${input.endsAt.getTime()}
-      AND rb_conflict.ends_at > ${input.startsAt.getTime()}
-  ) AND NOT EXISTS (
-    SELECT 1 FROM room_closures AS rc_conflict
-    WHERE rc_conflict.room_id = ${existing.roomId}
-      AND rc_conflict.starts_at < ${input.endsAt.getTime()}
-      AND rc_conflict.ends_at > ${input.startsAt.getTime()}
-  )`;
-
-  const whereClause = input.authorId
-    ? and(
-        eq(roomBookings.id, existing.id),
-        eq(roomBookings.roomId, existing.roomId),
-        eq(roomBookings.authorId, input.authorId),
-        ne(roomBookings.status, "cancelled"),
-        noOverlapGuard,
-      )
-    : and(
-        eq(roomBookings.id, existing.id),
-        eq(roomBookings.roomId, existing.roomId),
-        ne(roomBookings.status, "cancelled"),
-        noOverlapGuard,
-      );
-
-  const updated = await db
-    .update(roomBookings)
-    .set({
-      title: cleanTitle,
-      purpose: nextPurpose,
-      startsAt: input.startsAt,
-      endsAt: input.endsAt,
-    })
-    .where(whereClause)
-    .returning({ id: roomBookings.id });
-
-  if (updated.length === 0) {
-    return { ok: false as const, code: "booking_conflict" as const };
-  }
-
   const titleChanged = cleanTitle !== existing.title;
   const shouldNotify = (titleChanged || timesChanged) && Boolean(existing.bookerEmail);
-
+  let editOutboxEntry: ReturnType<typeof prepareOutboxEntry> | null = null;
   if (shouldNotify) {
     const cancelCode = !existing.authorId
       ? await deriveBookingCancelCode(secret, existing.id)
@@ -531,20 +381,83 @@ export async function editRoomBooking(
       host: getBookingHost(env),
       dtstamp: now,
     });
-    await enqueueJob(env, {
-      type: "booking.confirmation",
-      bookingId: existing.id,
-      roomName: room.nameSv,
-      bookerEmail: existing.bookerEmail,
-      title: cleanTitle,
-      purpose: nextPurpose || undefined,
-      startsAtIso: input.startsAt.toISOString(),
-      endsAtIso: input.endsAt.toISOString(),
-      cancelCode,
-      isMemberBooking: Boolean(existing.authorId),
-      locale: association.defaultLocale,
-      icsContent,
-    }).catch(() => undefined);
+    editOutboxEntry = prepareOutboxEntry(
+      {
+        type: "booking.confirmation",
+        bookingId: existing.id,
+        roomName: room.nameSv,
+        bookerEmail: existing.bookerEmail,
+        title: cleanTitle,
+        purpose: nextPurpose || undefined,
+        startsAtIso: input.startsAt.toISOString(),
+        endsAtIso: input.endsAt.toISOString(),
+        cancelCode,
+        isMemberBooking: Boolean(existing.authorId),
+        locale: association.defaultLocale,
+        icsContent,
+      },
+      { now },
+    );
+  }
+
+  const startMs = input.startsAt.getTime();
+  const endMs = input.endsAt.getTime();
+  const requiredAuthorId = input.authorId ?? null;
+  const updateStmt = env.DB.prepare(
+    `UPDATE room_bookings
+     SET title = ?, purpose = ?, starts_at = ?, ends_at = ?
+     WHERE id = ? AND room_id = ? AND (? IS NULL OR author_id = ?) AND status != 'cancelled'
+       AND NOT EXISTS (
+         SELECT 1 FROM room_bookings AS rb_conflict
+         WHERE rb_conflict.room_id = ?
+           AND rb_conflict.id != ?
+           AND rb_conflict.status != 'cancelled'
+           AND rb_conflict.starts_at < ?
+           AND rb_conflict.ends_at > ?
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM room_closures AS rc_conflict
+         WHERE rc_conflict.room_id = ?
+           AND rc_conflict.starts_at < ?
+           AND rc_conflict.ends_at > ?
+       )`,
+  ).bind(
+    cleanTitle,
+    nextPurpose,
+    startMs,
+    endMs,
+    existing.id,
+    existing.roomId,
+    requiredAuthorId,
+    requiredAuthorId,
+    existing.roomId,
+    existing.id,
+    endMs,
+    startMs,
+    existing.roomId,
+    endMs,
+    startMs,
+  );
+  const [updateResult] = await env.DB.batch(
+    editOutboxEntry
+      ? [
+          updateStmt,
+          buildConditionalRawOutboxInsert(
+            env,
+            editOutboxEntry,
+            "SELECT 1 FROM room_bookings WHERE id = ? AND title = ? AND purpose = ? AND starts_at = ? AND ends_at = ? AND status != 'cancelled'",
+            [existing.id, cleanTitle, nextPurpose, startMs, endMs],
+          ),
+        ]
+      : [updateStmt],
+  );
+
+  if (!updateResult?.meta?.changes) {
+    return { ok: false as const, code: "booking_conflict" as const };
+  }
+
+  if (editOutboxEntry) {
+    await dispatchOutboxEntriesFastPath(env, [editOutboxEntry], { now });
   }
 
   return { ok: true as const, id: existing.id, notified: shouldNotify };
@@ -608,120 +521,4 @@ export async function cancelRoomBooking(
   }
 
   return { ok: true as const, id: deletedRow.id };
-}
-
-export async function getBookingByCancelCodePublic(
-  env: PlatformEnv,
-  cancelCode: string,
-  now = new Date(),
-) {
-  const association = getAssociationConfig(env);
-  if (!association.features.booking) return null;
-  const booking = await findBookingByCancelCode(env, cancelCode, now);
-  if (!booking) return null;
-  const db = createDb(env.DB);
-  const room = await db.query.bookableRooms.findFirst({
-    where: eq(bookableRooms.id, booking.roomId),
-  });
-  return {
-    id: booking.id,
-    roomId: booking.roomId,
-    roomName: room?.nameSv ?? booking.roomId,
-    bookableFromMinutes: room?.bookableFromMinutes ?? null,
-    bookableUntilMinutes: room?.bookableUntilMinutes ?? null,
-    title: booking.title,
-    purpose: booking.purpose,
-    startsAt: booking.startsAt,
-    endsAt: booking.endsAt,
-    started: booking.startsAt.getTime() <= now.getTime(),
-  };
-}
-
-export async function getBookableRoomById(env: PlatformEnv, roomId: string, now = new Date()) {
-  const association = getAssociationConfig(env);
-  if (!association.features.booking) return null;
-  const db = createDb(env.DB);
-  const trimmed = roomId.trim();
-  const numericLegacyId = /^\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) : null;
-  const matcher =
-    numericLegacyId !== null
-      ? or(
-          eq(bookableRooms.id, trimmed),
-          eq(bookableRooms.slug, trimmed),
-          eq(bookableRooms.legacyId, numericLegacyId),
-        )
-      : or(eq(bookableRooms.id, trimmed), eq(bookableRooms.slug, trimmed));
-  const roomRows = await db
-    .select(ROOM_PUBLIC_COLUMNS)
-    .from(bookableRooms)
-    .where(and(matcher, eq(bookableRooms.isActive, true)))
-    .limit(1);
-  const room = roomRows[0];
-  if (!room) return null;
-
-  const [closures, bookings, settings] = await Promise.all([
-    db
-      .select()
-      .from(roomClosures)
-      .where(and(eq(roomClosures.roomId, room.id), gte(roomClosures.endsAt, now)))
-      .orderBy(asc(roomClosures.startsAt))
-      .limit(200),
-    db
-      .select({
-        id: roomBookings.id,
-        title: roomBookings.title,
-        startsAt: roomBookings.startsAt,
-        endsAt: roomBookings.endsAt,
-      })
-      .from(roomBookings)
-      .where(
-        and(
-          eq(roomBookings.roomId, room.id),
-          ne(roomBookings.status, "cancelled"),
-          gte(roomBookings.endsAt, now),
-        ),
-      )
-      .orderBy(asc(roomBookings.startsAt))
-      .limit(50),
-    db
-      .select({ codeInstructions: bookingSettings.codeInstructions })
-      .from(bookingSettings)
-      .limit(1),
-  ]);
-
-  return { room, closures, bookings, codeInstructions: settings[0]?.codeInstructions ?? "" };
-}
-
-export async function listUpcomingBookingsForAuthor(
-  env: PlatformEnv,
-  authorId: string,
-  now = new Date(),
-) {
-  const association = getAssociationConfig(env);
-  if (!association.features.booking) return [];
-  const db = createDb(env.DB);
-  return db
-    .select({
-      id: roomBookings.id,
-      roomId: roomBookings.roomId,
-      roomName: bookableRooms.nameSv,
-      bookableFromMinutes: bookableRooms.bookableFromMinutes,
-      bookableUntilMinutes: bookableRooms.bookableUntilMinutes,
-      title: roomBookings.title,
-      purpose: roomBookings.purpose,
-      startsAt: roomBookings.startsAt,
-      endsAt: roomBookings.endsAt,
-      status: roomBookings.status,
-    })
-    .from(roomBookings)
-    .innerJoin(bookableRooms, eq(bookableRooms.id, roomBookings.roomId))
-    .where(
-      and(
-        eq(roomBookings.authorId, authorId),
-        ne(roomBookings.status, "cancelled"),
-        gte(roomBookings.endsAt, now),
-      ),
-    )
-    .orderBy(asc(roomBookings.startsAt))
-    .limit(200);
 }

@@ -434,7 +434,11 @@ describe("Wave 4C workers runtime: members, alumni, and functionaries parity", (
     const retried = await retryAlumniSubmissionSyncAdmin(queueEnv, first.id);
     expect(retried).toEqual({ ok: true });
     expect(queued).toHaveLength(2);
-    expect(queued[1]).toEqual({ type: "alumni.sync_sheet", alumniRecordId: first.id });
+    expect(queued[1]).toMatchObject({
+      type: "alumni.sync_sheet",
+      alumniRecordId: first.id,
+      outboxId: expect.any(String),
+    });
 
     // Missing submission returns not_found
     expect(await retryAlumniSubmissionSyncAdmin(queueEnv, "nonexistent-id")).toEqual({

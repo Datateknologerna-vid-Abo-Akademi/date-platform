@@ -1,5 +1,5 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
-import { user as authUsers } from "@/platform/auth/schema";
+import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { user as authUsers, verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { getMediaObject, isSafeStorageKey, putMediaObject } from "@/platform/storage";
@@ -13,6 +13,7 @@ import {
 } from "../pdf";
 import { expenseClaims, expenseReceipts, expenseSignatures } from "../schema";
 import {
+  buildConditionalExpenseAuditLogStmt,
   canUsePrivateB2,
   deleteStoredPdfBestEffort,
   type ExpenseClaimRecord,
@@ -308,12 +309,32 @@ export async function signExpenseClaim(
     typeof env.PUBLIC_SITE_URL === "string" &&
     /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(env.PUBLIC_SITE_URL);
 
+  const pendingPdfMarkerId = `upload_key:private:${pdfKey}`;
   if (!isLocalPreviewWithoutB2) {
+    // Track the uploaded PDF in `verification` before PUT so a Worker crash or
+    // failed cleanup cannot leave an orphaned PDF object in B2.
+    await db
+      .insert(verification)
+      .values({
+        id: pendingPdfMarkerId,
+        identifier: "upload_pending_key",
+        value: JSON.stringify({ visibility: "private", key: pdfKey }),
+        expiresAt: new Date(now.getTime() + 60 * 60 * 1000),
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing()
+      .catch(() => undefined);
+
     try {
       const pdfBuffer = new ArrayBuffer(pdfBytes.byteLength);
       new Uint8Array(pdfBuffer).set(pdfBytes);
       await putMediaObject(env, "private", pdfKey, pdfBuffer, "application/pdf");
     } catch (error) {
+      await db
+        .delete(verification)
+        .where(eq(verification.id, pendingPdfMarkerId))
+        .catch(() => undefined);
       console.error(
         JSON.stringify({
           level: "error",
@@ -328,38 +349,68 @@ export async function signExpenseClaim(
   }
 
   const storedPdfKey = isLocalPreviewWithoutB2 ? null : pdfKey;
+  const nowMs = now.getTime();
+  const signedMatchSql =
+    "SELECT 1 FROM expense_claims WHERE id = ? AND signature_id = ? AND signed_by_id = ? AND treasurer_signature_date = ?";
+  const signedMatchBindings = [claimId, signatureId, treasurerId, nowMs];
 
-  let updated: Array<{ id: string }>;
+  const signUpdateStmt = env.DB.prepare(
+    `UPDATE expense_claims
+     SET signature_id = ?, signed_by_id = ?, treasurer_signature_date = ?, pdf_storage_key = ?
+     WHERE id = ?
+       AND status = 'approved'
+       AND treasurer_signature_date IS NULL
+       AND paid_at IS NULL
+       AND amount_cents = ?
+       AND recipient_name = ?
+       AND payment_method = ?
+       AND bank_account = ?
+       AND description = ?
+       AND (submitted_by_id IS NULL OR submitted_by_id != ?)`,
+  ).bind(
+    signatureId,
+    treasurerId,
+    nowMs,
+    storedPdfKey,
+    claimId,
+    existing.amountCents,
+    existing.recipientName,
+    existing.paymentMethod,
+    existing.bankAccount,
+    existing.description,
+    treasurerId,
+  );
+
+  const batchStmts: D1PreparedStatement[] = [
+    signUpdateStmt,
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: treasurerId,
+      action: "expenses.claim.signed",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: `Expense claim signed with ${activeSignature.name}`,
+      details: { signatureId, pdfStorageKey: pdfKey },
+      now,
+    }),
+  ];
+  if (!isLocalPreviewWithoutB2) {
+    batchStmts.push(
+      env.DB.prepare(
+        `DELETE FROM verification
+         WHERE id = ? AND EXISTS (${signedMatchSql})`,
+      ).bind(pendingPdfMarkerId, ...signedMatchBindings),
+    );
+  }
+
+  let updateResult: D1Result | undefined;
   try {
-    updated = await db
-      .update(expenseClaims)
-      .set({
-        signatureId,
-        signedById: treasurerId,
-        treasurerSignatureDate: now,
-        pdfStorageKey: storedPdfKey,
-      })
-      .where(
-        and(
-          eq(expenseClaims.id, claimId),
-          eq(expenseClaims.status, "approved"),
-          isNull(expenseClaims.treasurerSignatureDate),
-          isNull(expenseClaims.paidAt),
-          eq(expenseClaims.amountCents, existing.amountCents),
-          eq(expenseClaims.recipientName, existing.recipientName),
-          eq(expenseClaims.paymentMethod, existing.paymentMethod),
-          eq(expenseClaims.bankAccount, existing.bankAccount),
-          eq(expenseClaims.description, existing.description),
-          or(isNull(expenseClaims.submittedById), ne(expenseClaims.submittedById, treasurerId)),
-        ),
-      )
-      .returning({ id: expenseClaims.id });
+    [updateResult] = await env.DB.batch(batchStmts);
   } catch (error) {
     await deleteStoredPdfBestEffort(env, claimId, pdfKey);
     throw error;
   }
 
-  if (updated.length === 0) {
+  if (!updateResult?.meta?.changes) {
     await deleteStoredPdfBestEffort(env, claimId, pdfKey);
     const latest = await db.query.expenseClaims.findFirst({
       where: eq(expenseClaims.id, claimId),
@@ -370,15 +421,6 @@ export async function signExpenseClaim(
     if (latest.status !== "approved") return { ok: false, code: "not_approved" };
     return { ok: false, code: "claim_modified" };
   }
-
-  await writeExpenseAuditLog(env, {
-    actorUserId: treasurerId,
-    action: "expenses.claim.signed",
-    targetType: "expense_claim",
-    targetId: claimId,
-    summary: `Expense claim signed with ${activeSignature.name}`,
-    details: { signatureId, pdfStorageKey: pdfKey },
-  });
 
   return { ok: true, pdfStorageKey: pdfKey, pdfBytes, signatureId };
 }

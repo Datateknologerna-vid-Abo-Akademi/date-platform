@@ -1,7 +1,12 @@
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { enqueueJob } from "@/platform/jobs/producer";
+import {
+  buildConditionalRawOutboxInsert,
+  buildOutboxInsertStmt,
+  dispatchOutboxEntriesFastPath,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { sha256Hex } from "@/platform/security/encoding";
 import { alumniEmailRecipients, alumniSubmissions, alumniUpdateTokens } from "./schema";
 import { lookupAlumniEmailInDirectory } from "./sync";
@@ -61,34 +66,28 @@ export async function submitAlumniForm(
 
   const id = crypto.randomUUID();
   const now = new Date();
-
-  await db.insert(alumniSubmissions).values({
-    id,
-    email: normalizedEmail,
-    fullName: input.fullName.trim(),
-    graduationYear: input.graduationYear ?? null,
-    operation: input.operation,
-    payloadJson: JSON.stringify(input.payload ?? {}),
-    createdAt: now,
-  });
-
-  try {
-    await enqueueJob(env, {
+  const syncEntry = prepareOutboxEntry(
+    {
       type: "alumni.sync_sheet",
       alumniRecordId: id,
-    });
-  } catch (error) {
-    // The D1 row is durable and the daily recovery cron re-enqueues unsynced rows.
-    console.error(
-      JSON.stringify({
-        level: "error",
-        event: "alumni.enqueue_failed",
-        association: env.ASSOCIATION_ID,
-        alumniRecordId: id,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
-  }
+    },
+    { now },
+  );
+
+  await db.batch([
+    db.insert(alumniSubmissions).values({
+      id,
+      email: normalizedEmail,
+      fullName: input.fullName.trim(),
+      graduationYear: input.graduationYear ?? null,
+      operation: input.operation,
+      payloadJson: JSON.stringify(input.payload ?? {}),
+      createdAt: now,
+    }),
+    buildOutboxInsertStmt(db, syncEntry),
+  ]);
+
+  await dispatchOutboxEntriesFastPath(env, [syncEntry], { now });
 
   return { ok: true as const, id };
 }
@@ -113,6 +112,51 @@ export async function createAlumniUpdateToken(env: PlatformEnv, email: string) {
     createdAt: now,
   });
 
+  return { token, expiresAt };
+}
+
+/**
+ * Atomically persists an alumni update token and its outbox dispatch entry so
+ * transient Queue failures do not silently drop the update-link email.
+ */
+export async function createAndDispatchAlumniUpdateToken(
+  env: PlatformEnv,
+  email: string,
+  locale?: "sv" | "en" | "fi",
+) {
+  const association = getAssociationConfig(env);
+  if (!association.features.alumni) {
+    return null;
+  }
+
+  const db = createDb(env.DB);
+  const now = new Date();
+  const normalizedEmail = email.trim().toLowerCase();
+  const token = crypto.randomUUID();
+  const tokenHash = await sha256Hex(token);
+  const expiresAt = new Date(now.getTime() + ALUMNI_TOKEN_TTL_MS);
+  const tokenEntry = prepareOutboxEntry(
+    {
+      type: "alumni.send_update_token",
+      token,
+      email: normalizedEmail,
+      locale: locale ?? association.defaultLocale,
+    },
+    { now },
+  );
+
+  await db.batch([
+    db.insert(alumniUpdateTokens).values({
+      id: crypto.randomUUID(),
+      token: tokenHash,
+      email: normalizedEmail,
+      expiresAt,
+      createdAt: now,
+    }),
+    buildOutboxInsertStmt(db, tokenEntry),
+  ]);
+
+  await dispatchOutboxEntriesFastPath(env, [tokenEntry], { now });
   return { token, expiresAt };
 }
 
@@ -146,6 +190,13 @@ export async function submitAlumniUpdate(
   }
   const id = crypto.randomUUID();
   const tokenHash = await sha256Hex(token);
+  const syncEntry = prepareOutboxEntry(
+    {
+      type: "alumni.sync_sheet",
+      alumniRecordId: id,
+    },
+    { now },
+  );
   // D1 serializes batches. Only an unused token can supply the insert's email.
   const [inserted] = await env.DB.batch([
     env.DB.prepare(`INSERT INTO alumni_submissions
@@ -166,21 +217,15 @@ export async function submitAlumniUpdate(
       tokenHash,
       now.getTime(),
     ),
+    buildConditionalRawOutboxInsert(
+      env,
+      syncEntry,
+      "SELECT 1 FROM alumni_submissions WHERE id = ?",
+      [id],
+    ),
   ]);
   if (!inserted?.meta.changes) return { ok: false as const, code: "invalid_token" as const };
-  try {
-    await enqueueJob(env, { type: "alumni.sync_sheet", alumniRecordId: id });
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        event: "alumni.enqueue_failed",
-        association: env.ASSOCIATION_ID,
-        alumniRecordId: id,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
-  }
+  await dispatchOutboxEntriesFastPath(env, [syncEntry], { now });
   return { ok: true as const, id };
 }
 
@@ -354,21 +399,23 @@ export async function retryAlumniSubmissionSyncAdmin(
   if (row.syncedAt) {
     return { ok: false, code: "already_synced" };
   }
-  try {
-    await enqueueJob(env, {
+  const now = new Date();
+  const syncEntry = prepareOutboxEntry(
+    {
       type: "alumni.sync_sheet",
       alumniRecordId: row.id,
-    });
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        event: "alumni.retry_enqueue_failed",
-        association: env.ASSOCIATION_ID,
-        alumniRecordId: row.id,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+    },
+    { now },
+  );
+  await db.batch([
+    db
+      .update(alumniSubmissions)
+      .set({ syncFailedAt: null })
+      .where(and(eq(alumniSubmissions.id, row.id), isNull(alumniSubmissions.syncedAt))),
+    buildOutboxInsertStmt(db, syncEntry),
+  ]);
+  const dispatch = await dispatchOutboxEntriesFastPath(env, [syncEntry], { now });
+  if (dispatch.failed > 0) {
     return { ok: false, code: "enqueue_failed" };
   }
   return { ok: true };

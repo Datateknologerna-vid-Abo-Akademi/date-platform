@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { expenseClaims } from "../schema";
@@ -7,7 +7,7 @@ import {
   ExpensePaidInputSchema,
   parseIsoDateNotFuture,
 } from "../validation";
-import { writeExpenseAuditLog } from "./shared";
+import { buildConditionalExpenseAuditLogStmt } from "./shared";
 
 export type MarkPaidErrorCode =
   "expenses_disabled" | "not_found" | "not_signed" | "already_paid" | "invalid_paid_date";
@@ -44,33 +44,33 @@ export async function markExpenseClaimPaid(
     return { ok: false, code: "not_signed" };
   }
 
-  const updated = await db
-    .update(expenseClaims)
-    .set({ paidAt })
-    .where(
-      and(
-        eq(expenseClaims.id, claimId),
-        isNull(expenseClaims.paidAt),
-        or(isNotNull(expenseClaims.treasurerSignatureDate), isNotNull(expenseClaims.signedById)),
-      ),
-    )
-    .returning({ id: expenseClaims.id });
+  const now = new Date();
+  const paidAtMs = paidAt.getTime();
+  const [updateResult] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE expense_claims
+       SET paid_at = ?
+       WHERE id = ?
+         AND paid_at IS NULL
+         AND (treasurer_signature_date IS NOT NULL OR signed_by_id IS NOT NULL)`,
+    ).bind(paidAtMs, claimId),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: actorId,
+      action: "expenses.claim.paid",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: `Expense claim marked paid (${parsed.data.paidDate})`,
+      details: { paidDate: parsed.data.paidDate },
+      now,
+    }),
+  ]);
 
-  if (updated.length === 0) {
+  if (!updateResult?.meta?.changes) {
     const latest = await db.query.expenseClaims.findFirst({ where: eq(expenseClaims.id, claimId) });
     if (!latest) return { ok: false, code: "not_found" };
     if (latest.paidAt !== null) return { ok: false, code: "already_paid" };
     return { ok: false, code: "not_signed" };
   }
-
-  await writeExpenseAuditLog(env, {
-    actorUserId: actorId,
-    action: "expenses.claim.paid",
-    targetType: "expense_claim",
-    targetId: claimId,
-    summary: `Expense claim marked paid (${parsed.data.paidDate})`,
-    details: { paidDate: parsed.data.paidDate },
-  });
 
   return { ok: true };
 }
@@ -125,23 +125,26 @@ export async function unpayExpenseClaim(
     return { ok: false, code: "not_paid" };
   }
 
-  const updated = await db
-    .update(expenseClaims)
-    .set({ paidAt: null })
-    .where(and(eq(expenseClaims.id, claimId), isNotNull(expenseClaims.paidAt)))
-    .returning({ id: expenseClaims.id });
+  const now = new Date();
+  const [updateResult] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE expense_claims
+       SET paid_at = NULL
+       WHERE id = ? AND paid_at IS NOT NULL`,
+    ).bind(claimId),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: actorId,
+      action: "expenses.claim.unpaid",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: "Payment undone on expense claim",
+      now,
+    }),
+  ]);
 
-  if (updated.length === 0) {
+  if (!updateResult?.meta?.changes) {
     return { ok: false, code: "not_paid" };
   }
-
-  await writeExpenseAuditLog(env, {
-    actorUserId: actorId,
-    action: "expenses.claim.unpaid",
-    targetType: "expense_claim",
-    targetId: claimId,
-    summary: "Payment undone on expense claim",
-  });
 
   return { ok: true };
 }

@@ -4,7 +4,11 @@ import { isUniqueConstraintError } from "@/platform/database/errors";
 import { buildHarassmentAdminNotificationEmail } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
-import { enqueueJob } from "@/platform/jobs/producer";
+import {
+  buildOutboxInsertStmt,
+  dispatchOutboxEntriesFastPath,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { harassmentRecipients, harassmentReports } from "./schema";
 import {
   buildHarassmentRedactedLabel,
@@ -25,14 +29,6 @@ export async function submitHarassmentReport(env: PlatformEnv, rawInput: Harassm
   const id = crypto.randomUUID();
   const normalizedEmail = input.email && input.email.length > 0 ? input.email.toLowerCase() : null;
 
-  await db.insert(harassmentReports).values({
-    id,
-    email: normalizedEmail,
-    message: input.message,
-    isReviewed: false,
-    createdAt: now,
-  });
-
   const recipients = await db
     .select({ email: harassmentRecipients.email })
     .from(harassmentRecipients)
@@ -41,38 +37,55 @@ export async function submitHarassmentReport(env: PlatformEnv, rawInput: Harassm
   const reportUrl = `${association.siteUrl.replace(/\/+$/, "")}/admin/harassment/${encodeURIComponent(id)}`;
   const redactedLabel = buildHarassmentRedactedLabel(id);
 
-  let notifiedCount = 0;
-  if (recipients.length > 0) {
-    const email = buildHarassmentAdminNotificationEmail({
-      association,
-      redactedLabel,
-      reportUrl,
-    });
-    const results = await Promise.allSettled(
-      recipients.map((recipient) =>
-        enqueueJob(env, {
-          type: "email.send",
-          to: recipient.email,
-          subject: email.subject,
-          textBody: email.textBody,
-          htmlBody: email.htmlBody,
-          locale: email.locale,
-        }),
-      ),
-    );
-    for (const result of results) {
-      if (result.status === "fulfilled") {
-        notifiedCount++;
-      } else {
-        console.error("Failed to enqueue harassment notification", {
-          reportId: id,
-          error: result.reason instanceof Error ? result.reason.message : String(result.reason),
-        });
+  const outboxEntries =
+    recipients.length > 0
+      ? (() => {
+          const email = buildHarassmentAdminNotificationEmail({
+            association,
+            redactedLabel,
+            reportUrl,
+          });
+          return recipients.map((recipient) =>
+            prepareOutboxEntry(
+              {
+                type: "email.send",
+                to: recipient.email,
+                subject: email.subject,
+                textBody: email.textBody,
+                htmlBody: email.htmlBody,
+                locale: email.locale,
+              },
+              { now },
+            ),
+          );
+        })()
+      : [];
+
+  const reportInsert = db.insert(harassmentReports).values({
+    id,
+    email: normalizedEmail,
+    message: input.message,
+    isReviewed: false,
+    createdAt: now,
+  });
+
+  if (outboxEntries.length > 0) {
+    const firstChunk = outboxEntries.slice(0, 40);
+    await db.batch([reportInsert, ...firstChunk.map((entry) => buildOutboxInsertStmt(db, entry))]);
+    for (let i = 40; i < outboxEntries.length; i += 40) {
+      const chunk = outboxEntries.slice(i, i + 40);
+      const stmts = chunk.map((entry) => buildOutboxInsertStmt(db, entry));
+      if (stmts[0]) {
+        await db.batch([stmts[0], ...stmts.slice(1)]);
       }
     }
+  } else {
+    await reportInsert;
   }
 
-  return { id, redactedLabel, notifiedCount };
+  const dispatch = await dispatchOutboxEntriesFastPath(env, outboxEntries, { now });
+
+  return { id, redactedLabel, notifiedCount: dispatch.dispatched };
 }
 
 export type HarassmentReportAdminListParams = {

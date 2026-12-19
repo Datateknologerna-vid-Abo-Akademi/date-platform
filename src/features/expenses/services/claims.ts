@@ -1,8 +1,13 @@
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { enqueueJob } from "@/platform/jobs/producer";
+import {
+  buildConditionalRawOutboxInsert,
+  buildOutboxInsertStmt,
+  dispatchOutboxEntriesFastPath,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { headMediaObject, isSafeStorageKey } from "@/platform/storage";
 import { normalizeMimeType, UPLOAD_SCOPE_POLICIES } from "@/platform/storage/uploads";
 import { expenseClaims, expenseReceipts } from "../schema";
@@ -21,9 +26,10 @@ import {
   validateExpenseReceipts,
 } from "../validation";
 import {
+  buildConditionalExpenseAuditLogStmt,
   canUsePrivateB2,
   deletePrivateObjectBestEffort,
-  enqueueMemberDecisionEmailBestEffort,
+  prepareMemberDecisionEmailOutboxEntry,
   writeExpenseAuditLog,
 } from "./shared";
 
@@ -121,21 +127,26 @@ export async function submitExpenseClaim(
     createdAt: now,
   });
 
+  const boardNotifyEntry = prepareOutboxEntry(
+    {
+      type: "expense.notify_board",
+      claimId,
+      originUrl: options?.originUrl,
+    },
+    { now },
+  );
+
   try {
-    if (verifiedReceipts.length > 0) {
-      const receiptInserts = verifiedReceipts.map((r) =>
-        db.insert(expenseReceipts).values({
-          id: crypto.randomUUID(),
-          claimId,
-          storageKey: r.storageKey,
-          sizeBytes: r.sizeBytes,
-          createdAt: now,
-        }),
-      );
-      await db.batch([claimInsert, ...receiptInserts]);
-    } else {
-      await claimInsert;
-    }
+    const receiptInserts = verifiedReceipts.map((r) =>
+      db.insert(expenseReceipts).values({
+        id: crypto.randomUUID(),
+        claimId,
+        storageKey: r.storageKey,
+        sizeBytes: r.sizeBytes,
+        createdAt: now,
+      }),
+    );
+    await db.batch([claimInsert, ...receiptInserts, buildOutboxInsertStmt(db, boardNotifyEntry)]);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       return { ok: false as const, code: "duplicate_receipt_key" as const };
@@ -143,25 +154,104 @@ export async function submitExpenseClaim(
     throw error;
   }
 
-  try {
-    await enqueueJob(env, {
-      type: "expense.notify_board",
-      claimId,
-      originUrl: options?.originUrl,
-    });
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        event: "expense.board_notification_enqueue_failed",
-        association: env.ASSOCIATION_ID,
-        claimId,
-        error: error instanceof Error ? error.message : String(error),
-      }),
+  await dispatchOutboxEntriesFastPath(env, [boardNotifyEntry], { now });
+
+  return { ok: true as const, claimId };
+}
+
+async function executeExpenseStatusTransition(
+  env: PlatformEnv,
+  params: {
+    existing: typeof expenseClaims.$inferSelect;
+    reviewerId: string;
+    nextStatus: "pending" | "approved" | "rejected";
+    reviewedAt: Date | null;
+    decisionNote: string;
+    requirePending: boolean;
+    auditSummary: string;
+    auditDetails?: Record<string, unknown>;
+    originUrl?: string;
+    now: Date;
+  },
+): Promise<boolean> {
+  const { existing, reviewerId, nextStatus, reviewedAt, decisionNote, now } = params;
+  const reviewedByNext = nextStatus === "pending" ? null : reviewerId;
+  const reviewedAtMs = reviewedAt ? reviewedAt.getTime() : null;
+
+  const decisionEmailEntry =
+    (nextStatus === "approved" || nextStatus === "rejected") && reviewedAt
+      ? await prepareMemberDecisionEmailOutboxEntry(
+          env,
+          {
+            id: existing.id,
+            legacyId: existing.legacyId,
+            submittedById: existing.submittedById,
+            recipientName: existing.recipientName,
+            amountCents: existing.amountCents,
+            status: nextStatus,
+            reviewedAt,
+            decisionNote,
+          },
+          params.originUrl,
+          now,
+        )
+      : null;
+
+  const updateStmt = env.DB.prepare(
+    `UPDATE expense_claims
+     SET status = ?, reviewed_by_id = ?, reviewed_at = ?, decision_note = ?
+     WHERE id = ?
+       AND (? = 0 OR status = 'pending')
+       AND treasurer_signature_date IS NULL
+       AND paid_at IS NULL
+       AND (? != 'approved' OR submitted_by_id IS NULL OR submitted_by_id != ?)`,
+  ).bind(
+    nextStatus,
+    reviewedByNext,
+    reviewedAtMs,
+    decisionNote,
+    existing.id,
+    params.requirePending ? 1 : 0,
+    nextStatus,
+    reviewerId,
+  );
+
+  const existsMatchSql =
+    reviewedAtMs !== null
+      ? "SELECT 1 FROM expense_claims WHERE id = ? AND status = ? AND reviewed_by_id = ? AND reviewed_at = ? AND decision_note = ? AND treasurer_signature_date IS NULL AND paid_at IS NULL"
+      : "SELECT 1 FROM expense_claims WHERE id = ? AND status = ? AND reviewed_by_id IS NULL AND reviewed_at IS NULL AND decision_note = ? AND treasurer_signature_date IS NULL AND paid_at IS NULL";
+  const existsMatchBindings =
+    reviewedAtMs !== null
+      ? [existing.id, nextStatus, reviewedByNext, reviewedAtMs, decisionNote]
+      : [existing.id, nextStatus, decisionNote];
+
+  const batchStmts: D1PreparedStatement[] = [
+    updateStmt,
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: reviewerId,
+      action: `expenses.claim.${nextStatus}`,
+      targetType: "expense_claim",
+      targetId: existing.id,
+      summary: params.auditSummary,
+      details: params.auditDetails,
+      now,
+    }),
+  ];
+  if (decisionEmailEntry) {
+    batchStmts.push(
+      buildConditionalRawOutboxInsert(env, decisionEmailEntry, existsMatchSql, existsMatchBindings),
     );
   }
 
-  return { ok: true as const, claimId };
+  const [updateResult] = await env.DB.batch(batchStmts);
+  if (!updateResult?.meta?.changes) {
+    return false;
+  }
+
+  if (decisionEmailEntry) {
+    await dispatchOutboxEntriesFastPath(env, [decisionEmailEntry], { now });
+  }
+  return true;
 }
 
 export async function reviewExpenseClaim(
@@ -208,63 +298,28 @@ export async function reviewExpenseClaim(
     return { ok: false as const, code: "self_approval_forbidden" as const };
   }
 
-  const reviewedAt = nextStatus === "pending" ? null : (options?.decisionDate ?? new Date());
+  const now = new Date();
+  const reviewedAt = nextStatus === "pending" ? null : (options?.decisionDate ?? now);
   const decisionNote = nextStatus === "pending" ? "" : (options?.decisionNote?.trim() ?? "");
 
-  const updated = await db
-    .update(expenseClaims)
-    .set({
-      status: nextStatus,
-      reviewedById: nextStatus === "pending" ? null : reviewerId,
-      reviewedAt,
-      decisionNote,
-    })
-    .where(
-      and(
-        eq(expenseClaims.id, claimId),
-        isNull(expenseClaims.treasurerSignatureDate),
-        isNull(expenseClaims.paidAt),
-        nextStatus === "approved"
-          ? or(isNull(expenseClaims.submittedById), ne(expenseClaims.submittedById, reviewerId))
-          : undefined,
-      ),
-    )
-    .returning({ id: expenseClaims.id });
-
-  if (updated.length === 0) {
-    return { ok: false as const, code: "signed_claim_locked" as const };
-  }
-
-  await writeExpenseAuditLog(env, {
-    actorUserId: reviewerId,
-    action: `expenses.claim.${nextStatus}`,
-    targetType: "expense_claim",
-    targetId: claimId,
-    summary: `Expense claim set to ${nextStatus}`,
-    details: {
+  const applied = await executeExpenseStatusTransition(env, {
+    existing,
+    reviewerId,
+    nextStatus,
+    reviewedAt,
+    decisionNote,
+    requirePending: false,
+    auditSummary: `Expense claim set to ${nextStatus}`,
+    auditDetails: {
       decisionNote: decisionNote || undefined,
       reviewedAt: reviewedAt ? reviewedAt.toISOString().slice(0, 10) : null,
     },
+    originUrl: options?.originUrl,
+    now,
   });
-
-  if ((nextStatus === "approved" || nextStatus === "rejected") && reviewedAt) {
-    await enqueueMemberDecisionEmailBestEffort(
-      env,
-      {
-        id: existing.id,
-        legacyId: existing.legacyId,
-        submittedById: existing.submittedById,
-        recipientName: existing.recipientName,
-        amountCents: existing.amountCents,
-        status: nextStatus,
-        reviewedAt,
-        decisionNote,
-      },
-      options?.originUrl,
-    );
-  }
-
-  return { ok: true as const };
+  return applied
+    ? { ok: true as const }
+    : { ok: false as const, code: "signed_claim_locked" as const };
 }
 
 export type ExpenseDecisionErrorCode =
@@ -322,61 +377,31 @@ export async function decideExpenseClaim(
     return { ok: false, code: "self_approval_forbidden" };
   }
 
-  const updated = await db
-    .update(expenseClaims)
-    .set({
-      status: input.decision,
-      reviewedById: reviewerId,
-      reviewedAt: decisionDate,
-      decisionNote: input.decisionNote.trim(),
-    })
-    .where(
-      and(
-        eq(expenseClaims.id, claimId),
-        eq(expenseClaims.status, "pending"),
-        isNull(expenseClaims.treasurerSignatureDate),
-        isNull(expenseClaims.paidAt),
-        input.decision === "approved"
-          ? or(isNull(expenseClaims.submittedById), ne(expenseClaims.submittedById, reviewerId))
-          : undefined,
-      ),
-    )
-    .returning({ id: expenseClaims.id });
+  const now = new Date();
+  const cleanDecisionNote = input.decisionNote.trim();
+  const applied = await executeExpenseStatusTransition(env, {
+    existing,
+    reviewerId,
+    nextStatus: input.decision,
+    reviewedAt: decisionDate,
+    decisionNote: cleanDecisionNote,
+    requirePending: true,
+    auditSummary: `Expense claim ${input.decision} (${input.decisionDate})`,
+    auditDetails: {
+      decisionDate: input.decisionDate,
+      decisionNote: cleanDecisionNote || undefined,
+    },
+    originUrl: options?.originUrl,
+    now,
+  });
 
-  if (updated.length === 0) {
+  if (!applied) {
     const latest = await db.query.expenseClaims.findFirst({ where: eq(expenseClaims.id, claimId) });
     if (!latest) return { ok: false, code: "not_found" };
     if (latest.paidAt !== null) return { ok: false, code: "paid_claim_locked" };
     if (latest.treasurerSignatureDate !== null) return { ok: false, code: "signed_claim_locked" };
     return { ok: false, code: "not_pending" };
   }
-
-  await writeExpenseAuditLog(env, {
-    actorUserId: reviewerId,
-    action: `expenses.claim.${input.decision}`,
-    targetType: "expense_claim",
-    targetId: claimId,
-    summary: `Expense claim ${input.decision} (${input.decisionDate})`,
-    details: {
-      decisionDate: input.decisionDate,
-      decisionNote: input.decisionNote.trim() || undefined,
-    },
-  });
-
-  await enqueueMemberDecisionEmailBestEffort(
-    env,
-    {
-      id: existing.id,
-      legacyId: existing.legacyId,
-      submittedById: existing.submittedById,
-      recipientName: existing.recipientName,
-      amountCents: existing.amountCents,
-      status: input.decision,
-      reviewedAt: decisionDate,
-      decisionNote: input.decisionNote.trim(),
-    },
-    options?.originUrl,
-  );
 
   return { ok: true };
 }
@@ -458,36 +483,30 @@ export async function resetExpenseClaimToPending(
     return { ok: false, code: "already_pending" };
   }
 
-  const updated = await db
-    .update(expenseClaims)
-    .set({
-      status: "pending",
-      reviewedById: null,
-      reviewedAt: null,
-      decisionNote: "",
-    })
-    .where(
-      and(
-        eq(expenseClaims.id, claimId),
-        ne(expenseClaims.status, "pending"),
-        isNull(expenseClaims.treasurerSignatureDate),
-        isNull(expenseClaims.paidAt),
-      ),
-    )
-    .returning({ id: expenseClaims.id });
+  const now = new Date();
+  const [updateResult] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE expense_claims
+       SET status = 'pending', reviewed_by_id = NULL, reviewed_at = NULL, decision_note = ''
+       WHERE id = ?
+         AND status != 'pending'
+         AND treasurer_signature_date IS NULL
+         AND paid_at IS NULL`,
+    ).bind(claimId),
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: actorId,
+      action: "expenses.claim.reset_pending",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: "Expense claim reset to pending",
+      details: { previousStatus: existing.status },
+      now,
+    }),
+  ]);
 
-  if (updated.length === 0) {
+  if (!updateResult?.meta?.changes) {
     return { ok: false, code: "signed_claim_locked" };
   }
-
-  await writeExpenseAuditLog(env, {
-    actorUserId: actorId,
-    action: "expenses.claim.reset_pending",
-    targetType: "expense_claim",
-    targetId: claimId,
-    summary: "Expense claim reset to pending",
-    details: { previousStatus: existing.status },
-  });
 
   return { ok: true };
 }
@@ -602,17 +621,25 @@ export async function deleteExpenseClaimAdmin(
     return { ok: false, code: "signed_claim_locked" };
   }
 
-  const deleted = await db
-    .delete(expenseClaims)
-    .where(
-      and(
-        eq(expenseClaims.id, claimId),
-        isNull(expenseClaims.treasurerSignatureDate),
-        isNull(expenseClaims.paidAt),
-      ),
-    )
-    .returning({ id: expenseClaims.id });
-  if (deleted.length === 0) {
+  const now = new Date();
+  const deleteClaimStmt = env.DB.prepare(
+    `DELETE FROM expense_claims
+     WHERE id = ?
+       AND treasurer_signature_date IS NULL
+       AND paid_at IS NULL`,
+  ).bind(claimId);
+  const [deleteResult] = await env.DB.batch([
+    deleteClaimStmt,
+    buildConditionalExpenseAuditLogStmt(env, {
+      actorUserId: actorId,
+      action: "expenses.claim.deleted",
+      targetType: "expense_claim",
+      targetId: claimId,
+      summary: `Expense claim deleted (${existing.recipientName}, ${(existing.amountCents / 100).toFixed(2)} EUR)`,
+      now,
+    }),
+  ]);
+  if (!deleteResult?.meta?.changes) {
     return { ok: false, code: "signed_claim_locked" };
   }
 
@@ -622,14 +649,6 @@ export async function deleteExpenseClaimAdmin(
   if (existing.pdfStorageKey) {
     await deletePrivateObjectBestEffort(env, "expenses/pdfs/", existing.pdfStorageKey, claimId);
   }
-
-  await writeExpenseAuditLog(env, {
-    actorUserId: actorId,
-    action: "expenses.claim.deleted",
-    targetType: "expense_claim",
-    targetId: claimId,
-    summary: `Expense claim deleted (${existing.recipientName}, ${(existing.amountCents / 100).toFixed(2)} EUR)`,
-  });
 
   return { ok: true };
 }

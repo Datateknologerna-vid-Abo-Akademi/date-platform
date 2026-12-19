@@ -291,6 +291,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
   async reconcileFromD1(
     attendees: Array<{ email: string; attendeeNr: number; originalEventId?: string | null }>,
     attendeeNrCounter: number,
+    options?: { dropAttendeeNrs?: number[] },
   ): Promise<{ attendeeCount: number; attendeeNrCounter: number }> {
     return this.ctx.storage.transactionSync(() => {
       const now = Date.now();
@@ -306,12 +307,15 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       this.ctx.storage.sql.exec("DELETE FROM event_counts");
 
       const d1Emails = new Set<string>();
+      const d1AttendeeNrs = new Set<number>();
+      const dropAttendeeNrSet = new Set(options?.dropAttendeeNrs ?? []);
       const childCounts = new Map<string, number>();
       let maxNr = attendeeNrCounter;
       for (const attendee of attendees) {
         const normalized = attendee.email.trim().toLowerCase();
         if (!normalized) continue;
         d1Emails.add(normalized);
+        d1AttendeeNrs.add(attendee.attendeeNr);
         if (attendee.attendeeNr > maxNr) maxNr = attendee.attendeeNr;
         if (attendee.originalEventId) {
           childCounts.set(
@@ -328,10 +332,18 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
         );
       }
 
-      // Preserve any very recent in-flight reservations not yet committed to D1.
+      // Preserve any very recent in-flight reservations not yet committed to D1,
+      // skipping rows whose attendee_nr already exists in D1 (e.g. email edit or
+      // GDPR anonymization) or was explicitly cancelled/deleted.
       let extraInFlightCount = 0;
       for (const pending of inFlight) {
-        if (d1Emails.has(pending.email)) continue;
+        if (
+          d1Emails.has(pending.email) ||
+          d1AttendeeNrs.has(pending.attendee_nr) ||
+          dropAttendeeNrSet.has(pending.attendee_nr)
+        ) {
+          continue;
+        }
         extraInFlightCount++;
         if (pending.attendee_nr > maxNr) maxNr = pending.attendee_nr;
         if (pending.event_id) {

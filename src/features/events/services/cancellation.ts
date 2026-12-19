@@ -2,6 +2,12 @@ import { eq, or } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { getFeatureFlags } from "@/platform/features";
+import {
+  buildOutboxInsertStmt,
+  deleteOutboxEntry,
+  dispatchOutboxEntriesFastPath,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { eventAttendees } from "../schema";
 import { eventRequiresAuthForManagement, getManagedRegistration } from "./management";
 import { getEventSlugById, isForeignKeyConstraintError, purgeEventPublicCache } from "./shared";
@@ -39,18 +45,34 @@ export async function cancelManagedRegistration(
 
   const db = createDb(env.DB);
   const storageEventId = state.event.parentEventId ?? state.event.id;
+  const droppedAttendeeNrs = [
+    state.attendee.attendeeNr,
+    ...(state.avec ? [state.avec.attendeeNr] : []),
+  ];
+  const reconcileEntry = prepareOutboxEntry(
+    {
+      type: "event.reconcile_room",
+      storageEventId,
+      dropAttendeeNrs: droppedAttendeeNrs,
+    },
+    { now },
+  );
 
   let deletedRows: Array<{ id: string; email: string }>;
   try {
-    deletedRows = await db
-      .delete(eventAttendees)
-      .where(
-        or(
-          eq(eventAttendees.id, state.attendee.id),
-          eq(eventAttendees.avecForId, state.attendee.id),
-        ),
-      )
-      .returning({ id: eventAttendees.id, email: eventAttendees.email });
+    const [deleted] = await db.batch([
+      db
+        .delete(eventAttendees)
+        .where(
+          or(
+            eq(eventAttendees.id, state.attendee.id),
+            eq(eventAttendees.avecForId, state.attendee.id),
+          ),
+        )
+        .returning({ id: eventAttendees.id, email: eventAttendees.email }),
+      buildOutboxInsertStmt(db, reconcileEntry),
+    ]);
+    deletedRows = deleted;
   } catch (error) {
     if (isForeignKeyConstraintError(error)) {
       return { ok: false, code: "invoiced_cannot_cancel" };
@@ -59,6 +81,7 @@ export async function cancelManagedRegistration(
   }
 
   if (deletedRows.length === 0) {
+    await deleteOutboxEntry(env, reconcileEntry.id).catch(() => undefined);
     return { ok: false, code: "invalid_or_expired" };
   }
 
@@ -69,6 +92,7 @@ export async function cancelManagedRegistration(
       deletedRows.length,
       state.event.parentEventId ? state.event.id : null,
     );
+    await deleteOutboxEntry(env, reconcileEntry.id).catch(() => undefined);
   } catch (releaseError) {
     console.warn(
       JSON.stringify({
@@ -79,6 +103,7 @@ export async function cancelManagedRegistration(
         error: releaseError instanceof Error ? releaseError.message : String(releaseError),
       }),
     );
+    await dispatchOutboxEntriesFastPath(env, [reconcileEntry], { now });
   }
 
   const parentSlug = state.event.parentEventId

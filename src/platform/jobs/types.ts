@@ -12,6 +12,11 @@ const HttpOriginUrlSchema = z
     }
   }, "Origin URL must use http or https.");
 
+const OutboxMetaFields = {
+  /** Stable ID from `job_outbox` so re-dispatched messages share one consumer idempotency key. */
+  outboxId: z.string().min(1).optional(),
+};
+
 export const SendEmailJobSchema = z.object({
   type: z.literal("email.send"),
   to: z.string().email(),
@@ -22,6 +27,7 @@ export const SendEmailJobSchema = z.object({
     .object({ bookingId: z.string().regex(/^[a-zA-Z0-9_-]+$/), content: z.string().min(1) })
     .optional(),
   locale: z.enum(["sv", "en", "fi"]).default("sv"),
+  ...OutboxMetaFields,
 });
 
 export const EventManagementLinkJobSchema = z.object({
@@ -31,6 +37,7 @@ export const EventManagementLinkJobSchema = z.object({
   email: z.string().email(),
   originUrl: HttpOriginUrlSchema,
   locale: z.enum(["sv", "en", "fi"]).default("sv"),
+  ...OutboxMetaFields,
 });
 
 export const EventBillingJobSchema = z.object({
@@ -38,11 +45,20 @@ export const EventBillingJobSchema = z.object({
   eventId: z.string(),
   attendeeId: z.string(),
   locale: z.enum(["sv", "en", "fi"]).default("sv"),
+  ...OutboxMetaFields,
+});
+
+export const EventReconcileRoomJobSchema = z.object({
+  type: z.literal("event.reconcile_room"),
+  storageEventId: z.string().min(1),
+  dropAttendeeNrs: z.array(z.number().int()).optional(),
+  ...OutboxMetaFields,
 });
 
 export const AlumniSyncJobSchema = z.object({
   type: z.literal("alumni.sync_sheet"),
   alumniRecordId: z.string(),
+  ...OutboxMetaFields,
 });
 
 export const AlumniUpdateTokenJobSchema = z.object({
@@ -50,6 +66,7 @@ export const AlumniUpdateTokenJobSchema = z.object({
   token: z.string().min(1),
   email: z.string().email(),
   locale: z.enum(["sv", "en", "fi"]).default("sv"),
+  ...OutboxMetaFields,
 });
 
 export const BookingConfirmationJobSchema = z.object({
@@ -65,18 +82,21 @@ export const BookingConfirmationJobSchema = z.object({
   isMemberBooking: z.boolean().optional(),
   locale: z.enum(["sv", "en", "fi"]).default("sv"),
   icsContent: z.string(),
+  ...OutboxMetaFields,
 });
 
 export const ExpenseBoardNotificationJobSchema = z.object({
   type: z.literal("expense.notify_board"),
   claimId: z.string().min(1),
   originUrl: HttpOriginUrlSchema.optional(),
+  ...OutboxMetaFields,
 });
 
 export const PlatformJobSchema = z.discriminatedUnion("type", [
   SendEmailJobSchema,
   EventManagementLinkJobSchema,
   EventBillingJobSchema,
+  EventReconcileRoomJobSchema,
   AlumniSyncJobSchema,
   AlumniUpdateTokenJobSchema,
   BookingConfirmationJobSchema,
