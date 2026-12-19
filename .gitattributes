@@ -15,7 +15,9 @@
 *.pdf binary
 
 # Generated files: exclude from GitHub language statistics and collapse their
-# diffs in review.
+# diffs in review. Drizzle snapshots also disable text diffing so 8k-line
+# generated snapshots do not inflate PR line counts.
+migrations/meta/*_snapshot.json -diff linguist-generated=true
 migrations/meta/** linguist-generated=true
 pnpm-lock.yaml linguist-generated=true
 src/routeTree.gen.ts linguist-generated=true
