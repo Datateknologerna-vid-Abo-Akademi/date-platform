@@ -1,9 +1,11 @@
 export {
-  bulkSetMemberStaffGroup,
-  bulkSetMembersActive,
   createAdminMember,
   updateAdminMember,
 } from "./services/administration";
+export {
+  bulkSetMemberStaffGroup,
+  bulkSetMembersActive,
+} from "./services/bulk";
 export {
   anonymizeGdprDataByEmail,
   eraseGdprDataByEmailAdmin,

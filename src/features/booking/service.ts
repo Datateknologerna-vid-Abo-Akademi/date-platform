@@ -32,14 +32,16 @@ export {
   updateBookingSettingsAdmin,
 } from "./services/administration";
 export {
-  cancelRoomBooking,
   countActiveBookableRooms,
-  createRoomBooking,
-  editRoomBooking,
   findBookingByCancelCode,
   getBookableRoomById,
   getBookingByCancelCodePublic,
   listBookableRooms,
   listUpcomingBookingsForAuthor,
   listUpcomingPublicBookings,
+} from "./services/queries";
+export {
+  cancelRoomBooking,
+  createRoomBooking,
+  editRoomBooking,
 } from "./services/reservations";

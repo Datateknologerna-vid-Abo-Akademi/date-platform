@@ -159,6 +159,106 @@ export async function submitExpenseClaim(
   return { ok: true as const, claimId };
 }
 
+async function executeExpenseStatusTransition(
+  env: PlatformEnv,
+  params: {
+    existing: typeof expenseClaims.$inferSelect;
+    reviewerId: string;
+    nextStatus: "pending" | "approved" | "rejected";
+    reviewedAt: Date | null;
+    decisionNote: string;
+    requirePending: boolean;
+    auditSummary: string;
+    auditDetails?: Record<string, unknown>;
+    originUrl?: string;
+    now: Date;
+  },
+): Promise<boolean> {
+  const { existing, reviewerId, nextStatus, reviewedAt, decisionNote, now } = params;
+  const reviewedByNext = nextStatus === "pending" ? null : reviewerId;
+  const reviewedAtMs = reviewedAt ? reviewedAt.getTime() : null;
+
+  const decisionEmailEntry =
+    (nextStatus === "approved" || nextStatus === "rejected") && reviewedAt
+      ? await prepareMemberDecisionEmailOutboxEntry(
+          env,
+          {
+            id: existing.id,
+            legacyId: existing.legacyId,
+            submittedById: existing.submittedById,
+            recipientName: existing.recipientName,
+            amountCents: existing.amountCents,
+            status: nextStatus,
+            reviewedAt,
+            decisionNote,
+          },
+          params.originUrl,
+          now,
+        )
+      : null;
+
+  const updateStmt = env.DB.prepare(
+    `UPDATE expense_claims
+     SET status = ?, reviewed_by_id = ?, reviewed_at = ?, decision_note = ?
+     WHERE id = ?
+       AND (? = 0 OR status = 'pending')
+       AND treasurer_signature_date IS NULL
+       AND paid_at IS NULL
+       AND (? != 'approved' OR submitted_by_id IS NULL OR submitted_by_id != ?)`,
+  ).bind(
+    nextStatus,
+    reviewedByNext,
+    reviewedAtMs,
+    decisionNote,
+    existing.id,
+    params.requirePending ? 1 : 0,
+    nextStatus,
+    reviewerId,
+  );
+
+  const existsMatchSql =
+    reviewedAtMs !== null
+      ? "SELECT 1 FROM expense_claims WHERE id = ? AND status = ? AND reviewed_by_id = ? AND reviewed_at = ? AND decision_note = ? AND treasurer_signature_date IS NULL AND paid_at IS NULL"
+      : "SELECT 1 FROM expense_claims WHERE id = ? AND status = ? AND reviewed_by_id IS NULL AND reviewed_at IS NULL AND decision_note = ? AND treasurer_signature_date IS NULL AND paid_at IS NULL";
+  const existsMatchBindings =
+    reviewedAtMs !== null
+      ? [existing.id, nextStatus, reviewedByNext, reviewedAtMs, decisionNote]
+      : [existing.id, nextStatus, decisionNote];
+
+  const batchStmts: D1PreparedStatement[] = [
+    updateStmt,
+    buildConditionalExpenseAuditLogStmt(
+      env,
+      {
+        actorUserId: reviewerId,
+        action: `expenses.claim.${nextStatus}`,
+        targetType: "expense_claim",
+        targetId: existing.id,
+        summary: params.auditSummary,
+        details: params.auditDetails,
+        now,
+      },
+      `EXISTS (${existsMatchSql})`,
+      existsMatchBindings,
+    ),
+  ];
+  if (decisionEmailEntry) {
+    batchStmts.push(
+      buildConditionalRawOutboxInsert(env, decisionEmailEntry, existsMatchSql, existsMatchBindings),
+    );
+  }
+
+  const [updateResult] = await env.DB.batch(batchStmts);
+  if (!updateResult?.meta?.changes) {
+    return false;
+  }
+
+  if (decisionEmailEntry) {
+    await dispatchOutboxEntriesFastPath(env, [decisionEmailEntry], { now });
+  }
+  return true;
+}
+
 export async function reviewExpenseClaim(
   env: PlatformEnv,
   claimId: string,
@@ -206,90 +306,25 @@ export async function reviewExpenseClaim(
   const now = new Date();
   const reviewedAt = nextStatus === "pending" ? null : (options?.decisionDate ?? now);
   const decisionNote = nextStatus === "pending" ? "" : (options?.decisionNote?.trim() ?? "");
-  const reviewedByNext = nextStatus === "pending" ? null : reviewerId;
 
-  const decisionEmailEntry =
-    (nextStatus === "approved" || nextStatus === "rejected") && reviewedAt
-      ? await prepareMemberDecisionEmailOutboxEntry(
-          env,
-          {
-            id: existing.id,
-            legacyId: existing.legacyId,
-            submittedById: existing.submittedById,
-            recipientName: existing.recipientName,
-            amountCents: existing.amountCents,
-            status: nextStatus,
-            reviewedAt,
-            decisionNote,
-          },
-          options?.originUrl,
-          now,
-        )
-      : null;
-
-  const reviewedAtMs = reviewedAt ? reviewedAt.getTime() : null;
-  const updateSql =
-    nextStatus === "approved"
-      ? `UPDATE expense_claims
-         SET status = ?, reviewed_by_id = ?, reviewed_at = ?, decision_note = ?
-         WHERE id = ?
-           AND treasurer_signature_date IS NULL
-           AND paid_at IS NULL
-           AND (submitted_by_id IS NULL OR submitted_by_id != ?)`
-      : `UPDATE expense_claims
-         SET status = ?, reviewed_by_id = ?, reviewed_at = ?, decision_note = ?
-         WHERE id = ?
-           AND treasurer_signature_date IS NULL
-           AND paid_at IS NULL`;
-  const updateBindings =
-    nextStatus === "approved"
-      ? [nextStatus, reviewedByNext, reviewedAtMs, decisionNote, claimId, reviewerId]
-      : [nextStatus, reviewedByNext, reviewedAtMs, decisionNote, claimId];
-  const existsMatchSql =
-    reviewedAtMs !== null
-      ? "SELECT 1 FROM expense_claims WHERE id = ? AND status = ? AND reviewed_by_id = ? AND reviewed_at = ? AND decision_note = ? AND treasurer_signature_date IS NULL AND paid_at IS NULL"
-      : "SELECT 1 FROM expense_claims WHERE id = ? AND status = ? AND reviewed_by_id IS NULL AND reviewed_at IS NULL AND decision_note = ? AND treasurer_signature_date IS NULL AND paid_at IS NULL";
-  const existsMatchBindings =
-    reviewedAtMs !== null
-      ? [claimId, nextStatus, reviewedByNext, reviewedAtMs, decisionNote]
-      : [claimId, nextStatus, decisionNote];
-
-  const batchStmts: D1PreparedStatement[] = [
-    env.DB.prepare(updateSql).bind(...updateBindings),
-    buildConditionalExpenseAuditLogStmt(
-      env,
-      {
-        actorUserId: reviewerId,
-        action: `expenses.claim.${nextStatus}`,
-        targetType: "expense_claim",
-        targetId: claimId,
-        summary: `Expense claim set to ${nextStatus}`,
-        details: {
-          decisionNote: decisionNote || undefined,
-          reviewedAt: reviewedAt ? reviewedAt.toISOString().slice(0, 10) : null,
-        },
-        now,
-      },
-      `EXISTS (${existsMatchSql})`,
-      existsMatchBindings,
-    ),
-  ];
-  if (decisionEmailEntry) {
-    batchStmts.push(
-      buildConditionalRawOutboxInsert(env, decisionEmailEntry, existsMatchSql, existsMatchBindings),
-    );
-  }
-
-  const [updateResult] = await env.DB.batch(batchStmts);
-  if (!updateResult?.meta?.changes) {
-    return { ok: false as const, code: "signed_claim_locked" as const };
-  }
-
-  if (decisionEmailEntry) {
-    await dispatchOutboxEntriesFastPath(env, [decisionEmailEntry], { now });
-  }
-
-  return { ok: true as const };
+  const applied = await executeExpenseStatusTransition(env, {
+    existing,
+    reviewerId,
+    nextStatus,
+    reviewedAt,
+    decisionNote,
+    requirePending: false,
+    auditSummary: `Expense claim set to ${nextStatus}`,
+    auditDetails: {
+      decisionNote: decisionNote || undefined,
+      reviewedAt: reviewedAt ? reviewedAt.toISOString().slice(0, 10) : null,
+    },
+    originUrl: options?.originUrl,
+    now,
+  });
+  return applied
+    ? { ok: true as const }
+    : { ok: false as const, code: "signed_claim_locked" as const };
 }
 
 export type ExpenseDecisionErrorCode =
@@ -349,89 +384,28 @@ export async function decideExpenseClaim(
 
   const now = new Date();
   const cleanDecisionNote = input.decisionNote.trim();
-  const decisionEmailEntry = await prepareMemberDecisionEmailOutboxEntry(
-    env,
-    {
-      id: existing.id,
-      legacyId: existing.legacyId,
-      submittedById: existing.submittedById,
-      recipientName: existing.recipientName,
-      amountCents: existing.amountCents,
-      status: input.decision,
-      reviewedAt: decisionDate,
-      decisionNote: cleanDecisionNote,
-    },
-    options?.originUrl,
-    now,
-  );
-
-  const decisionDateMs = decisionDate.getTime();
-  const updateSql =
-    input.decision === "approved"
-      ? `UPDATE expense_claims
-         SET status = ?, reviewed_by_id = ?, reviewed_at = ?, decision_note = ?
-         WHERE id = ?
-           AND status = 'pending'
-           AND treasurer_signature_date IS NULL
-           AND paid_at IS NULL
-           AND (submitted_by_id IS NULL OR submitted_by_id != ?)`
-      : `UPDATE expense_claims
-         SET status = ?, reviewed_by_id = ?, reviewed_at = ?, decision_note = ?
-         WHERE id = ?
-           AND status = 'pending'
-           AND treasurer_signature_date IS NULL
-           AND paid_at IS NULL`;
-  const updateBindings =
-    input.decision === "approved"
-      ? [input.decision, reviewerId, decisionDateMs, cleanDecisionNote, claimId, reviewerId]
-      : [input.decision, reviewerId, decisionDateMs, cleanDecisionNote, claimId];
-  const existsMatchSql =
-    "SELECT 1 FROM expense_claims WHERE id = ? AND status = ? AND reviewed_by_id = ? AND reviewed_at = ? AND decision_note = ? AND treasurer_signature_date IS NULL AND paid_at IS NULL";
-  const existsMatchBindings = [
-    claimId,
-    input.decision,
+  const applied = await executeExpenseStatusTransition(env, {
+    existing,
     reviewerId,
-    decisionDateMs,
-    cleanDecisionNote,
-  ];
+    nextStatus: input.decision,
+    reviewedAt: decisionDate,
+    decisionNote: cleanDecisionNote,
+    requirePending: true,
+    auditSummary: `Expense claim ${input.decision} (${input.decisionDate})`,
+    auditDetails: {
+      decisionDate: input.decisionDate,
+      decisionNote: cleanDecisionNote || undefined,
+    },
+    originUrl: options?.originUrl,
+    now,
+  });
 
-  const batchStmts: D1PreparedStatement[] = [
-    env.DB.prepare(updateSql).bind(...updateBindings),
-    buildConditionalExpenseAuditLogStmt(
-      env,
-      {
-        actorUserId: reviewerId,
-        action: `expenses.claim.${input.decision}`,
-        targetType: "expense_claim",
-        targetId: claimId,
-        summary: `Expense claim ${input.decision} (${input.decisionDate})`,
-        details: {
-          decisionDate: input.decisionDate,
-          decisionNote: cleanDecisionNote || undefined,
-        },
-        now,
-      },
-      `EXISTS (${existsMatchSql})`,
-      existsMatchBindings,
-    ),
-  ];
-  if (decisionEmailEntry) {
-    batchStmts.push(
-      buildConditionalRawOutboxInsert(env, decisionEmailEntry, existsMatchSql, existsMatchBindings),
-    );
-  }
-
-  const [updateResult] = await env.DB.batch(batchStmts);
-  if (!updateResult?.meta?.changes) {
+  if (!applied) {
     const latest = await db.query.expenseClaims.findFirst({ where: eq(expenseClaims.id, claimId) });
     if (!latest) return { ok: false, code: "not_found" };
     if (latest.paidAt !== null) return { ok: false, code: "paid_claim_locked" };
     if (latest.treasurerSignatureDate !== null) return { ok: false, code: "signed_claim_locked" };
     return { ok: false, code: "not_pending" };
-  }
-
-  if (decisionEmailEntry) {
-    await dispatchOutboxEntriesFastPath(env, [decisionEmailEntry], { now });
   }
 
   return { ok: true };

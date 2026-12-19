@@ -1,7 +1,7 @@
-import { and, eq, inArray, lt, or } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { notifyOperationalAlert, scrubPiiFromAlertText } from "@/platform/observability/alerts";
+import { scrubPiiFromAlertText } from "@/platform/observability/alerts";
 import { enqueueJob } from "./producer";
 import { jobOutbox } from "./schema";
 import { type PlatformJob, PlatformJobSchema } from "./types";
@@ -13,15 +13,6 @@ import { type PlatformJob, PlatformJobSchema } from "./types";
  */
 export const OUTBOX_FAST_PATH_LEASE_MS = 30_000;
 
-/** Lease duration held by a cron worker while dispatching a pending outbox row. */
-export const OUTBOX_CRON_CLAIM_LEASE_MS = 60_000;
-
-/** Total dispatch attempts (fast path + cron retries) before marking a row permanently failed. */
-export const OUTBOX_MAX_ATTEMPTS = 10;
-
-export const OUTBOX_DISPATCHED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-export const OUTBOX_FAILED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-
 export interface PreparedOutboxEntry {
   id: string;
   job: PlatformJob;
@@ -29,11 +20,6 @@ export interface PreparedOutboxEntry {
   payloadJson: string;
   createdAt: Date;
   nextAttemptAt: Date;
-}
-
-export function computeOutboxBackoffMs(attempts: number): number {
-  const exponent = Math.max(0, attempts - 1);
-  return Math.min(60 * 60 * 1000, 60_000 * 2 ** exponent);
 }
 
 /**
@@ -243,197 +229,6 @@ export async function dispatchOutboxEntriesFastPath(
   return { dispatched, failed };
 }
 
-export interface DrainOutboxSummary {
-  scanned: number;
-  claimed: number;
-  dispatched: number;
-  retried: number;
-  failed: number;
-}
-
-/**
- * Drains overdue `pending` rows from `job_outbox` onto Cloudflare Queues.
- * Designed to run on a frequent scheduled trigger (every 5 minutes) as well as
- * the daily cron. Uses conditional lease claims so overlapping runs do not race.
- */
-export async function drainJobOutbox(
-  env: PlatformEnv,
-  ctx?: Pick<ExecutionContext, "waitUntil">,
-  options?: { limit?: number; now?: Date },
-): Promise<DrainOutboxSummary> {
-  const limit = Math.min(Math.max(options?.limit ?? 100, 1), 250);
-  const now = options?.now ?? new Date();
-  const nowMs = now.getTime();
-  const claimUntilMs = nowMs + OUTBOX_CRON_CLAIM_LEASE_MS;
-
-  const pendingResult = await env.DB.prepare(
-    `SELECT id, job_type, payload_json, attempts
-     FROM job_outbox
-     WHERE status = 'pending' AND next_attempt_at <= ?
-     ORDER BY next_attempt_at ASC
-     LIMIT ?`,
-  )
-    .bind(nowMs, limit)
-    .all<{ id: string; job_type: string; payload_json: string; attempts: number }>();
-
-  const rows = pendingResult.results ?? [];
-  const summary: DrainOutboxSummary = {
-    scanned: rows.length,
-    claimed: 0,
-    dispatched: 0,
-    retried: 0,
-    failed: 0,
-  };
-
-  for (const row of rows) {
-    const claim = await env.DB.prepare(
-      `UPDATE job_outbox
-       SET next_attempt_at = ?, updated_at = ?
-       WHERE id = ? AND status = 'pending' AND next_attempt_at <= ?
-       RETURNING id`,
-    )
-      .bind(claimUntilMs, nowMs, row.id, nowMs)
-      .first<{ id: string }>();
-
-    if (!claim) {
-      continue;
-    }
-    summary.claimed++;
-
-    let parsedJob: PlatformJob;
-    try {
-      const raw: unknown = JSON.parse(row.payload_json);
-      const parsed = PlatformJobSchema.safeParse(raw);
-      if (!parsed.success) {
-        throw new Error(`Invalid outbox payload for ${row.job_type}`);
-      }
-      parsedJob = { ...parsed.data, outboxId: row.id };
-    } catch (parseError) {
-      const errorText = scrubPiiFromAlertText(
-        parseError instanceof Error ? parseError.message : String(parseError),
-      ).slice(0, 500);
-      await env.DB.prepare(
-        `UPDATE job_outbox
-         SET status = 'failed',
-             payload_json = '{}',
-             attempts = attempts + 1,
-             last_error = ?,
-             updated_at = ?
-         WHERE id = ?`,
-      )
-        .bind(errorText, nowMs, row.id)
-        .run();
-      notifyOperationalAlert(
-        env,
-        {
-          event: "outbox.job_invalid_payload",
-          summary: errorText,
-          fingerprint: `outbox-invalid:${row.job_type}`,
-          details: { outboxId: row.id, jobType: row.job_type },
-        },
-        ctx,
-      );
-      summary.failed++;
-      continue;
-    }
-
-    try {
-      await enqueueJob(env, parsedJob);
-      await markOutboxEntryDispatched(env, row.id, now);
-      summary.dispatched++;
-    } catch (error) {
-      const nextAttempts = Number(row.attempts) + 1;
-      const errorText = scrubPiiFromAlertText(
-        error instanceof Error ? error.message : String(error),
-      ).slice(0, 500);
-      if (nextAttempts >= OUTBOX_MAX_ATTEMPTS) {
-        await env.DB.prepare(
-          `UPDATE job_outbox
-           SET status = 'failed',
-               attempts = ?,
-               last_error = ?,
-               updated_at = ?
-           WHERE id = ?`,
-        )
-          .bind(nextAttempts, errorText, nowMs, row.id)
-          .run();
-        console.error(
-          JSON.stringify({
-            level: "error",
-            event: "outbox.job_failed_final",
-            association: env.ASSOCIATION_ID,
-            outboxId: row.id,
-            jobType: row.job_type,
-            attempts: nextAttempts,
-            error: errorText,
-          }),
-        );
-        notifyOperationalAlert(
-          env,
-          {
-            event: "outbox.job_failed_final",
-            summary: errorText,
-            fingerprint: `outbox:${row.job_type}`,
-            details: { outboxId: row.id, jobType: row.job_type, attempts: nextAttempts },
-          },
-          ctx,
-        );
-        summary.failed++;
-      } else {
-        const nextAttemptMs = nowMs + computeOutboxBackoffMs(nextAttempts);
-        await env.DB.prepare(
-          `UPDATE job_outbox
-           SET attempts = ?,
-               next_attempt_at = ?,
-               last_error = ?,
-               updated_at = ?
-           WHERE id = ?`,
-        )
-          .bind(nextAttempts, nextAttemptMs, errorText, nowMs, row.id)
-          .run();
-        summary.retried++;
-      }
-    }
-  }
-
-  return summary;
-}
-
-/**
- * Builds the retention cleanup statement for daily cron execution.
- */
-export function buildOutboxRetentionCleanupStmt(db: ReturnType<typeof createDb>, now = new Date()) {
-  const dispatchedCutoff = new Date(now.getTime() - OUTBOX_DISPATCHED_RETENTION_MS);
-  const failedCutoff = new Date(now.getTime() - OUTBOX_FAILED_RETENTION_MS);
-  return db
-    .delete(jobOutbox)
-    .where(
-      or(
-        and(eq(jobOutbox.status, "dispatched"), lt(jobOutbox.updatedAt, dispatchedCutoff)),
-        and(eq(jobOutbox.status, "failed"), lt(jobOutbox.updatedAt, failedCutoff)),
-      ),
-    );
-}
-
-/**
- * Deletes any still-pending or failed outbox entries referencing an erased email
- * address so GDPR erasure does not leave personal data queued in `job_outbox`.
- */
-export async function purgeOutboxEntriesForEmail(
-  env: Pick<PlatformEnv, "DB">,
-  normalizedEmail: string,
-): Promise<number> {
-  const pattern = `%${normalizedEmail.trim().toLowerCase()}%`;
-  const result = await env.DB.prepare(
-    `DELETE FROM job_outbox
-     WHERE status IN ('pending', 'failed')
-       AND LOWER(payload_json) LIKE ?`,
-  )
-    .bind(pattern)
-    .run();
-  return Number(result.meta?.changes ?? 0);
-}
-
 /**
  * Helper to fetch existing pending outbox entries by IDs (useful in tests and checks).
  */
@@ -445,3 +240,15 @@ export async function listOutboxEntriesByIds(env: Pick<PlatformEnv, "DB">, ids: 
     .from(jobOutbox)
     .where(inArray(jobOutbox.id, [...ids]));
 }
+
+export {
+  buildOutboxRetentionCleanupStmt,
+  computeOutboxBackoffMs,
+  type DrainOutboxSummary,
+  drainJobOutbox,
+  OUTBOX_CRON_CLAIM_LEASE_MS,
+  OUTBOX_DISPATCHED_RETENTION_MS,
+  OUTBOX_FAILED_RETENTION_MS,
+  OUTBOX_MAX_ATTEMPTS,
+  purgeOutboxEntriesForEmail,
+} from "./outbox-drainer";
