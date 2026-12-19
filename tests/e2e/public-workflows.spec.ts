@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { QRCodeSVG } from "qrcode.react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { defaultAssociationConfig } from "../../associations/default";
 import { generateAttendanceTotp } from "../../src/features/attendance/validation";
 import { serveTestPdf } from "./publication-fixture";
 
@@ -118,20 +119,34 @@ test("restricted pages retain their destination through sign-in", async ({ page 
 test("association previews scope news badges, site names and the mineral background", async ({
   page,
 }) => {
-  for (const [assoc, name] of [
-    ["pulterit", "Pulterit"],
-    ["kk", "Kemistklubben"],
-    ["date", "Datateknologerna"],
-  ] as const) {
-    await page.goto(`/news/test-badge?assoc=${assoc}`, { waitUntil: "networkidle" });
-    await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", name);
-    await expect(page.locator("main").getByRole("img", { name: "Albins Angels" })).toHaveCount(
-      assoc === "kk" ? 0 : 1,
-    );
-    await page.goto(`/members/functionaries?assoc=${assoc}`);
-    await expect(page.locator("body")).toHaveCSS(
-      "background-image",
-      assoc === "pulterit" ? /mineral\.jpg/ : "none",
-    );
+  if (process.env.ASSOCIATIONS_DIR) {
+    for (const [assoc, name] of [
+      ["pulterit", "Pulterit"],
+      ["kk", "Kemistklubben"],
+      ["date", "Datateknologerna"],
+    ] as const) {
+      await page.goto(`/news/test-badge?assoc=${assoc}`, { waitUntil: "networkidle" });
+      await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", name);
+      await expect(page.locator("main").getByRole("img", { name: "Albins Angels" })).toHaveCount(
+        assoc === "kk" ? 0 : 1,
+      );
+      await page.goto(`/members/functionaries?assoc=${assoc}`);
+      await expect(page.locator("body")).toHaveCSS(
+        "background-image",
+        assoc === "pulterit" ? /mineral\.jpg/ : "none",
+      );
+    }
+    return;
   }
+
+  // Without external association bundles, unknown ?assoc= preview parameters
+  // fall back to the built-in default association config.
+  await page.goto("/news/test-badge?assoc=unknown-assoc", { waitUntil: "networkidle" });
+  await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute(
+    "content",
+    defaultAssociationConfig.name,
+  );
+  await expect(page.locator("main").getByRole("img", { name: "Albins Angels" })).toHaveCount(0);
+  await page.goto("/members/functionaries?assoc=unknown-assoc");
+  await expect(page.locator("body")).toHaveCSS("background-image", "none");
 });
