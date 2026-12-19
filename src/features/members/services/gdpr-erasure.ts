@@ -27,6 +27,7 @@ import {
   buildOutboxInsertStmt,
   deleteOutboxEntry,
   dispatchOutboxEntriesFastPath,
+  type PreparedOutboxEntry,
   prepareOutboxEntry,
   purgeOutboxEntriesForEmail,
 } from "@/platform/jobs/outbox";
@@ -269,19 +270,13 @@ export async function anonymizeGdprDataByEmail(
     }
   }
 
-  const affectedEventIds = Array.from(new Set(eventRegistrations.map((reg) => reg.eventId)));
-  const reconcileEntries = affectedEventIds.map((storageEventId) =>
-    prepareOutboxEntry(
-      {
-        type: "event.reconcile_room",
-        storageEventId,
-      },
-      { now },
-    ),
+  const sortedEventRegistrations = [...eventRegistrations].sort((a, b) =>
+    a.eventId.localeCompare(b.eventId),
   );
+  const reconcileEntriesByEventId = new Map<string, PreparedOutboxEntry[]>();
 
-  for (let i = 0; i < eventRegistrations.length; i += 25) {
-    const chunk = eventRegistrations.slice(i, i + 25);
+  for (let i = 0; i < sortedEventRegistrations.length; i += 25) {
+    const chunk = sortedEventRegistrations.slice(i, i + 25);
     const stmts = chunk.map((reg) =>
       db
         .update(eventAttendees)
@@ -296,19 +291,28 @@ export async function anonymizeGdprDataByEmail(
         })
         .where(and(eq(eventAttendees.id, reg.id), eq(eventAttendees.eventId, reg.eventId))),
     );
-    const chunkReconcileStmts =
-      i === 0 ? reconcileEntries.slice(0, 20).map((entry) => buildOutboxInsertStmt(db, entry)) : [];
+    const chunkEventIds = Array.from(new Set(chunk.map((reg) => reg.eventId)));
+    const chunkReconcileEntries = chunkEventIds.map((storageEventId) =>
+      prepareOutboxEntry(
+        {
+          type: "event.reconcile_room",
+          storageEventId,
+        },
+        { now },
+      ),
+    );
+    const chunkReconcileStmts = chunkReconcileEntries.map((entry) =>
+      buildOutboxInsertStmt(db, entry),
+    );
     const batchStmts = [...stmts, ...chunkReconcileStmts];
     if (batchStmts[0]) {
       await db.batch([batchStmts[0], ...batchStmts.slice(1)]);
     }
-  }
-  for (let i = 20; i < reconcileEntries.length; i += 40) {
-    const chunk = reconcileEntries
-      .slice(i, i + 40)
-      .map((entry) => buildOutboxInsertStmt(db, entry));
-    if (chunk[0]) {
-      await db.batch([chunk[0], ...chunk.slice(1)]);
+    for (const entry of chunkReconcileEntries) {
+      if (entry.job.type !== "event.reconcile_room") continue;
+      const existing = reconcileEntriesByEventId.get(entry.job.storageEventId) ?? [];
+      existing.push(entry);
+      reconcileEntriesByEventId.set(entry.job.storageEventId, existing);
     }
   }
 
@@ -317,15 +321,22 @@ export async function anonymizeGdprDataByEmail(
   // Immediately reconcile affected EventRegistrationRoom Durable Objects so erased
   // emails are removed from DO SQLite `claimed_emails`; any failed reconcile stays
   // durable in `job_outbox` for automatic queue/cron recovery.
-  for (const entry of reconcileEntries) {
-    if (entry.job.type !== "event.reconcile_room") continue;
-    const synced = await syncEventRoomWithD1(env, entry.job.storageEventId, {
+  for (const [storageEventId, entries] of reconcileEntriesByEventId) {
+    const synced = await syncEventRoomWithD1(env, storageEventId, {
       scheduleFallbackOnError: false,
     });
     if (synced) {
-      await deleteOutboxEntry(env, entry.id).catch(() => undefined);
+      for (const entry of entries) {
+        await deleteOutboxEntry(env, entry.id).catch(() => undefined);
+      }
     } else {
-      await dispatchOutboxEntriesFastPath(env, [entry], { now });
+      const [primaryEntry, ...duplicateEntries] = entries;
+      if (primaryEntry) {
+        await dispatchOutboxEntriesFastPath(env, [primaryEntry], { now });
+      }
+      for (const duplicate of duplicateEntries) {
+        await deleteOutboxEntry(env, duplicate.id).catch(() => undefined);
+      }
     }
   }
 

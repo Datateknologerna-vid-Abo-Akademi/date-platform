@@ -7,7 +7,7 @@ const MIGRATIONS_DIR = path.join(ROOT, "migrations");
 const MEMBERS_GDPR_ERASURE_PATH = path.join(ROOT, "src/features/members/services/gdpr-erasure.ts");
 
 type GdprDisposition =
-  | { kind: "erased"; schemaVar: string; note: string }
+  | { kind: "erased"; schemaVar: string; helperName?: string; note: string }
   | { kind: "retained"; note: string }
   | { kind: "config"; note: string };
 
@@ -82,6 +82,12 @@ const GDPR_TABLE_MANIFEST: Record<string, GdprDisposition> = {
     kind: "erased",
     schemaVar: "functionaryAssignments",
     note: "Public display name anonymized",
+  },
+  job_outbox: {
+    kind: "erased",
+    schemaVar: "jobOutbox",
+    helperName: "purgeOutboxEntriesForEmail",
+    note: "Pending/failed outbox entries matching recipient_email or subject_email deleted",
   },
   room_bookings: {
     kind: "erased",
@@ -192,6 +198,13 @@ describe("GDPR table coverage manifest", () => {
     const unreferenced: string[] = [];
     for (const [tableName, entry] of Object.entries(GDPR_TABLE_MANIFEST)) {
       if (entry.kind !== "erased") continue;
+      if (entry.helperName) {
+        const helperPattern = new RegExp(`\\b${entry.helperName}\\s*\\(`);
+        if (!helperPattern.test(fnBody)) {
+          unreferenced.push(`${tableName} (${entry.helperName})`);
+        }
+        continue;
+      }
       const mutationPattern = new RegExp(`\\.(?:update|delete)\\(\\s*${entry.schemaVar}\\s*\\)`);
       if (!mutationPattern.test(fnBody)) {
         unreferenced.push(`${tableName} (${entry.schemaVar})`);

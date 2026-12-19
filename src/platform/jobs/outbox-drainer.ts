@@ -94,6 +94,8 @@ export async function drainJobOutbox(
         `UPDATE job_outbox
          SET status = 'failed',
              payload_json = '{}',
+             recipient_email = NULL,
+             subject_email = NULL,
              attempts = attempts + 1,
              last_error = ?,
              updated_at = ?
@@ -127,6 +129,8 @@ export async function drainJobOutbox(
           `UPDATE job_outbox
            SET status = 'failed',
                payload_json = '{}',
+               recipient_email = NULL,
+               subject_email = NULL,
                attempts = ?,
                last_error = ?,
                updated_at = ?
@@ -213,19 +217,26 @@ export function buildOutboxRetentionCleanupStmt(db: ReturnType<typeof createDb>,
 
 /**
  * Deletes any still-pending or failed outbox entries referencing an erased email
- * address so GDPR erasure does not leave personal data queued in `job_outbox`.
+ * address (as recipient or data subject) using exact normalized identifier matches
+ * so GDPR erasure never removes unrelated jobs or scans serialized JSON payloads.
  */
 export async function purgeOutboxEntriesForEmail(
   env: Pick<PlatformEnv, "DB">,
   normalizedEmail: string,
 ): Promise<number> {
-  const pattern = `%${normalizedEmail.trim().toLowerCase()}%`;
-  const result = await env.DB.prepare(
-    `DELETE FROM job_outbox
-     WHERE status IN ('pending', 'failed')
-       AND LOWER(payload_json) LIKE ?`,
-  )
-    .bind(pattern)
-    .run();
-  return Number(result.meta?.changes ?? 0);
+  const email = normalizedEmail.trim().toLowerCase();
+  if (!email) {
+    return 0;
+  }
+  const [byRecipient, bySubject] = await env.DB.batch([
+    env.DB.prepare(
+      `DELETE FROM job_outbox
+       WHERE recipient_email = ? AND status IN ('pending', 'failed')`,
+    ).bind(email),
+    env.DB.prepare(
+      `DELETE FROM job_outbox
+       WHERE subject_email = ? AND status IN ('pending', 'failed')`,
+    ).bind(email),
+  ]);
+  return Number(byRecipient?.meta?.changes ?? 0) + Number(bySubject?.meta?.changes ?? 0);
 }
