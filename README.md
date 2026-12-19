@@ -100,11 +100,11 @@ pnpm build             # Production client + Workers SSR build
 
 Workers tests reuse up to two local runtimes; each test file starts with empty bindings and seeds its own fixtures. Use `pnpm test:workers --isolate` when debugging shared state.
 
-In GitHub Actions (`.github/workflows/ci.yml`), pushes to `main` run the core verification suite, and pull requests touching frontend, associations, translations, workflows, dependencies, or build configuration also run the public Playwright suite. Manual runs under Actions > CI > Run workflow support `parity` (desktop and mobile checks across all seven associations) and `full` (complete Playwright suite).
+In GitHub Actions (`.github/workflows/ci.yml`), pushes to `main` run the core verification suite, and pull requests touching frontend, associations, translations, workflows, dependencies, or build configuration also run the public Playwright suite. Manual runs under Actions > CI > Run workflow support `public` (public Playwright suite) and `full` (complete Playwright suite including admin workflows).
 
 ## Multi-association deployment
 
-`cloudflare.config.ts` defines the base local topology and bindings. Production and staging targets are generated from the built Vite Build Output v1 worker config (`.cloudflare/output/v1/workers/default/worker.config.json`) using `scripts/build-deploy-config.mjs` and an external target JSON modeled on [`deploy/target.example.json`](./deploy/target.example.json) (or GitHub Environment variables/secrets in `.github/workflows/deploy.yml`).
+`cloudflare.config.ts` defines the base local topology and bindings. Production and staging targets are generated from the built Vite Build Output v1 worker config (`.cloudflare/output/v1/workers/default/worker.config.json`) using `scripts/build-deploy-config.mjs` and an external target JSON modeled on [`deploy/target.example.json`](./deploy/target.example.json). Automated deployments are driven by the external infrastructure repository (notified via `.github/workflows/notify-infra.yml` and `.github/workflows/release.yml` using the pre-built `date-platform-bundle` CI artifact).
 
 When a target specifies `associationConfig` (a JSON file matching `AssociationConfigSchema`) and `assetsDir` (logos, favicons, `hero.svg`, seasonal artwork, PDF marks), `build-deploy-config.mjs` stages only that association's assets into Cloudflare Workers Static Assets (`.cloudflare/output/v1/workers/default/assets/branding/`) and writes `.cloudflare/output/v1/workers/default/bundle/association-bundle.mjs` without rebuilding the application:
 

@@ -7,9 +7,9 @@ on:
         description: Browser tests to run
         type: choice
         options:
-          - parity
+          - public
           - full
-        default: parity
+        default: public
   push:
     branches: [main]
   pull_request:
@@ -121,10 +121,6 @@ jobs:
                 tests/e2e/login-layout.spec.ts \
                 tests/e2e/language-switch.spec.ts \
                 tests/e2e/public-workflows.spec.ts
-              ;;
-            parity)
-              pnpm exec playwright test --workers=2 \
-                -g "visual parity|responsive parity" tests/e2e/visual-parity.spec.ts
               ;;
             full) pnpm exec playwright test --workers=2 'tests/e2e/(?!admin-)' ;;
             *) exit 1 ;;
