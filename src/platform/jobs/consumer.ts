@@ -326,6 +326,7 @@ export async function handleQueueBatch(
           await syncEventRoomWithD1(env, job.storageEventId, {
             throwOnError: true,
             dropAttendeeNrs: job.dropAttendeeNrs,
+            dropReservationId: job.dropReservationId,
           });
           break;
         }

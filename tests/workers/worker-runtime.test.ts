@@ -548,6 +548,7 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
       nextCounter: 190,
       totalCount: 5,
       isReserveOverflow: false,
+      reservationId: expect.any(String),
     });
   });
 

@@ -533,12 +533,18 @@ export async function adminAddEventAttendee(
             error: releaseError instanceof Error ? releaseError.message : String(releaseError),
           }),
         );
-        await scheduleEventRoomReconciliationFallback(env, storageEventId);
+        await scheduleEventRoomReconciliationFallback(env, storageEventId, {
+          dropAttendeeNrs: reservation.assignedNumbers,
+          dropReservationId: reservation.reservationId,
+        });
       }
       if (isUniqueConstraintError(error)) {
         if (isAttendeeNrUniqueError(error)) {
           if (attempt === 0) {
-            await syncEventRoomWithD1(env, storageEventId);
+            await syncEventRoomWithD1(env, storageEventId, {
+              dropAttendeeNrs: reservation.assignedNumbers,
+              dropReservationId: reservation.reservationId,
+            });
             continue;
           }
           throw error;
@@ -834,7 +840,7 @@ export async function adminDeleteEventAttendee(
     .where(eq(eventAttendees.avecForId, attendeeId));
   const idsToDelete = [attendeeId, ...linkedAvecs.map((row) => row.id)];
 
-  let deletedRows: Array<{ id: string; email: string }>;
+  let deletedRows: Array<{ id: string; email: string; attendeeNr: number }>;
   let deletedInvoiceCount = 0;
 
   if (deleteInvoice) {
@@ -845,7 +851,11 @@ export async function adminDeleteEventAttendee(
     const deleteAttendeesStmt = db
       .delete(eventAttendees)
       .where(inArray(eventAttendees.id, idsToDelete))
-      .returning({ id: eventAttendees.id, email: eventAttendees.email });
+      .returning({
+        id: eventAttendees.id,
+        email: eventAttendees.email,
+        attendeeNr: eventAttendees.attendeeNr,
+      });
     const [deletedInvoices, deletedAttendees] = await db.batch([
       deleteInvoicesStmt,
       deleteAttendeesStmt,
@@ -867,7 +877,11 @@ export async function adminDeleteEventAttendee(
       deletedRows = await db
         .delete(eventAttendees)
         .where(inArray(eventAttendees.id, idsToDelete))
-        .returning({ id: eventAttendees.id, email: eventAttendees.email });
+        .returning({
+          id: eventAttendees.id,
+          email: eventAttendees.email,
+          attendeeNr: eventAttendees.attendeeNr,
+        });
     } catch (error) {
       if (isForeignKeyConstraintError(error)) {
         return { ok: false, code: "has_invoice" };
@@ -918,7 +932,9 @@ export async function adminDeleteEventAttendee(
       }),
     );
   }
-  await syncEventRoomWithD1(env, storageEventId);
+  await syncEventRoomWithD1(env, storageEventId, {
+    dropAttendeeNrs: deletedRows.map((row) => row.attendeeNr),
+  });
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
   await purgeEventPublicCache(env, [event.slug, parentSlug]);
   return {

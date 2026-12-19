@@ -11,8 +11,10 @@ import { recoverPendingAlumniSubmissions } from "@/features/alumni/sync";
 import { eventBillingConfigurations, eventInvoices } from "@/features/billing/schema";
 import { bookableRooms } from "@/features/booking/schema";
 import { createRoomBooking } from "@/features/booking/service";
-import { events } from "@/features/events/schema";
+import { eventAttendees, events } from "@/features/events/schema";
 import {
+  adminAddEventAttendee,
+  adminDeleteEventAttendee,
   buildManagementExpiry,
   cancelManagedRegistration,
   registerEventSignup,
@@ -575,6 +577,314 @@ describe("Transactional job outbox and cross-store consistency", () => {
       { isMember: true },
     );
     expect(allowedAfterReconcile.ok).toBe(true);
+  });
+
+  it("drops failed public and admin registration ghost reservations on immediate reconciliation", async () => {
+    await clearOutbox();
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    const parentEventId = "outbox_evt_ghost_parent";
+    const childEventId = "outbox_evt_ghost_child";
+    const adminEventId = "outbox_evt_ghost_admin";
+
+    await db.insert(events).values([
+      {
+        id: parentEventId,
+        slug: "outbox-ghost-parent",
+        titleSv: "Ghost Parent Event",
+        contentSv: "Parent event for ghost reservation regression test.",
+        eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
+        eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
+        signUpEnabled: true,
+        requireRegistrationTerms: false,
+        signUpOpenMembers: new Date(now.getTime() - 60_000),
+        signUpOpenOthers: new Date(now.getTime() - 60_000),
+        signUpDeadline: new Date(now.getTime() + 86_400_000),
+        signUpMaxParticipants: 10,
+        avecAllowed: true,
+        publishedAt: new Date(now.getTime() - 60_000),
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: childEventId,
+        slug: "outbox-ghost-child",
+        parentEventId,
+        titleSv: "Ghost Child Event",
+        contentSv: "Capacity-1 child event for ghost reservation regression test.",
+        eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
+        eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
+        signUpEnabled: true,
+        requireRegistrationTerms: false,
+        signUpOpenMembers: new Date(now.getTime() - 60_000),
+        signUpOpenOthers: new Date(now.getTime() - 60_000),
+        signUpDeadline: new Date(now.getTime() + 86_400_000),
+        signUpMaxParticipants: 1,
+        avecAllowed: false,
+        publishedAt: new Date(now.getTime() - 60_000),
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: adminEventId,
+        slug: "outbox-ghost-admin",
+        titleSv: "Ghost Admin Event",
+        contentSv: "Admin add/delete ghost reservation regression test.",
+        eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
+        eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
+        signUpEnabled: true,
+        requireRegistrationTerms: false,
+        signUpOpenMembers: new Date(now.getTime() - 60_000),
+        signUpOpenOthers: new Date(now.getTime() - 60_000),
+        signUpDeadline: new Date(now.getTime() + 86_400_000),
+        signUpMaxParticipants: 5,
+        avecAllowed: false,
+        publishedAt: new Date(now.getTime() - 60_000),
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    function makeFailingWriteAndReleaseEnv(captureJobs: PlatformJob[]): PlatformEnv {
+      const failingDb = {
+        prepare: (query: string) => testEnv.DB.prepare(query),
+        exec: (query: string) => testEnv.DB.exec(query),
+        dump: () => testEnv.DB.dump(),
+        withSession: (constraintOrBookmark?: string) =>
+          testEnv.DB.withSession(constraintOrBookmark),
+        batch: async () => {
+          throw new Error("Simulated transient D1 batch failure");
+        },
+      };
+      return {
+        ...testEnv,
+        DB: failingDb,
+        JOBS: {
+          send: async (job: PlatformJob) => {
+            captureJobs.push(job);
+          },
+        },
+        EVENT_ROOM: {
+          getByName: (name: string) => {
+            const realStub = testEnv.EVENT_ROOM.getByName(name);
+            return {
+              reserveSlot: (...args: Parameters<typeof realStub.reserveSlot>) =>
+                realStub.reserveSlot(...args),
+              reconcileFromD1: (...args: Parameters<typeof realStub.reconcileFromD1>) =>
+                realStub.reconcileFromD1(...args),
+              getRoomSnapshot: () => realStub.getRoomSnapshot(),
+              releaseClaimedEmail: async () => {
+                throw new Error("Simulated DO release failure");
+              },
+            };
+          },
+        },
+      } as unknown as PlatformEnv;
+    }
+
+    // 1. Public registration on capacity-1 child event: DO reserves seat, D1 batch fails,
+    //    DO release fails, fallback reconcile executes immediately (< 10s).
+    const publicFallbackJobs: PlatformJob[] = [];
+    const failingPublicEnv = makeFailingWriteAndReleaseEnv(publicFallbackJobs);
+
+    await expect(
+      registerEventSignup(
+        failingPublicEnv,
+        {
+          eventSlug: "outbox-ghost-child",
+          firstName: "Ghost",
+          lastName: "Public",
+          email: "ghost-public@example.org",
+          anonymous: false,
+          preferences: {},
+        },
+        { isMember: true },
+      ),
+    ).rejects.toThrow("Simulated transient D1 batch failure");
+
+    const publicReconcileJob = publicFallbackJobs.find(
+      (job): job is Extract<PlatformJob, { type: "event.reconcile_room" }> =>
+        job.type === "event.reconcile_room",
+    );
+    expect(publicReconcileJob).toBeDefined();
+    expect(publicReconcileJob?.storageEventId).toBe(parentEventId);
+    expect(publicReconcileJob?.dropAttendeeNrs).toEqual([10]);
+    expect(publicReconcileJob?.dropReservationId).toBeTruthy();
+
+    // Execute the fallback reconciliation job immediately (within the 10-second in-flight window).
+    const { env: okEnv } = makeCaptureQueueEnv();
+    const publicReconcileBatch = makeQueueBatch([
+      { id: "ghost-public-reconcile-1", body: publicReconcileJob },
+    ]);
+    await handleQueueBatch(publicReconcileBatch.batch, okEnv, {} as ExecutionContext);
+    expect(publicReconcileBatch.acks[0]).toHaveBeenCalledOnce();
+
+    const d1ChildAttendees = await db
+      .select()
+      .from(eventAttendees)
+      .where(eq(eventAttendees.eventId, parentEventId));
+    expect(d1ChildAttendees).toHaveLength(0);
+
+    const parentRoomSnapshot = await testEnv.EVENT_ROOM.getByName(parentEventId).getRoomSnapshot();
+    expect(parentRoomSnapshot.attendeeCount).toBe(0);
+
+    // A subsequent registration on the capacity-1 child event succeeds instead of hitting child_event_full
+    // and receives a monotonic attendeeNr (#20, not reusing #10).
+    const recoveredPublicSignup = await registerEventSignup(
+      okEnv,
+      {
+        eventSlug: "outbox-ghost-child",
+        firstName: "Recovered",
+        lastName: "Public",
+        email: "recovered-public@example.org",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(recoveredPublicSignup.ok).toBe(true);
+    if (recoveredPublicSignup.ok) {
+      expect(recoveredPublicSignup.attendeeNr).toBe(20);
+    }
+
+    // 2. Public registration with avec (2 seats): both assigned numbers are dropped on fallback.
+    const avecFallbackJobs: PlatformJob[] = [];
+    const failingAvecEnv = makeFailingWriteAndReleaseEnv(avecFallbackJobs);
+    await expect(
+      registerEventSignup(
+        failingAvecEnv,
+        {
+          eventSlug: "outbox-ghost-parent",
+          firstName: "Ghost",
+          lastName: "Primary",
+          email: "ghost-primary@example.org",
+          anonymous: false,
+          preferences: {},
+          avec: {
+            firstName: "Ghost",
+            lastName: "Avec",
+            email: "ghost-avec@example.org",
+            anonymous: false,
+            preferences: {},
+          },
+        },
+        { isMember: true },
+      ),
+    ).rejects.toThrow("Simulated transient D1 batch failure");
+
+    const avecReconcileJob = avecFallbackJobs.find(
+      (job): job is Extract<PlatformJob, { type: "event.reconcile_room" }> =>
+        job.type === "event.reconcile_room",
+    );
+    expect(avecReconcileJob?.dropAttendeeNrs).toEqual([30, 40]);
+    expect(avecReconcileJob?.dropReservationId).toBeTruthy();
+
+    const avecReconcileBatch = makeQueueBatch([
+      { id: "ghost-avec-reconcile-1", body: avecReconcileJob },
+    ]);
+    await handleQueueBatch(avecReconcileBatch.batch, okEnv, {} as ExecutionContext);
+    expect(avecReconcileBatch.acks[0]).toHaveBeenCalledOnce();
+
+    const afterAvecReconcileSnapshot =
+      await testEnv.EVENT_ROOM.getByName(parentEventId).getRoomSnapshot();
+    expect(afterAvecReconcileSnapshot.attendeeCount).toBe(1);
+
+    // 3. Admin registration fallback: DO reserves seat, D1 batch fails, DO release fails,
+    //    fallback reconcile executes immediately and clears the ghost reservation.
+    const adminFallbackJobs: PlatformJob[] = [];
+    const failingAdminEnv = makeFailingWriteAndReleaseEnv(adminFallbackJobs);
+
+    await expect(
+      adminAddEventAttendee(
+        failingAdminEnv,
+        adminEventId,
+        {
+          firstName: "Ghost",
+          lastName: "Admin",
+          email: "ghost-admin@example.org",
+          anonymous: false,
+        },
+        "outbox_reviewer",
+      ),
+    ).rejects.toThrow("Simulated transient D1 batch failure");
+
+    const adminReconcileJob = adminFallbackJobs.find(
+      (job): job is Extract<PlatformJob, { type: "event.reconcile_room" }> =>
+        job.type === "event.reconcile_room",
+    );
+    expect(adminReconcileJob).toBeDefined();
+    expect(adminReconcileJob?.storageEventId).toBe(adminEventId);
+    expect(adminReconcileJob?.dropAttendeeNrs).toEqual([10]);
+    expect(adminReconcileJob?.dropReservationId).toBeTruthy();
+
+    const adminReconcileBatch = makeQueueBatch([
+      { id: "ghost-admin-reconcile-1", body: adminReconcileJob },
+    ]);
+    await handleQueueBatch(adminReconcileBatch.batch, okEnv, {} as ExecutionContext);
+    expect(adminReconcileBatch.acks[0]).toHaveBeenCalledOnce();
+
+    const adminRoomSnapshot = await testEnv.EVENT_ROOM.getByName(adminEventId).getRoomSnapshot();
+    expect(adminRoomSnapshot.attendeeCount).toBe(0);
+
+    const retryAdminAdd = await adminAddEventAttendee(
+      okEnv,
+      adminEventId,
+      {
+        firstName: "Ghost",
+        lastName: "Admin",
+        email: "ghost-admin@example.org",
+        anonymous: false,
+      },
+      "outbox_reviewer",
+    );
+    expect(retryAdminAdd.ok).toBe(true);
+    if (!retryAdminAdd.ok) return;
+    expect(retryAdminAdd.attendeeNr).toBe(20);
+
+    // 4. Admin deletion within 10s when DO release fails: immediate syncEventRoomWithD1
+    //    passes dropAttendeeNrs so the just-deleted attendee does not linger as a ghost.
+    const failingDeleteReleaseEnv = {
+      ...okEnv,
+      EVENT_ROOM: {
+        getByName: (name: string) => {
+          const realStub = testEnv.EVENT_ROOM.getByName(name);
+          return {
+            reserveSlot: (...args: Parameters<typeof realStub.reserveSlot>) =>
+              realStub.reserveSlot(...args),
+            reconcileFromD1: (...args: Parameters<typeof realStub.reconcileFromD1>) =>
+              realStub.reconcileFromD1(...args),
+            getRoomSnapshot: () => realStub.getRoomSnapshot(),
+            releaseClaimedEmail: async () => {
+              throw new Error("Simulated DO delete release failure");
+            },
+          };
+        },
+      },
+    } as unknown as PlatformEnv;
+
+    const deleted = await adminDeleteEventAttendee(
+      failingDeleteReleaseEnv,
+      adminEventId,
+      retryAdminAdd.id,
+      "outbox_reviewer",
+    );
+    expect(deleted).toEqual({ ok: true, deletedCount: 1 });
+
+    const adminRoomAfterDelete = await testEnv.EVENT_ROOM.getByName(adminEventId).getRoomSnapshot();
+    expect(adminRoomAfterDelete.attendeeCount).toBe(0);
+
+    const reAddAfterDelete = await adminAddEventAttendee(
+      okEnv,
+      adminEventId,
+      {
+        firstName: "Ghost",
+        lastName: "Admin",
+        email: "ghost-admin@example.org",
+        anonymous: false,
+      },
+      "outbox_reviewer",
+    );
+    expect(reAddAfterDelete.ok).toBe(true);
   });
 
   it("dead-letters outbox entries after max attempts, cleans expired rows on daily cron, and skips permanently failed alumni rows", async () => {

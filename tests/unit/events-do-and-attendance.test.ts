@@ -130,6 +130,7 @@ describe("Events Durable Object, billing, and attendance regressions", () => {
       nextCounter: 130,
       totalCount: 3,
       isReserveOverflow: false,
+      reservationId: expect.any(String),
     });
 
     const snapshot = await room.getRoomSnapshot();
@@ -151,6 +152,7 @@ describe("Events Durable Object, billing, and attendance regressions", () => {
       nextCounter: 140,
       totalCount: 14,
       isReserveOverflow: false,
+      reservationId: expect.any(String),
     });
   });
 
@@ -208,6 +210,156 @@ describe("Events Durable Object, billing, and attendance regressions", () => {
       d1AttendeeNrCounter: 10,
     });
     expect(overflow).toEqual({ ok: false, reason: "child_event_full" });
+  });
+
+  it("drops only the matching failed reservation on immediate reconcileFromD1 and guards reused attendee numbers", async () => {
+    const mock = createMockDurableObjectState();
+    const room = new EventRegistrationRoom(mock.ctx, {} as PlatformEnv);
+    await mock.ready();
+
+    // 1. Reserve a child seat (A) and a concurrent seat (B) on the same child event.
+    const resA = await room.reserveSlot({
+      email: "failed-a@abo.fi",
+      seats: 1,
+      maxParticipants: 2,
+      isChildEvent: true,
+      eventId: "child-drop-guard",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(resA.ok).toBe(true);
+    if (!resA.ok) return;
+
+    const resB = await room.reserveSlot({
+      email: "inflight-b@abo.fi",
+      seats: 1,
+      maxParticipants: 2,
+      isChildEvent: true,
+      eventId: "child-drop-guard",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(resB.ok).toBe(true);
+    if (!resB.ok) return;
+
+    // An intervening reconciliation without drop options preserves both A and B, including reservation_id.
+    const intervening = await room.reconcileFromD1([], 0);
+    expect(intervening.attendeeCount).toBe(2);
+    expect(intervening.attendeeNrCounter).toBe(20);
+
+    // Immediate fallback reconciliation for failed reservation A drops A while keeping B intact.
+    const afterDropA = await room.reconcileFromD1([], 0, {
+      dropAttendeeNrs: resA.assignedNumbers,
+      dropReservationId: resA.reservationId,
+    });
+    expect(afterDropA.attendeeCount).toBe(1);
+    expect(afterDropA.attendeeNrCounter).toBe(20);
+
+    // Because A was dropped, a new signup C fits in maxParticipants=2 and gets #30 (no number reuse).
+    const resC = await room.reserveSlot({
+      email: "fresh-c@abo.fi",
+      seats: 1,
+      maxParticipants: 2,
+      isChildEvent: true,
+      eventId: "child-drop-guard",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(resC).toEqual({
+      ok: true,
+      assignedNumbers: [30],
+      nextCounter: 30,
+      totalCount: 2,
+      isReserveOverflow: false,
+      reservationId: expect.any(String),
+    });
+
+    // 2. Monotonic counter: even when all reservations are dropped while D1 counter is 0,
+    //    room_state.attendee_nr_counter never moves backward to reissue a dropped number.
+    const soloMock = createMockDurableObjectState();
+    const soloRoom = new EventRegistrationRoom(soloMock.ctx, {} as PlatformEnv);
+    await soloMock.ready();
+
+    const failedSolo = await soloRoom.reserveSlot({
+      email: "ghost@abo.fi",
+      seats: 1,
+      maxParticipants: 1,
+      isChildEvent: true,
+      eventId: "child-cap-1",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(failedSolo.ok).toBe(true);
+    if (!failedSolo.ok) return;
+
+    const cleaned = await soloRoom.reconcileFromD1([], 0, {
+      dropAttendeeNrs: failedSolo.assignedNumbers,
+      dropReservationId: failedSolo.reservationId,
+    });
+    expect(cleaned).toEqual({ attendeeCount: 0, attendeeNrCounter: 10 });
+
+    const nextSolo = await soloRoom.reserveSlot({
+      email: "next@abo.fi",
+      seats: 1,
+      maxParticipants: 1,
+      isChildEvent: true,
+      eventId: "child-cap-1",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(nextSolo).toEqual({
+      ok: true,
+      assignedNumbers: [20],
+      nextCounter: 20,
+      totalCount: 1,
+      isReserveOverflow: false,
+      reservationId: expect.any(String),
+    });
+
+    // 3. Reused-number safeguard: even if a fresh DO issues the same attendee_nr (#10) to a
+    //    different live in-flight reservation, a stale fallback carrying the old dropReservationId
+    //    must NOT drop the newer reservation.
+    const reusedMock = createMockDurableObjectState();
+    const reusedRoom = new EventRegistrationRoom(reusedMock.ctx, {} as PlatformEnv);
+    await reusedMock.ready();
+
+    const liveReused = await reusedRoom.reserveSlot({
+      email: "live-reused@abo.fi",
+      seats: 1,
+      maxParticipants: 1,
+      isChildEvent: true,
+      eventId: "child-reused",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(liveReused.ok).toBe(true);
+    if (!liveReused.ok) return;
+    expect(liveReused.assignedNumbers).toEqual([10]);
+
+    const afterStaleDrop = await reusedRoom.reconcileFromD1([], 0, {
+      dropAttendeeNrs: [10],
+      dropReservationId: "stale-reservation-id",
+    });
+    expect(afterStaleDrop.attendeeCount).toBe(1);
+
+    // Capacity remains held by live-reused@abo.fi so a concurrent overflow is still blocked.
+    const blockedOverflow = await reusedRoom.reserveSlot({
+      email: "overflow@abo.fi",
+      seats: 1,
+      maxParticipants: 1,
+      isChildEvent: true,
+      eventId: "child-reused",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(blockedOverflow).toEqual({ ok: false, reason: "child_event_full" });
   });
 
   it("delivers live broadcasts only to sockets tagged for matching eventSlug", async () => {

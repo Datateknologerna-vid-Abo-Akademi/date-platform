@@ -69,6 +69,7 @@ export type ReserveSlotResult =
       nextCounter: number;
       totalCount: number;
       isReserveOverflow: boolean;
+      reservationId: string;
     }
   | {
       ok: false;
@@ -107,7 +108,8 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
           email TEXT PRIMARY KEY,
           attendee_nr INTEGER NOT NULL,
           claimed_at INTEGER NOT NULL,
-          event_id TEXT
+          event_id TEXT,
+          reservation_id TEXT
         );
         CREATE TABLE IF NOT EXISTS event_counts (
           event_id TEXT PRIMARY KEY,
@@ -118,6 +120,11 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       `);
       try {
         this.ctx.storage.sql.exec("ALTER TABLE claimed_emails ADD COLUMN event_id TEXT");
+      } catch {
+        // Column already exists on newly created or upgraded Durable Objects.
+      }
+      try {
+        this.ctx.storage.sql.exec("ALTER TABLE claimed_emails ADD COLUMN reservation_id TEXT");
       } catch {
         // Column already exists on newly created or upgraded Durable Objects.
       }
@@ -201,6 +208,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       );
 
       const nowMs = Date.now();
+      const reservationId = crypto.randomUUID();
       const claimedEventId = input.isChildEvent && input.eventId ? input.eventId : null;
 
       for (let i = 0; i < allEmails.length; i++) {
@@ -208,11 +216,12 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
         const nrToClaim = assignedNumbers[i] ?? assignedNumbers[0] ?? nextCounter;
         if (!emailToClaim) continue;
         this.ctx.storage.sql.exec(
-          "INSERT INTO claimed_emails (email, attendee_nr, claimed_at, event_id) VALUES (?, ?, ?, ?)",
+          "INSERT INTO claimed_emails (email, attendee_nr, claimed_at, event_id, reservation_id) VALUES (?, ?, ?, ?, ?)",
           emailToClaim,
           nrToClaim,
           nowMs,
           claimedEventId,
+          reservationId,
         );
       }
       if (input.isChildEvent && input.eventId) {
@@ -237,6 +246,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
         totalCount:
           input.isChildEvent && input.eventId ? capacityCount + input.seats : nextTotalCount,
         isReserveOverflow: capacity.isReserveOverflow,
+        reservationId,
       } as const;
     });
   }
@@ -291,14 +301,25 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
   async reconcileFromD1(
     attendees: Array<{ email: string; attendeeNr: number; originalEventId?: string | null }>,
     attendeeNrCounter: number,
-    options?: { dropAttendeeNrs?: number[] },
+    options?: { dropAttendeeNrs?: number[]; dropReservationId?: string },
   ): Promise<{ attendeeCount: number; attendeeNrCounter: number }> {
     return this.ctx.storage.transactionSync(() => {
       const now = Date.now();
       const inFlightCutoff = now - 10_000;
+      const currentState = this.ctx.storage.sql
+        .exec<{ attendee_nr_counter: number }>(
+          "SELECT attendee_nr_counter FROM room_state WHERE id = 1",
+        )
+        .one();
       const inFlight = this.ctx.storage.sql
-        .exec<{ email: string; attendee_nr: number; claimed_at: number; event_id: string | null }>(
-          "SELECT email, attendee_nr, claimed_at, event_id FROM claimed_emails WHERE claimed_at > ?",
+        .exec<{
+          email: string;
+          attendee_nr: number;
+          claimed_at: number;
+          event_id: string | null;
+          reservation_id: string | null;
+        }>(
+          "SELECT email, attendee_nr, claimed_at, event_id, reservation_id FROM claimed_emails WHERE claimed_at > ?",
           inFlightCutoff,
         )
         .toArray();
@@ -309,8 +330,14 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       const d1Emails = new Set<string>();
       const d1AttendeeNrs = new Set<number>();
       const dropAttendeeNrSet = new Set(options?.dropAttendeeNrs ?? []);
+      const dropReservationId = options?.dropReservationId;
       const childCounts = new Map<string, number>();
-      let maxNr = attendeeNrCounter;
+      // Keep room_state.attendee_nr_counter monotonic across reconciliations so a
+      // failed registration's rolled-back number is not immediately reissued.
+      let maxNr = Math.max(attendeeNrCounter, currentState.attendee_nr_counter);
+      for (const droppedNr of dropAttendeeNrSet) {
+        if (droppedNr > maxNr) maxNr = droppedNr;
+      }
       for (const attendee of attendees) {
         const normalized = attendee.email.trim().toLowerCase();
         if (!normalized) continue;
@@ -324,7 +351,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
           );
         }
         this.ctx.storage.sql.exec(
-          "INSERT OR REPLACE INTO claimed_emails (email, attendee_nr, claimed_at, event_id) VALUES (?, ?, ?, ?)",
+          "INSERT OR REPLACE INTO claimed_emails (email, attendee_nr, claimed_at, event_id, reservation_id) VALUES (?, ?, ?, ?, NULL)",
           normalized,
           attendee.attendeeNr,
           0,
@@ -334,13 +361,19 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
 
       // Preserve any very recent in-flight reservations not yet committed to D1,
       // skipping rows whose attendee_nr already exists in D1 (e.g. email edit or
-      // GDPR anonymization) or was explicitly cancelled/deleted.
+      // GDPR anonymization) or was explicitly cancelled/failed. When dropReservationId
+      // is present, require an exact reservation match so a reused attendee_nr from a
+      // different live reservation is never dropped.
       let extraInFlightCount = 0;
       for (const pending of inFlight) {
+        const isExplicitlyDropped = dropReservationId
+          ? pending.reservation_id === dropReservationId &&
+            (dropAttendeeNrSet.size === 0 || dropAttendeeNrSet.has(pending.attendee_nr))
+          : dropAttendeeNrSet.has(pending.attendee_nr);
         if (
           d1Emails.has(pending.email) ||
           d1AttendeeNrs.has(pending.attendee_nr) ||
-          dropAttendeeNrSet.has(pending.attendee_nr)
+          isExplicitlyDropped
         ) {
           continue;
         }
@@ -350,11 +383,12 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
           childCounts.set(pending.event_id, (childCounts.get(pending.event_id) ?? 0) + 1);
         }
         this.ctx.storage.sql.exec(
-          "INSERT OR IGNORE INTO claimed_emails (email, attendee_nr, claimed_at, event_id) VALUES (?, ?, ?, ?)",
+          "INSERT OR IGNORE INTO claimed_emails (email, attendee_nr, claimed_at, event_id, reservation_id) VALUES (?, ?, ?, ?, ?)",
           pending.email,
           pending.attendee_nr,
           pending.claimed_at,
           pending.event_id,
+          pending.reservation_id,
         );
       }
 
