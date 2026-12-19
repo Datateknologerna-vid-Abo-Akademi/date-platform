@@ -10,9 +10,3 @@ VALUES ('test_scan','scan-test','Kodtest',unixepoch()*1000,1,'test-meeting',unix
 INSERT OR IGNORE INTO news_categories (id,slug,name_sv) VALUES ('test_angels','test-angels','Albins Angels');
 INSERT OR IGNORE INTO news_posts (id,slug,category_id,title_sv,published_at,created_at,updated_at)
 VALUES ('test_badge','test-badge','test_angels','Test badge',1700000000000,1700000000000,1700000000000);
-
--- Seasonal event previews need open registration and a members-only event.
-INSERT OR IGNORE INTO events (id, slug, title_sv, event_date_start, event_date_end, sign_up_enabled, sign_up_members_only, sign_up_max_participants, published_at, created_at, updated_at)
-VALUES
-  ('test_gala', 'arsfest-27', 'Årsfest', unixepoch()*1000 + 86400000, unixepoch()*1000 + 90000000, 1, 0, 20, unixepoch()*1000 - 1000, unixepoch()*1000, unixepoch()*1000),
-  ('test_sitz', 'host-sitz', 'Höstsitz', unixepoch()*1000 + 86400000, unixepoch()*1000 + 90000000, 1, 1, 20, unixepoch()*1000 - 1000, unixepoch()*1000, unixepoch()*1000);
