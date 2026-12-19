@@ -1,7 +1,7 @@
 name: Bug report
 description: Report broken or unexpected behavior in the platform or tooling.
 title: "bug: "
-labels: ["bug"]
+labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:

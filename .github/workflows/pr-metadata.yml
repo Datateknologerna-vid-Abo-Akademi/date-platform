@@ -1,6 +1,10 @@
 name: PR Metadata
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/labels.json"
   pull_request_target:
     types:
       - opened
@@ -46,13 +50,13 @@ jobs:
           node-version: 24
 
       - name: Sync repository label catalog
-        if: github.event_name == 'workflow_dispatch' && inputs.sync_labels
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sync_labels)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/pr-metadata.mjs --sync-labels
 
       - name: Apply PR labels and author assignment
-        if: github.event_name == 'pull_request_target' || inputs.pr_number != ''
+        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.pr_number != '')
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}

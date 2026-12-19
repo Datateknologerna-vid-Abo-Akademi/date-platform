@@ -31,6 +31,7 @@ changelog:
         - refactor
         - chore
         - ci
+        - devx
         - tests
     - title: Other Changes
       labels:

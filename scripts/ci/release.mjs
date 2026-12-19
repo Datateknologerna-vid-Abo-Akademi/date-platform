@@ -290,6 +290,7 @@ export function categorizeCommit({ repo, commit }) {
       labelSet.has("refactor") ||
       labelSet.has("maintenance") ||
       labelSet.has("ci") ||
+      labelSet.has("devx") ||
       labelSet.has("tests")
     ) {
       section = "maintenance";
