@@ -1,0 +1,122 @@
+[
+  {
+    "name": "enhancement",
+    "color": "a2eeef",
+    "description": "New feature or improvement"
+  },
+  {
+    "name": "bug",
+    "color": "d73a4a",
+    "description": "Something is not working"
+  },
+  {
+    "name": "breaking",
+    "color": "b60205",
+    "description": "Breaking change affecting deployments, config, or APIs"
+  },
+  {
+    "name": "security",
+    "color": "c70039",
+    "description": "Auth, permissions, or security hardening"
+  },
+  {
+    "name": "performance",
+    "color": "008080",
+    "description": "Performance, caching, or bundle optimization"
+  },
+  {
+    "name": "documentation",
+    "color": "0075ca",
+    "description": "Documentation, specs, or guides"
+  },
+  {
+    "name": "dependencies",
+    "color": "0366d6",
+    "description": "Dependency or lockfile updates"
+  },
+  {
+    "name": "refactor",
+    "color": "cfd3d7",
+    "description": "Code restructuring without behavior changes"
+  },
+  {
+    "name": "chore",
+    "color": "ededed",
+    "description": "Maintenance, tooling, or cleanup"
+  },
+  {
+    "name": "ci",
+    "color": "7952b3",
+    "description": "GitHub Actions and CI/CD workflows"
+  },
+  {
+    "name": "tests",
+    "color": "5319e7",
+    "description": "Unit, Workers, or Playwright test coverage"
+  },
+  {
+    "name": "ignore-for-release",
+    "color": "ffffff",
+    "description": "Exclude PR from generated release notes"
+  },
+  {
+    "name": "frontend",
+    "color": "1d76db",
+    "description": "Routes, UI components, or styles"
+  },
+  {
+    "name": "backend",
+    "color": "0e8a16",
+    "description": "API routes, server functions, Durable Objects, or platform services"
+  },
+  {
+    "name": "database",
+    "color": "fbca04",
+    "description": "Drizzle schema or D1 database layer"
+  },
+  {
+    "name": "migration",
+    "color": "d93f0b",
+    "description": "Adds or modifies D1 SQL migrations"
+  },
+  {
+    "name": "associations",
+    "color": "c452e0",
+    "description": "Multi-association configs, templates, or deploy staging"
+  },
+  {
+    "name": "i18n",
+    "color": "006b75",
+    "description": "Paraglide translations or localization"
+  },
+  {
+    "name": "data-migration",
+    "color": "b8860b",
+    "description": "Legacy Django to D1 import pipeline"
+  },
+  {
+    "name": "size/XS",
+    "color": "c2e0c6",
+    "description": "Up to 10 lines changed (excluding generated files)"
+  },
+  {
+    "name": "size/S",
+    "color": "8fd19e",
+    "description": "11 to 100 lines changed (excluding generated files)"
+  },
+  {
+    "name": "size/M",
+    "color": "fef2c0",
+    "description": "101 to 400 lines changed (excluding generated files)"
+  },
+  {
+    "name": "size/L",
+    "color": "f9d0c4",
+    "description": "401 to 1000 lines changed (excluding generated files)"
+  },
+  {
+    "name": "size/XL",
+    "color": "e99695",
+    "description": "More than 1000 lines changed (excluding generated files)"
+  }
+]
