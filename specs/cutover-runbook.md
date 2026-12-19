@@ -35,9 +35,9 @@ Replace `<assoc>` with one of `pulterit`, `hf`, `biocum`, `impuls`, `sf`, `kk`, 
 5. **Create scoped Backblaze B2 application key**:
    - Scope strictly to that association's live buckets (note: live buckets follow `<assoc>-public` / `<assoc>-private` with prefixes `public` and `media`, without `-media-` in the bucket name).
    - Grant `listBuckets,listFiles,readFiles,writeFiles,deleteFiles` for production (use a read-only key for non-production read-only previews).
-6. **Configure GitHub Environment (`<assoc>`)** matching [.github/workflows/deploy.yml](../.github/workflows/deploy.yml):
-   - **Vars**: `WORKER_NAME`, `ASSOCIATION_ID`, `ENABLE_LANGUAGE_FEATURES`, `PUBLIC_SITE_URL`, `BETTER_AUTH_URL`, `EMAIL_FROM`, `CUSTOM_DOMAIN`, `D1_DATABASE_NAME`, `QUEUE_NAME`, `DEAD_LETTER_QUEUE_NAME` (optional), `CRON_TRIGGERS`, `B2_ENDPOINT_URL`, `B2_REGION`, `B2_PUBLIC_BUCKET`, `B2_PRIVATE_BUCKET`, `B2_PUBLIC_PREFIX`, `B2_PRIVATE_PREFIX`, `B2_PUBLIC_CUSTOM_DOMAIN`, `B2_PRIVATE_CUSTOM_DOMAIN`.
-   - **Secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, `KV_NAMESPACE_ID`.
+6. **Configure the external target config (`<assoc>.json`) and deployment environment** in the infrastructure repository (modeled on [`deploy/target.example.json`](../deploy/target.example.json)):
+   - Include `associationConfig`, `assetsDir`, `WORKER_NAME`, `ASSOCIATION_ID`, `ENABLE_LANGUAGE_FEATURES`, `PUBLIC_SITE_URL`, `BETTER_AUTH_URL`, `EMAIL_FROM`, `CUSTOM_DOMAIN`, `D1_DATABASE_NAME`, `QUEUE_NAME`, `DEAD_LETTER_QUEUE_NAME` (optional), `CRON_TRIGGERS`, `B2_ENDPOINT_URL`, `B2_REGION`, `B2_PUBLIC_BUCKET`, `B2_PRIVATE_BUCKET`, `B2_PUBLIC_PREFIX`, `B2_PRIVATE_PREFIX`, `B2_PUBLIC_CUSTOM_DOMAIN`, `B2_PRIVATE_CUSTOM_DOMAIN`.
+   - Provide `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `KV_NAMESPACE_ID` as deployment secrets.
 7. **Set Worker runtime secrets** on `date-platform-<assoc>`:
    ```sh
    pnpm exec cf workers secrets put BETTER_AUTH_SECRET --worker date-platform-<assoc>
@@ -52,7 +52,7 @@ Replace `<assoc>` with one of `pulterit`, `hf`, `biocum`, `impuls`, `sf`, `kk`, 
    pnpm exec cf workers secrets put ALUMNI_SETTINGS --worker date-platform-<assoc>
    ```
    Superuser promotion is intentionally CLI-only (`pnpm superuser grant <username-or-email> --remote -c .cloudflare/output/v1/workers/default/worker.config.json`) rather than exposed in the web UI.
-8. **Validate the deploy pipeline** via GitHub Actions `Deploy Association` with `target=<assoc>` and `dry_run=true`.
+8. **Validate the deploy pipeline** from the infrastructure repository against the target config (dry run first) using `scripts/build-deploy-config.mjs --config <path/to/target.json>`.
 
 ## 3. Pre-Cutover Dress Rehearsal (Preview Hostname)
 
@@ -61,13 +61,13 @@ Before the live cutover window, deploy to `<assoc>-next.<domain>` and rehearse o
 1. Build and generate target config:
    ```sh
    pnpm i18n:compile && pnpm build
-   node scripts/build-deploy-config.mjs --target <assoc>
+   node scripts/build-deploy-config.mjs --config <path/to/target.json>
    ```
 2. Apply schema migrations (`migrations/`):
    ```sh
    pnpm exec cf d1 migrations apply <d1-database-id> --dir ./migrations
    ```
-   Note: `.github/workflows/deploy.yml` also runs `cf d1 migrations apply`, `permissions:sync`, `cf deploy --prebuilt`, and a post-deploy smoke check against `/api/v1/health`, `/robots.txt`, and `/sitemap.xml` automatically on every non-dry-run deploy.
+   Note: The infrastructure deployment pipeline automates `build-deploy-config.mjs`, `cf d1 migrations apply`, `permissions:sync`, `cf deploy --prebuilt`, and post-deploy smoke checks against `/api/v1/health`, `/robots.txt`, and `/sitemap.xml`.
 3. Run the one-command sharded import, permission sync, and FK/row-count verification:
    ```sh
    BETTER_AUTH_SECRET="$BETTER_AUTH_SECRET" pnpm migrate:apply -- \
@@ -107,7 +107,7 @@ Pick a quiet window (no event registration opening within 24 hours):
    ```
    Confirm `PRAGMA foreign_key_check: 0 violations` and compare key row counts (`user`, `events`, `event_attendees`, `gallery_photos`, `subscription_payments`, `expense_claims`) against Django.
 5. **Switch traffic to Cloudflare Worker**:
-   - Point `CUSTOM_DOMAIN` / `PUBLIC_SITE_URL` / `BETTER_AUTH_URL` in the GitHub Environment to the live domain and run `Deploy Association` (`dry_run=false`).
+   - Point `CUSTOM_DOMAIN` / `PUBLIC_SITE_URL` / `BETTER_AUTH_URL` in the target deployment config to the live domain and deploy via the infrastructure repository (or release workflow via `.github/workflows/release.yml` -> `.github/workflows/notify-infra.yml`).
    - Confirm DNS/custom domain resolves to the Worker and TLS is active.
 6. **Post-cutover live smoke checks (5 minutes)**:
    - Public homepage, `/events`, `/news`, `/login`, and one gated member route return 200.

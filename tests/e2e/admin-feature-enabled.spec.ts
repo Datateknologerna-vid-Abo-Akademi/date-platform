@@ -3,11 +3,11 @@ import { expect, type Page, test } from "@playwright/test";
 /**
  * Enabled-state admin checks for association-specific features.
  *
- * The default local Worker uses the `date` association, where Instagram,
- * Klotterplanket, and Lucia are disabled. Start preview with an association
- * that enables the feature (for example `kk` for Instagram and Lucia, `sf` for
- * Klotterplanket) and run this spec. Tests are skipped when the active preview
- * association has the feature disabled.
+ * The default local Worker uses the built-in `default` association, where
+ * Instagram, Klotterplanket, and Lucia are disabled. Start preview with an
+ * external association that enables the feature (for example `kk` for Instagram
+ * and Lucia, `sf` for Klotterplanket) and run this spec. Tests are skipped when
+ * the active preview association has the feature disabled.
  */
 async function signInAsAdmin(page: Page) {
   await page.context().addCookies([
@@ -77,11 +77,13 @@ test("shows the enabled Klotterplanket admin", async ({ page }) => {
 });
 
 test("serves a 404 for a public route disabled on the preview association", async ({ page }) => {
-  const response = await page.goto("/booking?assoc=kk");
+  const path = process.env.ASSOCIATIONS_DIR ? "/booking?assoc=kk" : "/klotterplanket";
+  const response = await page.goto(path);
   expect(response?.status()).toBe(404);
 });
 
 test("serves an enabled public route on the preview association", async ({ page }) => {
-  const response = await page.goto("/events?assoc=kk");
+  const path = process.env.ASSOCIATIONS_DIR ? "/events?assoc=kk" : "/events";
+  const response = await page.goto(path);
   expect(response?.status()).toBe(200);
 });
