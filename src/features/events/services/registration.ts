@@ -6,7 +6,6 @@ import { getFeatureFlags } from "@/platform/features";
 import {
   buildOutboxInsertStmt,
   dispatchOutboxEntriesFastPath,
-  insertOutboxEntryStandalone,
   prepareOutboxEntry,
 } from "@/platform/jobs/outbox";
 import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
@@ -21,6 +20,7 @@ import {
   registrationTermsMissing,
   validateDynamicRegistrationAnswers,
 } from "../validation";
+import { scheduleEventRoomReconciliationFallback } from "./reconciliation";
 import {
   attemptEventPasscode,
   hashEventPasscode,
@@ -346,16 +346,10 @@ export async function registerEventSignup(
           error: releaseError instanceof Error ? releaseError.message : String(releaseError),
         }),
       );
-      try {
-        const reconcileEntry = prepareOutboxEntry({
-          type: "event.reconcile_room",
-          storageEventId,
-        });
-        await insertOutboxEntryStandalone(env, reconcileEntry);
-        await dispatchOutboxEntriesFastPath(env, [reconcileEntry]);
-      } catch {
-        // Best-effort fallback when D1 itself may be unavailable.
-      }
+      await scheduleEventRoomReconciliationFallback(env, storageEventId, {
+        dropAttendeeNrs: reservation.assignedNumbers,
+        dropReservationId: reservation.reservationId,
+      });
     }
     if (isUniqueConstraintError(error)) {
       if (isAttendeeNrUniqueError(error)) {

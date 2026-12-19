@@ -52,6 +52,7 @@ export const EventReconcileRoomJobSchema = z.object({
   type: z.literal("event.reconcile_room"),
   storageEventId: z.string().min(1),
   dropAttendeeNrs: z.array(z.number().int()).optional(),
+  dropReservationId: z.string().min(1).optional(),
   ...OutboxMetaFields,
 });
 

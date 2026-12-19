@@ -8,16 +8,37 @@ import {
 } from "@/platform/jobs/outbox";
 import { eventAttendees, events } from "../schema";
 
+export interface EventRoomDropOptions {
+  dropAttendeeNrs?: number[];
+  dropReservationId?: string;
+}
+
+function normalizeDropOptions(options?: EventRoomDropOptions): EventRoomDropOptions | undefined {
+  const dropAttendeeNrs =
+    options?.dropAttendeeNrs && options.dropAttendeeNrs.length > 0
+      ? options.dropAttendeeNrs
+      : undefined;
+  const dropReservationId = options?.dropReservationId || undefined;
+  if (!dropAttendeeNrs && !dropReservationId) {
+    return undefined;
+  }
+  return {
+    ...(dropAttendeeNrs ? { dropAttendeeNrs } : {}),
+    ...(dropReservationId ? { dropReservationId } : {}),
+  };
+}
+
 export async function scheduleEventRoomReconciliationFallback(
   env: PlatformEnv,
   storageEventId: string,
-  dropAttendeeNrs?: number[],
+  options?: EventRoomDropOptions,
 ): Promise<void> {
+  const dropOptions = normalizeDropOptions(options);
   try {
     const entry = prepareOutboxEntry({
       type: "event.reconcile_room",
       storageEventId,
-      ...(dropAttendeeNrs && dropAttendeeNrs.length > 0 ? { dropAttendeeNrs } : {}),
+      ...(dropOptions ?? {}),
     });
     await insertOutboxEntryStandalone(env, entry);
     await dispatchOutboxEntriesFastPath(env, [entry]);
@@ -36,10 +57,9 @@ export async function scheduleEventRoomReconciliationFallback(
 export async function syncEventRoomWithD1(
   env: PlatformEnv,
   storageEventId: string,
-  options?: {
+  options?: EventRoomDropOptions & {
     throwOnError?: boolean;
     scheduleFallbackOnError?: boolean;
-    dropAttendeeNrs?: number[];
   },
 ): Promise<boolean> {
   const db = createDb(env.DB);
@@ -59,15 +79,10 @@ export async function syncEventRoomWithD1(
       .where(eq(eventAttendees.eventId, storageEventId)),
   ]);
   const counter = storageEvent[0]?.attendeeNrCounter ?? 0;
+  const dropOptions = normalizeDropOptions(options);
   try {
     const roomStub = env.EVENT_ROOM.getByName(storageEventId);
-    await roomStub.reconcileFromD1(
-      rows,
-      counter,
-      options?.dropAttendeeNrs && options.dropAttendeeNrs.length > 0
-        ? { dropAttendeeNrs: options.dropAttendeeNrs }
-        : undefined,
-    );
+    await roomStub.reconcileFromD1(rows, counter, dropOptions);
     return true;
   } catch (error) {
     console.warn(
@@ -82,7 +97,7 @@ export async function syncEventRoomWithD1(
       throw error;
     }
     if (options?.scheduleFallbackOnError !== false) {
-      await scheduleEventRoomReconciliationFallback(env, storageEventId, options?.dropAttendeeNrs);
+      await scheduleEventRoomReconciliationFallback(env, storageEventId, dropOptions);
     }
     return false;
   }
