@@ -1,0 +1,172 @@
+import { count, like } from "drizzle-orm";
+import { createDb } from "@/platform/database";
+import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
+import { constantTimeEqualHashedStrings, randomHex, sha256Hex } from "@/platform/security/encoding";
+import { getAllScopeDescriptions, isSafeOauthRedirectUri, parseAgentScope } from "../policy";
+import { agentOauthClients } from "../schema";
+import { registerOauthClient } from "./oauth";
+import {
+  DCR_MAX_ACTIVE_CLIENTS,
+  DCR_MAX_REDIRECT_URI_LENGTH,
+  DCR_MAX_REDIRECT_URIS,
+  DCR_TOKEN_KV_PREFIX,
+  DCR_TOKEN_TTL_SECONDS,
+  getOauthClientByClientId,
+  isDynamicClientRegistrationEnabled,
+  parseJsonStringArray,
+} from "./shared";
+
+/**
+ * RFC 7591 Dynamic Client Registration for public PKCE MCP clients.
+ */
+export async function registerDynamicOauthClient(
+  env: PlatformEnv,
+  input: {
+    clientName: string;
+    redirectUris: string[];
+    scope?: string;
+    tokenEndpointAuthMethod?: string;
+  },
+): Promise<
+  | {
+      ok: true;
+      clientId: string;
+      clientName: string;
+      redirectUris: string[];
+      allowedScopes: string[];
+      registrationAccessToken: string;
+      createdAtSeconds: number;
+    }
+  | {
+      ok: false;
+      error: "registration_not_supported" | "invalid_redirect_uri" | "invalid_client_metadata";
+      description: string;
+    }
+> {
+  if (!(await isDynamicClientRegistrationEnabled(env))) {
+    return {
+      ok: false,
+      error: "registration_not_supported",
+      description: "Dynamic client registration is disabled for this association.",
+    };
+  }
+
+  if (input.tokenEndpointAuthMethod && input.tokenEndpointAuthMethod !== "none") {
+    return {
+      ok: false,
+      error: "invalid_client_metadata",
+      description: "Only public PKCE clients (token_endpoint_auth_method=none) are supported.",
+    };
+  }
+
+  const clientName = input.clientName.trim();
+  if (!clientName || clientName.length > 120) {
+    return {
+      ok: false,
+      error: "invalid_client_metadata",
+      description: "client_name must be between 1 and 120 characters.",
+    };
+  }
+
+  if (input.redirectUris.length > DCR_MAX_REDIRECT_URIS) {
+    return {
+      ok: false,
+      error: "invalid_redirect_uri",
+      description: `At most ${DCR_MAX_REDIRECT_URIS} redirect_uris are allowed.`,
+    };
+  }
+  const redirectUris = Array.from(
+    new Set(input.redirectUris.map((uri) => uri.trim()).filter(Boolean)),
+  );
+  if (
+    redirectUris.length === 0 ||
+    redirectUris.some((uri) => uri.length > DCR_MAX_REDIRECT_URI_LENGTH) ||
+    !redirectUris.every(isSafeOauthRedirectUri)
+  ) {
+    return {
+      ok: false,
+      error: "invalid_redirect_uri",
+      description: "All redirect_uris must use https:// or http://localhost / 127.0.0.1.",
+    };
+  }
+
+  const db = createDb(env.DB);
+  const [dcrCountRow] = await db
+    .select({ total: count() })
+    .from(agentOauthClients)
+    .where(like(agentOauthClients.clientId, "dcr_%"));
+  if (Number(dcrCountRow?.total ?? 0) >= DCR_MAX_ACTIVE_CLIENTS) {
+    return {
+      ok: false,
+      error: "invalid_client_metadata",
+      description: "Dynamic client registration limit reached for this association.",
+    };
+  }
+
+  const association = getAssociationConfig(env);
+  const allScopes = Object.keys(getAllScopeDescriptions(association));
+  const requested = input.scope
+    ? input.scope
+        .split(/\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : allScopes.filter((s) => s.startsWith("read:"));
+  const allowedScopes = Array.from(
+    new Set(requested.filter((s) => parseAgentScope(s, association) !== null)),
+  );
+  if (allowedScopes.length === 0) {
+    return {
+      ok: false,
+      error: "invalid_client_metadata",
+      description: "No valid scopes were requested for this association.",
+    };
+  }
+
+  const clientId = `dcr_${randomHex(12)}`;
+  const registrationAccessToken = `rat_${randomHex(24)}`;
+  const tokenHash = await sha256Hex(registrationAccessToken);
+  const now = new Date();
+
+  await registerOauthClient(env, {
+    clientId,
+    name: clientName,
+    redirectUris,
+    allowedScopes,
+    isPublic: true,
+  });
+
+  await env.CACHE.put(`${DCR_TOKEN_KV_PREFIX}${clientId}`, tokenHash, {
+    expirationTtl: DCR_TOKEN_TTL_SECONDS,
+  });
+
+  return {
+    ok: true,
+    clientId,
+    clientName,
+    redirectUris,
+    allowedScopes,
+    registrationAccessToken,
+    createdAtSeconds: Math.floor(now.getTime() / 1000),
+  };
+}
+
+export async function verifyDynamicRegistrationAccess(
+  env: PlatformEnv,
+  clientId: string,
+  rawToken: string,
+) {
+  const storedHash = await env.CACHE.get(`${DCR_TOKEN_KV_PREFIX}${clientId}`);
+  if (!storedHash || !rawToken.trim()) return null;
+  const candidateHash = await sha256Hex(rawToken.trim());
+  if (!(await constantTimeEqualHashedStrings(storedHash, candidateHash))) return null;
+  const client = await getOauthClientByClientId(env, clientId);
+  if (!client) return null;
+  return {
+    id: client.id,
+    clientId: client.clientId,
+    clientName: client.name,
+    redirectUris: parseJsonStringArray(client.redirectUrisJson),
+    allowedScopes: parseJsonStringArray(client.allowedScopesJson),
+    createdAtSeconds: Math.floor(client.createdAt.getTime() / 1000),
+  };
+}

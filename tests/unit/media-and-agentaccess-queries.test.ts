@@ -14,6 +14,38 @@ function readSource(relativePath: string): string {
   return fs.readFileSync(path.join(ROOT, relativePath), "utf8");
 }
 
+function walkTsFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkTsFiles(full));
+    } else if (entry.name.endsWith(".ts")) {
+      results.push(full);
+    }
+  }
+  return results.sort();
+}
+
+function readFeatureServiceSource(featureDir: string): string {
+  const base = path.join(ROOT, featureDir);
+  const parts = [fs.readFileSync(path.join(base, "service.ts"), "utf8")];
+  const servicesDir = path.join(base, "services");
+  if (fs.existsSync(servicesDir)) {
+    for (const file of walkTsFiles(servicesDir)) {
+      parts.push(fs.readFileSync(file, "utf8"));
+    }
+  }
+  return parts.join("\n");
+}
+
+function extractExportedFunction(source: string, signature: string): string {
+  const start = source.indexOf(signature);
+  expect(start, `Missing ${signature}`).toBeGreaterThan(-1);
+  const nextExport = source.indexOf("\nexport ", start + 1);
+  return nextExport === -1 ? source.slice(start) : source.slice(start, nextExport);
+}
+
 const mockEnv = {
   B2_ENDPOINT_URL: "https://s3.eu-central-003.backblazeb2.com",
   B2_REGION: "eu-central-003",
@@ -26,16 +58,16 @@ const mockEnv = {
 
 describe("Bulk B2 deletes and gallery cover polish", () => {
   it("replaces duplicate hasB2Credentials and unbounded Promise.all B2 delete loops with shared storage helpers", () => {
-    for (const file of [
-      "src/features/archive/service.ts",
-      "src/features/exambank/service.ts",
-      "src/features/gallery/service.ts",
-      "src/features/publications/service.ts",
+    for (const featureDir of [
+      "src/features/archive",
+      "src/features/exambank",
+      "src/features/gallery",
+      "src/features/publications",
     ]) {
-      const source = readSource(file);
-      expect(source, file).not.toMatch(/function hasB2Credentials\(/);
-      expect(source, file).toContain("deleteMediaObjectsBestEffort");
-      expect(source, file).not.toContain("deleteMediaObject(");
+      const source = readFeatureServiceSource(featureDir);
+      expect(source, featureDir).not.toMatch(/function hasB2Credentials\(/);
+      expect(source, featureDir).toContain("deleteMediaObjectsBestEffort");
+      expect(source, featureDir).not.toContain("deleteMediaObject(");
     }
   });
 
@@ -128,7 +160,7 @@ describe("Media query bounds and bulk presigning", () => {
     const examService = readSource("src/features/exambank/service.ts");
     expect(examService).toContain(".orderBy(desc(examFiles.createdAt))\n    .limit(500)");
 
-    const pubService = readSource("src/features/publications/service.ts");
+    const pubService = readFeatureServiceSource("src/features/publications");
     expect(pubService).toContain(".orderBy(desc(publications.publishedAt))\n    .limit(500)");
     expect(pubService.match(/needsMembershipLookup/g)?.length ?? 0).toBeGreaterThanOrEqual(6);
 
@@ -144,7 +176,7 @@ describe("Media query bounds and bulk presigning", () => {
 
 describe("Agent access and news API column projections", () => {
   it("projects explicit columns in MCP tools, caps user tokens, drops redundant OAuth lookups, and batches admin queries", () => {
-    const agentService = readSource("src/features/agentaccess/service.ts");
+    const agentService = readFeatureServiceSource("src/features/agentaccess");
 
     // No SELECT * in the 6 MCP list tools
     expect(agentService).not.toMatch(/\.select\(\)\s*\.from\(events\)/);
@@ -159,24 +191,25 @@ describe("Agent access and news API column projections", () => {
     expect(agentService).toContain(".orderBy(asc(ctfFlags.slug), asc(ctfFlags.id))");
 
     // Token listing cap
-    const listForUserStart = agentService.indexOf("export async function listAgentTokensForUser");
-    const listForUserEnd = agentService.indexOf("export interface AgentHandleMappingRow");
-    expect(agentService.slice(listForUserStart, listForUserEnd)).toContain(".limit(100)");
+    const listForUserBody = extractExportedFunction(
+      readSource("src/features/agentaccess/services/tokens.ts"),
+      "export async function listAgentTokensForUser",
+    );
+    expect(listForUserBody).toContain(".limit(100)");
 
     // No redundant second agentOauthClients lookup in exchangeOauthAuthorizationCode
-    const exchangeStart = agentService.indexOf(
+    const exchangeBody = extractExportedFunction(
+      readSource("src/features/agentaccess/services/oauth.ts"),
       "export async function exchangeOauthAuthorizationCode",
     );
-    const exchangeEnd = agentService.indexOf("export function listAvailableMcpTools");
-    const exchangeBody = agentService.slice(exchangeStart, exchangeEnd);
     expect(exchangeBody.match(/agentOauthClients\.findFirst/g)).toHaveLength(1);
 
     // No redundant pre-insert SELECT in createOauthClientAdmin
-    const createClientStart = agentService.indexOf("export async function createOauthClientAdmin");
-    const createClientEnd = agentService.indexOf("export async function updateOauthClientAdmin");
-    expect(agentService.slice(createClientStart, createClientEnd)).not.toContain(
-      "getOauthClientByClientId",
+    const createClientBody = extractExportedFunction(
+      readSource("src/features/agentaccess/services/admin.ts"),
+      "export async function createOauthClientAdmin",
     );
+    expect(createClientBody).not.toContain("getOauthClientByClientId");
 
     // Raw JSON.parse for string arrays consolidated into parseJsonStringArray
     expect(agentService).not.toContain("JSON.parse(tokenRow.scopesJson)");

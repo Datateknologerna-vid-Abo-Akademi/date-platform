@@ -127,7 +127,9 @@ describe("Project architecture invariants", () => {
       .filter(
         ({ file, content }) =>
           file.startsWith("src/features/") &&
-          (file.endsWith("server-fns.ts") || file.endsWith("service.ts")) &&
+          (file.endsWith("server-fns.ts") ||
+            file.endsWith("service.ts") ||
+            file.includes("/services/")) &&
           singleArgCallPattern.test(content),
       )
       .map(({ file }) => file);

@@ -1,0 +1,233 @@
+import { eq, inArray } from "drizzle-orm";
+import { eventBillingConfigurations } from "@/features/billing/schema";
+import { clearD1RateLimit, consumeD1RateLimit } from "@/platform/auth/rate-limit";
+import { eventCacheTag, PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
+import { createDb } from "@/platform/database";
+import type { PlatformEnv } from "@/platform/env";
+import { constantTimeEqualHashedStrings, sha256Hex } from "@/platform/security/encoding";
+import { deleteMediaObject, isSafeStorageKey } from "@/platform/storage";
+import { type eventRegistrationFields, events } from "../schema";
+import type { DynamicAnswersValidationResult } from "../validation";
+
+export const EVENT_IN_CHUNK_SIZE = 45;
+
+export const EVENT_PASSCODE_ATTEMPT_LIMIT = 5;
+export const EVENT_PASSCODE_LOCKOUT_SECONDS = 15 * 60;
+
+export function isForeignKeyConstraintError(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const message =
+      current instanceof Error
+        ? current.message.toLowerCase()
+        : typeof current === "string"
+          ? current.toLowerCase()
+          : "";
+    if (
+      message.includes("foreign key constraint") ||
+      message.includes("constraint failed: foreign key") ||
+      message.includes("foreign key")
+    ) {
+      return true;
+    }
+    if (typeof current !== "object" || current === null) break;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+export function isAttendeeNrUniqueError(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const message =
+      current instanceof Error
+        ? current.message.toLowerCase()
+        : typeof current === "string"
+          ? current.toLowerCase()
+          : "";
+    if (message.includes("attendee_nr")) {
+      return true;
+    }
+    if (typeof current !== "object" || current === null) break;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+export async function deleteEventBackgroundBestEffort(
+  env: PlatformEnv,
+  key: string | null | undefined,
+): Promise<void> {
+  if (!key || !env.B2_ACCESS_KEY_ID || !env.B2_SECRET_ACCESS_KEY) return;
+  if (!isSafeStorageKey(key, "editor/event-") && !isSafeStorageKey(key, "events/")) return;
+  try {
+    await deleteMediaObject(env, "public", key);
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        level: "warn",
+        event: "events.background_delete_failed",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
+}
+
+export async function resolveEventBillingPriceSelector(
+  db: ReturnType<typeof createDb>,
+  eventId: string,
+  parentEventId: string | null,
+): Promise<string | null> {
+  let config = await db.query.eventBillingConfigurations.findFirst({
+    where: eq(eventBillingConfigurations.eventId, eventId),
+    columns: { priceSelector: true },
+  });
+  if (!config && parentEventId) {
+    config = await db.query.eventBillingConfigurations.findFirst({
+      where: eq(eventBillingConfigurations.eventId, parentEventId),
+      columns: { priceSelector: true },
+    });
+  }
+  const selector = config?.priceSelector?.trim();
+  return selector ? selector : null;
+}
+
+export async function getEventSlugById(env: PlatformEnv, eventId: string): Promise<string | null> {
+  const db = createDb(env.DB);
+  const rows = await db
+    .select({ slug: events.slug })
+    .from(events)
+    .where(eq(events.id, eventId))
+    .limit(1);
+  return rows[0]?.slug ?? null;
+}
+
+export async function getEventSlugsByIds(env: PlatformEnv, eventIds: string[]): Promise<string[]> {
+  const uniqueIds = Array.from(new Set(eventIds));
+  if (uniqueIds.length === 0) return [];
+  const db = createDb(env.DB);
+  const slugs: string[] = [];
+  for (let i = 0; i < uniqueIds.length; i += EVENT_IN_CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(i, i + EVENT_IN_CHUNK_SIZE);
+    const rows = await db
+      .select({ slug: events.slug })
+      .from(events)
+      .where(inArray(events.id, chunk));
+    for (const row of rows) {
+      slugs.push(row.slug);
+    }
+  }
+  return slugs;
+}
+
+export async function purgeEventPublicCache(
+  _env: PlatformEnv,
+  slugs: Array<string | null | undefined>,
+  includeList = true,
+): Promise<void> {
+  const tags = new Set<string>();
+  if (includeList) tags.add(PUBLIC_CACHE_TAGS.events);
+  for (const slug of slugs) {
+    if (slug) tags.add(eventCacheTag(slug));
+  }
+  if (tags.size > 0) {
+    await purgePublicCache([...tags]);
+  }
+}
+
+export function eventPasscodeCookieName(slug: string): string {
+  return `event_passcode_${slug.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+}
+
+export async function hashEventPasscode(passcode: string): Promise<string> {
+  return sha256Hex(passcode);
+}
+
+export function eventPasscodeAttemptKey(
+  slug: string,
+  clientKey: string | null | undefined,
+): string {
+  const normalizedSlug = slug.trim().toLowerCase();
+  const normalizedClient = (clientKey ?? "").trim().toLowerCase() || "unknown";
+  return `event:passcode:attempts:${normalizedSlug}:${normalizedClient}`;
+}
+
+async function consumeEventPasscodeAttempt(
+  env: PlatformEnv,
+  slug: string,
+  clientKey: string | null | undefined,
+  nowMs: number,
+): Promise<{ allowed: boolean; count: number }> {
+  const result = await consumeD1RateLimit(env, {
+    key: eventPasscodeAttemptKey(slug, clientKey),
+    limit: EVENT_PASSCODE_ATTEMPT_LIMIT,
+    windowSeconds: EVENT_PASSCODE_LOCKOUT_SECONDS,
+    now: nowMs,
+  });
+  return { allowed: result.allowed, count: result.count };
+}
+
+export type EventPasscodeAttemptOutcome =
+  { ok: true } | { ok: false; code: "invalid_passcode" | "rate_limited" };
+
+export async function attemptEventPasscode(
+  env: PlatformEnv,
+  slug: string,
+  candidatePasscode: string,
+  clientKey: string | null | undefined,
+  expectedPasscode: string,
+  nowMs: number,
+): Promise<EventPasscodeAttemptOutcome> {
+  const attempt = await consumeEventPasscodeAttempt(env, slug, clientKey, nowMs);
+  if (!attempt.allowed) {
+    return { ok: false, code: "rate_limited" };
+  }
+  const valid = await constantTimeEqualHashedStrings(candidatePasscode.trim(), expectedPasscode);
+  if (!valid) {
+    return {
+      ok: false,
+      code: attempt.count >= EVENT_PASSCODE_ATTEMPT_LIMIT ? "rate_limited" : "invalid_passcode",
+    };
+  }
+  await clearD1RateLimit(env, eventPasscodeAttemptKey(slug, clientKey));
+  return { ok: true };
+}
+
+export function toDynamicFieldSpecs(
+  fields: Array<typeof eventRegistrationFields.$inferSelect>,
+  options?: { enforceRequired?: boolean },
+) {
+  const enforceRequired = options?.enforceRequired ?? true;
+  return fields.map((field) => ({
+    name: field.name,
+    fieldType: field.fieldType,
+    required: enforceRequired && field.required,
+    choices: field.choiceList
+      ? field.choiceList
+          .split(",")
+          .map((choice) => choice.trim())
+          .filter(Boolean)
+      : null,
+  }));
+}
+
+export function formatDynamicValidationError(
+  error: Extract<DynamicAnswersValidationResult, { ok: false }>,
+  fields: ReadonlyArray<{ name: string; labelSv: string }>,
+): string {
+  const label = fields.find((field) => field.name === error.field)?.labelSv ?? error.field;
+  switch (error.code) {
+    case "missing_required_field":
+      return `Missing required field: ${label}`;
+    case "invalid_choice":
+      return `Invalid choice for field: ${label}`;
+    case "invalid_number":
+      return `Invalid number for field: ${label}`;
+    case "field_too_long":
+      return `Value is too long for field: ${label}`;
+  }
+}
