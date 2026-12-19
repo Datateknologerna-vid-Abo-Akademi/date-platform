@@ -1,0 +1,212 @@
+[
+  {
+    "name": "enhancement",
+    "color": "a2eeef",
+    "description": "New feature or improvement"
+  },
+  {
+    "name": "bug",
+    "color": "d73a4a",
+    "description": "Something is not working"
+  },
+  {
+    "name": "breaking",
+    "color": "b60205",
+    "description": "Breaking change affecting deployments, config, or APIs"
+  },
+  {
+    "name": "security",
+    "color": "c70039",
+    "description": "Auth, permissions, or security hardening"
+  },
+  {
+    "name": "performance",
+    "color": "008080",
+    "description": "Performance, caching, or bundle optimization"
+  },
+  {
+    "name": "reliability",
+    "color": "006b75",
+    "description": "Deployment reliability, resilience, and error handling"
+  },
+  {
+    "name": "ui/ux",
+    "color": "44ce22",
+    "description": "Visual design, layout, responsive behavior, or accessibility"
+  },
+  {
+    "name": "parity",
+    "color": "8b5cf6",
+    "description": "Behavioral or visual parity with legacy date-website"
+  },
+  {
+    "name": "documentation",
+    "color": "0075ca",
+    "description": "Documentation, specs, or guides"
+  },
+  {
+    "name": "dependencies",
+    "color": "0366d6",
+    "description": "Dependency or lockfile updates"
+  },
+  {
+    "name": "refactor",
+    "color": "cfd3d7",
+    "description": "Code restructuring without behavior changes"
+  },
+  {
+    "name": "chore",
+    "color": "ededed",
+    "description": "Maintenance, tooling, or cleanup"
+  },
+  {
+    "name": "ci",
+    "color": "7952b3",
+    "description": "GitHub Actions and CI/CD workflows"
+  },
+  {
+    "name": "devx",
+    "color": "b8860b",
+    "description": "Developer experience and local workflow"
+  },
+  {
+    "name": "tests",
+    "color": "5319e7",
+    "description": "Unit, Workers, or Playwright test coverage"
+  },
+  {
+    "name": "frontend",
+    "color": "1d76db",
+    "description": "Routes, UI components, or styles"
+  },
+  {
+    "name": "backend",
+    "color": "0e8a16",
+    "description": "API routes, server functions, Durable Objects, or platform services"
+  },
+  {
+    "name": "database",
+    "color": "fbca04",
+    "description": "Drizzle schema or D1 database layer"
+  },
+  {
+    "name": "migration",
+    "color": "d93f0b",
+    "description": "Adds or modifies D1 SQL migrations"
+  },
+  {
+    "name": "associations",
+    "color": "c452e0",
+    "description": "Multi-association configs, templates, or deploy staging"
+  },
+  {
+    "name": "i18n",
+    "color": "006b75",
+    "description": "Paraglide translations or localization"
+  },
+  {
+    "name": "data-migration",
+    "color": "9e7b18",
+    "description": "Legacy Django to D1 import pipeline"
+  },
+  {
+    "name": "prio:critical",
+    "color": "b60205",
+    "description": "Security, GDPR, data loss, or broken core flow"
+  },
+  {
+    "name": "prio:high",
+    "color": "d93f0b",
+    "description": "User-facing bug or operational pain with high impact"
+  },
+  {
+    "name": "prio:medium",
+    "color": "fbca04",
+    "description": "Valuable improvement or standard feature work"
+  },
+  {
+    "name": "prio:low",
+    "color": "0e8a16",
+    "description": "Nice-to-have, polish, or low urgency"
+  },
+  {
+    "name": "triage",
+    "color": "ededed",
+    "description": "Needs initial review, reproduction, or prioritization"
+  },
+  {
+    "name": "blocked",
+    "color": "b60205",
+    "description": "Waiting on another issue, PR, or external dependency"
+  },
+  {
+    "name": "needs-testing",
+    "color": "bfd4f2",
+    "description": "Needs extra manual, QA, or cross-association testing"
+  },
+  {
+    "name": "needs-info",
+    "color": "d876e3",
+    "description": "Waiting for more details or reproduction steps"
+  },
+  {
+    "name": "help wanted",
+    "color": "008672",
+    "description": "Extra attention or contributor help is welcome"
+  },
+  {
+    "name": "good first issue",
+    "color": "7057ff",
+    "description": "Well-scoped task suitable for newcomers"
+  },
+  {
+    "name": "question",
+    "color": "d876e3",
+    "description": "Further information or discussion requested"
+  },
+  {
+    "name": "duplicate",
+    "color": "cfd3d7",
+    "description": "Duplicate of an existing issue or pull request"
+  },
+  {
+    "name": "invalid",
+    "color": "e4e669",
+    "description": "Not a valid issue or out of scope"
+  },
+  {
+    "name": "wontfix",
+    "color": "ffffff",
+    "description": "Will not be worked on"
+  },
+  {
+    "name": "ignore-for-release",
+    "color": "ffffff",
+    "description": "Exclude PR from generated release notes"
+  },
+  {
+    "name": "size/XS",
+    "color": "c2e0c6",
+    "description": "Up to 10 lines changed (excluding generated files)"
+  },
+  {
+    "name": "size/S",
+    "color": "8fd19e",
+    "description": "11 to 100 lines changed (excluding generated files)"
+  },
+  {
+    "name": "size/M",
+    "color": "fef2c0",
+    "description": "101 to 400 lines changed (excluding generated files)"
+  },
+  {
+    "name": "size/L",
+    "color": "f9d0c4",
+    "description": "401 to 1000 lines changed (excluding generated files)"
+  },
+  {
+    "name": "size/XL",
+    "color": "e99695",
+    "description": "More than 1000 lines changed (excluding generated files)"
+  }
+]

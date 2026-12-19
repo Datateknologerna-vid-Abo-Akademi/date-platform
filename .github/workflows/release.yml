@@ -1,0 +1,197 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "SemVer bump level (auto inspects PR labels and conventional commits)"
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+          - prerelease
+      version:
+        description: "Optional explicit SemVer tag override (e.g. v3.0.0 or v1.0.0-rc.1)"
+        required: false
+        type: string
+      prerelease_id:
+        description: "Prerelease identifier when bump=prerelease (e.g. rc, beta, alpha)"
+        required: false
+        default: rc
+        type: string
+      target_ref:
+        description: "Git ref or commit SHA on main to release (defaults to main HEAD)"
+        required: false
+        default: main
+        type: string
+      dry_run:
+        description: "Preview version, migrations, CI status, and release notes without tagging or deploying"
+        required: false
+        default: false
+        type: boolean
+      notify_infra:
+        description: "Trigger infra production deployment after creating a stable release"
+        required: false
+        default: true
+        type: boolean
+      allow_unverified_ci:
+        description: "Emergency override: allow releasing a commit without a green CI run on main"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Prepare & Validate Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+      target_sha: ${{ steps.plan.outputs.target_sha }}
+      last_tag: ${{ steps.plan.outputs.last_tag }}
+      next_tag: ${{ steps.plan.outputs.next_tag }}
+      effective_bump: ${{ steps.plan.outputs.effective_bump }}
+      is_prerelease: ${{ steps.plan.outputs.is_prerelease }}
+      ci_run_id: ${{ steps.plan.outputs.ci_run_id }}
+      has_migrations: ${{ steps.plan.outputs.has_migrations }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Compute next version, verify CI, and generate release notes
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_REF: ${{ inputs.target_ref }}
+          RELEASE_BUMP: ${{ inputs.bump }}
+          PRERELEASE_ID: ${{ inputs.prerelease_id }}
+          CUSTOM_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ALLOW_UNVERIFIED_CI: ${{ inputs.allow_unverified_ci }}
+          RELEASE_NOTES_PATH: ${{ runner.temp }}/release-notes.md
+        run: node scripts/ci/release.mjs prepare
+
+      - name: Upload generated release notes artifact
+        if: steps.plan.outputs.should_release == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          retention-days: 1
+
+  create_release:
+    name: Create Tag & GitHub Release
+    needs: prepare
+    if: needs.prepare.outputs.should_release == 'true' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.target_sha }}
+
+      - name: Download release notes artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}
+
+      - name: Create and push annotated release tag
+        env:
+          NEXT_TAG: ${{ needs.prepare.outputs.next_tag }}
+          LAST_TAG: ${{ needs.prepare.outputs.last_tag }}
+          BUMP: ${{ needs.prepare.outputs.effective_bump }}
+          TARGET_SHA: ${{ needs.prepare.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+
+          if git ls-remote --exit-code --tags origin "refs/tags/${NEXT_TAG}" >/dev/null 2>&1; then
+            echo "Tag ${NEXT_TAG} already exists on origin, skipping tag creation."
+            exit 0
+          fi
+
+          git config user.name "date-platform-release-bot"
+          git config user.email "date-platform-release-bot@users.noreply.github.com"
+
+          git tag -a "${NEXT_TAG}" "${TARGET_SHA}" \
+            -m "Release ${NEXT_TAG}" \
+            -m "Automated ${BUMP} release from ${LAST_TAG}"
+          git push origin "refs/tags/${NEXT_TAG}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_TAG: ${{ needs.prepare.outputs.next_tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+        run: |
+          set -euo pipefail
+
+          if gh release view "${NEXT_TAG}" >/dev/null 2>&1; then
+            echo "Release ${NEXT_TAG} already exists, skipping release creation."
+            exit 0
+          fi
+
+          ARGS=(
+            release create "${NEXT_TAG}"
+            --title "${NEXT_TAG}"
+            --verify-tag
+            --notes-file "${NOTES_FILE}"
+          )
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            ARGS+=(--prerelease)
+          else
+            ARGS+=(--latest)
+          fi
+
+          RELEASE_URL="$(gh "${ARGS[@]}")"
+          echo "Created release: ${RELEASE_URL}"
+          {
+            echo "## GitHub Release Published"
+            echo ""
+            echo "- Tag: \`${NEXT_TAG}\`"
+            echo "- Release: ${RELEASE_URL}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  notify_infra:
+    name: Notify Infra Production Deploy
+    needs: [prepare, create_release]
+    if: >-
+      needs.prepare.outputs.should_release == 'true' &&
+      !inputs.dry_run &&
+      inputs.notify_infra &&
+      needs.prepare.outputs.is_prerelease != 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/notify-infra.yml
+    with:
+      event_type: date-platform-release
+      ref: ${{ needs.prepare.outputs.next_tag }}
+      tag: ${{ needs.prepare.outputs.next_tag }}
+      sha: ${{ needs.prepare.outputs.target_sha }}
+      prerelease: false
+      ci_run_id: ${{ needs.prepare.outputs.ci_run_id }}
+    secrets: inherit

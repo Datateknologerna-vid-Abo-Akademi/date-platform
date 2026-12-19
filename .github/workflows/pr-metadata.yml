@@ -1,0 +1,82 @@
+name: PR Metadata
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/labels.json"
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+      - edited
+      - synchronize
+      - ready_for_review
+      - converted_to_draft
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to label and assign (optional when syncing labels)"
+        required: false
+        type: string
+      sync_labels:
+        description: "Sync all managed labels from .github/labels.json to the repository"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: pr-metadata-${{ github.event.pull_request.number || inputs.pr_number || 'labels' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    name: Auto-label & Assign PR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      # Safe under pull_request_target: always checks out the trusted base branch,
+      # never untrusted PR head code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Sync repository label catalog
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sync_labels)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/pr-metadata.mjs --sync-labels
+
+      - name: Apply PR labels and author assignment
+        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.pr_number != '')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: node scripts/ci/pr-metadata.mjs
+
+  pr-title:
+    name: PR Title Convention
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Validate conventional PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        run: node scripts/ci/pr-metadata.mjs --check-title
