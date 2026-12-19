@@ -15,6 +15,31 @@ function readSource(relativePath: string): string {
   return fs.readFileSync(path.join(ROOT, relativePath), "utf8");
 }
 
+function walkTsFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkTsFiles(full));
+    } else if (entry.name.endsWith(".ts")) {
+      results.push(full);
+    }
+  }
+  return results.sort();
+}
+
+function readFeatureServiceSource(featureDir: string): string {
+  const base = path.join(ROOT, featureDir);
+  const parts = [fs.readFileSync(path.join(base, "service.ts"), "utf8")];
+  const servicesDir = path.join(base, "services");
+  if (fs.existsSync(servicesDir)) {
+    for (const file of walkTsFiles(servicesDir)) {
+      parts.push(fs.readFileSync(file, "utf8"));
+    }
+  }
+  return parts.join("\n");
+}
+
 describe("CSV downloads, poll formatting, and SQL query invariants", () => {
   it("downloads CSV content through the shared downloadCsvFile helper", () => {
     const click = vi.fn();
@@ -71,17 +96,17 @@ describe("CSV downloads, poll formatting, and SQL query invariants", () => {
   });
 
   it("uses SQL window functions for attendance presence and attendee seat positions", () => {
-    const attendance = readSource("src/features/attendance/service.ts");
+    const attendance = readFeatureServiceSource("src/features/attendance");
     expect(attendance).toContain("ROW_NUMBER() OVER");
     expect(attendance).not.toContain("async function listAttendanceTimelineRows");
 
-    const events = readSource("src/features/events/service.ts");
+    const events = readFeatureServiceSource("src/features/events");
     expect(events).toContain("ROW_NUMBER() OVER (ORDER BY attendee_nr ASC, created_at ASC) - 1");
     expect(events).not.toContain("FROM event_attendees AS earlier");
   });
 
   it("eliminates dead functions, LOWER() slug predicates, and redundant admin route RPCs", () => {
-    const pagesService = readSource("src/features/pages/service.ts");
+    const pagesService = readFeatureServiceSource("src/features/pages");
     expect(pagesService).not.toMatch(/\bfunction listNewsAdmin\b/);
     expect(pagesService).not.toMatch(/lower\([^)]*newsCategories\.slug/);
 
@@ -90,7 +115,7 @@ describe("CSV downloads, poll formatting, and SQL query invariants", () => {
     expect(eventsServerFns).toContain("countActiveBookableRooms");
     expect(eventsServerFns).toContain("listAdminEventParentOptionsFn");
 
-    const billingService = readSource("src/features/billing/service.ts");
+    const billingService = readFeatureServiceSource("src/features/billing");
     expect(billingService).toContain("isNull(eventBillingConfigurations.id)");
 
     const navDetail = readSource("src/routes/admin/navigation.$itemId.tsx");

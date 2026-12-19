@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const MIGRATIONS_DIR = path.join(ROOT, "migrations");
-const MEMBERS_SERVICE_PATH = path.join(ROOT, "src/features/members/service.ts");
+const MEMBERS_GDPR_ERASURE_PATH = path.join(ROOT, "src/features/members/services/gdpr-erasure.ts");
 
 type GdprDisposition =
   | { kind: "erased"; schemaVar: string; note: string }
@@ -183,10 +183,11 @@ describe("GDPR table coverage manifest", () => {
   });
 
   it("verifies every erased table is actually mutated inside anonymizeGdprDataByEmail", () => {
-    const source = fs.readFileSync(MEMBERS_SERVICE_PATH, "utf8");
+    const source = fs.readFileSync(MEMBERS_GDPR_ERASURE_PATH, "utf8");
     const fnStart = source.indexOf("export async function anonymizeGdprDataByEmail");
     expect(fnStart).toBeGreaterThan(-1);
-    const fnBody = source.slice(fnStart, source.indexOf("\nexport ", fnStart + 1));
+    const nextExport = source.indexOf("\nexport ", fnStart + 1);
+    const fnBody = nextExport === -1 ? source.slice(fnStart) : source.slice(fnStart, nextExport);
 
     const unreferenced: string[] = [];
     for (const [tableName, entry] of Object.entries(GDPR_TABLE_MANIFEST)) {

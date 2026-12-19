@@ -5,7 +5,7 @@ Guidance for AI coding agents building **DaTe Platform 3.0** (`date-platform`), 
 ## Architecture Principles
 
 1. **Modular Monolith with Vertical Feature Slices**:
-   - `src/features/<domain>/` owns its Drizzle schema (`schema.ts`), Zod validation (`validation.ts`), business logic (`service.ts`), server functions (`server-fns.ts`), Durable Objects (`*.do.ts`), and domain UI components.
+   - `src/features/<domain>/` owns its Drizzle schema (`schema.ts`), Zod validation (`validation.ts`), business logic (`service.ts`, or cohesive modules under `services/*.ts` re-exported from `service.ts` for larger slices), server functions (`server-fns.ts`), Durable Objects (`*.do.ts`), and domain UI components.
    - `src/platform/` owns shared infrastructure (`env`, `database`, `auth`, `permissions`, `storage`, `cache`, `jobs`, `i18n`).
    - `src/api/` owns explicit external HTTP API routes powered by Hono (`/api/v1/*` and `/api/auth/*`).
    - `associations/` holds the typed `AssociationConfigSchema`, homepage templates, external config loader, and built-in `default` demo config. Real per-association `config.json` files and branding assets live externally (staged at deploy time by `scripts/build-deploy-config.mjs` into `.cloudflare/output/v1/workers/default/assets/branding/` and `.cloudflare/output/v1/workers/default/bundle/association-bundle.mjs`).

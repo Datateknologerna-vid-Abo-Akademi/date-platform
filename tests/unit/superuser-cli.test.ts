@@ -74,7 +74,14 @@ describe("superuser CLI management and web UI restriction", () => {
       path.join(root, "src/features/members/server-fns.ts"),
       "utf8",
     );
-    const service = fs.readFileSync(path.join(root, "src/features/members/service.ts"), "utf8");
+    const membersServicesDir = path.join(root, "src/features/members/services");
+    const service = [
+      fs.readFileSync(path.join(root, "src/features/members/service.ts"), "utf8"),
+      ...fs
+        .readdirSync(membersServicesDir)
+        .filter((file) => file.endsWith(".ts"))
+        .map((file) => fs.readFileSync(path.join(membersServicesDir, file), "utf8")),
+    ].join("\n");
     const memberRoute = fs.readFileSync(
       path.join(root, "src/routes/admin/members.$memberId.tsx"),
       "utf8",
