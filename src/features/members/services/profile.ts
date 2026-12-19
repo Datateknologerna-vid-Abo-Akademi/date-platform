@@ -4,7 +4,12 @@ import { account, session, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isPlaceholderEmail } from "@/platform/email/placeholder";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { enqueueJob } from "@/platform/jobs/producer";
+import {
+  buildConditionalRawOutboxInsert,
+  buildOutboxInsertStmt,
+  dispatchOutboxEntriesFastPath,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { PermissionGuardError } from "@/platform/permissions/service";
 import { memberProfiles, membershipTypes, subscriptionPayments } from "../schema";
 import {
@@ -237,6 +242,17 @@ export async function registerPublicMember(
   const passwordHash = await hashPassword(input.password);
   const fullName = `${input.firstName} ${input.lastName}`.trim();
 
+  const signupNotificationEntry = prepareOutboxEntry(
+    buildMemberSignupAdminNotificationEmail(association, {
+      userId,
+      username: input.username,
+      fullName,
+      email: input.email,
+      membershipTypeName: requestedTypeName ?? null,
+    }),
+    { now },
+  );
+
   try {
     await db.batch([
       db.insert(user).values({
@@ -275,6 +291,7 @@ export async function registerPublicMember(
         archiveAccessEligible: false,
         updatedAt: now,
       }),
+      buildOutboxInsertStmt(db, signupNotificationEntry),
     ]);
   } catch (error) {
     const conflict = classifyMemberUniqueConstraintError(error);
@@ -282,20 +299,7 @@ export async function registerPublicMember(
     throw error;
   }
 
-  try {
-    await enqueueJob(
-      env,
-      buildMemberSignupAdminNotificationEmail(association, {
-        userId,
-        username: input.username,
-        fullName,
-        email: input.email,
-        membershipTypeName: requestedTypeName ?? null,
-      }),
-    );
-  } catch (error) {
-    console.error("Failed to enqueue member signup notification email:", error);
-  }
+  await dispatchOutboxEntriesFastPath(env, [signupNotificationEntry], { now });
 
   return { ok: true, userId };
 }
@@ -308,25 +312,31 @@ export async function setMemberActiveStatus(
   const db = createDb(env.DB);
   const association = getAssociationConfig(env);
   const [member] = await db
-    .select({ email: user.email, name: user.name, isActive: user.isActive })
+    .select({
+      email: user.email,
+      name: user.name,
+      isActive: user.isActive,
+      updatedAt: user.updatedAt,
+    })
     .from(user)
     .where(eq(user.id, memberUserId))
     .limit(1);
 
   const hasRealEmail = member ? !isPlaceholderEmail(member.email) : false;
+  const now = new Date(Math.max(Date.now(), (member?.updatedAt?.getTime() ?? 0) + 1));
   const deactivationGuard = sql`(${user.isSuperuser} = 0 OR ${user.isActive} = 0 OR EXISTS (SELECT 1 FROM ${user} AS u_superuser_check WHERE u_superuser_check.is_superuser = 1 AND u_superuser_check.is_active = 1 AND u_superuser_check.id <> ${memberUserId}))`;
 
-  const updateStmt = db
-    .update(user)
-    .set({
-      isActive,
-      emailVerified: isActive && hasRealEmail,
-      updatedAt: new Date(),
-    })
-    .where(isActive ? eq(user.id, memberUserId) : and(eq(user.id, memberUserId), deactivationGuard))
-    .returning({ id: user.id });
-
   if (!isActive) {
+    const updateStmt = db
+      .update(user)
+      .set({
+        isActive: false,
+        emailVerified: false,
+        updatedAt: now,
+      })
+      .where(and(eq(user.id, memberUserId), deactivationGuard))
+      .returning({ id: user.id });
+
     const [updated] = await db.batch([
       updateStmt,
       db
@@ -347,18 +357,40 @@ export async function setMemberActiveStatus(
       }
       return;
     }
-  } else {
-    await updateStmt;
+    return;
   }
 
-  if (isActive && member && !member.isActive && hasRealEmail) {
-    try {
-      await enqueueJob(
+  if (member && !member.isActive && hasRealEmail) {
+    const activationEntry = prepareOutboxEntry(
+      buildMemberActivationEmail(association, { email: member.email, name: member.name }),
+      { now },
+    );
+    const nowMs = now.getTime();
+    const [updateResult] = await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE user
+         SET is_active = 1, email_verified = 1, updated_at = ?
+         WHERE id = ? AND is_active = 0`,
+      ).bind(nowMs, memberUserId),
+      buildConditionalRawOutboxInsert(
         env,
-        buildMemberActivationEmail(association, { email: member.email, name: member.name }),
-      );
-    } catch (error) {
-      console.error("Failed to enqueue member activation email:", error);
+        activationEntry,
+        "SELECT 1 FROM user WHERE id = ? AND is_active = 1 AND updated_at = ?",
+        [memberUserId, nowMs],
+      ),
+    ]);
+    if (updateResult?.meta?.changes) {
+      await dispatchOutboxEntriesFastPath(env, [activationEntry], { now });
     }
+    return;
   }
+
+  await db
+    .update(user)
+    .set({
+      isActive: true,
+      emailVerified: hasRealEmail,
+      updatedAt: now,
+    })
+    .where(eq(user.id, memberUserId));
 }

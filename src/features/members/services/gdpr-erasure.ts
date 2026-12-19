@@ -8,6 +8,7 @@ import {
 import { roomBookings } from "@/features/booking/schema";
 import { ctfGuesses } from "@/features/ctf/schema";
 import { eventAttendees } from "@/features/events/schema";
+import { syncEventRoomWithD1 } from "@/features/events/service";
 import { feedbackSubmissions } from "@/features/feedback/schema";
 import { functionaryAssignments } from "@/features/functionaries/schema";
 import {
@@ -22,6 +23,13 @@ import {
 } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
+import {
+  buildOutboxInsertStmt,
+  deleteOutboxEntry,
+  dispatchOutboxEntriesFastPath,
+  prepareOutboxEntry,
+  purgeOutboxEntriesForEmail,
+} from "@/platform/jobs/outbox";
 import { adminAuditLog, memberPermissions, staffGroupMembers } from "@/platform/permissions/schema";
 import { PermissionGuardError } from "@/platform/permissions/service";
 import { memberProfiles } from "../schema";
@@ -261,6 +269,17 @@ export async function anonymizeGdprDataByEmail(
     }
   }
 
+  const affectedEventIds = Array.from(new Set(eventRegistrations.map((reg) => reg.eventId)));
+  const reconcileEntries = affectedEventIds.map((storageEventId) =>
+    prepareOutboxEntry(
+      {
+        type: "event.reconcile_room",
+        storageEventId,
+      },
+      { now },
+    ),
+  );
+
   for (let i = 0; i < eventRegistrations.length; i += 25) {
     const chunk = eventRegistrations.slice(i, i + 25);
     const stmts = chunk.map((reg) =>
@@ -277,8 +296,36 @@ export async function anonymizeGdprDataByEmail(
         })
         .where(and(eq(eventAttendees.id, reg.id), eq(eventAttendees.eventId, reg.eventId))),
     );
-    if (stmts[0]) {
-      await db.batch([stmts[0], ...stmts.slice(1)]);
+    const chunkReconcileStmts =
+      i === 0 ? reconcileEntries.slice(0, 20).map((entry) => buildOutboxInsertStmt(db, entry)) : [];
+    const batchStmts = [...stmts, ...chunkReconcileStmts];
+    if (batchStmts[0]) {
+      await db.batch([batchStmts[0], ...batchStmts.slice(1)]);
+    }
+  }
+  for (let i = 20; i < reconcileEntries.length; i += 40) {
+    const chunk = reconcileEntries
+      .slice(i, i + 40)
+      .map((entry) => buildOutboxInsertStmt(db, entry));
+    if (chunk[0]) {
+      await db.batch([chunk[0], ...chunk.slice(1)]);
+    }
+  }
+
+  await purgeOutboxEntriesForEmail(env, normalizedEmail);
+
+  // Immediately reconcile affected EventRegistrationRoom Durable Objects so erased
+  // emails are removed from DO SQLite `claimed_emails`; any failed reconcile stays
+  // durable in `job_outbox` for automatic queue/cron recovery.
+  for (const entry of reconcileEntries) {
+    if (entry.job.type !== "event.reconcile_room") continue;
+    const synced = await syncEventRoomWithD1(env, entry.job.storageEventId, {
+      scheduleFallbackOnError: false,
+    });
+    if (synced) {
+      await deleteOutboxEntry(env, entry.id).catch(() => undefined);
+    } else {
+      await dispatchOutboxEntriesFastPath(env, [entry], { now });
     }
   }
 

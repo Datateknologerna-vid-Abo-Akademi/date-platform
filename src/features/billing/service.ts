@@ -9,8 +9,13 @@ import {
 } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { pickLocalizedText } from "@/platform/i18n";
-import { claimQueueJob, completeQueueJob, releaseQueueJobClaim } from "@/platform/jobs/idempotency";
-import { enqueueJob } from "@/platform/jobs/producer";
+import {
+  buildConditionalRawOutboxInsert,
+  dispatchOutboxEntriesFastPath,
+  insertOutboxEntryStandalone,
+  type PreparedOutboxEntry,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { escapeCsvCell } from "@/platform/security/csv";
 import {
   formatFinnishReferenceNumber,
@@ -43,32 +48,14 @@ function isForeignKeyConstraintError(error: unknown): boolean {
   return false;
 }
 
-async function enqueueBillingEmailOnce(
+async function persistAndDispatchBillingEmailOnce(
   env: PlatformEnv,
-  identity: { jobType: string; messageId: string },
-  emailJob: {
-    to: string;
-    subject: string;
-    textBody: string;
-    htmlBody?: string;
-    locale: "sv" | "en" | "fi";
-  },
+  entry: PreparedOutboxEntry,
+  now = new Date(),
 ): Promise<void> {
-  if (isPlaceholderEmail(emailJob.to)) return;
-  const claim = await claimQueueJob(env, identity);
-  if (claim === "completed" || claim === "in_progress") {
-    return;
-  }
-  try {
-    await enqueueJob(env, { type: "email.send", ...emailJob });
-    await completeQueueJob(env, identity);
-  } catch (error) {
-    try {
-      await releaseQueueJobClaim(env, identity);
-    } catch {
-      // Stale claim expires automatically if release fails.
-    }
-    throw error;
+  const inserted = await insertOutboxEntryStandalone(env, entry);
+  if (inserted) {
+    await dispatchOutboxEntriesFastPath(env, [entry], { now });
   }
 }
 
@@ -169,36 +156,44 @@ export async function createInvoiceForAttendee(
   const attendeeFullName = `${attendee.firstName} ${attendee.lastName}`.trim() || attendee.email;
 
   if (amountCents === 0) {
-    const email = buildFreeEventConfirmationEmail({
-      association,
-      locale,
-      eventTitle,
-      attendeeName: attendeeFullName,
-      cancellingDeadline: event.signUpCancellingDeadline,
-    });
-    await enqueueBillingEmailOnce(
-      env,
-      {
-        jobType: "billing.free_confirmation_email",
-        messageId: `${event.id}:${attendee.id}`,
-      },
-      {
-        to: attendee.email,
-        subject: email.subject,
-        textBody: email.textBody,
-        htmlBody: email.htmlBody,
-        locale: email.locale,
-      },
-    );
+    if (!isPlaceholderEmail(attendee.email)) {
+      const email = buildFreeEventConfirmationEmail({
+        association,
+        locale,
+        eventTitle,
+        attendeeName: attendeeFullName,
+        cancellingDeadline: event.signUpCancellingDeadline,
+      });
+      const now = new Date();
+      const entry = prepareOutboxEntry(
+        {
+          type: "email.send",
+          to: attendee.email,
+          subject: email.subject,
+          textBody: email.textBody,
+          htmlBody: email.htmlBody,
+          locale: email.locale,
+        },
+        {
+          id: `billing:free_confirmation:${event.id}:${attendee.id}`,
+          now,
+        },
+      );
+      await persistAndDispatchBillingEmailOnce(env, entry, now);
+    }
     return { status: "free_confirmation_queued" };
   }
 
-  const sendInvoiceEmail = async (invoice: {
-    id: string;
-    invoiceNumber: string;
-    referenceNumber: string;
-    amountCents: number;
-  }) => {
+  const prepareInvoiceEmailEntry = (
+    invoice: {
+      id: string;
+      invoiceNumber: string;
+      referenceNumber: string;
+      amountCents: number;
+    },
+    now: Date,
+  ): PreparedOutboxEntry | null => {
+    if (isPlaceholderEmail(attendee.email)) return null;
     const formattedAmount = (invoice.amountCents / 100).toFixed(2).replace(".", ",");
     const email = buildBillingInvoiceEmail({
       association,
@@ -215,18 +210,18 @@ export async function createInvoiceForAttendee(
       iban: env.BILLING_IBAN?.trim() || association.billing?.iban,
       bic: env.BILLING_BIC?.trim() || association.billing?.bic,
     });
-    await enqueueBillingEmailOnce(
-      env,
+    return prepareOutboxEntry(
       {
-        jobType: "billing.invoice_email",
-        messageId: invoice.id,
-      },
-      {
+        type: "email.send",
         to: attendee.email,
         subject: email.subject,
         textBody: email.textBody,
         htmlBody: email.htmlBody,
         locale: email.locale,
+      },
+      {
+        id: `billing:invoice_email:${invoice.id}`,
+        now,
       },
     );
   };
@@ -243,7 +238,11 @@ export async function createInvoiceForAttendee(
     .limit(1);
 
   if (existing[0]) {
-    await sendInvoiceEmail(existing[0]);
+    const now = new Date();
+    const existingEntry = prepareInvoiceEmailEntry(existing[0], now);
+    if (existingEntry) {
+      await persistAndDispatchBillingEmailOnce(env, existingEntry, now);
+    }
     return {
       status: "invoice_created",
       invoiceId: existing[0].id,
@@ -257,12 +256,22 @@ export async function createInvoiceForAttendee(
   let invoiceNumber = "";
   let referenceNumber = "";
   let inserted = false;
+  let committedEmailEntry: PreparedOutboxEntry | null = null;
 
   for (let attempt = 0; attempt < 5; attempt++) {
     invoiceNumber = `${now.getUTCFullYear()}-${randomDigits(6)}`;
     referenceNumber = generateFinnishReferenceNumber(randomDigits(9));
+    const emailEntry = prepareInvoiceEmailEntry(
+      {
+        id: invoiceId,
+        invoiceNumber,
+        referenceNumber,
+        amountCents,
+      },
+      now,
+    );
     try {
-      const insertRes = await env.DB.prepare(
+      const insertInvoiceStmt = env.DB.prepare(
         `INSERT INTO event_invoices (
            id, event_id, attendee_id, invoice_number, reference_number,
            amount_cents, currency, invoice_date, due_date, created_at
@@ -271,24 +280,35 @@ export async function createInvoiceForAttendee(
          WHERE NOT EXISTS (
            SELECT 1 FROM event_invoices WHERE event_id = ? AND attendee_id = ?
          )`,
-      )
-        .bind(
-          invoiceId,
-          event.id,
-          attendee.id,
-          invoiceNumber,
-          referenceNumber,
-          amountCents,
-          billingConfig.currency,
-          now.getTime(),
-          billingConfig.dueDate.getTime(),
-          now.getTime(),
-          event.id,
-          attendee.id,
-        )
-        .run();
+      ).bind(
+        invoiceId,
+        event.id,
+        attendee.id,
+        invoiceNumber,
+        referenceNumber,
+        amountCents,
+        billingConfig.currency,
+        now.getTime(),
+        billingConfig.dueDate.getTime(),
+        now.getTime(),
+        event.id,
+        attendee.id,
+      );
 
-      if (!insertRes.meta?.changes) {
+      const batchStmts = emailEntry
+        ? [
+            insertInvoiceStmt,
+            buildConditionalRawOutboxInsert(
+              env,
+              emailEntry,
+              "SELECT 1 FROM event_invoices WHERE id = ?",
+              [invoiceId],
+            ),
+          ]
+        : [insertInvoiceStmt];
+      const [insertRes] = await env.DB.batch(batchStmts);
+
+      if (!insertRes?.meta?.changes) {
         // Another concurrent worker already inserted an invoice for this (event, attendee).
         const winner = await db
           .select({
@@ -303,7 +323,10 @@ export async function createInvoiceForAttendee(
           )
           .limit(1);
         if (winner[0]) {
-          await sendInvoiceEmail(winner[0]);
+          const winnerEntry = prepareInvoiceEmailEntry(winner[0], now);
+          if (winnerEntry) {
+            await persistAndDispatchBillingEmailOnce(env, winnerEntry, now);
+          }
           return {
             status: "invoice_created",
             invoiceId: winner[0].id,
@@ -313,6 +336,7 @@ export async function createInvoiceForAttendee(
         }
       }
       inserted = true;
+      committedEmailEntry = emailEntry;
       break;
     } catch (error) {
       if (attempt < 4 && isUniqueConstraintError(error)) {
@@ -325,12 +349,9 @@ export async function createInvoiceForAttendee(
     throw new Error("Failed to allocate unique invoice and reference number.");
   }
 
-  await sendInvoiceEmail({
-    id: invoiceId,
-    invoiceNumber,
-    referenceNumber,
-    amountCents,
-  });
+  if (committedEmailEntry) {
+    await dispatchOutboxEntriesFastPath(env, [committedEmailEntry], { now });
+  }
 
   return {
     status: "invoice_created",

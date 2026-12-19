@@ -37,12 +37,15 @@ export const alumniSubmissions = sqliteTable(
     auditLoggedAt: integer("audit_logged_at", { mode: "timestamp_ms" }),
     /** Set once the notification enqueue stage has completed (or been claimed). */
     notifiedAt: integer("notified_at", { mode: "timestamp_ms" }),
+    /** Set when Google Sheets sync fails permanently so cron stops re-enqueueing it. */
+    syncFailedAt: integer("sync_failed_at", { mode: "timestamp_ms" }),
     syncedAt: integer("synced_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
     index("idx_alumni_submissions_email").on(table.email),
     index("idx_alumni_submissions_synced_created").on(table.syncedAt, table.createdAt),
+    index("idx_alumni_submissions_sync_failed_at").on(table.syncFailedAt),
   ],
 );
 

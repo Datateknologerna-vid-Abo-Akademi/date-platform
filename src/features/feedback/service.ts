@@ -5,7 +5,11 @@ import { isUniqueConstraintError } from "@/platform/database/errors";
 import { buildFeedbackAdminNotificationEmail } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
-import { enqueueJob } from "@/platform/jobs/producer";
+import {
+  buildOutboxInsertStmt,
+  dispatchOutboxEntriesFastPath,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { feedbackRecipients, feedbackSettings, feedbackSubmissions } from "./schema";
 import {
   buildFeedbackAuditLabel,
@@ -74,13 +78,6 @@ export async function submitFeedback(env: PlatformEnv, rawInput: FeedbackSubmiss
   const id = crypto.randomUUID();
   const normalizedEmail = input.email && input.email.length > 0 ? input.email.toLowerCase() : null;
 
-  await db.insert(feedbackSubmissions).values({
-    id,
-    email: normalizedEmail,
-    message: input.message,
-    createdAt: now,
-  });
-
   const recipients = await db
     .select({ email: feedbackRecipients.email })
     .from(feedbackRecipients)
@@ -89,38 +86,57 @@ export async function submitFeedback(env: PlatformEnv, rawInput: FeedbackSubmiss
   const submissionUrl = `${association.siteUrl.replace(/\/+$/, "")}/admin/feedback/${encodeURIComponent(id)}`;
   const auditLabel = buildFeedbackAuditLabel(id);
 
-  let notifiedCount = 0;
-  if (recipients.length > 0) {
-    const email = buildFeedbackAdminNotificationEmail({
-      association,
-      auditLabel,
-      submissionUrl,
-    });
-    const results = await Promise.allSettled(
-      recipients.map((recipient) =>
-        enqueueJob(env, {
-          type: "email.send",
-          to: recipient.email,
-          subject: email.subject,
-          textBody: email.textBody,
-          htmlBody: email.htmlBody,
-          locale: email.locale,
-        }),
-      ),
-    );
-    for (const result of results) {
-      if (result.status === "fulfilled") {
-        notifiedCount++;
-      } else {
-        console.error("Failed to enqueue feedback notification:", {
-          submissionId: id,
-          error: result.reason instanceof Error ? result.reason.message : String(result.reason),
-        });
+  const outboxEntries =
+    recipients.length > 0
+      ? (() => {
+          const email = buildFeedbackAdminNotificationEmail({
+            association,
+            auditLabel,
+            submissionUrl,
+          });
+          return recipients.map((recipient) =>
+            prepareOutboxEntry(
+              {
+                type: "email.send",
+                to: recipient.email,
+                subject: email.subject,
+                textBody: email.textBody,
+                htmlBody: email.htmlBody,
+                locale: email.locale,
+              },
+              { now },
+            ),
+          );
+        })()
+      : [];
+
+  const submissionInsert = db.insert(feedbackSubmissions).values({
+    id,
+    email: normalizedEmail,
+    message: input.message,
+    createdAt: now,
+  });
+
+  if (outboxEntries.length > 0) {
+    const firstChunk = outboxEntries.slice(0, 40);
+    await db.batch([
+      submissionInsert,
+      ...firstChunk.map((entry) => buildOutboxInsertStmt(db, entry)),
+    ]);
+    for (let i = 40; i < outboxEntries.length; i += 40) {
+      const chunk = outboxEntries.slice(i, i + 40);
+      const stmts = chunk.map((entry) => buildOutboxInsertStmt(db, entry));
+      if (stmts[0]) {
+        await db.batch([stmts[0], ...stmts.slice(1)]);
       }
     }
+  } else {
+    await submissionInsert;
   }
 
-  return { id, auditLabel, notifiedCount };
+  const dispatch = await dispatchOutboxEntriesFastPath(env, outboxEntries, { now });
+
+  return { id, auditLabel, notifiedCount: dispatch.dispatched };
 }
 
 export type FeedbackSubmissionAdminListParams = {

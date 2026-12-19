@@ -2,8 +2,14 @@ import { and, asc, eq, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
+import {
+  buildOutboxInsertStmt,
+  dispatchOutboxEntriesFastPath,
+  type PreparedOutboxEntry,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { enqueueJob } from "@/platform/jobs/producer";
-import type { PlatformJob } from "@/platform/jobs/types";
+import { sha256Hex } from "@/platform/security/encoding";
 import { buildAlumniAdminNotification, buildAlumniWelcomeEmail } from "./emails";
 import {
   buildAlumniCreateRow,
@@ -269,6 +275,7 @@ async function releaseAlumniSyncLease(env: PlatformEnv, db: Db, owner: string): 
 async function enqueueAlumniNotifications(
   env: PlatformEnv,
   params: {
+    submissionId: string;
     operation: "CREATE" | "UPDATE";
     to: string;
     fullName: string;
@@ -276,7 +283,8 @@ async function enqueueAlumniNotifications(
   },
 ): Promise<void> {
   const association = getAssociationConfig(env);
-  const jobs: PlatformJob[] = [];
+  const now = new Date();
+  const entries: PreparedOutboxEntry[] = [];
   if (params.operation === "CREATE") {
     const parsedFee = env.ALUMNI_FEE_EUR ? Number.parseFloat(env.ALUMNI_FEE_EUR) : Number.NaN;
     const welcome = buildAlumniWelcomeEmail({
@@ -291,14 +299,22 @@ async function enqueueAlumniNotifications(
         bic: env.ALUMNI_BIC,
       },
     });
-    jobs.push({
-      type: "email.send",
-      to: welcome.to,
-      subject: welcome.subject,
-      textBody: welcome.textBody,
-      htmlBody: welcome.htmlBody,
-      locale: welcome.locale,
-    });
+    entries.push(
+      prepareOutboxEntry(
+        {
+          type: "email.send",
+          to: welcome.to,
+          subject: welcome.subject,
+          textBody: welcome.textBody,
+          htmlBody: welcome.htmlBody,
+          locale: welcome.locale,
+        },
+        {
+          id: `alumni:welcome:${params.submissionId}`,
+          now,
+        },
+      ),
+    );
   }
 
   const db = createDb(env.DB);
@@ -313,22 +329,34 @@ async function enqueueAlumniNotifications(
       email: params.to,
       operation: params.operation,
     });
-    jobs.push({
-      type: "email.send",
-      to: notification.to,
-      subject: notification.subject,
-      textBody: notification.textBody,
-      htmlBody: notification.htmlBody,
-      locale: notification.locale,
-    });
+    const recipientHash = (await sha256Hex(recipient.email.trim().toLowerCase())).slice(0, 16);
+    entries.push(
+      prepareOutboxEntry(
+        {
+          type: "email.send",
+          to: notification.to,
+          subject: notification.subject,
+          textBody: notification.textBody,
+          htmlBody: notification.htmlBody,
+          locale: notification.locale,
+        },
+        {
+          id: `alumni:admin_notify:${params.submissionId}:${recipientHash}`,
+          now,
+        },
+      ),
+    );
   }
-  const results = await Promise.allSettled(jobs.map((job) => enqueueJob(env, job)));
-  const failure = results.find(
-    (result): result is PromiseRejectedResult => result.status === "rejected",
-  );
-  if (failure) {
-    throw failure.reason;
+
+  for (let i = 0; i < entries.length; i += 40) {
+    const chunk = entries.slice(i, i + 40);
+    const stmts = chunk.map((entry) => buildOutboxInsertStmt(db, entry));
+    if (stmts[0]) {
+      await db.batch([stmts[0], ...stmts.slice(1)]);
+    }
   }
+
+  await dispatchOutboxEntriesFastPath(env, entries, { now });
 }
 
 /**
@@ -474,6 +502,7 @@ async function deliverAlumniSubmission(
     if (notifyClaim.status === "claimed") {
       try {
         await enqueueAlumniNotifications(env, {
+          submissionId: submission.id,
           operation,
           to: submission.email,
           fullName: submission.fullName,
@@ -579,14 +608,33 @@ export async function recoverPendingAlumniSubmissions(
   const pending = await db
     .select({ id: alumniSubmissions.id })
     .from(alumniSubmissions)
-    .where(isNull(alumniSubmissions.syncedAt))
+    .where(and(isNull(alumniSubmissions.syncedAt), isNull(alumniSubmissions.syncFailedAt)))
     .orderBy(asc(alumniSubmissions.createdAt))
     .limit(limit);
   if (pending.length === 0) {
     return { pending: 0, enqueued: 0 };
   }
+  const pendingOutboxRows = await env.DB.prepare(
+    `SELECT payload_json FROM job_outbox
+     WHERE status = 'pending' AND job_type = 'alumni.sync_sheet'`,
+  ).all<{ payload_json: string }>();
+  const alreadyQueuedIds = new Set<string>();
+  for (const row of pendingOutboxRows.results ?? []) {
+    try {
+      const parsed = JSON.parse(row.payload_json) as { alumniRecordId?: unknown };
+      if (typeof parsed.alumniRecordId === "string") {
+        alreadyQueuedIds.add(parsed.alumniRecordId);
+      }
+    } catch {
+      // Ignore malformed rows; drainJobOutbox handles them.
+    }
+  }
+  const toRecover = pending.filter((row) => !alreadyQueuedIds.has(row.id));
+  if (toRecover.length === 0) {
+    return { pending: pending.length, enqueued: 0 };
+  }
   const results = await Promise.allSettled(
-    pending.map((row) => enqueueJob(env, { type: "alumni.sync_sheet", alumniRecordId: row.id })),
+    toRecover.map((row) => enqueueJob(env, { type: "alumni.sync_sheet", alumniRecordId: row.id })),
   );
   let enqueued = 0;
   for (let i = 0; i < results.length; i++) {
@@ -599,7 +647,7 @@ export async function recoverPendingAlumniSubmissions(
           level: "error",
           event: "alumni.recovery_enqueue_failed",
           association: env.ASSOCIATION_ID,
-          alumniRecordId: pending[i]?.id,
+          alumniRecordId: toRecover[i]?.id,
           error: result.reason instanceof Error ? result.reason.message : String(result.reason),
         }),
       );

@@ -60,6 +60,7 @@ export {
   resolveEventLiveSocketAccess,
   verifyEventPasscode,
 } from "./services/publication";
+export { syncEventRoomWithD1 } from "./services/reconciliation";
 export {
   type RegisterEventResult,
   registerEventSignup,

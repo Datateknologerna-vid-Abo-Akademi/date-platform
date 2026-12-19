@@ -4,7 +4,12 @@ import { account, session, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { generatePlaceholderEmail, isPlaceholderEmail } from "@/platform/email/placeholder";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { enqueueJob } from "@/platform/jobs/producer";
+import {
+  buildConditionalRawOutboxInsert,
+  dispatchOutboxEntriesFastPath,
+  type PreparedOutboxEntry,
+  prepareOutboxEntry,
+} from "@/platform/jobs/outbox";
 import { adminAuditLog, staffGroupMembers, staffGroups } from "@/platform/permissions/schema";
 import { syncAssociationPermissions } from "@/platform/permissions/seed";
 import { PermissionGuardError } from "@/platform/permissions/service";
@@ -189,7 +194,8 @@ export async function updateAdminMember(
     return { ok: false, code: "duplicate_username" };
   }
 
-  const now = new Date();
+  const now = new Date(Math.max(Date.now(), (current[0].updatedAt?.getTime() ?? 0) + 1));
+  const nowMs = now.getTime();
   const becomingActive = input.isActive && !current[0].isActive;
   const nextEmailVerified = emailIsPlaceholder
     ? false
@@ -209,34 +215,128 @@ export async function updateAdminMember(
     country: input.country?.trim() || profile?.country || "Finland",
   };
 
-  const superuserGuard = sql`(${user.isSuperuser} = 0 OR ${user.isActive} = 0 OR EXISTS (SELECT 1 FROM ${user} AS u_superuser_check WHERE u_superuser_check.is_superuser = 1 AND u_superuser_check.is_active = 1 AND u_superuser_check.id <> ${memberUserId}))`;
-  const updateWhere = needsSingleMemberSuperuserGuard({
+  const guardSuperuser = needsSingleMemberSuperuserGuard({
     isActive: input.isActive,
     isSuperuser: current[0].isSuperuser,
-  })
-    ? and(eq(user.id, memberUserId), superuserGuard)
-    : eq(user.id, memberUserId);
-  let updatedUser: Array<{ id: string }>;
-  try {
-    updatedUser = await db
-      .update(user)
-      .set({
-        name: input.name.trim() || current[0].name,
+  });
+  const nextName = input.name.trim() || current[0].name;
+  const activationEntry =
+    becomingActive && !emailIsPlaceholder
+      ? prepareOutboxEntry(
+          buildMemberActivationEmail(getAssociationConfig(env), {
+            email,
+            name: input.name || current[0].name,
+          }),
+          { now },
+        )
+      : null;
+
+  const userUpdateStmt = guardSuperuser
+    ? env.DB.prepare(
+        `UPDATE user
+         SET name = ?, email = ?, username = ?, display_username = ?, is_active = ?, email_verified = ?, updated_at = ?
+         WHERE id = ?
+           AND (
+             is_superuser = 0 OR is_active = 0 OR EXISTS (
+               SELECT 1 FROM user AS u_superuser_check
+               WHERE u_superuser_check.is_superuser = 1
+                 AND u_superuser_check.is_active = 1
+                 AND u_superuser_check.id <> ?
+             )
+           )`,
+      ).bind(
+        nextName,
         email,
         username,
-        displayUsername: username,
-        isActive: input.isActive,
-        emailVerified: nextEmailVerified,
-        updatedAt: now,
-      })
-      .where(updateWhere)
-      .returning({ id: user.id });
+        username,
+        input.isActive ? 1 : 0,
+        nextEmailVerified ? 1 : 0,
+        nowMs,
+        memberUserId,
+        memberUserId,
+      )
+    : env.DB.prepare(
+        `UPDATE user
+         SET name = ?, email = ?, username = ?, display_username = ?, is_active = ?, email_verified = ?, updated_at = ?
+         WHERE id = ?`,
+      ).bind(
+        nextName,
+        email,
+        username,
+        username,
+        input.isActive ? 1 : 0,
+        nextEmailVerified ? 1 : 0,
+        nowMs,
+        memberUserId,
+      );
+
+  const profileUpsertStmt = env.DB.prepare(
+    `INSERT INTO member_profiles (
+       user_id, first_name, last_name, phone, address, postal_code, city, country,
+       membership_type_id, year_of_admission, archive_access_eligible, updated_at
+     )
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+     WHERE EXISTS (SELECT 1 FROM user WHERE id = ? AND updated_at = ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       first_name = excluded.first_name,
+       last_name = excluded.last_name,
+       phone = excluded.phone,
+       address = excluded.address,
+       postal_code = excluded.postal_code,
+       city = excluded.city,
+       country = excluded.country,
+       membership_type_id = excluded.membership_type_id,
+       year_of_admission = excluded.year_of_admission,
+       archive_access_eligible = excluded.archive_access_eligible,
+       updated_at = excluded.updated_at`,
+  ).bind(
+    memberUserId,
+    nextProfile.firstName,
+    nextProfile.lastName,
+    nextProfile.phone,
+    nextProfile.address,
+    nextProfile.postalCode,
+    nextProfile.city,
+    nextProfile.country,
+    input.membershipTypeId,
+    input.yearOfAdmission,
+    input.archiveAccessEligible ? 1 : 0,
+    nowMs,
+    memberUserId,
+    nowMs,
+  );
+
+  const batchStmts: D1PreparedStatement[] = [userUpdateStmt, profileUpsertStmt];
+  if (!input.isActive) {
+    batchStmts.push(
+      env.DB.prepare(
+        `DELETE FROM session
+         WHERE user_id = ?
+           AND EXISTS (SELECT 1 FROM user WHERE id = ? AND is_active = 0 AND updated_at = ?)`,
+      ).bind(memberUserId, memberUserId, nowMs),
+    );
+  }
+  if (activationEntry) {
+    batchStmts.push(
+      buildConditionalRawOutboxInsert(
+        env,
+        activationEntry,
+        "SELECT 1 FROM user WHERE id = ? AND is_active = 1 AND updated_at = ?",
+        [memberUserId, nowMs],
+      ),
+    );
+  }
+
+  let updateResult: D1Result | undefined;
+  try {
+    [updateResult] = await env.DB.batch(batchStmts);
   } catch (error) {
     const conflict = classifyMemberUniqueConstraintError(error);
     if (conflict) return { ok: false, code: conflict };
     throw error;
   }
-  if (updatedUser.length === 0) {
+
+  if (!updateResult?.meta?.changes) {
     const stillExists = await db
       .select({ id: user.id })
       .from(user)
@@ -250,44 +350,9 @@ export async function updateAdminMember(
       "The last active superuser cannot be demoted or deactivated.",
     );
   }
-  const profileUpsert = db
-    .insert(memberProfiles)
-    .values({
-      userId: memberUserId,
-      ...nextProfile,
-      membershipTypeId: input.membershipTypeId,
-      yearOfAdmission: input.yearOfAdmission,
-      archiveAccessEligible: input.archiveAccessEligible,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: memberProfiles.userId,
-      set: {
-        ...nextProfile,
-        membershipTypeId: input.membershipTypeId,
-        yearOfAdmission: input.yearOfAdmission,
-        archiveAccessEligible: input.archiveAccessEligible,
-        updatedAt: now,
-      },
-    });
-  if (!input.isActive) {
-    await db.batch([profileUpsert, db.delete(session).where(eq(session.userId, memberUserId))]);
-  } else {
-    await profileUpsert;
-  }
-  if (becomingActive && !emailIsPlaceholder) {
-    const association = getAssociationConfig(env);
-    try {
-      await enqueueJob(
-        env,
-        buildMemberActivationEmail(association, {
-          email,
-          name: input.name || current[0].name,
-        }),
-      );
-    } catch (error) {
-      console.error("Failed to enqueue member activation email:", error);
-    }
+
+  if (activationEntry) {
+    await dispatchOutboxEntriesFastPath(env, [activationEntry], { now });
   }
   return { ok: true };
 }
@@ -372,43 +437,91 @@ export async function bulkSetMembersActive(
   }
 
   const association = getAssociationConfig(env);
-  const before: Array<{ id: string; email: string; name: string; isActive: boolean }> = [];
+  const ACTIVATE_CHUNK_SIZE = 20;
   let updatedCount = 0;
-  for (let i = 0; i < ids.length; i += BULK_CHUNK_SIZE) {
-    const chunk = ids.slice(i, i + BULK_CHUNK_SIZE);
+  const toDispatch: PreparedOutboxEntry[] = [];
+
+  for (let i = 0; i < ids.length; i += ACTIVATE_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + ACTIVATE_CHUNK_SIZE);
     const chunkBefore = await db
-      .select({ id: user.id, email: user.email, name: user.name, isActive: user.isActive })
+      .select({
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        isActive: user.isActive,
+        updatedAt: user.updatedAt,
+      })
       .from(user)
       .where(inArray(user.id, chunk));
-    before.push(...chunkBefore);
+    if (chunkBefore.length === 0) continue;
 
-    const updatedRows = await db
-      .update(user)
-      .set({
-        isActive: true,
-        emailVerified: sql`CASE WHEN LOWER(${user.email}) LIKE '%.invalid' OR LOWER(${user.email}) LIKE '%@invalid' OR TRIM(${user.email}) = '' THEN 0 ELSE 1 END`,
-        updatedAt: now,
-      })
-      .where(inArray(user.id, chunk))
-      .returning({ id: user.id });
-    updatedCount += updatedRows.length;
-  }
-
-  const toNotify = before.filter((member) => !member.isActive && !isPlaceholderEmail(member.email));
-  if (toNotify.length > 0) {
-    const results = await Promise.allSettled(
-      toNotify.map((member) =>
-        enqueueJob(
-          env,
-          buildMemberActivationEmail(association, { email: member.email, name: member.name }),
-        ),
-      ),
+    const maxPrevUpdatedAt = chunkBefore.reduce(
+      (max, row) => Math.max(max, row.updatedAt?.getTime() ?? 0),
+      0,
     );
-    for (const result of results) {
-      if (result.status === "rejected") {
-        console.error("Failed to enqueue member activation email:", result.reason);
+    const batchNow = new Date(Math.max(now.getTime(), maxPrevUpdatedAt + 1));
+    const batchNowMs = batchNow.getTime();
+
+    const batchStmts: D1PreparedStatement[] = [];
+    const notifyByUserId = new Map<
+      string,
+      { entry: PreparedOutboxEntry; updateStmtIndex: number }
+    >();
+
+    for (const member of chunkBefore) {
+      const updateStmtIndex = batchStmts.length;
+      const shouldVerify = !isPlaceholderEmail(member.email);
+      if (!member.isActive && shouldVerify) {
+        const entry = prepareOutboxEntry(
+          buildMemberActivationEmail(association, { email: member.email, name: member.name }),
+          { now: batchNow },
+        );
+        batchStmts.push(
+          env.DB.prepare(
+            `UPDATE user
+             SET is_active = 1, email_verified = 1, updated_at = ?
+             WHERE id = ? AND is_active = 0`,
+          ).bind(batchNowMs, member.id),
+        );
+        batchStmts.push(
+          buildConditionalRawOutboxInsert(
+            env,
+            entry,
+            "SELECT 1 FROM user WHERE id = ? AND is_active = 1 AND updated_at = ?",
+            [member.id, batchNowMs],
+          ),
+        );
+        notifyByUserId.set(member.id, { entry, updateStmtIndex });
+      } else {
+        batchStmts.push(
+          env.DB.prepare(
+            `UPDATE user
+             SET is_active = 1, email_verified = ?, updated_at = ?
+             WHERE id = ?`,
+          ).bind(shouldVerify ? 1 : 0, batchNowMs, member.id),
+        );
       }
     }
+
+    const results = await env.DB.batch(batchStmts);
+    for (const member of chunkBefore) {
+      const notifyInfo = notifyByUserId.get(member.id);
+      if (notifyInfo) {
+        const changed = Number(results[notifyInfo.updateStmtIndex]?.meta?.changes ?? 0);
+        if (changed > 0) {
+          updatedCount += changed;
+          toDispatch.push(notifyInfo.entry);
+        } else {
+          updatedCount += 1;
+        }
+      } else {
+        updatedCount += 1;
+      }
+    }
+  }
+
+  if (toDispatch.length > 0) {
+    await dispatchOutboxEntriesFastPath(env, toDispatch, { now });
   }
 
   return { updated: updatedCount };

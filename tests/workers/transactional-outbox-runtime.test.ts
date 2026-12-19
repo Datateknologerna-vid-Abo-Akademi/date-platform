@@ -1,0 +1,673 @@
+import { applyD1Migrations, env } from "cloudflare:test";
+import { eq } from "drizzle-orm";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { alumniSubmissions } from "@/features/alumni/schema";
+import {
+  createAndDispatchAlumniUpdateToken,
+  retryAlumniSubmissionSyncAdmin,
+  submitAlumniForm,
+} from "@/features/alumni/service";
+import { recoverPendingAlumniSubmissions } from "@/features/alumni/sync";
+import { eventBillingConfigurations, eventInvoices } from "@/features/billing/schema";
+import { bookableRooms } from "@/features/booking/schema";
+import { createRoomBooking } from "@/features/booking/service";
+import { events } from "@/features/events/schema";
+import {
+  buildManagementExpiry,
+  cancelManagedRegistration,
+  registerEventSignup,
+  signSignupManagementToken,
+} from "@/features/events/service";
+import { decideExpenseClaim, submitExpenseClaim } from "@/features/expenses/service";
+import { feedbackRecipients } from "@/features/feedback/schema";
+import { submitFeedback } from "@/features/feedback/service";
+import { harassmentRecipients } from "@/features/harassment/schema";
+import { submitHarassmentReport } from "@/features/harassment/service";
+import {
+  anonymizeGdprDataByEmail,
+  registerPublicMember,
+  setMemberActiveStatus,
+  updateAdminMember,
+} from "@/features/members/service";
+import { user } from "@/platform/auth/schema";
+import { createDb } from "@/platform/database";
+import type { PlatformEnv } from "@/platform/env";
+import { handleQueueBatch, handleScheduledEvent } from "@/platform/jobs/consumer";
+import { drainJobOutbox, OUTBOX_MAX_ATTEMPTS, prepareOutboxEntry } from "@/platform/jobs/outbox";
+import { jobOutbox } from "@/platform/jobs/schema";
+import type { PlatformJob } from "@/platform/jobs/types";
+
+interface TestEnv extends PlatformEnv {
+  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
+}
+
+const testEnv = env as unknown as TestEnv;
+
+function makeBrokenQueueEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
+  return {
+    ...testEnv,
+    ...overrides,
+    JOBS: {
+      send: async () => {
+        throw new Error("Queue outage simulated");
+      },
+    },
+  } as unknown as PlatformEnv;
+}
+
+function makeCaptureQueueEnv(overrides: Partial<PlatformEnv> = {}): {
+  env: PlatformEnv;
+  jobs: PlatformJob[];
+} {
+  const jobs: PlatformJob[] = [];
+  return {
+    jobs,
+    env: {
+      ...testEnv,
+      ...overrides,
+      JOBS: {
+        send: async (job: PlatformJob) => {
+          jobs.push(job);
+        },
+      },
+    } as unknown as PlatformEnv,
+  };
+}
+
+function makeQueueBatch(messages: Array<{ id: string; body: unknown }>) {
+  const acks = messages.map(() => vi.fn());
+  const retries = messages.map(() => vi.fn());
+  return {
+    batch: {
+      queue: "date-platform-local-jobs",
+      messages: messages.map((msg, idx) => ({
+        id: msg.id,
+        body: msg.body,
+        attempts: 1,
+        ack: acks[idx],
+        retry: retries[idx],
+      })),
+    } as unknown as MessageBatch<unknown>,
+    acks,
+    retries,
+  };
+}
+
+async function clearOutbox(): Promise<void> {
+  await testEnv.DB.prepare("DELETE FROM job_outbox").run();
+}
+
+describe("Transactional job outbox and cross-store consistency", () => {
+  beforeAll(async () => {
+    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    await db
+      .insert(user)
+      .values([
+        {
+          id: "outbox_submitter",
+          name: "Outbox Submitter",
+          email: "outbox-submitter@example.org",
+          username: "outbox_submitter",
+          emailVerified: true,
+          isActive: true,
+          isSuperuser: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: "outbox_reviewer",
+          name: "Outbox Reviewer",
+          email: "outbox-reviewer@example.org",
+          username: "outbox_reviewer",
+          emailVerified: true,
+          isActive: true,
+          isSuperuser: true,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ])
+      .onConflictDoNothing();
+  });
+
+  it("recovers event registration invoices via 5-minute cron and deduplicates re-dispatched outbox emails", async () => {
+    await clearOutbox();
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    const eventId = "outbox_evt_paid";
+
+    await db.insert(events).values({
+      id: eventId,
+      slug: "outbox-paid-sitz",
+      titleSv: "Outbox Paid Sitz",
+      contentSv: "Paid event for outbox recovery test.",
+      eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
+      eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
+      signUpEnabled: true,
+      requireRegistrationTerms: false,
+      signUpOpenMembers: new Date(now.getTime() - 60_000),
+      signUpOpenOthers: new Date(now.getTime() - 60_000),
+      signUpDeadline: new Date(now.getTime() + 86_400_000),
+      signUpMaxParticipants: 20,
+      avecAllowed: true,
+      publishedAt: new Date(now.getTime() - 60_000),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(eventBillingConfigurations).values({
+      id: "outbox_billing_cfg",
+      eventId,
+      integrationType: "invoice",
+      dueDate: new Date(now.getTime() + 14 * 86_400_000),
+      basePriceCents: 1500,
+      currency: "EUR",
+      createdAt: now,
+    });
+
+    // Simulate Queue outage during registration (primary + avec).
+    const brokenEnv = makeBrokenQueueEnv({ ASSOCIATION_ID: "kk" });
+    const reg = await registerEventSignup(
+      brokenEnv,
+      {
+        eventSlug: "outbox-paid-sitz",
+        firstName: "Ada",
+        lastName: "Outbox",
+        email: "ada-outbox@example.org",
+        anonymous: false,
+        preferences: {},
+        avec: {
+          firstName: "Charles",
+          lastName: "Babbage",
+          email: "charles-outbox@example.org",
+          anonymous: false,
+          preferences: {},
+        },
+      },
+      { isMember: true, locale: "sv" },
+    );
+    expect(reg.ok).toBe(true);
+    if (!reg.ok) return;
+    expect(reg.postCommitWarning).toBe("invoice_queue_failed");
+
+    const pendingBefore = await db.select().from(jobOutbox).where(eq(jobOutbox.status, "pending"));
+    expect(pendingBefore).toHaveLength(2);
+    expect(pendingBefore.every((row) => row.jobType === "billing.create_event_invoice")).toBe(true);
+
+    // 5-minute cron drains the outbox onto the queue and scrubs payload_json.
+    const { env: captureEnv, jobs: queuedJobs } = makeCaptureQueueEnv({ ASSOCIATION_ID: "kk" });
+    await handleScheduledEvent(
+      {
+        cron: "*/5 * * * *",
+        scheduledTime: Date.now() + 5_000,
+        noRetry: () => {},
+      } as unknown as ScheduledController,
+      captureEnv,
+      {} as ExecutionContext,
+    );
+
+    expect(queuedJobs).toHaveLength(2);
+    expect(queuedJobs.every((job) => job.type === "billing.create_event_invoice")).toBe(true);
+
+    const rowsAfterDrain = await db.select().from(jobOutbox);
+    expect(rowsAfterDrain.every((row) => row.status === "dispatched")).toBe(true);
+    expect(rowsAfterDrain.every((row) => row.payloadJson === "{}")).toBe(true);
+
+    // Process the recovered billing jobs; each creates an invoice AND writes+dispatches email.send via outbox.
+    const { env: billingCaptureEnv, jobs: emailJobs } = makeCaptureQueueEnv({
+      ASSOCIATION_ID: "kk",
+    });
+    const billingBatch = makeQueueBatch(
+      queuedJobs.map((job, idx) => ({ id: `billing-msg-${idx}`, body: job })),
+    );
+    await handleQueueBatch(billingBatch.batch, billingCaptureEnv, {} as ExecutionContext);
+
+    const invoices = await db
+      .select()
+      .from(eventInvoices)
+      .where(eq(eventInvoices.eventId, eventId));
+    expect(invoices).toHaveLength(2);
+    expect(emailJobs).toHaveLength(2);
+    expect(emailJobs.every((job) => job.type === "email.send" && Boolean(job.outboxId))).toBe(true);
+
+    // Deliver the SAME outbox email job twice with DIFFERENT Cloudflare Queue message IDs
+    // (simulating a crash between JOBS.send and marking outbox dispatched): must only send once.
+    const sentEmails: Array<Record<string, unknown>> = [];
+    const emailEnv = {
+      ...testEnv,
+      EMAIL_API_KEY: undefined,
+      EMAIL_FROM: "KK <no-reply@example.org>",
+      EMAIL: {
+        send: async (payload: Record<string, unknown>) => {
+          sentEmails.push(payload);
+          return { messageId: `cf-${sentEmails.length}` };
+        },
+      },
+    } as unknown as PlatformEnv;
+
+    const firstDelivery = makeQueueBatch([{ id: "cf-msg-id-1", body: emailJobs[0] }]);
+    await handleQueueBatch(firstDelivery.batch, emailEnv, {} as ExecutionContext);
+    const secondDelivery = makeQueueBatch([{ id: "cf-msg-id-2", body: emailJobs[0] }]);
+    await handleQueueBatch(secondDelivery.batch, emailEnv, {} as ExecutionContext);
+
+    expect(sentEmails).toHaveLength(1);
+    expect(firstDelivery.acks[0]).toHaveBeenCalledOnce();
+    expect(secondDelivery.acks[0]).toHaveBeenCalledOnce();
+  });
+
+  it("persists outbox entries across booking, harassment, feedback, expenses, members, and alumni under Queue outage", async () => {
+    await clearOutbox();
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    const brokenEnv = makeBrokenQueueEnv();
+
+    await db
+      .insert(bookableRooms)
+      .values({
+        id: "outbox_room_1",
+        slug: "outbox-room",
+        nameSv: "Klubblokalen",
+        isActive: true,
+        bookingCodeHash: "",
+        createdAt: now,
+      })
+      .onConflictDoNothing();
+    await db
+      .insert(harassmentRecipients)
+      .values({ id: "outbox_harass_rcpt", email: "harass-contact@example.org", isActive: true })
+      .onConflictDoNothing();
+    await db
+      .insert(feedbackRecipients)
+      .values({ id: "outbox_feedback_rcpt", email: "feedback-board@example.org", isActive: true })
+      .onConflictDoNothing();
+
+    // 1. Anonymous room booking (carries cancel code + ICS)
+    const bookingStart = new Date(now.getTime() + 48 * 3_600_000);
+    bookingStart.setUTCMinutes(0, 0, 0);
+    const bookingEnd = new Date(bookingStart.getTime() + 2 * 3_600_000);
+    const bookingRes = await createRoomBooking(brokenEnv, {
+      roomId: "outbox_room_1",
+      title: "Outbox Study Session",
+      bookerName: "Grace",
+      bookerEmail: "grace-booking@example.org",
+      startsAt: bookingStart,
+      endsAt: bookingEnd,
+      authorId: "outbox_submitter",
+      now,
+    });
+    expect(bookingRes.ok).toBe(true);
+
+    // 2. Harassment report
+    const harassRes = await submitHarassmentReport(brokenEnv, {
+      email: "reporter@example.org",
+      message: "Important welfare report",
+      consent: true,
+    });
+    expect(harassRes.notifiedCount).toBe(0);
+
+    // 3. Feedback submission
+    const feedbackRes = await submitFeedback(brokenEnv, {
+      email: "member@example.org",
+      message: "Helpful feedback",
+      consent: true,
+    });
+    expect(feedbackRes.notifiedCount).toBe(0);
+
+    // 4. Expense claim submission + decision email
+    const claimRes = await submitExpenseClaim(brokenEnv, "outbox_submitter", {
+      recipientName: "Outbox Submitter",
+      description: "Coffee for meeting",
+      amountCents: 1250,
+      paymentMethod: "cash",
+      bankAccount: "",
+    });
+    expect(claimRes.ok).toBe(true);
+    if (!claimRes.ok) return;
+    const todayIso = now.toISOString().slice(0, 10);
+    const decisionRes = await decideExpenseClaim(brokenEnv, claimRes.claimId, "outbox_reviewer", {
+      decision: "approved",
+      decisionDate: todayIso,
+      decisionNote: "Approved",
+    });
+    expect(decisionRes.ok).toBe(true);
+
+    // 5. Member signup + activation + admin update
+    const signupRes = await registerPublicMember(brokenEnv, {
+      username: "outbox_new_member",
+      email: "outbox-new-member@example.org",
+      firstName: "New",
+      lastName: "Member",
+      password: "VeryStrongPassword123!",
+      city: "Åbo",
+      consent: true,
+    });
+    expect(signupRes.ok).toBe(true);
+    if (!signupRes.ok) return;
+    await setMemberActiveStatus(brokenEnv, signupRes.userId, true);
+    await setMemberActiveStatus(brokenEnv, signupRes.userId, false);
+    const adminUpdate = await updateAdminMember(brokenEnv, signupRes.userId, {
+      name: "New Member Updated",
+      email: "outbox-new-member@example.org",
+      username: "outbox_new_member",
+      isActive: true,
+      membershipTypeId: null,
+      yearOfAdmission: 2024,
+      archiveAccessEligible: false,
+    });
+    expect(adminUpdate.ok).toBe(true);
+
+    // 6. Alumni submission + update token request
+    const alumniEnv = makeBrokenQueueEnv({ ASSOCIATION_ID: "date" });
+    const alumniForm = await submitAlumniForm(alumniEnv, {
+      email: "outbox-alum@example.org",
+      fullName: "Outbox Alum",
+      operation: "CREATE",
+    });
+    expect(alumniForm.ok).toBe(true);
+    const tokenRes = await createAndDispatchAlumniUpdateToken(
+      alumniEnv,
+      "outbox-alum@example.org",
+      "sv",
+    );
+    expect(tokenRes).not.toBeNull();
+
+    // Drain ALL accumulated outbox entries via the 5-minute cron.
+    const { env: captureEnv, jobs } = makeCaptureQueueEnv({ ASSOCIATION_ID: "date" });
+    const summary = await drainJobOutbox(captureEnv, undefined, {
+      now: new Date(Date.now() + 60_000),
+    });
+
+    expect(summary.dispatched).toBeGreaterThanOrEqual(9);
+    expect(summary.failed).toBe(0);
+    expect(jobs.some((j) => j.type === "booking.confirmation")).toBe(true);
+    expect(jobs.some((j) => j.type === "expense.notify_board")).toBe(true);
+    expect(jobs.some((j) => j.type === "alumni.sync_sheet")).toBe(true);
+    expect(jobs.some((j) => j.type === "alumni.send_update_token")).toBe(true);
+    const emailRecipients = jobs
+      .filter((j): j is Extract<PlatformJob, { type: "email.send" }> => j.type === "email.send")
+      .map((j) => j.to);
+    expect(emailRecipients).toContain("harass-contact@example.org");
+    expect(emailRecipients).toContain("feedback-board@example.org");
+    expect(emailRecipients).toContain("outbox-submitter@example.org");
+    expect(emailRecipients).toContain("outbox-new-member@example.org");
+  });
+
+  it("reconciles EventRegistrationRoom DO on GDPR erasure and failed self-cancellation", async () => {
+    await clearOutbox();
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    const eventId = "outbox_evt_do_reconcile";
+
+    await db.insert(events).values({
+      id: eventId,
+      slug: "outbox-do-reconcile",
+      titleSv: "DO Reconcile Event",
+      contentSv: "Event for DO reconciliation checks.",
+      eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
+      eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
+      signUpEnabled: true,
+      requireRegistrationTerms: false,
+      signUpOpenMembers: new Date(now.getTime() - 60_000),
+      signUpOpenOthers: new Date(now.getTime() - 60_000),
+      signUpDeadline: new Date(now.getTime() + 86_400_000),
+      signUpCancelling: true,
+      signUpCancellingDeadline: new Date(now.getTime() + 86_400_000),
+      signUpMaxParticipants: 20,
+      avecAllowed: false,
+      publishedAt: new Date(now.getTime() - 60_000),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const { env: okEnv } = makeCaptureQueueEnv();
+
+    // 1. GDPR erasure must clear the erased email from EventRegistrationRoom DO claimed_emails
+    //    AND purge any pending job_outbox entries containing that email.
+    const gdprReg = await registerEventSignup(
+      okEnv,
+      {
+        eventSlug: "outbox-do-reconcile",
+        firstName: "Erase",
+        lastName: "Me",
+        email: "erase-do@example.org",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(gdprReg.ok).toBe(true);
+
+    // Seed a pending outbox row referencing that email to confirm GDPR erasure removes it.
+    const pendingEmailEntry = prepareOutboxEntry(
+      {
+        type: "email.send",
+        to: "erase-do@example.org",
+        subject: "Pending",
+        textBody: "Should be purged",
+        locale: "sv",
+      },
+      { now },
+    );
+    await db.insert(jobOutbox).values({
+      id: pendingEmailEntry.id,
+      jobType: pendingEmailEntry.jobType,
+      payloadJson: pendingEmailEntry.payloadJson,
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: pendingEmailEntry.nextAttemptAt,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const erased = await anonymizeGdprDataByEmail(okEnv, "erase-do@example.org", { dryRun: false });
+    expect(erased.eventRegistrationsAffected).toBe(1);
+
+    const remainingOutboxForEmail = await db
+      .select()
+      .from(jobOutbox)
+      .where(eq(jobOutbox.id, pendingEmailEntry.id));
+    expect(remainingOutboxForEmail).toHaveLength(0);
+
+    // Because DO was reconciled, registering again with that email is no longer blocked by DO.
+    const reRegisterAfterGdpr = await registerEventSignup(
+      okEnv,
+      {
+        eventSlug: "outbox-do-reconcile",
+        firstName: "Fresh",
+        lastName: "Signup",
+        email: "erase-do@example.org",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(reRegisterAfterGdpr.ok).toBe(true);
+
+    // 2. Self-cancellation when DO release fails: outbox persists event.reconcile_room,
+    //    and executing that job heals the DO so the user can re-register.
+    const cancelReg = await registerEventSignup(
+      okEnv,
+      {
+        eventSlug: "outbox-do-reconcile",
+        firstName: "Cancel",
+        lastName: "Target",
+        email: "cancel-do-fail@example.org",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(cancelReg.ok).toBe(true);
+    if (!cancelReg.ok) return;
+
+    const token = await signSignupManagementToken(
+      {
+        eventId,
+        attendeeId: cancelReg.attendeeId,
+        email: "cancel-do-fail@example.org",
+        expiresAtMs: buildManagementExpiry({
+          signUpDeadline: new Date(now.getTime() + 86_400_000),
+          eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
+          signUpCancelling: true,
+          signUpCancellingDeadline: new Date(now.getTime() + 86_400_000),
+        }),
+      },
+      testEnv.SIGNING_SECRET ?? "test-secret",
+    );
+
+    const brokenDoAndQueueEnv = {
+      ...makeBrokenQueueEnv(),
+      SIGNING_SECRET: testEnv.SIGNING_SECRET ?? "test-secret",
+      EVENT_ROOM: {
+        getByName: () => ({
+          releaseClaimedEmail: async () => {
+            throw new Error("DO temporarily unreachable");
+          },
+        }),
+      },
+    } as unknown as PlatformEnv;
+
+    const cancelled = await cancelManagedRegistration(
+      brokenDoAndQueueEnv,
+      "outbox-do-reconcile",
+      token,
+      now,
+    );
+    expect(cancelled).toEqual({ ok: true });
+
+    // Before reconciliation, the DO still holds cancel-do-fail@example.org and rejects re-registration.
+    const blockedBeforeReconcile = await registerEventSignup(
+      okEnv,
+      {
+        eventSlug: "outbox-do-reconcile",
+        firstName: "Cancel",
+        lastName: "Target",
+        email: "cancel-do-fail@example.org",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(blockedBeforeReconcile).toEqual({ ok: false, code: "duplicate_email" });
+
+    // Drain outbox and run the event.reconcile_room job on the queue consumer.
+    const { env: reconcileCaptureEnv, jobs: reconcileJobs } = makeCaptureQueueEnv();
+    await drainJobOutbox(reconcileCaptureEnv, undefined, { now: new Date(Date.now() + 60_000) });
+    const reconcileJob = reconcileJobs.find((job) => job.type === "event.reconcile_room");
+    expect(reconcileJob).toBeDefined();
+
+    const reconcileBatch = makeQueueBatch([{ id: "reconcile-msg-1", body: reconcileJob }]);
+    await handleQueueBatch(reconcileBatch.batch, okEnv, {} as ExecutionContext);
+    expect(reconcileBatch.acks[0]).toHaveBeenCalledOnce();
+
+    // After reconciliation, the user can register again cleanly.
+    const allowedAfterReconcile = await registerEventSignup(
+      okEnv,
+      {
+        eventSlug: "outbox-do-reconcile",
+        firstName: "Cancel",
+        lastName: "Target",
+        email: "cancel-do-fail@example.org",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(allowedAfterReconcile.ok).toBe(true);
+  });
+
+  it("dead-letters outbox entries after max attempts, cleans expired rows on daily cron, and skips permanently failed alumni rows", async () => {
+    await clearOutbox();
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+
+    const failingEntry = prepareOutboxEntry(
+      {
+        type: "event.reconcile_room",
+        storageEventId: "evt-max-attempts",
+      },
+      { now, initialDelayMs: 0 },
+    );
+    await db.insert(jobOutbox).values({
+      id: failingEntry.id,
+      jobType: failingEntry.jobType,
+      payloadJson: failingEntry.payloadJson,
+      status: "pending",
+      attempts: OUTBOX_MAX_ATTEMPTS - 1,
+      nextAttemptAt: new Date(now.getTime() - 1_000),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const brokenEnv = makeBrokenQueueEnv();
+    const drainResult = await drainJobOutbox(brokenEnv, undefined, { now });
+    expect(drainResult.failed).toBe(1);
+
+    const [failedRow] = await db.select().from(jobOutbox).where(eq(jobOutbox.id, failingEntry.id));
+    expect(failedRow?.status).toBe("failed");
+    expect(failedRow?.attempts).toBe(OUTBOX_MAX_ATTEMPTS);
+
+    // Seed an old dispatched row (> 7 days) and verify daily cron removes it.
+    const oldDate = new Date(now.getTime() - 10 * 86_400_000);
+    await db.insert(jobOutbox).values({
+      id: "outbox-old-dispatched",
+      jobType: "email.send",
+      payloadJson: "{}",
+      status: "dispatched",
+      attempts: 1,
+      nextAttemptAt: oldDate,
+      createdAt: oldDate,
+      updatedAt: oldDate,
+      dispatchedAt: oldDate,
+    });
+
+    const { env: okEnv, jobs } = makeCaptureQueueEnv();
+    await handleScheduledEvent(
+      {
+        cron: "0 3 * * *",
+        scheduledTime: now.getTime(),
+        noRetry: () => {},
+      } as unknown as ScheduledController,
+      okEnv,
+      {} as ExecutionContext,
+    );
+
+    const oldRowAfter = await db
+      .select()
+      .from(jobOutbox)
+      .where(eq(jobOutbox.id, "outbox-old-dispatched"));
+    expect(oldRowAfter).toHaveLength(0);
+    const recentFailedAfter = await db
+      .select()
+      .from(jobOutbox)
+      .where(eq(jobOutbox.id, failingEntry.id));
+    expect(recentFailedAfter).toHaveLength(1);
+
+    // Alumni submission marked syncFailedAt is skipped by daily recovery until admin retries it.
+    const permId = "outbox_perm_failed_alum";
+    await db
+      .insert(alumniSubmissions)
+      .values({
+        id: permId,
+        email: "perm-fail@example.org",
+        fullName: "Permanent Fail",
+        operation: "CREATE",
+        payloadJson: "{}",
+        syncFailedAt: now,
+        createdAt: now,
+      })
+      .onConflictDoNothing();
+
+    jobs.length = 0;
+    await recoverPendingAlumniSubmissions(okEnv);
+    expect(jobs.some((j) => j.type === "alumni.sync_sheet" && j.alumniRecordId === permId)).toBe(
+      false,
+    );
+
+    const retried = await retryAlumniSubmissionSyncAdmin(okEnv, permId);
+    expect(retried).toEqual({ ok: true });
+    expect(jobs.some((j) => j.type === "alumni.sync_sheet" && j.alumniRecordId === permId)).toBe(
+      true,
+    );
+  });
+});

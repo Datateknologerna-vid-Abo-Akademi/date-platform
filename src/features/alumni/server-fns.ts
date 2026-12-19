@@ -4,11 +4,10 @@ import { z } from "zod";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
 import { requirePermission } from "@/platform/auth/session";
 import { getAssociationConfig, getEnv } from "@/platform/env";
-import { enqueueJob } from "@/platform/jobs/producer";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import {
   addAlumniRecipient,
-  createAlumniUpdateToken,
+  createAndDispatchAlumniUpdateToken,
   deleteAlumniRecipient,
   getAlumniSubmissionAdmin,
   listAlumniRecipientsAdminPage,
@@ -81,20 +80,14 @@ export const requestAlumniUpdateFn = createServerFn({ method: "POST" })
     if (!captcha.ok) {
       return { ok: false as const, code: "captcha_failed" as const };
     }
-    const token = await createAlumniUpdateToken(env, data.email);
+    const association = getAssociationConfig(env);
+    const token = await createAndDispatchAlumniUpdateToken(
+      env,
+      data.email,
+      association.defaultLocale,
+    );
     if (!token) {
       return { ok: false as const, code: "alumni_disabled" as const };
-    }
-    const association = getAssociationConfig(env);
-    try {
-      await enqueueJob(env, {
-        type: "alumni.send_update_token",
-        token: token.token,
-        email: data.email,
-        locale: association.defaultLocale,
-      });
-    } catch (error) {
-      console.error("Failed to enqueue alumni update token email:", error);
     }
     return { ok: true as const };
   });
