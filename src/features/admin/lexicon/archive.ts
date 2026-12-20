@@ -3,7 +3,7 @@ export const sv: Record<string, string> = {
   "Collection saved.": "Samlingen sparades.",
   "Create collection": "Skapa samling",
   "Save collection": "Spara samling",
-  "Public files": "Publika filer",
+  "Public files": "Offentliga filer",
   Hidden: "Dold",
   Visible: "Synlig",
   "Freshman access": "Gulisåtkomst",
@@ -19,7 +19,7 @@ export const sv: Record<string, string> = {
   "Type: {type}": "Typ: {type}",
   "Freshmen: {value}": "Gulisar: {value}",
   "Organize member documents and public archive files into collections.":
-    "Organisera medlemsdokument och publika arkivfiler i samlingar.",
+    "Organisera medlemsdokument och offentliga arkivfiler i samlingar.",
   "Open a collection to edit its details or manage uploaded documents.":
     "Öppna en samling för att redigera dess uppgifter eller hantera uppladdade dokument.",
   "No collections match these filters": "Inga samlingar matchar dessa filter",
@@ -49,8 +49,8 @@ export const sv: Record<string, string> = {
     "Medlemsarkiv: /archive/documents/{slug} · {count} dokument",
   "Member archive: /archive/documents/{slug} · {count} documents":
     "Medlemsarkiv: /archive/documents/{slug} · {count} dokument",
-  "Public files collection · {count} document": "Samling med publika filer · {count} dokument",
-  "Public files collection · {count} documents": "Samling med publika filer · {count} dokument",
+  "Public files collection · {count} document": "Samling med offentliga filer · {count} dokument",
+  "Public files collection · {count} documents": "Samling med offentliga filer · {count} dokument",
   "Deleting a collection also removes all document records from this collection.":
     "När en samling tas bort försvinner även alla dokumentposter från samlingen.",
   "Permanently delete this collection and its documents? This cannot be undone.":
@@ -64,7 +64,7 @@ export const sv: Record<string, string> = {
   "Listed in the member archive, where members can download its documents.":
     "Visas i medlemsarkivet, där medlemmar kan ladda ner dokumenten.",
   "Stored as public archive files instead of member archive documents.":
-    "Lagras som publika arkivfiler istället för medlemsarkivsdokument.",
+    "Lagras som offentliga arkivfiler istället för medlemsarkivsdokument.",
   "Uploading {index} of {total}: {name}": "Laddar upp {index} av {total}: {name}",
   "Document uploaded.": "Dokumentet laddades upp.",
   "{count} document uploaded.": "{count} dokument laddades upp.",
