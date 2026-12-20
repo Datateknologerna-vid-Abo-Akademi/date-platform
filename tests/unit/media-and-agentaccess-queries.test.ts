@@ -103,10 +103,11 @@ describe("Bulk B2 deletes and gallery cover polish", () => {
   });
 
   it("makes setGalleryAlbumCover atomic and wires gallery detail thumbnails, redirects, and upload polish", () => {
-    const galleryService = readSource("src/features/gallery/service.ts");
-    const coverFnStart = galleryService.indexOf("export async function setGalleryAlbumCover");
-    const coverFnEnd = galleryService.indexOf("export function slugifyGalleryTitle");
-    const coverFnBody = galleryService.slice(coverFnStart, coverFnEnd);
+    const galleryPhotosService = readSource("src/features/gallery/services/photos.ts");
+    const coverFnBody = extractExportedFunction(
+      galleryPhotosService,
+      "export async function setGalleryAlbumCover",
+    );
     expect(coverFnBody).toContain("EXISTS (SELECT 1 FROM gallery_photos");
     expect(coverFnBody).toContain("returning({ id: galleryAlbums.id })");
     expect(coverFnBody).not.toContain(".from(galleryPhotos)");
@@ -123,7 +124,7 @@ describe("Bulk B2 deletes and gallery cover polish", () => {
 
 describe("Media query bounds and bulk presigning", () => {
   it("removes dead getGalleryAlbumBySlug, pushes filters to SQL, batches counts/covers, and folds canUpload", () => {
-    const galleryService = readSource("src/features/gallery/service.ts");
+    const galleryService = readFeatureServiceSource("src/features/gallery");
     expect(galleryService).not.toContain("getGalleryAlbumBySlug");
     expect(galleryService).toContain("env.DB.batch(batchStatements)");
     expect(galleryService).toContain("isNotNull(galleryAlbums.publishedAt)");

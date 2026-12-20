@@ -138,7 +138,11 @@ describe("CTF validation and first-blood regressions", () => {
   });
 
   it("uses atomic SQL first-blood, constant-time compare, rate limiting, and Helsinki time in CTF", () => {
-    const ctfService = readSource("src/features/ctf/service.ts");
+    const ctfService = [
+      readSource("src/features/ctf/services/events.ts"),
+      readSource("src/features/ctf/services/guesses.ts"),
+      readSource("src/features/ctf/services/post-mortem.ts"),
+    ].join("\n");
     expect(ctfService).toContain("constantTimeEqualHashedStrings");
     expect(ctfService).toContain("AND solver_id IS NULL");
     expect(ctfService).toContain("AND NOT EXISTS");
