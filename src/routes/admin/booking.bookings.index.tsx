@@ -13,6 +13,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -42,13 +43,8 @@ export const Route = createFileRoute("/admin/booking/bookings/")({
     if (typeof search.roomId === "string" && search.roomId.trim()) {
       out.roomId = search.roomId.trim();
     }
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -75,17 +71,19 @@ function AdminBookingListPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<{
     tone: "success" | "error";
     message: string;
   } | null>(null);
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<BookingListSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   if (!data) {
     return (
@@ -125,30 +123,6 @@ function AdminBookingListPage() {
     } finally {
       setBusyId(null);
     }
-  }
-
-  function updateSearch(patch: Partial<BookingListSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: BookingListSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.status) delete next.status;
-        if (!next.roomId) delete next.roomId;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
   }
 
   const roomName = (id: string) => rooms.find((room) => room.id === id)?.nameSv ?? "Room";

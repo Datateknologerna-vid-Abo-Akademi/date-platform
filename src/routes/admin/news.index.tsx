@@ -18,6 +18,7 @@ import {
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -52,13 +53,8 @@ export const Route = createFileRoute("/admin/news/")({
     if (typeof search.category === "string" && search.category) out.category = search.category;
     if (typeof search.from === "string" && DATE_RE.test(search.from)) out.from = search.from;
     if (typeof search.to === "string" && DATE_RE.test(search.to)) out.to = search.to;
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -102,17 +98,20 @@ function AdminNewsListPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState<{
     tone: "success" | "error";
     message: string;
   } | null>(null);
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<NewsListSearch>({
+      search,
+      onBeforeChange: () => setSelected(new Set()),
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   if (!data) {
     return (
@@ -137,34 +136,6 @@ function AdminNewsListPage() {
     search.category !== undefined ||
     search.from !== undefined ||
     search.to !== undefined;
-
-  function updateSearch(patch: Partial<NewsListSearch>, resetPage = true) {
-    setSelected(new Set());
-    void navigate({
-      search: (prev) => {
-        const next: NewsListSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.status) delete next.status;
-        if (!next.category) delete next.category;
-        if (!next.from) delete next.from;
-        if (!next.to) delete next.to;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    setSelected(new Set());
-    void navigate({ search: () => ({}) });
-  }
 
   const statusLabels = {
     published: "Published",

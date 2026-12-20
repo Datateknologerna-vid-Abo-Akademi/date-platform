@@ -11,6 +11,7 @@ import {
   AdminPagination,
   AdminSearchButton,
 } from "@/components/admin/admin-ui";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { AdminMemberPicker } from "@/components/admin/member-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,13 +49,8 @@ export const Route = createFileRoute("/admin/functionaries/assignments/")({
     if (Number.isFinite(rawYear) && rawYear >= 1900 && rawYear <= 3000) {
       out.year = Math.floor(rawYear);
     }
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -91,7 +87,6 @@ function AdminFunctionaryAssignmentsPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
   const [notice, setNotice] = React.useState<{
     tone: "success" | "error";
     message: string;
@@ -104,10 +99,13 @@ function AdminFunctionaryAssignmentsPage() {
     displayName: string;
     year: string;
   }>({ roleId: "", userId: "", displayName: "", year: "" });
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<AssignmentsSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   if (!data) {
     return (
@@ -120,30 +118,6 @@ function AdminFunctionaryAssignmentsPage() {
   }
 
   const { directory, options, canAddAssignment, canDeleteAssignment, canViewMembers } = data;
-
-  function updateSearch(patch: Partial<AssignmentsSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: AssignmentsSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.roleId) delete next.roleId;
-        if (!next.year) delete next.year;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
 
   function startEditing(entry: (typeof directory.items)[number]) {
     setNotice(null);
