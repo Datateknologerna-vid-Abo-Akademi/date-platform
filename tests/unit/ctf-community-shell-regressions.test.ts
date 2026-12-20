@@ -386,22 +386,12 @@ describe("Admin overview and copy regressions", () => {
     expect(overviewServerFns).toContain("features.ctf &&");
     expect(overviewServerFns).toContain("features.expenses &&");
 
-    const overviewService = readSource("src/features/admin-overview/service.ts");
-    expect(overviewService).toContain(
-      "FROM events WHERE published_at IS NOT NULL AND published_at <= ?",
-    );
-    expect(overviewService).toContain(
-      "FROM poll_questions WHERE ended = 0 AND published_at IS NOT NULL AND published_at <= ?",
-    );
-    expect(overviewService).toContain(
-      "FROM ctf_events WHERE published_at IS NOT NULL AND published_at <= ?",
-    );
-
     const overviewRoute = readSource("src/routes/admin/index.tsx");
     expect(overviewRoute).not.toContain(".getDate()");
     expect(overviewRoute).toContain('day: "numeric"');
 
-    // Verify getAdminOverviewSummary binds nowMs for eventsPublished, eventsUpcoming, pollsOpen, ctfPublished.
+    // Verify getAdminOverviewSummary generates typed published_at filters and binds nowMs for
+    // eventsPublished, eventsUpcoming, pollsOpen, and ctfPublished.
     const boundCalls: Array<{ sql: string; args: unknown[] }> = [];
     const env = {
       ASSOCIATION_ID: "date",
@@ -439,6 +429,14 @@ describe("Admin overview and copy regressions", () => {
         expenses: false,
       },
       nowMs,
+    );
+    const countSql = boundCalls[0]?.sql ?? "";
+    expect(countSql).toContain("FROM events WHERE published_at IS NOT NULL AND published_at <= ?");
+    expect(countSql).toContain(
+      "FROM poll_questions WHERE ended = 0 AND published_at IS NOT NULL AND published_at <= ?",
+    );
+    expect(countSql).toContain(
+      "FROM ctf_events WHERE published_at IS NOT NULL AND published_at <= ?",
     );
     expect(boundCalls[0]?.args).toEqual([nowMs, nowMs, nowMs, nowMs]);
   });

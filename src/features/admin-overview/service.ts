@@ -1,3 +1,15 @@
+import { getTableName, type Table } from "drizzle-orm";
+import { alumniEmailRecipients } from "@/features/alumni/schema";
+import { archiveCollections, archiveDocuments } from "@/features/archive/schema";
+import { bookableRooms } from "@/features/booking/schema";
+import { ctfEvents } from "@/features/ctf/schema";
+import { events } from "@/features/events/schema";
+import { examArchives, examFiles } from "@/features/exambank/schema";
+import { expenseClaims } from "@/features/expenses/schema";
+import { galleryAlbums, galleryPhotos } from "@/features/gallery/schema";
+import { newsPosts, staticPages } from "@/features/pages/schema";
+import { pollQuestions } from "@/features/polls/schema";
+import { user } from "@/platform/auth/schema";
 import type { PlatformEnv } from "@/platform/env";
 
 export interface AdminOverviewVisibility {
@@ -82,6 +94,152 @@ const EMPTY_COUNTS: AdminOverviewCounts = {
   expensesPending: 0,
 };
 
+interface AdminOverviewCountQuery {
+  sql: string;
+  params: number[];
+}
+
+function countSubquery(
+  table: Table,
+  alias: keyof AdminOverviewCounts,
+  whereClause?: string,
+): string {
+  const tableName = getTableName(table);
+  const where = whereClause ? ` WHERE ${whereClause}` : "";
+  return `(SELECT count(*) FROM ${tableName}${where}) AS ${alias}`;
+}
+
+function buildAdminOverviewCountSql(
+  visibility: AdminOverviewVisibility,
+  nowMs: number,
+): AdminOverviewCountQuery | null {
+  const projections: string[] = [];
+  const params: number[] = [];
+
+  if (visibility.members) {
+    projections.push(
+      countSubquery(user, "membersTotal"),
+      countSubquery(user, "membersActive", `${user.isActive.name} = 1`),
+    );
+  }
+  if (visibility.events) {
+    projections.push(
+      countSubquery(events, "eventsTotal"),
+      countSubquery(
+        events,
+        "eventsPublished",
+        `${events.publishedAt.name} IS NOT NULL AND ${events.publishedAt.name} <= ?`,
+      ),
+      countSubquery(events, "eventsUpcoming", `${events.eventDateStart.name} >= ?`),
+    );
+    params.push(nowMs, nowMs);
+  }
+  if (visibility.news) {
+    projections.push(
+      countSubquery(newsPosts, "newsTotal"),
+      countSubquery(newsPosts, "newsDrafts", `${newsPosts.publishedAt.name} IS NULL`),
+    );
+  }
+  if (visibility.pages) {
+    projections.push(
+      countSubquery(staticPages, "pagesTotal"),
+      countSubquery(staticPages, "pagesHidden", `${staticPages.published.name} = 0`),
+    );
+  }
+  if (visibility.gallery) {
+    projections.push(
+      countSubquery(galleryAlbums, "galleryAlbums"),
+      countSubquery(galleryPhotos, "galleryPhotos"),
+    );
+  }
+  if (visibility.archive) {
+    projections.push(
+      countSubquery(archiveCollections, "archiveCollections"),
+      countSubquery(archiveDocuments, "archiveDocuments"),
+    );
+  }
+  if (visibility.exambank) {
+    projections.push(
+      countSubquery(examArchives, "examArchives"),
+      countSubquery(examFiles, "examFiles"),
+    );
+  }
+  if (visibility.polls) {
+    projections.push(
+      countSubquery(pollQuestions, "pollsTotal"),
+      countSubquery(
+        pollQuestions,
+        "pollsOpen",
+        `${pollQuestions.ended.name} = 0 AND ${pollQuestions.publishedAt.name} IS NOT NULL AND ${pollQuestions.publishedAt.name} <= ?`,
+      ),
+    );
+    params.push(nowMs);
+  }
+  if (visibility.booking) {
+    projections.push(
+      countSubquery(bookableRooms, "bookingRooms"),
+      countSubquery(bookableRooms, "bookingActiveRooms", `${bookableRooms.isActive.name} = 1`),
+    );
+  }
+  if (visibility.ctf) {
+    projections.push(
+      countSubquery(ctfEvents, "ctfTotal"),
+      countSubquery(
+        ctfEvents,
+        "ctfPublished",
+        `${ctfEvents.publishedAt.name} IS NOT NULL AND ${ctfEvents.publishedAt.name} <= ?`,
+      ),
+    );
+    params.push(nowMs);
+  }
+  if (visibility.alumni) {
+    projections.push(countSubquery(alumniEmailRecipients, "alumniRecipients"));
+  }
+  if (visibility.expenses) {
+    projections.push(
+      countSubquery(expenseClaims, "expensesPending", `${expenseClaims.status.name} = 'pending'`),
+    );
+  }
+
+  if (projections.length === 0) {
+    return null;
+  }
+
+  return {
+    sql: `SELECT ${projections.join(", ")}`,
+    params,
+  };
+}
+
+function buildFeaturedEventsSql(upcomingOnly: boolean): string {
+  const columns: Array<[string, keyof AdminOverviewEventItem]> = [
+    [events.id.name, "id"],
+    [events.slug.name, "slug"],
+    [events.titleSv.name, "titleSv"],
+    [events.eventDateStart.name, "eventDateStart"],
+    [events.signUpMaxParticipants.name, "signUpMaxParticipants"],
+    [events.publishedAt.name, "publishedAt"],
+  ];
+  const selectList = columns
+    .map(([col, alias]) => (col === alias ? col : `${col} AS ${alias}`))
+    .join(", ");
+  const tableName = getTableName(events);
+  const startColumn = events.eventDateStart.name;
+
+  if (upcomingOnly) {
+    return `SELECT ${selectList}
+         FROM ${tableName}
+         WHERE ${startColumn} >= ?
+         ORDER BY ${startColumn} ASC
+         LIMIT 4`;
+  }
+
+  return `SELECT ${selectList}
+         FROM ${tableName}
+         ORDER BY ${startColumn} DESC
+         LIMIT 4`;
+}
+
 /**
  * Loads the admin overview counts and up to 4 featured events in a single D1 batch round trip.
  * Only subqueries for areas the caller is allowed to view are included in the SQL statement.
@@ -91,83 +249,8 @@ export async function getAdminOverviewSummary(
   visibility: AdminOverviewVisibility,
   nowMs = Date.now(),
 ): Promise<AdminOverviewSummary> {
-  const projections: string[] = [];
-  const params: number[] = [];
-
-  if (visibility.members) {
-    projections.push(
-      "(SELECT count(*) FROM user) AS membersTotal",
-      "(SELECT count(*) FROM user WHERE is_active = 1) AS membersActive",
-    );
-  }
-  if (visibility.events) {
-    projections.push(
-      "(SELECT count(*) FROM events) AS eventsTotal",
-      "(SELECT count(*) FROM events WHERE published_at IS NOT NULL AND published_at <= ?) AS eventsPublished",
-      "(SELECT count(*) FROM events WHERE event_date_start >= ?) AS eventsUpcoming",
-    );
-    params.push(nowMs, nowMs);
-  }
-  if (visibility.news) {
-    projections.push(
-      "(SELECT count(*) FROM news_posts) AS newsTotal",
-      "(SELECT count(*) FROM news_posts WHERE published_at IS NULL) AS newsDrafts",
-    );
-  }
-  if (visibility.pages) {
-    projections.push(
-      "(SELECT count(*) FROM static_pages) AS pagesTotal",
-      "(SELECT count(*) FROM static_pages WHERE published = 0) AS pagesHidden",
-    );
-  }
-  if (visibility.gallery) {
-    projections.push(
-      "(SELECT count(*) FROM gallery_albums) AS galleryAlbums",
-      "(SELECT count(*) FROM gallery_photos) AS galleryPhotos",
-    );
-  }
-  if (visibility.archive) {
-    projections.push(
-      "(SELECT count(*) FROM archive_collections) AS archiveCollections",
-      "(SELECT count(*) FROM archive_documents) AS archiveDocuments",
-    );
-  }
-  if (visibility.exambank) {
-    projections.push(
-      "(SELECT count(*) FROM exam_archives) AS examArchives",
-      "(SELECT count(*) FROM exam_files) AS examFiles",
-    );
-  }
-  if (visibility.polls) {
-    projections.push(
-      "(SELECT count(*) FROM poll_questions) AS pollsTotal",
-      "(SELECT count(*) FROM poll_questions WHERE ended = 0 AND published_at IS NOT NULL AND published_at <= ?) AS pollsOpen",
-    );
-    params.push(nowMs);
-  }
-  if (visibility.booking) {
-    projections.push(
-      "(SELECT count(*) FROM bookable_rooms) AS bookingRooms",
-      "(SELECT count(*) FROM bookable_rooms WHERE is_active = 1) AS bookingActiveRooms",
-    );
-  }
-  if (visibility.ctf) {
-    projections.push(
-      "(SELECT count(*) FROM ctf_events) AS ctfTotal",
-      "(SELECT count(*) FROM ctf_events WHERE published_at IS NOT NULL AND published_at <= ?) AS ctfPublished",
-    );
-    params.push(nowMs);
-  }
-  if (visibility.alumni) {
-    projections.push("(SELECT count(*) FROM alumni_email_recipients) AS alumniRecipients");
-  }
-  if (visibility.expenses) {
-    projections.push(
-      "(SELECT count(*) FROM expense_claims WHERE status = 'pending') AS expensesPending",
-    );
-  }
-
-  if (projections.length === 0) {
+  const countQuery = buildAdminOverviewCountSql(visibility, nowMs);
+  if (!countQuery) {
     return {
       counts: { ...EMPTY_COUNTS },
       featuredEvents: [],
@@ -175,24 +258,13 @@ export async function getAdminOverviewSummary(
     };
   }
 
-  const countStmt = env.DB.prepare(`SELECT ${projections.join(", ")}`).bind(...params);
+  const countStmt = env.DB.prepare(countQuery.sql).bind(...countQuery.params);
   const statements: D1PreparedStatement[] = [countStmt];
 
   if (visibility.events) {
     statements.push(
-      env.DB.prepare(
-        `SELECT id, slug, title_sv AS titleSv, event_date_start AS eventDateStart, sign_up_max_participants AS signUpMaxParticipants, published_at AS publishedAt
-         FROM events
-         WHERE event_date_start >= ?
-         ORDER BY event_date_start ASC
-         LIMIT 4`,
-      ).bind(nowMs),
-      env.DB.prepare(
-        `SELECT id, slug, title_sv AS titleSv, event_date_start AS eventDateStart, sign_up_max_participants AS signUpMaxParticipants, published_at AS publishedAt
-         FROM events
-         ORDER BY event_date_start DESC
-         LIMIT 4`,
-      ),
+      env.DB.prepare(buildFeaturedEventsSql(true)).bind(nowMs),
+      env.DB.prepare(buildFeaturedEventsSql(false)),
     );
   }
 
