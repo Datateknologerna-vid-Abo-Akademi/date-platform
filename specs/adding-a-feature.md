@@ -6,7 +6,15 @@ Before starting, review [`AGENTS.md`](../AGENTS.md) and `.agents/skills/date-pla
 
 ## 1. Create the feature slice
 
-Create `src/features/<name>/` with the standard layout:
+To generate a starter slice (schema, validation, service, permission-guarded server functions, form fields, 4 admin routes with `remountDeps`, and a unit test stub) plus ready-to-paste wiring snippets, run:
+
+```bash
+pnpm scaffold:feature -- --name <slug> --title "<Title>" --group Content
+```
+
+Use `--dry-run` first to preview the files without writing to disk.
+
+Each feature lives in `src/features/<name>/` with the standard layout:
 
 - `schema.ts`: Drizzle SQLite tables with explicit indexes on every foreign key and lookup/sort column.
 - `validation.ts`: Zod schemas, allowlisted field parsers, and status helpers.

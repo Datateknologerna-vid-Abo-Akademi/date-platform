@@ -34,6 +34,7 @@
     "test:workers": "vitest run --config vitest.workers.config.ts",
     "test:e2e": "playwright test",
     "parity:check": "node scripts/check-parity.mjs",
+    "scaffold:feature": "tsx scripts/scaffold-feature.ts",
     "migrate:django": "tsx scripts/migrate-from-django/index.ts",
     "migrate:apply": "node scripts/apply-d1-import.mjs",
     "permissions:sync": "tsx scripts/permissions/sync.ts",
