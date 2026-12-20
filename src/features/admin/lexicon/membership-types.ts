@@ -211,6 +211,10 @@ const PHRASES = defineAdminPhrases({
       sv: "Behörighetsprofilen styr åtkomsten till omröstningar, arkiv och publikationer för medlemmar med den här medlemstypen.",
       fi: "Käyttöoikeusprofiili määrittää tätä jäsenyystyyppiä käyttävien jäsenten pääsyn äänestyksiin, arkistoon ja julkaisuihin.",
     },
+  "All membership types": {
+    sv: "Alla medlemstyper",
+    fi: "Kaikki jäsenyystyypit",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);

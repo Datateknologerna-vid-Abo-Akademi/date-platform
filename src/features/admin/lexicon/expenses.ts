@@ -389,6 +389,22 @@ const PHRASES = defineAdminPhrases({
     sv: "Använd Förhandsgranska på blankett för att kontrollera storlek och placering på en exempelblankett innan du sparar.",
     fi: "Käytä Esikatsele lomakkeella -toimintoa koon ja sijainnin tarkistamiseen mallilomakkeessa ennen tallentamista.",
   },
+  "All claims": {
+    sv: "Alla utlägg",
+    fi: "Kaikki kulukorvaukset",
+  },
+  Expenses: {
+    sv: "Utlägg",
+    fi: "Kulukorvaukset",
+  },
+  "Not reviewed": {
+    sv: "Inte granskad",
+    fi: "Tarkistamaton",
+  },
+  Unsign: {
+    sv: "Avsignera",
+    fi: "Poista allekirjoitus",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);

@@ -716,6 +716,118 @@ const PHRASES = defineAdminPhrases({
     sv: "Bekräfta borttagning",
     fi: "Vahvista poisto",
   },
+  "All events": {
+    sv: "Alla evenemang",
+    fi: "Kaikki tapahtumat",
+  },
+  "Delete event": {
+    sv: "Ta bort evenemang",
+    fi: "Poista tapahtuma",
+  },
+  Registration: {
+    sv: "Anmälan",
+    fi: "Ilmoittautuminen",
+  },
+  Capacity: {
+    sv: "Kapacitet",
+    fi: "Kapasiteetti",
+  },
+  Choices: {
+    sv: "Val",
+    fi: "Vaihtoehdot",
+  },
+  "Registration fields": {
+    sv: "Anmälningsfält",
+    fi: "Ilmoittautumiskentät",
+  },
+  Attendees: {
+    sv: "Anmälda",
+    fi: "Ilmoittautuneet",
+  },
+  "Guest list": {
+    sv: "Gästlista",
+    fi: "Vieraslista",
+  },
+  "Could not export attendee CSV.": {
+    sv: "Kunde inte exportera deltagar-CSV.",
+    fi: "Osallistuja-CSV:n vienti epäonnistui.",
+  },
+  "Another registration field on this event already uses that name.": {
+    sv: "Ett annat anmälningsfält för det här evenemanget använder redan det namnet.",
+    fi: "Toinen ilmoittautumiskenttä tässä tapahtumassa käyttää jo tätä nimeä.",
+  },
+  "Attendee and linked invoice removed.": {
+    sv: "Deltagaren och den kopplade fakturan togs bort.",
+    fi: "Osallistuja ja liitetty lasku poistettiin.",
+  },
+  "Attendee has an invoice that will also be deleted. Delete?": {
+    sv: "Deltagaren har en faktura som också kommer att tas bort. Ta bort?",
+    fi: "Osallistujalla on lasku, joka myös poistetaan. Poistetaanko?",
+  },
+  "Avec for": {
+    sv: "Avec till",
+    fi: "Avec henkilölle",
+  },
+  "Cannot delete attendee because an invoice has already been issued.": {
+    sv: "Det går inte att ta bort deltagaren eftersom en faktura redan har utfärdats.",
+    fi: "Osallistujaa ei voi poistaa, koska lasku on jo luotu.",
+  },
+  "Choice fields must include at least one choice.": {
+    sv: "Valfält måste innehålla minst ett alternativ.",
+    fi: "Valintakentissä on oltava vähintään yksi vaihtoehto.",
+  },
+  "Choice options must be unique.": {
+    sv: "Valalternativen måste vara unika.",
+    fi: "Valintavaihtoehtojen on oltava yksilöllisiä.",
+  },
+  "Could not reorder attendee.": {
+    sv: "Det gick inte att ändra ordning på deltagaren.",
+    fi: "Osallistujan järjestystä ei voitu muuttaa.",
+  },
+  "Delete with invoice": {
+    sv: "Ta bort med faktura",
+    fi: "Poista laskun kanssa",
+  },
+  "Enter a field name.": {
+    sv: "Ange ett fältnamn.",
+    fi: "Anna kentän nimi.",
+  },
+  "Invalid avec pairing selection.": {
+    sv: "Ogiltigt val för avec-koppling.",
+    fi: "Virheellinen avec-parivalinta.",
+  },
+  "Invalid registration answers.": {
+    sv: "Ogiltiga anmälningssvar.",
+    fi: "Virheelliset ilmoittautumisvastaukset.",
+  },
+  Invoiced: {
+    sv: "Fakturerad",
+    fi: "Laskutettu",
+  },
+  "Move {name} down": {
+    sv: "Flytta {name} nedåt",
+    fi: "Siirrä kohdetta {name} alas",
+  },
+  "Move {name} up": {
+    sv: "Flytta {name} uppåt",
+    fi: "Siirrä kohdetta {name} ylös",
+  },
+  "None (primary attendee)": {
+    sv: "Ingen (huvuddeltagare)",
+    fi: "Ei mikään (pääosallistuja)",
+  },
+  "Swedish label is required.": {
+    sv: "Svensk etikett krävs.",
+    fi: "Ruotsinkielinen otsikko on pakollinen.",
+  },
+  "That field name is reserved by the registration form. Choose a different name.": {
+    sv: "Det fältnamnet är reserverat av anmälningsformuläret. Välj ett annat namn.",
+    fi: "Tämä kentän nimi on ilmoittautumislomakkeen varaama. Valitse toinen nimi.",
+  },
+  "The internal field name cannot be changed after attendees have registered.": {
+    sv: "Det interna fältnamnet kan inte ändras efter att deltagare har anmält sig.",
+    fi: "Sisäistä kentän nimeä ei voi muuttaa osallistujien ilmoittautumisen jälkeen.",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);
