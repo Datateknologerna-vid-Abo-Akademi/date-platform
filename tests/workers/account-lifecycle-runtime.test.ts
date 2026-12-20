@@ -302,4 +302,53 @@ describe("Account lifecycle runtime", () => {
     expect(afterUpgrade?.email).toBe("real-member@example.org");
     expect(afterUpgrade?.emailVerified).toBe(true);
   });
+
+  it("signs in migrated mixed-case and legacy Unicode/space usernames", async () => {
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    const auth = createAuth(testEnv);
+    const password = "mixed-case-password-123";
+    const passwordHash = await hashPassword(password);
+
+    for (const sample of [
+      {
+        id: "user_mixed_case_test",
+        email: "mixed-case@example.org",
+        username: "MixedCaseUser",
+      },
+      {
+        id: "user_unicode_space_test",
+        email: "unicode-space@example.org",
+        username: "Åke Test",
+      },
+    ]) {
+      await db.insert(user).values({
+        id: sample.id,
+        name: sample.username,
+        email: sample.email,
+        emailVerified: true,
+        username: sample.username,
+        displayUsername: sample.username,
+        twoFactorEnabled: false,
+        isActive: true,
+        isSuperuser: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db.insert(account).values({
+        id: `acct_${sample.id}`,
+        accountId: sample.id,
+        providerId: "credential",
+        userId: sample.id,
+        password: passwordHash,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const signIn = await auth.api.signInUsername({
+        body: { username: sample.username, password },
+      });
+      expect(signIn.user.id).toBe(sample.id);
+    }
+  });
 });
