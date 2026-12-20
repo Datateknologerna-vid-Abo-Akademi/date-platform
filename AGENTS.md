@@ -42,9 +42,13 @@ Guidance for AI coding agents building **DaTe Platform 3.0** (`date-platform`), 
 - **No `any` & No Floating Promises**: Biome enforces `noExplicitAny`. Every Promise must be `await`ed, `return`ed, or passed to `ctx.waitUntil(...)`.
 - **Style**: Do not use em dashes (`\u2014`) in source code, comments, UI copy, or documentation; use colons, commas, semicolons, parentheses, or hyphens instead.
 
-## Recurring Bug Prevention
+## Recurring Bug Prevention & Modularity
 
-Several failure classes have repeated in this codebase. The `date-platform-guardrails` project skill summarizes the traps and shared helpers; consult it when touching auth, storage, D1 writes, routes/caching, or query-heavy code. Prefer fixing the shared pattern or helper over adding another copy. The test suite also checks a few mechanical invariants (admin route remounts, raw HTML sinks, server-function guards, and schema/migration drift) so they do not silently regress.
+Several failure classes have repeated in this codebase. Consult the project skills under `.agents/skills/`:
+- `date-platform-guardrails`: recurring traps, shared security/D1/storage/cache helpers, and mechanical safety-net tests.
+- `date-platform-modularity`: file-size targets by file type, vertical-slice boundaries (`services/`, `admin/`, `jobs.ts`, `gdpr.ts`, per-app lexicons), and shared CRUD/permission/translation helpers to reuse instead of duplicating boilerplate.
+
+Prefer fixing or extending a shared pattern over adding another copy. The test suite enforces mechanical invariants (feature registry alignment, admin route remounts, raw HTML sinks, server-function guards, queue/GDPR delegation, translation parity, and schema/migration drift) so they do not silently regress.
 
 ## Common Commands
 
