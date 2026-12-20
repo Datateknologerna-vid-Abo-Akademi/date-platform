@@ -186,11 +186,12 @@ describe("Members, alumni, expenses, harassment, and feedback validation", () =>
         /listExpenseClaimsForReviewAdminPageFn[\s\S]*?requireAnyPermission\(env, getRequestHeaders\(\), \[\s*"expenses\.claim\.view",\s*"expenses\.claim\.change",\s*"expenses\.claim\.review",\s*"expenses\.claim\.sign",\s*\]\)/,
       );
 
-      for (const routePath of [
-        "src/routes/admin/expenses.index.tsx",
-        "src/routes/admin/expenses.$claimId.tsx",
-      ]) {
-        const src = readRepoFile(routePath);
+      const expensesListSource = [
+        readRepoFile("src/routes/admin/expenses.index.tsx"),
+        readRepoFile("src/features/expenses/admin/ExpenseListStepPanel.tsx"),
+      ].join("\n");
+      const expensesDetailSource = readRepoFile("src/routes/admin/expenses.$claimId.tsx");
+      for (const src of [expensesListSource, expensesDetailSource]) {
         expect(src).toContain('canMarkPaid: permissions.has("expenses.claim.sign")');
         expect(src).toContain('"no_active_signature"');
       }

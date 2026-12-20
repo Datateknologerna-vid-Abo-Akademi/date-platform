@@ -12,6 +12,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { minutesToTimeValue } from "@/features/booking/BookingRoomFields";
@@ -31,13 +32,8 @@ export const Route = createFileRoute("/admin/booking/")({
     const out: BookingRoomsSearch = {};
     if (typeof search.q === "string" && search.q.trim()) out.q = search.q.trim();
     if (search.active === "active" || search.active === "inactive") out.active = search.active;
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -73,12 +69,14 @@ function AdminBookingRoomsPage() {
   const bookingAccess = bookingRouteApi.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
   const [copiedRoomId, setCopiedRoomId] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<BookingRoomsSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   async function copyRoomCode(roomId: string, code: string) {
     try {
@@ -101,29 +99,6 @@ function AdminBookingRoomsPage() {
   }
 
   const { directory, canViewClosures, canAddRoom } = data;
-
-  function updateSearch(patch: Partial<BookingRoomsSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: BookingRoomsSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.active) delete next.active;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
 
   const activeFilters = [
     ...(search.q

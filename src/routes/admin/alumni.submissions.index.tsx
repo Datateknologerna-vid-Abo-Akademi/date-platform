@@ -1,6 +1,5 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, GraduationCap, Search } from "lucide-react";
-import * as React from "react";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminClearFiltersButton,
@@ -12,6 +11,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { AlumniSectionNav } from "@/features/alumni/AlumniSectionNav";
@@ -30,13 +30,8 @@ export const Route = createFileRoute("/admin/alumni/submissions/")({
     const out: SubmissionsSearch = {};
     if (typeof search.q === "string" && search.q.trim()) out.q = search.q.trim();
     if (search.sync === "pending" || search.sync === "synced") out.sync = search.sync;
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -63,11 +58,13 @@ function AdminAlumniSubmissionsPage() {
   const access = alumniRouteApi.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<SubmissionsSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   if (!data) {
     return (
@@ -80,29 +77,6 @@ function AdminAlumniSubmissionsPage() {
   }
 
   const { directory } = data;
-
-  function updateSearch(patch: Partial<SubmissionsSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: SubmissionsSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.sync) delete next.sync;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
 
   const activeFilters = [
     ...(search.q

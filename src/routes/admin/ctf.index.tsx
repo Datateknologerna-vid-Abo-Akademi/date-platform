@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, Flag, Pencil, Plus, Search } from "lucide-react";
-import * as React from "react";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   ADMIN_COUNT_LINK_CLASS,
@@ -12,6 +11,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -39,13 +39,8 @@ export const Route = createFileRoute("/admin/ctf/")({
     ) {
       out.status = search.status;
     }
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -88,11 +83,13 @@ function AdminCtfListPage() {
   const loaderData = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<CtfListSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   if (!loaderData) {
     return (
@@ -107,24 +104,6 @@ function AdminCtfListPage() {
   const { directory, canAddEvent, nowMs } = loaderData;
   const filtered = search.q !== undefined || search.status !== undefined;
   const status = search.status ?? "all";
-
-  function updateSearch(patch: Partial<CtfListSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: CtfListSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.status) delete next.status;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
 
   const activeFilters = [
     ...(search.q
@@ -223,10 +202,7 @@ function AdminCtfListPage() {
           </label>
         }
         activeFilters={activeFilters}
-        onClearFilters={() => {
-          setQueryInput("");
-          void navigate({ search: () => ({}) });
-        }}
+        onClearFilters={clearFilters}
       />
 
       <section className="admin-section overflow-hidden">
@@ -254,15 +230,7 @@ function AdminCtfListPage() {
             }
             action={
               filtered ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setQueryInput("");
-                    void navigate({ search: () => ({}) });
-                  }}
-                >
+                <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
                   Clear filters
                 </Button>
               ) : canAddEvent ? (

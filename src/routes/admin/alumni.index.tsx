@@ -11,6 +11,7 @@ import {
   AdminSearchButton,
   AdminSection,
 } from "@/components/admin/admin-ui";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -29,13 +30,8 @@ export const Route = createFileRoute("/admin/alumni/")({
   validateSearch: (search: Record<string, unknown>): RecipientsSearch => {
     const out: RecipientsSearch = {};
     if (typeof search.q === "string" && search.q.trim()) out.q = search.q.trim();
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({ query: search.q, page: search.page ?? 1 }),
@@ -60,7 +56,6 @@ function AdminAlumniRecipientsPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
   const [adding, setAdding] = React.useState(false);
   const [email, setEmail] = React.useState("");
   const [notice, setNotice] = React.useState<{
@@ -68,10 +63,18 @@ function AdminAlumniRecipientsPage() {
     message: string;
   } | null>(null);
   const [busy, setBusy] = React.useState(false);
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const {
+    queryInput,
+    setQueryInput,
+    updateSearch,
+    submitSearch,
+    clearFilters: clearSearch,
+  } = useAdminListSearch<RecipientsSearch>({
+    search,
+    setSearch: (updater) => {
+      void navigate({ search: updater });
+    },
+  });
 
   if (!data) {
     return (
@@ -84,28 +87,6 @@ function AdminAlumniRecipientsPage() {
   }
 
   const { directory, canAddRecipient, canDeleteRecipient } = data;
-
-  function updateSearch(patch: Partial<RecipientsSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: RecipientsSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearSearch() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
 
   async function add(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

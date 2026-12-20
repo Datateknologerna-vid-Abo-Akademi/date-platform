@@ -82,10 +82,14 @@ describe("superuser CLI management and web UI restriction", () => {
         .filter((file) => file.endsWith(".ts"))
         .map((file) => fs.readFileSync(path.join(membersServicesDir, file), "utf8")),
     ].join("\n");
-    const memberRoute = fs.readFileSync(
-      path.join(root, "src/routes/admin/members.$memberId.tsx"),
-      "utf8",
-    );
+    const membersAdminDir = path.join(root, "src/features/members/admin");
+    const memberRoute = [
+      fs.readFileSync(path.join(root, "src/routes/admin/members.$memberId.tsx"), "utf8"),
+      ...fs
+        .readdirSync(membersAdminDir)
+        .filter((file) => file.endsWith(".tsx"))
+        .map((file) => fs.readFileSync(path.join(membersAdminDir, file), "utf8")),
+    ].join("\n");
 
     const updateFnMatch = serverFns.match(/export const updateAdminMemberFn[\s\S]*?^export const/m);
     expect(updateFnMatch?.[0]).not.toMatch(/isSuperuser:\s*z\.boolean/);
