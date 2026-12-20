@@ -1,0 +1,107 @@
+import type { AssociationConfig } from "@associations/schema";
+import type { CSSProperties } from "react";
+
+export function buildAssociationCssVarStyle(association: AssociationConfig): CSSProperties {
+  const { palette, typography } = association;
+  const canvasBg = palette.canvasBg ?? palette.primary;
+  const canvasFg = palette.canvasForeground ?? palette.primaryForeground;
+  const buttonBg =
+    palette.buttonBg ?? (palette.isLightCanvas ? palette.primaryLight : palette.primary);
+  const buttonFg = palette.buttonFg ?? "#ffffff";
+  const surfaceFg = palette.surfaceForeground ?? "#09090b";
+  const surfaceMutedFg = palette.surfaceMutedForeground ?? "#606060";
+  const surfaceBorder = palette.surfaceBorder ?? "#e4e4e7";
+  const cardBg = palette.cardBg ?? palette.surface;
+  const cardFg = palette.cardForeground ?? surfaceFg;
+  const inputBg = palette.inputBg ?? (palette.isDarkSurface ? palette.primary : "#ffffff");
+  const surfaceLink = palette.surfaceLink ?? palette.link;
+  const surfaceLinkHover = palette.surfaceLinkHover ?? palette.linkHover;
+  const canvasMuted = palette.isLightCanvas
+    ? "rgba(17, 17, 17, 0.72)"
+    : "rgba(255, 255, 255, 0.78)";
+  const canvasLink = palette.isLightCanvas
+    ? palette.link
+    : palette.isDarkSurface
+      ? surfaceLink
+      : "#ffffff";
+  const focusRing = palette.isDarkSurface ? palette.accent : palette.link;
+  return {
+    "--assoc-primary": palette.primary,
+    "--assoc-primary-light": palette.primaryLight,
+    "--assoc-primary-mid": palette.primaryMid ?? palette.primaryLight,
+    "--assoc-primary-lighter": palette.primaryLighter ?? palette.primaryLight,
+    "--assoc-primary-transparent": palette.primaryTransparent ?? palette.primary,
+    "--assoc-primary-transparenter": palette.primaryTransparenter ?? palette.primary,
+    "--assoc-primary-foreground": palette.primaryForeground,
+    "--assoc-button-bg": buttonBg,
+    "--assoc-button-fg": buttonFg,
+    "--assoc-canvas-bg": canvasBg,
+    "--assoc-canvas-foreground": canvasFg,
+    "--assoc-canvas-muted": canvasMuted,
+    "--assoc-canvas-link": canvasLink,
+    "--assoc-focus-ring": focusRing,
+    "--assoc-accent": palette.accent,
+    "--assoc-accent-foreground": palette.accentForeground,
+    "--assoc-light-link": palette.link,
+    "--assoc-light-link-hover": palette.linkHover,
+    "--assoc-link": surfaceLink,
+    "--assoc-link-hover": surfaceLinkHover,
+    "--assoc-surface": palette.surface,
+    "--assoc-surface-fg": surfaceFg,
+    "--assoc-surface-muted": palette.surfaceMuted,
+    "--assoc-surface-muted-fg": surfaceMutedFg,
+    "--assoc-surface-border": surfaceBorder,
+    "--assoc-card": cardBg,
+    "--assoc-card-fg": cardFg,
+    "--assoc-input-bg": inputBg,
+    "--assoc-news-gradient-from": palette.newsGradientFrom ?? palette.surfaceMuted,
+    "--assoc-news-gradient-to": palette.newsGradientTo ?? palette.surface,
+    "--assoc-event-card-border": palette.eventCardBorder ?? palette.link,
+    "--assoc-event-card-link": palette.eventCardLink ?? palette.link,
+    "--assoc-event-card-link-hover": palette.eventCardLinkHover ?? palette.linkHover,
+    "--assoc-admin-accent": palette.adminAccent ?? "#f2c65c",
+    "--assoc-admin-accent-hover": palette.adminAccentHover ?? "#e5b94e",
+    "--assoc-admin-accent-fg": palette.adminAccentForeground ?? "#1c1917",
+    "--assoc-body-font": typography.bodyFont,
+    "--assoc-heading-font": typography.headingFont,
+    "--assoc-hero-font": typography.heroDisplayFont,
+  } as CSSProperties;
+}
+
+export const headerActionClass =
+  "inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-sm text-inherit transition-colors hover:bg-current/15 focus-visible:outline-2 focus-visible:outline-offset-[-2px]";
+
+export const topLevelNavLinkClass =
+  "inline-flex min-h-10 w-full cursor-pointer items-center justify-between gap-1 rounded-md px-2.5 text-sm text-inherit transition-colors hover:bg-current/15 focus-visible:outline-2 focus-visible:outline-offset-[-2px] lg:w-auto lg:justify-center lg:whitespace-nowrap lg:px-2 aria-[current=page]:underline aria-[current=page]:underline-offset-4";
+
+export const dropdownNavLinkClass =
+  "flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-1.5 text-start text-sm text-inherit transition-colors hover:bg-current/15 focus-visible:outline-2 focus-visible:outline-offset-[-2px] aria-[current=page]:font-semibold aria-[current=page]:underline aria-[current=page]:underline-offset-4";
+
+export const navigationLabels = {
+  sv: {
+    navigation: "Huvudmeny",
+    menu: "Meny",
+    close: "Stäng menyn",
+    showGroup: "Visa undermeny för",
+  },
+  en: {
+    navigation: "Main navigation",
+    menu: "Menu",
+    close: "Close menu",
+    showGroup: "Show submenu for",
+  },
+  fi: {
+    navigation: "Päävalikko",
+    menu: "Valikko",
+    close: "Sulje valikko",
+    showGroup: "Näytä alivalikko kohteelle",
+  },
+};
+
+export function isDesktopViewport(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches;
+}
+
+export function isExternalHttpHref(href: string): boolean {
+  return /^https?:\/\//i.test(href);
+}

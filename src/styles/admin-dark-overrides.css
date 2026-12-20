@@ -1,0 +1,73 @@
+/* Admin dark-mode overrides for form controls, rich content, and CKEditor. */
+.admin-shell[data-theme="dark"]
+  input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not(
+    [type="file"]
+  ),
+.admin-shell[data-theme="dark"] textarea,
+.admin-shell[data-theme="dark"] select {
+  border-color: #4a443f;
+  background-color: #24211f;
+  color: #f5f5f4;
+  color-scheme: dark;
+}
+
+.admin-shell[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"])::placeholder,
+.admin-shell[data-theme="dark"] textarea::placeholder {
+  color: #a8a29e;
+}
+
+.admin-shell[data-theme="dark"] select option {
+  background-color: #24211f;
+  color: #f5f5f4;
+}
+
+.admin-shell[data-theme="dark"] .ckeditor-field .ck-content {
+  color: #e7e5e4;
+}
+
+.admin-shell[data-theme="dark"] .rich-content {
+  color: #e7e5e4;
+}
+
+.admin-shell[data-theme="dark"] .rich-content a {
+  color: color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 68%, white);
+}
+
+.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-toolbar,
+html[data-admin-theme="dark"] .ck-body-wrapper {
+  --ck-color-base-background: #24211f;
+  --ck-color-base-border: #3a3531;
+  --ck-color-base-text: #f5f5f4;
+  --ck-color-base-foreground: #24211f;
+  --ck-color-text: #f5f5f4;
+  --ck-color-dropdown-panel-background: #24211f;
+  --ck-color-dropdown-panel-border: #3a3531;
+  --ck-color-list-background: #24211f;
+  --ck-color-list-button-hover-background: #3a3531;
+  --ck-color-list-button-on-background: #3f3a35;
+  --ck-color-list-button-on-text: color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 68%, white);
+  --ck-color-input-background: #1a1918;
+  --ck-color-input-border: #4a443f;
+  --ck-color-input-text: #f5f5f4;
+  --ck-button-default-text-color: #f5f5f4;
+  --ck-button-default-hover-text-color: #ffffff;
+  --ck-color-button-default-background: transparent;
+  --ck-color-button-default-hover-background: #3a3531;
+  --ck-color-button-default-active-background: #3a3531;
+  --ck-color-button-on-background: #3f3a35;
+  --ck-color-button-on-color: color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 68%, white);
+  --ck-color-button-on-hover-background: #4a443f;
+  --ck-color-base-focus: var(--assoc-admin-accent, #f2c65c);
+}
+
+.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-toolbar,
+.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-toolbar .ck-button,
+.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-toolbar .ck-button__label,
+.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-toolbar .ck-button__icon {
+  color: #f5f5f4;
+}
+
+.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-editor__editable_inline {
+  background: #1a1918;
+  color: #f5f5f4;
+}

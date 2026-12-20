@@ -1,0 +1,107 @@
+/* Modular homepage carousels and Instagram conveyor */
+@keyframes home-marquee-x {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes home-marquee-y {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+.home-ig-conveyor {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.home-ig-conveyor__track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: 0.625rem;
+  animation: home-marquee-x var(--home-ig-duration, 36s) linear infinite;
+  will-change: transform;
+}
+
+.home-ig-conveyor:hover .home-ig-conveyor__track,
+.home-ig-conveyor:focus-within .home-ig-conveyor__track {
+  animation-play-state: paused;
+}
+
+.home-partner-carousel-y {
+  position: relative;
+  overflow: hidden;
+  height: var(--home-partner-y-height, 19rem);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+.home-partner-carousel-y__track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  animation: home-marquee-y var(--home-partner-duration, 24s) linear infinite;
+  will-change: transform;
+}
+
+.home-partner-carousel-y:hover .home-partner-carousel-y__track,
+.home-partner-carousel-y:focus-within .home-partner-carousel-y__track {
+  animation-play-state: paused;
+}
+
+.home-partner-carousel-x {
+  position: relative;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+}
+
+.home-partner-carousel-x__track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: 1.25rem;
+  animation: home-marquee-x var(--home-partner-duration, 28s) linear infinite;
+  will-change: transform;
+}
+
+.home-partner-carousel-x:hover .home-partner-carousel-x__track,
+.home-partner-carousel-x:focus-within .home-partner-carousel-x__track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-ig-conveyor {
+    overflow-x: auto;
+  }
+
+  .home-ig-conveyor__track,
+  .home-partner-carousel-y__track,
+  .home-partner-carousel-x__track {
+    animation: none;
+  }
+
+  .home-ig-conveyor__duplicate,
+  .home-partner-carousel__duplicate {
+    display: none;
+  }
+
+  .home-partner-carousel-y {
+    height: auto;
+    max-height: 22rem;
+    overflow-y: auto;
+    mask-image: none;
+  }
+
+  .home-partner-carousel-x {
+    overflow-x: auto;
+    mask-image: none;
+  }
+}

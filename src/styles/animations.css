@@ -1,0 +1,429 @@
+/* Association Hero Animations */
+@keyframes assocFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes assocAlbinDraw {
+  0% {
+    opacity: 0;
+    fill: none;
+    stroke-dashoffset: 25000;
+  }
+  40% {
+    opacity: 1;
+    fill: none;
+    stroke-dashoffset: 15000;
+  }
+  80% {
+    fill: rgba(255, 255, 255, 0);
+  }
+  100% {
+    opacity: 1;
+    fill: rgba(255, 255, 255, 1);
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes assocCrestDraw {
+  0% {
+    opacity: 0;
+    fill: none;
+    stroke-dashoffset: 25000;
+  }
+  40% {
+    opacity: 1;
+    fill: none;
+    stroke-dashoffset: 24500;
+  }
+  80% {
+    fill: rgba(255, 255, 255, 0);
+    stroke-dashoffset: 23250;
+  }
+  100% {
+    opacity: 1;
+    fill: rgba(255, 255, 255, 1);
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes impulsPathDraw {
+  0% {
+    opacity: 0;
+    fill-opacity: 0;
+    stroke-dashoffset: 1;
+  }
+  12% {
+    opacity: 1;
+    fill-opacity: 0;
+  }
+  65% {
+    opacity: 1;
+    fill-opacity: 0;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    opacity: 1;
+    fill-opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes impulsHeroTitle {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+    filter: blur(4px);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes sfLogoSettle {
+  0% {
+    transform: scale(0.97);
+  }
+  72% {
+    transform: scale(0.97);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes sfHeroTitle {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+    letter-spacing: 0.16em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.04em;
+  }
+}
+
+@keyframes sfHeroSubtitle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hfLogoSettle {
+  0% {
+    transform: scale(0.972);
+  }
+  80% {
+    transform: scale(0.972);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes hfHeroTitle {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hfHeroSubtitle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* DaTe Albin SVG trace */
+.hero-svg-date svg {
+  width: 100%;
+  height: auto;
+}
+.hero-svg-date path {
+  stroke: #ffffff;
+  fill: #ffffff;
+}
+
+/* Run the long stroke draw only on desktop-like pointers. Mobile browsers can
+   pause or throttle the offscreen animation and leave the logo partially drawn. */
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (
+    prefers-reduced-motion: no-preference
+  ) {
+  .hero-svg-date path {
+    stroke-dasharray: 25000;
+    animation: assocAlbinDraw 3s cubic-bezier(0, 0.18, 0.64, 1) forwards;
+  }
+}
+
+/* KK & Biocum SVG trace */
+.hero-svg-crest svg {
+  width: 100%;
+  height: 100%;
+}
+.hero-svg-crest path {
+  stroke: #ffffff;
+  fill: #ffffff;
+  fill-rule: evenodd;
+  stroke-dasharray: 25000;
+  animation: assocCrestDraw 3.5s cubic-bezier(0, 0.18, 0.5, 1) forwards;
+}
+
+/* Pulterit SVG trace + warm radial glow */
+.hero-pulterit-bg {
+  background: linear-gradient(180deg, #d0d0ce 0%, #c8c8c5 100%);
+}
+.hero-pulterit-bg::before {
+  content: "";
+  position: absolute;
+  inset: -20% -14%;
+  background: radial-gradient(
+    circle at center,
+    rgba(68, 68, 68, 0.24) 0%,
+    rgba(96, 96, 96, 0.12) 26%,
+    rgba(120, 120, 120, 0.05) 50%,
+    rgba(120, 120, 120, 0) 78%
+  );
+  pointer-events: none;
+}
+.hero-svg-pulterit svg {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.16));
+}
+.hero-svg-pulterit .drawing-path {
+  stroke: rgba(255, 255, 255, 0.94);
+  fill: #ffffff;
+  fill-rule: evenodd;
+  stroke-dasharray: 25000;
+  animation: assocCrestDraw 3.5s cubic-bezier(0, 0.18, 0.5, 1) forwards;
+}
+
+/* Impuls gradient hero + normalized path draw */
+.hero-impuls-bg {
+  background: linear-gradient(180deg, #263246 0%, #00102e 100%);
+}
+.hero-svg-impuls svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.22));
+}
+.hero-svg-impuls path {
+  stroke: #ffffff;
+  stroke-width: 0.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: #ffffff;
+  fill-opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: impulsPathDraw 4.2s linear forwards;
+}
+
+/* SF hero SVG controlled by React Web Animations hook */
+.hero-svg-sf svg {
+  width: 100%;
+  height: 100%;
+  transform-origin: center;
+  animation: sfLogoSettle 2.2s both cubic-bezier(0.18, 0.84, 0.32, 1);
+}
+.hero-svg-sf path {
+  stroke: #ffffff;
+  fill: #ffffff;
+  stroke-width: 1.5;
+}
+.hero-svg-sf svg:not(.is-ready) path {
+  opacity: 0;
+  fill-opacity: 0;
+  stroke-opacity: 0;
+}
+
+/* HF hero SVG controlled by React Web Animations hook */
+.hero-svg-hf svg {
+  width: 100%;
+  height: 100%;
+  color: #ffffff;
+  transform-origin: center;
+  animation: hfLogoSettle calc(6.4s * var(--hf-logo-pace, 0.7)) both
+    cubic-bezier(0.18, 0.84, 0.32, 1);
+}
+.hero-svg-hf svg.is-animating path {
+  opacity: 0;
+}
+
+/* Hero text entrance timings */
+.hero-title-fade {
+  animation: assocFadeIn 2.4s ease-out both;
+}
+.hero-subtitle-fade {
+  animation: assocFadeIn 3.4s ease-in both;
+}
+.hero-title-impuls {
+  font-family: var(--assoc-hero-font);
+  animation: impulsHeroTitle 1.2s 1.4s both cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.hero-title-sf {
+  animation: sfHeroTitle 1.3s 0.9s both cubic-bezier(0.18, 0.84, 0.32, 1);
+}
+.hero-subtitle-sf {
+  animation: sfHeroSubtitle 0.8s ease-out 2s both;
+}
+.hero-title-hf {
+  font-family: var(--assoc-hero-font);
+  animation: hfHeroTitle calc(1.5s * var(--hf-logo-pace, 0.7)) calc(0.8s * var(--hf-logo-pace, 0.7))
+    both cubic-bezier(0.18, 0.84, 0.32, 1);
+}
+.hero-subtitle-hf {
+  font-family: var(--assoc-hero-font);
+  animation: hfHeroSubtitle calc(1s * var(--hf-logo-pace, 0.7)) ease-out
+    calc(2s * var(--hf-logo-pace, 0.7)) both;
+}
+
+/* Signature page animations: Lucia snow/wobble, Medlemspass spin, Tomtejakt glow, Wappmiddag balloons */
+@keyframes luciaSnowFall {
+  0% {
+    top: -10%;
+  }
+  100% {
+    top: 105%;
+  }
+}
+
+@keyframes luciaSnowShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(64px);
+  }
+}
+
+@keyframes luciaWobble {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-5deg);
+  }
+}
+
+@keyframes certInfiniteSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tomteTreeGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px #006c33);
+  }
+  50% {
+    filter: drop-shadow(0 0 14px #00c05a);
+  }
+}
+
+@keyframes wappBalloonFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-16px) rotate(3deg);
+  }
+}
+
+.lucia-snowflake {
+  position: fixed;
+  top: -10%;
+  z-index: 40;
+  color: #ffffff;
+  font-size: 2.25rem;
+  font-family: Arial, sans-serif;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
+  user-select: none;
+  animation-name: luciaSnowFall, luciaSnowShake;
+  animation-duration: 10s, 3.2s;
+  animation-timing-function: linear, ease-in-out;
+  animation-iteration-count: infinite, infinite;
+}
+
+.lucia-wobble {
+  animation: luciaWobble 4s linear infinite;
+}
+
+.cert-spin {
+  animation: certInfiniteSpin 4s linear infinite;
+}
+
+.tomte-tree-glow {
+  animation: tomteTreeGlow 3s ease-in-out infinite;
+}
+
+.wapp-balloon {
+  animation: wappBalloonFloat 4.5s ease-in-out infinite;
+}
+
+.wapp-balloon-alt {
+  animation: wappBalloonFloat 5.2s ease-in-out 1.2s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-svg-date path,
+  .hero-svg-crest path,
+  .hero-svg-pulterit .drawing-path,
+  .hero-svg-impuls path,
+  .hero-svg-sf svg,
+  .hero-svg-hf svg,
+  .hero-title-fade,
+  .hero-subtitle-fade,
+  .hero-title-impuls,
+  .hero-title-sf,
+  .hero-subtitle-sf,
+  .hero-title-hf,
+  .hero-subtitle-hf,
+  .lucia-snowflake,
+  .lucia-wobble,
+  .cert-spin,
+  .tomte-tree-glow,
+  .wapp-balloon,
+  .wapp-balloon-alt {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    fill-opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
