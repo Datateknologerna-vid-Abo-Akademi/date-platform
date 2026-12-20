@@ -7,6 +7,12 @@ import { APP_FI, APP_SV } from "./lexicon";
 export { COMMON_FI, COMMON_SV } from "./copy/common";
 export { type AdminPageGuide, getAdminPageGuide, PAGE_GUIDES } from "./copy/guides";
 export {
+  type AdminPhrasePair,
+  type AdminPhraseTable,
+  defineAdminPhrases,
+  splitAdminPhrases,
+} from "./copy/phrases";
+export {
   ADMIN_COPY_BY_LOCALE,
   type AdminCopy,
   adminCancelLabel,
