@@ -211,6 +211,7 @@ function RootDocument() {
     association,
     languageFeaturesEnabled,
     currentUser,
+    adminPermissions,
     navItems,
     albinsAngelsHref,
     loadedForAdmin,
@@ -305,6 +306,7 @@ function RootDocument() {
             association={association}
             languageFeaturesEnabled={languageFeaturesEnabled}
             currentUser={currentUser}
+            adminPermissions={adminPermissions}
             navItems={navItems}
           />
         ) : null}

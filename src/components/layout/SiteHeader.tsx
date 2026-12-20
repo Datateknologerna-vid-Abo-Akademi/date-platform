@@ -1,13 +1,15 @@
 import type { AssociationConfig } from "@associations/schema";
-import { Link, useLocation, useRouter } from "@tanstack/react-router";
-import { LogIn, LogOut, Menu, Shield, User as UserIcon, X } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useRouter, useRouterState } from "@tanstack/react-router";
+import { LogIn, LogOut, Menu, Pencil, Shield, User as UserIcon, X } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { clearAdminAccessCache } from "@/features/admin/access-cache";
+import { resolvePublicPageAdminTarget } from "@/features/admin/public-admin-link";
 import { buildNavigationTree, type NavItemLike } from "@/features/pages/validation";
 import { m } from "@/paraglide/messages";
 import { authClient } from "@/platform/auth/client";
 import type { SessionActorSummary } from "@/platform/auth/session";
 import { getActiveLocale, getAvailableLocales } from "@/platform/i18n";
+import type { PermissionKey } from "@/platform/permissions";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { MobileDrawer } from "./MobileDrawer";
 import { TopLevelNavigationItem } from "./NavigationMenu";
@@ -17,17 +19,41 @@ export function SiteHeader({
   association,
   languageFeaturesEnabled,
   currentUser,
+  adminPermissions = [],
   navItems = [],
 }: {
   association: AssociationConfig;
   languageFeaturesEnabled: boolean;
   currentUser: SessionActorSummary | null;
+  adminPermissions?: readonly PermissionKey[];
   navItems?: NavItemLike[];
 }) {
   const availableLocales = getAvailableLocales(association, languageFeaturesEnabled);
   const currentLocale = getActiveLocale();
   const router = useRouter();
   const currentHref = useLocation({ select: (location) => location.href });
+  const currentPathname = useLocation({ select: (location) => location.pathname });
+  const routeMatches = useRouterState({ select: (state) => state.matches });
+  const pageAdminTarget = useMemo(
+    () =>
+      currentUser?.isStaff
+        ? resolvePublicPageAdminTarget({
+            matches: routeMatches,
+            pathname: currentPathname,
+            permissions: adminPermissions,
+            association,
+            locale: currentLocale,
+          })
+        : null,
+    [
+      currentUser?.isStaff,
+      routeMatches,
+      currentPathname,
+      adminPermissions,
+      association,
+      currentLocale,
+    ],
+  );
   const navigation = buildNavigationTree(navItems);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -217,6 +243,20 @@ export function SiteHeader({
                     {currentUser.name}
                   </span>
                 </Link>
+                {pageAdminTarget ? (
+                  <Link
+                    to={pageAdminTarget.to}
+                    title={pageAdminTarget.title}
+                    aria-label={pageAdminTarget.label}
+                    data-testid="navbar-page-admin-link"
+                    className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-current/25 bg-current/10 px-1.5 text-xs font-medium text-inherit transition-colors hover:bg-current/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:px-2"
+                  >
+                    <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span className="hidden xl:inline xl:max-w-36 xl:truncate">
+                      {pageAdminTarget.label}
+                    </span>
+                  </Link>
+                ) : null}
                 {currentUser.isStaff ? (
                   <Link to="/admin" title={m.nav_admin()} className={headerActionClass}>
                     <Shield aria-hidden="true" className="size-4" />

@@ -32,7 +32,12 @@ import {
 import { assertFeatureEnabled, getPublicFeatureForPath } from "@/platform/features";
 import { resolveAssociationLocale, SITE_LOCALE_COOKIE } from "@/platform/i18n";
 import { loadAssociationLunchMenu } from "@/platform/lunch";
-import { hasPermission } from "@/platform/permissions";
+import {
+  ALL_PERMISSION_KEYS,
+  getAdminAccessStatus,
+  hasPermission,
+  type PermissionKey,
+} from "@/platform/permissions";
 import { readCookieValue } from "@/platform/security/cookies";
 import { isValidBackgroundImageKey } from "@/platform/security/css-url";
 import { verifyTurnstile } from "@/platform/security/turnstile";
@@ -122,10 +127,17 @@ export const getPublicSiteContextFn = createServerFn({ method: "GET" })
       tags: [PUBLIC_CACHE_TAGS.navigation, PUBLIC_CACHE_TAGS.news],
     });
     const publicFeature = data?.pathname ? getPublicFeatureForPath(data.pathname) : null;
+    const adminPermissions: PermissionKey[] =
+      current && getAdminAccessStatus(current.actor) === "authorized"
+        ? current.actor.isSuperuser
+          ? [...ALL_PERMISSION_KEYS]
+          : [...(current.actor.permissions ?? [])]
+        : [];
     return {
       association,
       languageFeaturesEnabled: isLanguageFeaturesEnabled(env),
       currentUser: current?.summary ?? null,
+      adminPermissions,
       navItems,
       albinsAngelsHref,
       publicFeatureDisabled: Boolean(publicFeature && !association.features[publicFeature]),
