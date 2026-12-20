@@ -11,7 +11,7 @@ Keep changes focused and easy to review.
 
 ## Architecture and Workers constraints
 
-Before editing auth, D1 queries, storage, caching, or routes, read [`AGENTS.md`](./AGENTS.md) and the relevant contract in [`specs/`](./specs/parity-status.md).
+Before editing auth, D1 queries, storage, caching, or routes, read [`AGENTS.md`](./AGENTS.md) and the relevant contract in [`specs/`](./specs/parity-status.md). When building a new vertical feature slice and hooking it into the admin workbench, follow [`specs/adding-a-feature.md`](./specs/adding-a-feature.md).
 
 Association-specific behavior belongs in typed configuration under `associations/` rather than hardcoded `association.id === "..."` branches across feature components.
 
