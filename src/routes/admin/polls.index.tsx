@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, ListChecks, Plus, Search } from "lucide-react";
-import * as React from "react";
 import {
   ADMIN_COUNT_LINK_CLASS,
   AdminClearFiltersButton,
@@ -12,6 +11,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listPollsAdminPageFn } from "@/features/polls/server-fns";
@@ -54,13 +54,8 @@ export const Route = createFileRoute("/admin/polls/")({
     ) {
       out.restriction = search.restriction as PollListSearch["restriction"];
     }
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -86,11 +81,13 @@ function AdminPollsListPage() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<PollListSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   if (!data) {
     return (
@@ -102,30 +99,6 @@ function AdminPollsListPage() {
 
   const { directory, canAdd, nowMs } = data;
   const now = new Date(nowMs);
-
-  function updateSearch(patch: Partial<PollListSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: PollListSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.status) delete next.status;
-        if (!next.restriction) delete next.restriction;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
 
   const activeFilters = [
     ...(search.q

@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Search, Sparkles } from "lucide-react";
-import * as React from "react";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminClearFiltersButton,
@@ -13,6 +12,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listLuciaCandidatesAdminPageFn } from "@/features/lucia/server-fns";
@@ -39,13 +39,8 @@ export const Route = createFileRoute("/admin/lucia/")({
     ) {
       out.status = search.status;
     }
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -75,34 +70,13 @@ function AdminLuciaPage() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
-
-  function updateSearch(patch: Partial<LuciaSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: LuciaSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.status) delete next.status;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<LuciaSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
       },
     });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
 
   const header = (
     <AdminPageHeader

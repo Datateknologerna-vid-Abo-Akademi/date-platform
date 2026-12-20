@@ -10,6 +10,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -144,12 +145,7 @@ function LuciaCandidateDetailView({
     published: candidate.publishedAt !== null,
     publishedAt: candidate.publishedAt ? toAdminDateTimeInput(candidate.publishedAt) : "",
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, clearMessages, run } = useAdminFormAction();
 
   const status = luciaCandidateStatus(candidate.publishedAt, nowMs);
   const statusTone =
@@ -164,8 +160,7 @@ function LuciaCandidateDetailView({
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
+    clearMessages();
     let publishedAtIso: string | null | undefined;
     if (draft.publishedAt.trim()) {
       const converted = parseHelsinkiDateTime(draft.publishedAt);
@@ -177,55 +172,52 @@ function LuciaCandidateDetailView({
     } else if (!draft.published) {
       publishedAtIso = null;
     }
-    setBusy(true);
-    try {
-      const res = await saveLuciaCandidateFn({
-        data: {
-          id: candidate.id,
-          slug: draft.slug,
-          title: draft.title,
-          content: draft.content,
-          imgUrl: draft.imgUrl,
-          pollUrl: draft.pollUrl,
-          published: publishedAtIso !== undefined ? publishedAtIso !== null : draft.published,
-          ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
-        },
-      });
-      if (!res.ok) {
-        setError(
-          res.code === "duplicate_slug"
-            ? "A Lucia candidate with that slug already exists."
-            : res.code === "reserved_slug"
-              ? 'Slug "candidates" is reserved.'
-              : "Candidate not found.",
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Lucia candidate saved." });
-    } catch {
-      setError("Could not save candidate. Check slug and title.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const res = await saveLuciaCandidateFn({
+          data: {
+            id: candidate.id,
+            slug: draft.slug,
+            title: draft.title,
+            content: draft.content,
+            imgUrl: draft.imgUrl,
+            pollUrl: draft.pollUrl,
+            published: publishedAtIso !== undefined ? publishedAtIso !== null : draft.published,
+            ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
+          },
+        });
+        if (!res.ok) {
+          setError(
+            res.code === "duplicate_slug"
+              ? "A Lucia candidate with that slug already exists."
+              : res.code === "reserved_slug"
+                ? 'Slug "candidates" is reserved.'
+                : "Candidate not found.",
+          );
+          return false;
+        }
+        await router.invalidate();
+        return true;
+      },
+      {
+        successMessage: (saved) => (saved ? "Lucia candidate saved." : null),
+        errorMessage: "Could not save candidate. Check slug and title.",
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const result = await deleteLuciaCandidateFn({ data: { id: candidate.id } });
-      if (!result.ok) {
-        setError("Candidate not found.");
-        return;
-      }
-      await navigate({ to: "/admin/lucia" });
-    } catch {
-      setError("Could not delete the candidate.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await deleteLuciaCandidateFn({ data: { id: candidate.id } });
+        if (!result.ok) {
+          setError("Candidate not found.");
+          return;
+        }
+        await navigate({ to: "/admin/lucia" });
+      },
+      { errorMessage: "Could not delete the candidate." },
+    );
   }
 
   return (

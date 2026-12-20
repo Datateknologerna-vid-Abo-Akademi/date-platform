@@ -9,6 +9,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { toSafeLinkHref } from "@/components/home/PartnerCarousel";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -93,12 +94,15 @@ function SponsorDetailView({ data }: { data: BannerDetailData }) {
     sortOrder: String(banner.sortOrder),
     isActive: banner.isActive,
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    clearMessages,
+    run,
+  } = useAdminFormAction();
 
   function patchDraft(patch: Partial<AdBannerDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -107,51 +111,53 @@ function SponsorDetailView({ data }: { data: BannerDetailData }) {
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
+    clearMessages();
     const sortOrder = Number.parseInt(draft.sortOrder, 10);
     if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 10_000) {
       setError("Sort order must be a whole number between 0 and 10000.");
       return;
     }
-    setSaving(true);
-    try {
-      const result = await saveAdBannerFn({
-        data: {
-          id: banner.id,
-          name: draft.name,
-          targetUrl: draft.targetUrl,
-          imageUrl: draft.imageUrl,
-          sortOrder,
-          isActive: draft.isActive,
-        },
-      });
-      if (!result.ok) {
-        setError("The sponsor banner could not be found.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Sponsor saved." });
-    } catch {
-      setError("Could not save the sponsor banner. Check the URLs and try again.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await saveAdBannerFn({
+          data: {
+            id: banner.id,
+            name: draft.name,
+            targetUrl: draft.targetUrl,
+            imageUrl: draft.imageUrl,
+            sortOrder,
+            isActive: draft.isActive,
+          },
+        });
+        if (!result.ok) {
+          setError("The sponsor banner could not be found.");
+          return false;
+        }
+        await router.invalidate();
+        return true;
+      },
+      {
+        successMessage: (saved) => (saved ? "Sponsor saved." : null),
+        errorMessage: "Could not save the sponsor banner. Check the URLs and try again.",
+      },
+    );
   }
 
   async function deleteBanner() {
-    setNotice(null);
-    setError(null);
-    try {
-      const result = await deleteAdBannerFn({ data: { id: banner.id } });
-      if (!result.ok) {
-        setError("The sponsor banner could not be found.");
-        return;
-      }
-      await navigate({ to: "/admin/ads" });
-    } catch {
-      setError("Could not delete the sponsor banner.");
-    }
+    await run(
+      async () => {
+        const result = await deleteAdBannerFn({ data: { id: banner.id } });
+        if (!result.ok) {
+          setError("The sponsor banner could not be found.");
+          return;
+        }
+        await navigate({ to: "/admin/ads" });
+      },
+      {
+        trackBusy: false,
+        errorMessage: "Could not delete the sponsor banner.",
+      },
+    );
   }
 
   return (
