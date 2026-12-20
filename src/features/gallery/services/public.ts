@@ -1,0 +1,295 @@
+import { and, asc, count, desc, eq, isNotNull, lte } from "drizzle-orm";
+import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
+import { createDb } from "@/platform/database";
+import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
+import type { AuthActor } from "@/platform/permissions";
+import { hasB2Credentials, isSafeStorageKey } from "@/platform/storage";
+import { canViewGalleryAlbum, hasGalleryMemberAccess } from "../policy";
+import { galleryAlbums, galleryPhotos } from "../schema";
+import { resolveMediaUrl, slugifyGalleryTitle } from "./shared";
+
+export type GalleryAlbumAccessResult =
+  | { status: "disabled" | "not_found" | "login_required" | "gulis_hidden" | "forbidden" }
+  | {
+      status: "ok";
+      album: typeof galleryAlbums.$inferSelect;
+      photos: Array<typeof galleryPhotos.$inferSelect & { url: string; thumbnailUrl: string }>;
+      totalCount: number;
+      page: number;
+      pageSize: number;
+      totalPages: number;
+      hasNext: boolean;
+    };
+
+export async function getGalleryAlbumAccessBySlug(
+  env: PlatformEnv,
+  slug: string,
+  actor: AuthActor | null,
+  requestedPage = 1,
+): Promise<GalleryAlbumAccessResult> {
+  const association = getAssociationConfig(env);
+  if (!association.features.gallery) {
+    return { status: "disabled" };
+  }
+  const db = createDb(env.DB);
+  const album = await db.query.galleryAlbums.findFirst({
+    where: eq(galleryAlbums.slug, slug),
+  });
+  const now = new Date();
+  if (
+    !album ||
+    ((album.publishedAt === null || album.publishedAt.getTime() > now.getTime()) &&
+      !actor?.isSuperuser)
+  ) {
+    return { status: "not_found" };
+  }
+  if (!canViewGalleryAlbum(actor, album, association, now)) {
+    if (!actor?.isActive) {
+      return { status: "login_required" };
+    }
+    if (album.hideForGulis && actor.permissionProfile === "freshman") {
+      return { status: "gulis_hidden" };
+    }
+    return { status: "forbidden" };
+  }
+
+  const pageSize = 12;
+  const [countRow] = await db
+    .select({ total: count() })
+    .from(galleryPhotos)
+    .where(eq(galleryPhotos.albumId, album.id));
+  const totalCount = Number(countRow?.total ?? 0);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const page = Math.min(Math.max(1, requestedPage), totalPages);
+  const photos = await db
+    .select()
+    .from(galleryPhotos)
+    .where(eq(galleryPhotos.albumId, album.id))
+    .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+
+  const usePrivatePresigned = hasB2Credentials(env);
+  const resolvedPhotos = await Promise.all(
+    photos.map(async (photo) => {
+      const url = (await resolveMediaUrl(env, photo.storageKey, usePrivatePresigned)) ?? "";
+      const thumbnailUrl =
+        photo.thumbnailKey && photo.thumbnailKey !== photo.storageKey
+          ? ((await resolveMediaUrl(env, photo.thumbnailKey, usePrivatePresigned)) ?? url)
+          : url;
+      return {
+        ...photo,
+        url,
+        thumbnailUrl,
+      };
+    }),
+  );
+
+  return {
+    status: "ok",
+    album,
+    photos: resolvedPhotos,
+    totalCount,
+    page,
+    pageSize,
+    totalPages,
+    hasNext: page < totalPages,
+  };
+}
+
+export async function listGalleryAlbums(
+  env: PlatformEnv,
+  actor: AuthActor | null,
+  options?: { year?: number; limit?: number },
+) {
+  const association = getAssociationConfig(env);
+  if (!association.features.gallery) {
+    return [];
+  }
+  const now = new Date();
+  const isSuperuser = Boolean(actor?.isSuperuser);
+  const memberAccess = hasGalleryMemberAccess(actor, association);
+
+  if (!isSuperuser && association.features.archiveRequiresEligibility && !memberAccess) {
+    return [];
+  }
+
+  const conditions = [];
+  if (!isSuperuser) {
+    conditions.push(isNotNull(galleryAlbums.publishedAt), lte(galleryAlbums.publishedAt, now));
+    if (!memberAccess) {
+      conditions.push(eq(galleryAlbums.membersOnly, false), eq(galleryAlbums.hideForGulis, false));
+    } else if (actor?.permissionProfile === "freshman") {
+      conditions.push(eq(galleryAlbums.hideForGulis, false));
+    }
+  }
+  if (options?.year !== undefined && Number.isInteger(options.year)) {
+    conditions.push(eq(galleryAlbums.year, options.year));
+  }
+
+  const limit = Math.min(Math.max(options?.limit ?? 500, 1), 500);
+  const db = createDb(env.DB);
+  const rows = await db
+    .select()
+    .from(galleryAlbums)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.publishedAt))
+    .limit(limit);
+
+  const visible = rows.filter((album) => canViewGalleryAlbum(actor, album, association, now));
+  if (visible.length === 0) {
+    return [];
+  }
+
+  // Fetch photo counts and fallback first photo per album in D1-safe chunks (<= 50 params),
+  // batched in a single round-trip via D1 batch.
+  const countMap = new Map<string, number>();
+  const firstPhotoKeyMap = new Map<string, string>();
+  const albumIds = visible.map((album) => album.id);
+  const needsFallbackIds = visible.filter((album) => !album.coverPhotoKey).map((album) => album.id);
+
+  const countChunks: string[][] = [];
+  for (let i = 0; i < albumIds.length; i += 50) {
+    countChunks.push(albumIds.slice(i, i + 50));
+  }
+  const fallbackChunks: string[][] = [];
+  for (let i = 0; i < needsFallbackIds.length; i += 50) {
+    fallbackChunks.push(needsFallbackIds.slice(i, i + 50));
+  }
+
+  const batchStatements: D1PreparedStatement[] = [
+    ...countChunks.map((chunk) => {
+      const placeholders = chunk.map(() => "?").join(", ");
+      return env.DB.prepare(
+        `SELECT album_id, COUNT(*) AS total FROM gallery_photos WHERE album_id IN (${placeholders}) GROUP BY album_id`,
+      ).bind(...chunk);
+    }),
+    ...fallbackChunks.map((chunk) => {
+      const placeholders = chunk.map(() => "?").join(", ");
+      return env.DB.prepare(
+        `SELECT album_id, cover_key FROM (
+           SELECT album_id,
+                  CASE WHEN thumbnail_key IS NOT NULL AND thumbnail_key != '' THEN thumbnail_key ELSE storage_key END AS cover_key,
+                  ROW_NUMBER() OVER (PARTITION BY album_id ORDER BY sort_order ASC, created_at ASC) AS rn
+           FROM gallery_photos
+           WHERE album_id IN (${placeholders})
+         ) WHERE rn = 1`,
+      ).bind(...chunk);
+    }),
+  ];
+
+  if (batchStatements.length > 0) {
+    const batchResults = await env.DB.batch(batchStatements);
+    for (let i = 0; i < countChunks.length; i++) {
+      const resultRows = (batchResults[i]?.results ?? []) as Array<{
+        album_id: string;
+        total: number;
+      }>;
+      for (const row of resultRows) {
+        countMap.set(row.album_id, Number(row.total));
+      }
+    }
+    for (let i = 0; i < fallbackChunks.length; i++) {
+      const resultRows = (batchResults[countChunks.length + i]?.results ?? []) as Array<{
+        album_id: string;
+        cover_key: string;
+      }>;
+      for (const photo of resultRows) {
+        firstPhotoKeyMap.set(photo.album_id, photo.cover_key);
+      }
+    }
+  }
+
+  const hasPrivateCreds = hasB2Credentials(env);
+
+  return Promise.all(
+    visible.map(async (album) => {
+      const effectiveKey = album.coverPhotoKey || firstPhotoKeyMap.get(album.id) || null;
+      const coverUrl = await resolveMediaUrl(env, effectiveKey, hasPrivateCreds);
+      return {
+        ...album,
+        coverUrl,
+        photoCount: countMap.get(album.id) ?? 0,
+      };
+    }),
+  );
+}
+
+export interface PublicGalleryPhotoInput {
+  storageKey: string;
+  thumbnailKey?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
+export async function createPublicGalleryAlbum(
+  env: PlatformEnv,
+  input: {
+    title: string;
+    year: number;
+    storageKeys?: string[];
+    photos?: PublicGalleryPhotoInput[];
+  },
+): Promise<
+  { ok: true; id: string; slug: string } | { ok: false; code: "slug_conflict" | "invalid_photos" }
+> {
+  const normalizedPhotos: PublicGalleryPhotoInput[] = input.photos
+    ? input.photos
+    : (input.storageKeys ?? []).map((storageKey) => ({ storageKey }));
+
+  if (normalizedPhotos.length === 0 || normalizedPhotos.length > 200) {
+    return { ok: false, code: "invalid_photos" };
+  }
+  for (const photo of normalizedPhotos) {
+    if (!isSafeStorageKey(photo.storageKey, "gallery/")) {
+      return { ok: false, code: "invalid_photos" };
+    }
+    if (photo.thumbnailKey && !isSafeStorageKey(photo.thumbnailKey, "gallery/")) {
+      return { ok: false, code: "invalid_photos" };
+    }
+  }
+  const db = createDb(env.DB);
+  const baseSlug = slugifyGalleryTitle(input.title);
+  const now = new Date();
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const slug = attempt === 0 ? baseSlug : `${baseSlug}-${attempt + 1}`;
+    const id = crypto.randomUUID();
+    const inserted = await db
+      .insert(galleryAlbums)
+      .values({
+        id,
+        slug,
+        titleSv: input.title,
+        year: input.year,
+        membersOnly: true,
+        hideForGulis: false,
+        publishedAt: now,
+        createdAt: now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: galleryAlbums.id });
+    if (!inserted[0]) continue;
+    const statements = normalizedPhotos.map((photo, index) =>
+      db.insert(galleryPhotos).values({
+        id: crypto.randomUUID(),
+        albumId: id,
+        storageKey: photo.storageKey,
+        thumbnailKey: photo.thumbnailKey || null,
+        width: photo.width ?? null,
+        height: photo.height ?? null,
+        sortOrder: index,
+        createdAt: now,
+      }),
+    );
+    for (let i = 0; i < statements.length; i += 40) {
+      const chunk = statements.slice(i, i + 40);
+      if (chunk.length > 0) {
+        const [first, ...rest] = chunk;
+        if (first) await db.batch([first, ...rest]);
+      }
+    }
+    await purgePublicCache([PUBLIC_CACHE_TAGS.gallery]);
+    return { ok: true, id, slug };
+  }
+  return { ok: false, code: "slug_conflict" };
+}
