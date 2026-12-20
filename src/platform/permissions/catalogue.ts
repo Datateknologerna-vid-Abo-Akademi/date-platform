@@ -420,7 +420,7 @@ export const PERMISSION_CATALOGUE = [
     area: "alumni",
     resource: "submission",
     plural: "alumni submissions",
-    legacyModels: ["alumni.alumnisignup"],
+    legacyModels: ["alumni.alumnisignup", "members.alumnisignup"],
     actions: {
       view: { description: "View alumni registry submissions." },
       change: { description: "Edit alumni registry submissions." },
@@ -430,7 +430,11 @@ export const PERMISSION_CATALOGUE = [
     area: "alumni",
     resource: "recipient",
     plural: "alumni recipients",
-    legacyModels: ["alumni.emailrecipient", "alumni.alumniemailrecipient"],
+    legacyModels: [
+      "alumni.emailrecipient",
+      "alumni.alumniemailrecipient",
+      "members.alumniemailrecipient",
+    ],
     actions: {
       view: { description: "View alumni notification email recipients." },
       add: {
@@ -439,6 +443,8 @@ export const PERMISSION_CATALOGUE = [
           "alumni.add_emailrecipient",
           "alumni.add_alumniemailrecipient",
           "alumni.change_alumniemailrecipient",
+          "members.add_alumniemailrecipient",
+          "members.change_alumniemailrecipient",
         ],
       },
       delete: { description: "Delete alumni notification email recipients." },
@@ -595,6 +601,10 @@ export const PERMISSION_CATALOGUE = [
       "harassment.change_harassmentemailrecipient",
       "harassment.delete_harassmentemailrecipient",
       "harassment.view_harassmentemailrecipient",
+      "social.add_harassmentemailrecipient",
+      "social.change_harassmentemailrecipient",
+      "social.delete_harassmentemailrecipient",
+      "social.view_harassmentemailrecipient",
     ],
   }),
 

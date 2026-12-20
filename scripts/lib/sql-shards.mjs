@@ -241,10 +241,11 @@ export const VERIFICATION_TABLES = [
 ];
 
 /**
- * Builds a single read-only SQL query returning row counts for all core tables.
+ * Builds read-only semicolon-separated SQL queries returning row counts for all
+ * core tables without exceeding remote Cloudflare D1's compound SELECT limit.
  */
 export function buildRowCountsSql(tables = VERIFICATION_TABLES) {
   return `${tables
     .map((table) => `SELECT '${table}' AS table_name, COUNT(*) AS row_count FROM "${table}"`)
-    .join(" UNION ALL ")};`;
+    .join("; ")};`;
 }

@@ -32,9 +32,10 @@ Replace `<assoc>` with one of `pulterit`, `hf`, `biocum`, `impuls`, `sf`, `kk`, 
    - Add both `<assoc>-next.<domain>` (staging cutover preview) and `<domain>` (live domain) to the widget hostnames.
 4. **Configure Cloudflare Email Sending**:
    - Enable Email Sending for the association's sending domain and verify SPF, DKIM (`cf-bounce`), and DMARC records resolve publicly.
-5. **Create scoped Backblaze B2 application key**:
+5. **Create scoped Backblaze B2 application key and verify bucket CORS**:
    - Scope strictly to that association's live buckets (note: live buckets follow `<assoc>-public` / `<assoc>-private` with prefixes `public` and `media`, without `-media-` in the bucket name).
    - Grant `listBuckets,listFiles,readFiles,writeFiles,deleteFiles` for production (use a read-only key for non-production read-only previews).
+   - Ensure both `<assoc>-public` and `<assoc>-private` bucket CORS rules include the preview origin (`https://<assoc>-next.<domain>` or `https://prod.<domain>`) and the production origin (`https://<domain>`) in `allowedOrigins` for `s3_put`, `s3_get`, and `s3_head` with `content-type` in `allowedHeaders`, otherwise direct browser presigned PUT uploads fail CORS preflight.
 6. **Configure the external target config (`<assoc>.json`) and deployment environment** in the infrastructure repository (modeled on [`deploy/target.example.json`](../deploy/target.example.json)):
    - Include `associationConfig`, `assetsDir`, `WORKER_NAME`, `ASSOCIATION_ID`, `ENABLE_LANGUAGE_FEATURES`, `PUBLIC_SITE_URL`, `BETTER_AUTH_URL`, `EMAIL_FROM`, `CUSTOM_DOMAIN`, `D1_DATABASE_NAME`, `QUEUE_NAME`, `DEAD_LETTER_QUEUE_NAME` (optional), `CRON_TRIGGERS`, `B2_ENDPOINT_URL`, `B2_REGION`, `B2_PUBLIC_BUCKET`, `B2_PRIVATE_BUCKET`, `B2_PUBLIC_PREFIX`, `B2_PRIVATE_PREFIX`, `B2_PUBLIC_CUSTOM_DOMAIN`, `B2_PRIVATE_CUSTOM_DOMAIN`.
    - Provide `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `KV_NAMESPACE_ID` as deployment secrets.

@@ -25,13 +25,22 @@ function addOrigin(origins: Set<string>, raw: string | undefined) {
 export function buildContentSecurityPolicy(request: Request, env: HeaderEnv): string {
   const url = new URL(request.url);
   const isHttps = url.protocol === "https:";
-  const connectOrigins = new Set<string>(["'self'", "https://challenges.cloudflare.com"]);
+  const connectOrigins = new Set<string>([
+    "'self'",
+    "https://challenges.cloudflare.com",
+    "https://cloudflareinsights.com",
+  ]);
   addOrigin(connectOrigins, env.B2_ENDPOINT_URL);
   addOrigin(connectOrigins, env.B2_PUBLIC_CUSTOM_DOMAIN);
   addOrigin(connectOrigins, env.B2_PRIVATE_CUSTOM_DOMAIN);
   connectOrigins.add(isHttps ? `wss://${url.host}` : `ws://${url.host}`);
 
-  const scriptSources = ["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com"];
+  const scriptSources = [
+    "'self'",
+    "'unsafe-inline'",
+    "https://challenges.cloudflare.com",
+    "https://static.cloudflareinsights.com",
+  ];
 
   const directives = [
     "default-src 'self'",
