@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, Megaphone, Plus, Search } from "lucide-react";
-import * as React from "react";
 import {
   AdminClearFiltersButton,
   AdminEmptyState,
@@ -11,6 +10,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { toSafeLinkHref } from "@/components/home/PartnerCarousel";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -27,13 +27,8 @@ export const Route = createFileRoute("/admin/ads/")({
     const out: SponsorListSearch = {};
     if (typeof search.q === "string" && search.q.trim()) out.q = search.q.trim();
     if (search.active === "active" || search.active === "hidden") out.active = search.active;
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -55,11 +50,13 @@ function AdminSponsorsPage() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<SponsorListSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   if (!data) {
     return (
@@ -72,29 +69,6 @@ function AdminSponsorsPage() {
   }
 
   const { directory, canManage } = data;
-
-  function updateSearch(patch: Partial<SponsorListSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: SponsorListSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.active) delete next.active;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
 
   const activeFilters = [
     ...(search.q

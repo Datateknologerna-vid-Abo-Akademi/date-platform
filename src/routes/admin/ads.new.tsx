@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Megaphone } from "lucide-react";
 import * as React from "react";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -24,8 +25,7 @@ function AdminSponsorNewPage() {
   const data = Route.useLoaderData();
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<AdBannerDraft>(EMPTY_AD_BANNER_DRAFT);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, clearMessages, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<AdBannerDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -34,33 +34,31 @@ function AdminSponsorNewPage() {
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    clearMessages();
     const sortOrder = Number.parseInt(draft.sortOrder, 10);
     if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 10_000) {
       setError("Sort order must be a whole number between 0 and 10000.");
       return;
     }
-    setBusy(true);
-    try {
-      const result = await saveAdBannerFn({
-        data: {
-          name: draft.name,
-          targetUrl: draft.targetUrl,
-          imageUrl: draft.imageUrl,
-          sortOrder,
-          isActive: draft.isActive,
-        },
-      });
-      if (!result.ok) {
-        setError("Could not save the sponsor banner.");
-        return;
-      }
-      await navigate({ to: "/admin/ads/$bannerId", params: { bannerId: result.id } });
-    } catch {
-      setError("Could not save the sponsor banner. Check the URLs and try again.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await saveAdBannerFn({
+          data: {
+            name: draft.name,
+            targetUrl: draft.targetUrl,
+            imageUrl: draft.imageUrl,
+            sortOrder,
+            isActive: draft.isActive,
+          },
+        });
+        if (!result.ok) {
+          setError("Could not save the sponsor banner.");
+          return;
+        }
+        await navigate({ to: "/admin/ads/$bannerId", params: { bannerId: result.id } });
+      },
+      { errorMessage: "Could not save the sponsor banner. Check the URLs and try again." },
+    );
   }
 
   const back = (

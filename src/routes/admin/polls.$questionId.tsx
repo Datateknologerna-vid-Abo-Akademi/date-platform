@@ -11,6 +11,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -110,12 +111,7 @@ function PollDetailView({ data }: { data: PollDetailData }) {
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<PollDraft>(() => toPollDraft(entry));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, clearMessages, run } = useAdminFormAction();
   const [statusBusy, setStatusBusy] = React.useState(false);
   const [confirmingVoteId, setConfirmingVoteId] = React.useState<string | null>(null);
   const [deletingVoteId, setDeletingVoteId] = React.useState<string | null>(null);
@@ -139,47 +135,47 @@ function PollDetailView({ data }: { data: PollDetailData }) {
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setNotice(null);
+    clearMessages();
     const validation = validatePollDraft(draft);
     if (!validation.ok) {
       setActiveLanguage("sv");
       setError(validation.error ?? "Check the poll fields.");
       return;
     }
-    setBusy(true);
-    try {
-      const result = await updatePollQuestionFn({
-        data: {
-          questionId: question.id,
-          questionSv: draft.questionSv,
-          questionEn: draft.questionEn.trim(),
-          questionFi: draft.questionFi.trim(),
-          restriction: draft.restriction,
-          allowMultiple: draft.allowMultiple,
-          requiredMultipleChoices: validation.required,
-          publishedAt: validation.publishedAtIso,
-          closesAt: validation.closesAtIso,
-          choices: draft.choices.map((choice) => ({
-            id: choice.id,
-            labelSv: choice.labelSv,
-            labelEn: choice.labelEn.trim(),
-            labelFi: choice.labelFi.trim(),
-          })),
-        },
-      });
-      if (!result.ok) {
-        setError(pollUpdateErrorMessage(result.code));
-        return;
-      }
-      syncDraftOnEntryChange.current = true;
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Poll saved." });
-    } catch {
-      setError("Could not save the poll. Check the question and choices.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await updatePollQuestionFn({
+          data: {
+            questionId: question.id,
+            questionSv: draft.questionSv,
+            questionEn: draft.questionEn.trim(),
+            questionFi: draft.questionFi.trim(),
+            restriction: draft.restriction,
+            allowMultiple: draft.allowMultiple,
+            requiredMultipleChoices: validation.required,
+            publishedAt: validation.publishedAtIso,
+            closesAt: validation.closesAtIso,
+            choices: draft.choices.map((choice) => ({
+              id: choice.id,
+              labelSv: choice.labelSv,
+              labelEn: choice.labelEn.trim(),
+              labelFi: choice.labelFi.trim(),
+            })),
+          },
+        });
+        if (!result.ok) {
+          setError(pollUpdateErrorMessage(result.code));
+          return false;
+        }
+        syncDraftOnEntryChange.current = true;
+        await router.invalidate();
+        return true;
+      },
+      {
+        successMessage: (saved) => (saved ? "Poll saved." : null),
+        errorMessage: "Could not save the poll. Check the question and choices.",
+      },
+    );
   }
 
   async function toggleStatus(patch: {
@@ -187,75 +183,81 @@ function PollDetailView({ data }: { data: PollDetailData }) {
     showResults?: boolean;
     publish?: boolean;
   }) {
-    setNotice(null);
-    setError(null);
-    setStatusBusy(true);
-    try {
-      const result = await updatePollStatusFn({
-        data: { questionId: question.id, ...patch },
-      });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not update the poll status." });
-        return;
-      }
-      syncDraftOnEntryChange.current = true;
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message:
-          patch.publish !== undefined
-            ? patch.publish
-              ? "Poll published."
-              : "Poll unpublished."
-            : patch.ended !== undefined
-              ? patch.ended
-                ? "Poll ended."
-                : "Poll reopened."
-              : patch.showResults
-                ? "Results shown."
-                : "Results hidden.",
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the poll status." });
-    } finally {
-      setStatusBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await updatePollStatusFn({
+          data: { questionId: question.id, ...patch },
+        });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not update the poll status." });
+          return null;
+        }
+        syncDraftOnEntryChange.current = true;
+        await router.invalidate();
+        return patch.publish !== undefined
+          ? patch.publish
+            ? "Poll published."
+            : "Poll unpublished."
+          : patch.ended !== undefined
+            ? patch.ended
+              ? "Poll ended."
+              : "Poll reopened."
+            : patch.showResults
+              ? "Results shown."
+              : "Results hidden.";
+      },
+      {
+        trackBusy: false,
+        onBefore: () => setStatusBusy(true),
+        onAfter: () => setStatusBusy(false),
+        errorTarget: "notice",
+        errorMessage: "Could not update the poll status.",
+        successMessage: (message) => message,
+      },
+    );
   }
 
   async function deleteRecordedVote(voteId: string) {
-    setNotice(null);
-    setError(null);
-    setDeletingVoteId(voteId);
-    try {
-      const result = await deletePollVoteAdminFn({
-        data: { questionId: question.id, voteId },
-      });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not find that recorded vote." });
-        return;
-      }
-      setConfirmingVoteId(null);
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Recorded voter entry removed." });
-    } catch {
-      setNotice({ tone: "error", message: "Could not remove the recorded vote." });
-    } finally {
-      setDeletingVoteId(null);
-    }
+    await run(
+      async () => {
+        const result = await deletePollVoteAdminFn({
+          data: { questionId: question.id, voteId },
+        });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not find that recorded vote." });
+          return false;
+        }
+        setConfirmingVoteId(null);
+        await router.invalidate();
+        return true;
+      },
+      {
+        trackBusy: false,
+        onBefore: () => setDeletingVoteId(voteId),
+        onAfter: () => setDeletingVoteId(null),
+        errorTarget: "notice",
+        errorMessage: "Could not remove the recorded vote.",
+        successMessage: (removed) => (removed ? "Recorded voter entry removed." : null),
+      },
+    );
   }
 
   async function deletePoll() {
-    setNotice(null);
-    try {
-      const result = await deletePollQuestionFn({ data: { questionId: question.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not delete the poll." });
-        return;
-      }
-      await navigate({ to: "/admin/polls" });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the poll." });
-    }
+    await run(
+      async () => {
+        const result = await deletePollQuestionFn({ data: { questionId: question.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not delete the poll." });
+          return;
+        }
+        await navigate({ to: "/admin/polls" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the poll.",
+      },
+    );
   }
 
   return (

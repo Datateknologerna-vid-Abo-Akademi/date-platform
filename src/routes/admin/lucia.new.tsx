@@ -2,6 +2,7 @@ import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react
 import { ArrowLeft, Sparkles } from "lucide-react";
 import * as React from "react";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -41,8 +42,7 @@ function AdminLuciaNewPage() {
   const { association } = rootRouteApi.useLoaderData();
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<LuciaCandidateDraft>(emptyLuciaCandidateDraft);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, clearMessages, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<LuciaCandidateDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -51,7 +51,7 @@ function AdminLuciaNewPage() {
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    clearMessages();
     let publishedAtIso: string | null | undefined;
     if (draft.publishedAt.trim()) {
       const converted = parseHelsinkiDateTime(draft.publishedAt);
@@ -63,35 +63,33 @@ function AdminLuciaNewPage() {
     } else if (!draft.published) {
       publishedAtIso = null;
     }
-    setBusy(true);
-    try {
-      const res = await saveLuciaCandidateFn({
-        data: {
-          slug: draft.slug,
-          title: draft.title,
-          content: draft.content,
-          imgUrl: draft.imgUrl,
-          pollUrl: draft.pollUrl,
-          published: publishedAtIso !== undefined ? publishedAtIso !== null : draft.published,
-          ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
-        },
-      });
-      if (!res.ok) {
-        setError(
-          res.code === "duplicate_slug"
-            ? "A Lucia candidate with that slug already exists."
-            : res.code === "reserved_slug"
-              ? 'Slug "candidates" is reserved.'
-              : "Candidate not found.",
-        );
-        return;
-      }
-      await navigate({ to: "/admin/lucia/$candidateId", params: { candidateId: res.id } });
-    } catch {
-      setError("Could not save candidate. Check slug and title.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const res = await saveLuciaCandidateFn({
+          data: {
+            slug: draft.slug,
+            title: draft.title,
+            content: draft.content,
+            imgUrl: draft.imgUrl,
+            pollUrl: draft.pollUrl,
+            published: publishedAtIso !== undefined ? publishedAtIso !== null : draft.published,
+            ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
+          },
+        });
+        if (!res.ok) {
+          setError(
+            res.code === "duplicate_slug"
+              ? "A Lucia candidate with that slug already exists."
+              : res.code === "reserved_slug"
+                ? 'Slug "candidates" is reserved.'
+                : "Candidate not found.",
+          );
+          return;
+        }
+        await navigate({ to: "/admin/lucia/$candidateId", params: { candidateId: res.id } });
+      },
+      { errorMessage: "Could not save candidate. Check slug and title." },
+    );
   }
 
   const back = (

@@ -3,6 +3,7 @@ import { ArrowLeft, ListChecks } from "lucide-react";
 import * as React from "react";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -27,8 +28,7 @@ function AdminPollNewPage() {
   const [draft, setDraft] = React.useState<PollDraft>(emptyPollDraft);
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const [publishImmediately, setPublishImmediately] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, clearMessages, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<PollDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -37,52 +37,50 @@ function AdminPollNewPage() {
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    clearMessages();
     const validation = validatePollDraft(draft);
     if (!validation.ok) {
       setActiveLanguage("sv");
       setError(validation.error ?? "Check the poll fields.");
       return;
     }
-    setBusy(true);
-    try {
-      const hasScheduledPublish = Boolean(validation.publishedAtIso);
-      const result = await createPollQuestionFn({
-        data: {
-          questionSv: draft.questionSv,
-          questionEn: draft.questionEn.trim() || undefined,
-          questionFi: draft.questionFi.trim() || undefined,
-          restriction: draft.restriction,
-          allowMultiple: draft.allowMultiple,
-          requiredMultipleChoices: validation.required,
-          publishImmediately: hasScheduledPublish ? false : publishImmediately,
-          ...(hasScheduledPublish ? { publishedAt: validation.publishedAtIso } : {}),
-          closesAt: validation.closesAtIso,
-          choices: draft.choices.map((choice) => ({
-            labelSv: choice.labelSv,
-            labelEn: choice.labelEn.trim() || undefined,
-            labelFi: choice.labelFi.trim() || undefined,
-          })),
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "required_multiple_out_of_range" ||
-            result.code === "close_not_after_publish"
-            ? pollUpdateErrorMessage(result.code)
-            : "Could not create the poll.",
-        );
-        return;
-      }
-      await navigate({
-        to: "/admin/polls/$questionId",
-        params: { questionId: result.questionId },
-      });
-    } catch {
-      setError("Could not create the poll. Check the question and choices.");
-    } finally {
-      setBusy(false);
-    }
+    const hasScheduledPublish = Boolean(validation.publishedAtIso);
+    await run(
+      async () => {
+        const result = await createPollQuestionFn({
+          data: {
+            questionSv: draft.questionSv,
+            questionEn: draft.questionEn.trim() || undefined,
+            questionFi: draft.questionFi.trim() || undefined,
+            restriction: draft.restriction,
+            allowMultiple: draft.allowMultiple,
+            requiredMultipleChoices: validation.required,
+            publishImmediately: hasScheduledPublish ? false : publishImmediately,
+            ...(hasScheduledPublish ? { publishedAt: validation.publishedAtIso } : {}),
+            closesAt: validation.closesAtIso,
+            choices: draft.choices.map((choice) => ({
+              labelSv: choice.labelSv,
+              labelEn: choice.labelEn.trim() || undefined,
+              labelFi: choice.labelFi.trim() || undefined,
+            })),
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "required_multiple_out_of_range" ||
+              result.code === "close_not_after_publish"
+              ? pollUpdateErrorMessage(result.code)
+              : "Could not create the poll.",
+          );
+          return;
+        }
+        await navigate({
+          to: "/admin/polls/$questionId",
+          params: { questionId: result.questionId },
+        });
+      },
+      { errorMessage: "Could not create the poll. Check the question and choices." },
+    );
   }
 
   if (!canAdd) {
