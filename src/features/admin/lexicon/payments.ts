@@ -10,7 +10,7 @@ export const sv: Record<string, string> = {
   "You do not have permission to record subscription payments.":
     "Du har inte behörighet att registrera prenumerationsbetalningar.",
   "You have view access only. Ask a staff member with payment change permission to edit this payment.":
-    "Du har endast läsbehörighet. Be någon i personalen som har behörighet att ändra betalningar att redigera den här betalningen.",
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra betalningar att redigera den här betalningen.",
   "You have view access to this payment.": "Du har läsbehörighet till den här betalningen.",
   "Search member or subscription": "Sök medlem eller prenumeration",
   "Open a payment to edit its paid date, expiry, and amount.":

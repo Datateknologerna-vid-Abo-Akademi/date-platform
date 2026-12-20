@@ -43,7 +43,7 @@ export const sv: Record<string, string> = {
   "Name, schedule, capacity, and the public description.":
     "Namn, tidpunkter, kapacitet och den publika beskrivningen.",
   "Create event": "Skapa evenemang",
-  "Lowercase letters, digits, and hyphens.": "Gemener, siffror och bindestreck.",
+  "Lowercase letters, digits, and hyphens.": "Små bokstäver, siffror och bindestreck.",
   "0 means no capacity limit.": "0 betyder ingen kapacitetsgräns.",
   "Swedish description. English and Finnish translations can be added on the event page.":
     "Svensk beskrivning. Engelska och finska översättningar kan läggas till på evenemangssidan.",
@@ -68,7 +68,7 @@ export const sv: Record<string, string> = {
   "/{slug} · Manage custom registration questions.": "/{slug} · Hantera egna anmälningsfrågor.",
   "You have view access only.": "Du har endast läsbehörighet.",
   "You have view access only. Ask a staff member with event change permission to edit this event.":
-    "Du har endast läsbehörighet. Be en personalmedlem med behörighet att ändra evenemang redigera det här evenemanget.",
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra evenemang att redigera det här evenemanget.",
   "Event sections": "Evenemangsavsnitt",
   "Save event": "Spara evenemang",
   "The public name, URL, and description.": "Det publika namnet, URL:en och beskrivningen.",
@@ -92,7 +92,7 @@ export const sv: Record<string, string> = {
   "Require a signed-in member to view the event page.":
     "Kräv att en medlem är inloggad för att se evenemangssidan.",
   "Allow avec": "Tillåt avec",
-  "Participants may bring one accompanying guest.": "Deltagarna får ta med en medföljande gäst.",
+  "Participants may bring one accompanying guest.": "Deltagarna får ta med en avec.",
   "Self-service cancelling": "Egen avbokning",
   "Participants can cancel their own registration.": "Deltagarna kan avboka sin egen anmälan.",
   "0 means unlimited.": "0 betyder obegränsat.",
@@ -115,7 +115,7 @@ export const sv: Record<string, string> = {
   "Normal event page": "Vanlig evenemangssida",
   "Redirect link": "Omdirigeringslänk",
   "Optional external URL (https://...) that visitors are redirected to instead of the event detail page.":
-    "Valfri extern URL (https://...) som besökare omdirigeras till i stället för evenemangets detaljsida.",
+    "Valfri extern URL (https://...) som besökare omdirigeras till istället för evenemangets detaljsida.",
   "Parent event": "Överordnat evenemang",
   "Only set this for child events.": "Ange bara detta för underevenemang.",
   "Standalone event": "Fristående evenemang",

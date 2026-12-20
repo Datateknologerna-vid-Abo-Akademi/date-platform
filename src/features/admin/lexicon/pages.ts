@@ -47,7 +47,7 @@ export const sv: Record<string, string> = {
   "Delete page": "Ta bort sida",
   "Permanently delete this page? This cannot be undone.":
     "Ta bort den här sidan permanent? Detta kan inte ångras.",
-  "Lowercase letters, digits, and hyphens": "Gemener, siffror och bindestreck",
+  "Lowercase letters, digits, and hyphens": "Små bokstäver, siffror och bindestreck",
   "Used in the public URL: /pages/&lt;slug&gt;.": "Används i den publika URL:en: /pages/<slug>.",
   "Used in the public URL: /pages/<slug>.": "Används i den publika URL:en: /pages/<slug>.",
   "Page title": "Sidtitel",

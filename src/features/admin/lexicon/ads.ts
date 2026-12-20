@@ -40,7 +40,7 @@ export const sv: Record<string, string> = {
     "Du har inte behörighet att skapa sponsorbanners.",
   "You do not have permission to view sponsors.": "Du har inte behörighet att se sponsorer.",
   "You have view access only. Ask a staff member with sponsor change permission to edit this banner.":
-    "Du har endast läsbehörighet. Be någon i personalen som har behörighet att ändra sponsorer att redigera den här bannern.",
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra sponsorer att redigera den här bannern.",
   "You have view access to this banner.": "Du har läsbehörighet till den här bannern.",
   sponsors: "sponsorer",
   "Partner name": "Partnernamn",

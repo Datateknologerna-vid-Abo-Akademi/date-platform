@@ -6,8 +6,8 @@ export const sv: Record<string, string> = {
   "Public files": "Offentliga filer",
   Hidden: "Dold",
   Visible: "Synlig",
-  "Freshman access": "Åtkomst för första årets studenter",
-  "Hide from freshmen": "Dölj för första årets studenter",
+  "Freshman access": "Gulisåtkomst",
+  "Hide from freshmen": "Dölj för gulisar",
   "{language} title": "{language}-titel",
   "Documents ({count})": "Dokument ({count})",
   "{count} collection": "{count} samling",
@@ -17,7 +17,7 @@ export const sv: Record<string, string> = {
   collections: "samlingar",
   documents: "dokument",
   "Type: {type}": "Typ: {type}",
-  "Freshmen: {value}": "Första årets studenter: {value}",
+  "Freshmen: {value}": "Gulisar: {value}",
   "Organize member documents and public archive files into collections.":
     "Organisera medlemsdokument och offentliga arkivfiler i samlingar.",
   "Open a collection to edit its details or manage uploaded documents.":
@@ -60,11 +60,11 @@ export const sv: Record<string, string> = {
   "Used in the public URL: /archive/documents/&lt;slug&gt;.":
     "Används i den publika URL:en: /archive/documents/<slug>.",
   "Freshmen cannot see this collection in the member archive.":
-    "Första årets studenter kan inte se den här samlingen i medlemsarkivet.",
+    "Gulisar ser inte den här samlingen i medlemsarkivet.",
   "Listed in the member archive, where members can download its documents.":
     "Visas i medlemsarkivet, där medlemmar kan ladda ner dokumenten.",
   "Stored as public archive files instead of member archive documents.":
-    "Lagras som offentliga arkivfiler i stället för medlemsarkivsdokument.",
+    "Lagras som offentliga arkivfiler istället för medlemsarkivsdokument.",
   "Uploading {index} of {total}: {name}": "Laddar upp {index} av {total}: {name}",
   "Document uploaded.": "Dokumentet laddades upp.",
   "{count} document uploaded.": "{count} dokument laddades upp.",
