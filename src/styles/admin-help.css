@@ -1,0 +1,324 @@
+/* Visual admin help & spotlight walkthrough overlay.
+   All rules are strictly scoped under .admin-help-dialog or .admin-help-trigger
+   so they never affect public pages or unrelated admin controls. */
+
+.admin-help-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2rem;
+  min-width: 2rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border, #e4e0d7);
+  background: var(--card, #ffffff);
+  padding: 0 0.5rem;
+  color: #57534e;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.admin-help-trigger:hover {
+  border-color: #a8a29e;
+  background: #f5f3ee;
+  color: #1c1917;
+}
+
+.admin-help-trigger:focus-visible {
+  outline: 2px solid var(--assoc-admin-accent-hover, #c99b2e);
+  outline-offset: 2px;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-trigger {
+  border-color: #3a3531;
+  background: #1a1918;
+  color: #d6d3d1;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-trigger:hover {
+  border-color: #57534e;
+  background: #292524;
+  color: #fafaf9;
+}
+
+/* Native top-layer modal dialog covering the viewport so the SVG spotlight
+   can cut out live page elements while the rest of the page stays inert. */
+.admin-help-dialog:modal {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1c1917;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.admin-help-dialog::backdrop {
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.admin-help-backdrop-svg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+}
+
+.admin-help-veil {
+  fill: rgba(15, 14, 13, 0.62);
+}
+
+.admin-shell[data-theme="dark"] .admin-help-veil {
+  fill: rgba(0, 0, 0, 0.74);
+}
+
+.admin-help-cutout-rect {
+  transition:
+    x 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    y 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-help-spotlight-ring {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 12px;
+  border: 2px solid var(--assoc-admin-accent, #f2c65c);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 26%, transparent),
+    0 12px 32px rgba(0, 0, 0, 0.25);
+  transition:
+    top 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-help-surface {
+  position: fixed;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e4e0d7;
+  border-radius: 1rem;
+  background: #ffffff;
+  color: #1c1917;
+  box-shadow:
+    0 24px 60px rgba(15, 14, 13, 0.28),
+    0 4px 16px rgba(15, 14, 13, 0.12);
+}
+
+.admin-help-surface.is-tour-card {
+  max-height: calc(100dvh - 32px);
+  transition:
+    top 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-help-surface.is-reader-panel {
+  top: 50%;
+  left: 50%;
+  width: min(700px, calc(100vw - 24px));
+  max-height: min(84dvh, 780px);
+  transform: translate(-50%, -50%);
+}
+
+.admin-shell[data-theme="dark"] .admin-help-surface {
+  border-color: #3a3531;
+  background: #1a1918;
+  color: #f5f5f4;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.admin-help-arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  border: 1px solid #e4e0d7;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-arrow {
+  background: #1a1918;
+  border-color: #3a3531;
+}
+
+.admin-help-arrow[data-side="bottom"] {
+  top: -7px;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.admin-help-arrow[data-side="top"] {
+  bottom: -7px;
+  border-top: 0;
+  border-left: 0;
+}
+
+.admin-help-arrow[data-side="right"] {
+  left: -7px;
+  border-top: 0;
+  border-right: 0;
+}
+
+.admin-help-arrow[data-side="left"] {
+  right: -7px;
+  border-bottom: 0;
+  border-left: 0;
+}
+
+.admin-help-modebar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 0.625rem;
+  border: 1px solid #e4e0d7;
+  background: #f4f3ef;
+  padding: 2px;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-modebar {
+  border-color: #3a3531;
+  background: #121110;
+}
+
+.admin-help-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  padding: 0.32rem 0.6rem;
+  color: #57534e;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.admin-help-search-input {
+  padding-left: 2.35rem;
+}
+
+.admin-help-mode-tab:hover {
+  color: #1c1917;
+}
+
+.admin-help-mode-tab[aria-selected="true"] {
+  background: #ffffff;
+  color: #1c1917;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08);
+}
+
+.admin-shell[data-theme="dark"] .admin-help-mode-tab {
+  color: #a8a29e;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-mode-tab:hover {
+  color: #fafaf9;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-mode-tab[aria-selected="true"] {
+  background: #292524;
+  color: #fafaf9;
+}
+
+.admin-help-tip {
+  border-left: 3px solid var(--assoc-admin-accent, #f2c65c);
+  border-radius: 0.5rem;
+  background: #faf8f3;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: #44403c;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-tip {
+  background: #24211f;
+  color: #d6d3d1;
+}
+
+.admin-help-dot {
+  height: 0.45rem;
+  width: 0.45rem;
+  border-radius: 9999px;
+  border: 0;
+  background: #d6d3d1;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    width 160ms ease,
+    background-color 160ms ease;
+}
+
+.admin-help-dot.is-active {
+  width: 1.25rem;
+  background: var(--assoc-admin-accent-hover, #c99b2e);
+}
+
+.admin-shell[data-theme="dark"] .admin-help-dot {
+  background: #4a443f;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-dot.is-active {
+  background: var(--assoc-admin-accent, #f2c65c);
+}
+
+.admin-help-task-card {
+  border: 1px solid #e4e0d7;
+  border-radius: 0.75rem;
+  background: #faf9f6;
+  padding: 0.9rem 1rem;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-task-card {
+  border-color: #3a3531;
+  background: #22201e;
+}
+
+.admin-help-step-num {
+  display: inline-flex;
+  height: 1.35rem;
+  width: 1.35rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--assoc-admin-accent, #f2c65c);
+  color: var(--assoc-admin-accent-fg, #1c1917);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-help-cutout-rect,
+  .admin-help-spotlight-ring,
+  .admin-help-surface.is-tour-card,
+  .admin-help-dot {
+    transition: none;
+  }
+}

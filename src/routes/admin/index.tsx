@@ -368,7 +368,7 @@ function AdminOverviewPage() {
       </div>
 
       {statCards.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div data-admin-tour="overview-stats" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {statCards.map((card) => (
             <StatCard
               key={card.key}
@@ -385,7 +385,7 @@ function AdminOverviewPage() {
         className={`grid items-start gap-5 ${visibility.events ? "xl:grid-cols-[1.25fr_1fr]" : ""}`}
       >
         {visibility.events ? (
-          <section className="admin-section overflow-hidden">
+          <section data-admin-tour="overview-events" className="admin-section overflow-hidden">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2 className="text-sm font-semibold text-stone-900">
@@ -454,7 +454,7 @@ function AdminOverviewPage() {
           </section>
         ) : null}
 
-        <section className="admin-section p-5">
+        <section data-admin-tour="overview-attention" className="admin-section p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-stone-900">{copy.needsAttention}</h2>
@@ -507,7 +507,7 @@ function AdminOverviewPage() {
       </div>
 
       {siteSections.length > 0 ? (
-        <section className="admin-section overflow-hidden">
+        <section data-admin-tour="overview-sections" className="admin-section overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
             <div>
               <h2 className="text-sm font-semibold text-stone-900">{copy.siteSections}</h2>

@@ -7,10 +7,12 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
-import { BookOpen, ChevronRight, ExternalLink, LogOut, Menu, Moon, Sun, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronRight, ExternalLink, HelpCircle, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { AdminHelpOverlay } from "@/components/admin/help/AdminHelpOverlay";
 import { clearAdminAccessCache, resolveAdminAccess } from "@/features/admin/access-cache";
-import { getAdminCopy, getAdminPageGuide } from "@/features/admin/copy";
+import { getAdminCopy } from "@/features/admin/copy";
+import { ADMIN_HELP_UI_COPY } from "@/features/admin/help";
 import { buildAdminNavGroups } from "@/features/admin/nav";
 import { authClient } from "@/platform/auth/client";
 import { getAdminAccessFn } from "@/platform/auth/server-fns";
@@ -74,12 +76,10 @@ function AdminLayout() {
   const activePathname = useRouterState({
     select: (s) => s.location.pathname,
   });
-  const pageGuide = getAdminPageGuide(pathname, locale);
+  const helpCopy = ADMIN_HELP_UI_COPY[locale];
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => access.initialTheme ?? "light");
-  const guideTriggerRef = useRef<HTMLButtonElement>(null);
-  const guideCloseRef = useRef<HTMLButtonElement>(null);
 
   useIsomorphicLayoutEffect(() => {
     const stored = window.localStorage.getItem("admin-theme");
@@ -120,19 +120,6 @@ function AdminLayout() {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [mobileOpen]);
-
-  useEffect(() => {
-    if (!guideOpen) return;
-    guideCloseRef.current?.focus();
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setGuideOpen(false);
-        guideTriggerRef.current?.focus();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [guideOpen]);
 
   const groups = buildAdminNavGroups(access.permissions, association);
   const segments = pathname.split("/").filter(Boolean);
@@ -181,6 +168,7 @@ function AdminLayout() {
         aria-hidden="true"
       />
       <aside
+        data-admin-tour="sidebar"
         className={`admin-sidebar fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col transition-transform duration-200 lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
@@ -300,6 +288,7 @@ function AdminLayout() {
             <Menu className="h-5 w-5" />
           </button>
           <nav
+            data-admin-tour="breadcrumbs"
             aria-label={copy.shell.breadcrumb}
             className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-sm"
           >
@@ -338,6 +327,7 @@ function AdminLayout() {
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <select
+              data-admin-tour="locale-switcher"
               aria-label={copy.shell.language}
               value={locale}
               onChange={(event) => switchAdminLocale(event.target.value as SupportedLocale)}
@@ -350,17 +340,19 @@ function AdminLayout() {
               ))}
             </select>
             <button
-              ref={guideTriggerRef}
               type="button"
-              onClick={() => setGuideOpen(true)}
-              aria-label={copy.shell.guide}
-              title={copy.shell.guide}
-              className="rounded-lg p-2 text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+              data-admin-tour="help-button"
+              onClick={() => setHelpOpen(true)}
+              aria-label={helpCopy.buttonTitle}
+              title={helpCopy.buttonTitle}
+              className="admin-help-trigger"
             >
-              <BookOpen className="h-4 w-4" />
+              <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{helpCopy.buttonLabel}</span>
             </button>
             <button
               type="button"
+              data-admin-tour="theme-toggle"
               onClick={toggleTheme}
               className="rounded-lg p-2 text-stone-500 hover:bg-stone-100 hover:text-stone-900"
               aria-label={theme === "dark" ? copy.shell.switchToLight : copy.shell.switchToDark}
@@ -380,67 +372,16 @@ function AdminLayout() {
           <Outlet />
         </main>
       </div>
-      {guideOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            onClick={() => {
-              setGuideOpen(false);
-              guideTriggerRef.current?.focus();
-            }}
-            className="fixed inset-0 cursor-default bg-transparent"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="admin-guide-title"
-            className="admin-section relative z-10 max-h-[85vh] w-full max-w-lg overflow-y-auto p-5"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <h2 id="admin-guide-title" className="text-lg font-semibold text-stone-900">
-                {copy.guide.title}
-              </h2>
-              <button
-                ref={guideCloseRef}
-                type="button"
-                onClick={() => {
-                  setGuideOpen(false);
-                  guideTriggerRef.current?.focus();
-                }}
-                aria-label={copy.shell.closeGuide}
-                className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <ul className="mt-4 space-y-2.5 text-sm text-stone-700">
-              {copy.guide.sections.map((section) => (
-                <li key={section} className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-stone-400" />
-                  <span>{section}</span>
-                </li>
-              ))}
-            </ul>
-            {pageGuide ? (
-              <div className="mt-4 border-t border-[var(--border)] pt-4">
-                <p className="text-xs font-semibold tracking-[0.14em] text-stone-500 uppercase">
-                  {copy.guide.onThisPage}: {pageGuide.label}
-                </p>
-                <ul className="mt-2 space-y-2 text-sm text-stone-700">
-                  {pageGuide.sections.map((section) => (
-                    <li key={section} className="flex items-start gap-2">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-stone-400" />
-                      <span>{section}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+      <AdminHelpOverlay
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        pathname={pathname}
+        locale={locale}
+        navGroups={groups}
+        permissions={access.permissions}
+        association={association}
+        onRequestMobileSidebar={setMobileOpen}
+      />
     </div>
   );
 }

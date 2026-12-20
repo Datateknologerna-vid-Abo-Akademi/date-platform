@@ -342,7 +342,7 @@ export function CkeditorField({
   );
 
   return (
-    <div className={`ckeditor-field ${compact ? "is-compact" : ""}`}>
+    <div data-admin-tour="rich-editor" className={`ckeditor-field ${compact ? "is-compact" : ""}`}>
       {label ? <span className="admin-label">{label}</span> : null}
       <input ref={inputRef} type="hidden" name={name} value={html} />
       {error ? (
