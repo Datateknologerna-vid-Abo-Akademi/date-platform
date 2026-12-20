@@ -235,54 +235,66 @@ export function SiteHeader({
           ) : null}
 
           <div className="order-2 flex shrink-0 items-center gap-0.5 sm:gap-1 lg:order-none">
-            {currentUser ? (
-              <>
-                <Link to="/members/profile" title={currentUser.name} className={headerActionClass}>
-                  <UserIcon aria-hidden="true" className="size-4" />
-                  <span className="sr-only xl:not-sr-only xl:max-w-24 xl:truncate">
-                    {currentUser.name}
-                  </span>
-                </Link>
-                {pageAdminTarget ? (
+            <div
+              className={
+                navigation.length > 0
+                  ? "hidden items-center gap-0.5 sm:gap-1 lg:flex"
+                  : "flex items-center gap-0.5 sm:gap-1"
+              }
+            >
+              {currentUser ? (
+                <>
                   <Link
-                    to={pageAdminTarget.to}
-                    title={pageAdminTarget.title}
-                    aria-label={pageAdminTarget.label}
-                    data-testid="navbar-page-admin-link"
-                    className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-current/25 bg-current/10 px-1.5 text-xs font-medium text-inherit transition-colors hover:bg-current/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:px-2"
+                    to="/members/profile"
+                    title={currentUser.name}
+                    className={headerActionClass}
                   >
-                    <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
-                    <span className="hidden xl:inline xl:max-w-36 xl:truncate">
-                      {pageAdminTarget.label}
+                    <UserIcon aria-hidden="true" className="size-4" />
+                    <span className="sr-only xl:not-sr-only xl:max-w-24 xl:truncate">
+                      {currentUser.name}
                     </span>
                   </Link>
-                ) : null}
-                {currentUser.isStaff ? (
-                  <Link to="/admin" title={m.nav_admin()} className={headerActionClass}>
-                    <Shield aria-hidden="true" className="size-4" />
-                    <span className="sr-only 2xl:not-sr-only">{m.nav_admin()}</span>
-                  </Link>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  title={m.nav_logout()}
+                  {pageAdminTarget ? (
+                    <Link
+                      to={pageAdminTarget.to}
+                      title={pageAdminTarget.title}
+                      aria-label={pageAdminTarget.label}
+                      data-testid="navbar-page-admin-link"
+                      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-current/25 bg-current/10 px-2 text-xs font-medium text-inherit transition-colors hover:bg-current/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+                    >
+                      <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+                      <span className="hidden xl:inline xl:max-w-36 xl:truncate">
+                        {pageAdminTarget.label}
+                      </span>
+                    </Link>
+                  ) : null}
+                  {currentUser.isStaff ? (
+                    <Link to="/admin" title={m.nav_admin()} className={headerActionClass}>
+                      <Shield aria-hidden="true" className="size-4" />
+                      <span className="sr-only 2xl:not-sr-only">{m.nav_admin()}</span>
+                    </Link>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    title={m.nav_logout()}
+                    className={headerActionClass}
+                  >
+                    <LogOut aria-hidden="true" className="size-4" />
+                    <span className="sr-only 2xl:not-sr-only">{m.nav_logout()}</span>
+                  </button>
+                </>
+              ) : (
+                <Link
+                  to="/login"
+                  search={{ redirect: currentHref.startsWith("/login") ? "/" : currentHref || "/" }}
                   className={headerActionClass}
                 >
-                  <LogOut aria-hidden="true" className="size-4" />
-                  <span className="sr-only 2xl:not-sr-only">{m.nav_logout()}</span>
-                </button>
-              </>
-            ) : (
-              <Link
-                to="/login"
-                search={{ redirect: currentHref.startsWith("/login") ? "/" : currentHref || "/" }}
-                className={headerActionClass}
-              >
-                <LogIn aria-hidden="true" className="size-4" />
-                <span className="whitespace-nowrap">{m.nav_login()}</span>
-              </Link>
-            )}
+                  <LogIn aria-hidden="true" className="size-4" />
+                  <span className="whitespace-nowrap">{m.nav_login()}</span>
+                </Link>
+              )}
+            </div>
 
             {availableLocales.length > 1 ? (
               <LocaleSwitcher
@@ -331,6 +343,8 @@ export function SiteHeader({
           drawerRef={mobileDrawerRef}
           closeButtonRef={mobileCloseButton}
           navigation={navigation}
+          currentUser={currentUser}
+          pageAdminTarget={pageAdminTarget}
           currentLocale={currentLocale}
           availableLocales={availableLocales}
           currentHref={currentHref}
@@ -342,6 +356,7 @@ export function SiteHeader({
             mobileTrigger.current?.focus();
           }}
           onCloseAll={closeAllMenus}
+          onSignOut={handleSignOut}
         />
       ) : null}
     </>
