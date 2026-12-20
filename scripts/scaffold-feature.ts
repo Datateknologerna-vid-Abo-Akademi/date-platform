@@ -710,6 +710,7 @@ import { ArrowLeft, FileText } from "lucide-react";
 import * as React from "react";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { type ${pascal}Draft, ${pascal}Fields } from "@/features/${slug}/admin/${pascal}Fields";
@@ -732,8 +733,7 @@ function Admin${pascal}NewPage() {
     published: false,
   });
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   if (!canAdd) {
     return <AdminNotice tone="error">You do not have permission to create items.</AdminNotice>;
@@ -741,16 +741,12 @@ function Admin${pascal}NewPage() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const created = await create${pascal}ItemFn({ data: draft });
-      await navigate({ to: "/admin/${slug}/$itemId", params: { itemId: created.id } });
-    } catch {
-      setError("Could not create the item. Check the required fields.");
-    } finally {
-      setBusy(false);
-    }
+    await run(() => create${pascal}ItemFn({ data: draft }), {
+      errorMessage: "Could not create the item. Check the required fields.",
+      onSuccess: async (created) => {
+        await navigate({ to: "/admin/${slug}/$itemId", params: { itemId: created.id } });
+      },
+    });
   }
 
   return (
@@ -817,6 +813,7 @@ import {
   AdminSection,
 } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { type ${pascal}Draft, ${pascal}Fields } from "@/features/${slug}/admin/${pascal}Fields";
@@ -855,11 +852,7 @@ function Admin${pascal}DetailPage() {
     titleFi: data?.item.titleFi ?? "",
     published: data?.item.published ?? false,
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, busy, run } = useAdminFormAction();
 
   if (!data) {
     return <AdminNotice tone="error">You do not have permission to view this item.</AdminNotice>;
@@ -869,31 +862,27 @@ function Admin${pascal}DetailPage() {
 
   async function onSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setBusy(true);
-    try {
-      await update${pascal}ItemFn({ data: { id: item.id, ...draft } });
-      await router.invalidate();
-      setNotice({ tone: "success", message: translateAdminPhrase("Saved") });
-    } catch {
-      setNotice({ tone: "error", message: "Could not save changes." });
-    } finally {
-      setBusy(false);
-    }
+    await run(() => update${pascal}ItemFn({ data: { id: item.id, ...draft } }), {
+      invalidate: () => router.invalidate(),
+      successMessage: translateAdminPhrase("Saved"),
+      errorMessage: "Could not save changes.",
+      errorTarget: "notice",
+    });
   }
 
   async function onDelete() {
-    setNotice(null);
-    try {
-      const result = await delete${pascal}ItemFn({ data: { id: item.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not delete item." });
-        return;
-      }
-      await navigate({ to: "/admin/${slug}" });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete item." });
-    }
+    await run(() => delete${pascal}ItemFn({ data: { id: item.id } }), {
+      trackBusy: false,
+      errorMessage: "Could not delete item.",
+      errorTarget: "notice",
+      onSuccess: async (result) => {
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not delete item." });
+          return;
+        }
+        await navigate({ to: "/admin/${slug}" });
+      },
+    });
   }
 
   return (
@@ -1001,13 +990,14 @@ describe("${slug} validation", () => {
     `   ${camel}: z.boolean().default(false),`,
     `3. src/platform/feature-registry.ts (FEATURE_REGISTRY):`,
     `   ${camel}: { kind: "app", publicRoutes: ["/${slug}"], adminRoutes: ["/admin/${slug}"], permissionPrefixes: ["${snake}."] },`,
-    `4. src/platform/permissions/catalogue.ts:`,
-    `   Add ${viewPerm}, ${addPerm}, ${changePerm}, ${deletePerm}`,
+    `4. src/platform/permissions/catalogue.ts (using defineResourcePermissions):`,
+    `   ...defineResourcePermissions({ area: "${snake}", resource: "${resource}", singular: "${resource}", plural: "${title.toLowerCase()}", actions: ["view", "add", "change", "delete"] }),`,
     `5. src/features/admin/nav.ts (${group} group):`,
     `   { to: "/admin/${slug}", label: "${title}", icon: FileText, permissions: ["${viewPerm}"], feature: "${camel}" }`,
-    `6. src/features/admin/copy/shell.ts & guides.ts:`,
-    `   Add "${title}" nav label, "${slug}" segment label, and "/admin/${slug}" page guide (en, sv, fi).`,
-    `7. Generate D1 migration & run verification:`,
+    `6. src/features/admin/copy/shell.ts, guides.ts & lexicon/${slug}.ts:`,
+    `   Add "${title}" nav label, "${slug}" segment label, "/admin/${slug}" page guide (en, sv, fi), and colocated { sv, fi } app phrases via defineAdminPhrases.`,
+    `7. Optional domain hooks: add src/features/${slug}/gdpr.ts if storing user_id/email PII, or src/features/${slug}/jobs.ts for queue jobs.`,
+    `8. Generate D1 migration & run verification:`,
     `   pnpm db:generate && pnpm lint:fix && pnpm verify`,
   ].join("\n");
 

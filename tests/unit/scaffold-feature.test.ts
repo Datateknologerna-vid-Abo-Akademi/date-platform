@@ -85,6 +85,13 @@ describe("feature scaffolder", () => {
       "utf8",
     );
     expect(detailRoute).toContain("remountDeps: ({ params }) => params");
+    expect(detailRoute).toContain("useAdminFormAction");
+
+    const newRoute = fs.readFileSync(
+      path.join(outDir, "src/routes/admin/press-releases.new.tsx"),
+      "utf8",
+    );
+    expect(newRoute).toContain("useAdminFormAction");
 
     const serverFns = fs.readFileSync(
       path.join(outDir, "src/features/press-releases/server-fns.ts"),
@@ -104,6 +111,8 @@ describe("feature scaffolder", () => {
     );
 
     expect(result.wiringChecklist).toContain("FEATURE_REGISTRY");
+    expect(result.wiringChecklist).toContain("defineResourcePermissions");
+    expect(result.wiringChecklist).toContain("defineAdminPhrases");
     expect(result.wiringChecklist).toContain("pressReleases");
 
     // Refuses to overwrite without --force

@@ -2,7 +2,7 @@
 
 This guide is the end-to-end checklist for adding a vertical feature slice to `date-platform` and wiring it into the admin workbench, permissions, association config, and automated guardrails.
 
-Before starting, review [`AGENTS.md`](../AGENTS.md) and `.agents/skills/date-platform-guardrails/SKILL.md` for Workers, D1, storage, caching, and security rules.
+Before starting, review [`AGENTS.md`](../AGENTS.md), `.agents/skills/date-platform-guardrails/SKILL.md`, and `.agents/skills/date-platform-modularity/SKILL.md` for Workers, D1, modularity, file-size, and security conventions.
 
 ## 1. Create the feature slice
 
@@ -20,16 +20,17 @@ Each feature lives in `src/features/<name>/` with the standard layout:
 - `validation.ts`: Zod schemas, allowlisted field parsers, and status helpers.
 - `service.ts` (or `services/*.ts` re-exported from `service.ts` for larger slices): Pure business logic taking `PlatformEnv`.
 - `server-fns.ts`: TanStack Start `createServerFn` entrypoints calling `requirePermission` / `requireAnyPermission` for admin operations and validating input with Zod.
-- `jobs.ts` (optional): Feature-owned queue job handlers called by `src/platform/jobs/consumer.ts`.
-- `admin/` (optional): Feature-owned admin panels and form field components (`*Fields.tsx`, `*Panel.tsx`) to keep route files concise.
+- `jobs.ts` (optional): Feature-owned queue job handlers dispatched from `src/platform/jobs/consumer.ts` using `runIdempotentQueueJob`.
+- `gdpr.ts` (optional): Feature-owned GDPR export and erasure helpers orchestrated by `src/features/members/services/gdpr-{export,erasure}.ts`.
+- `admin/` (optional): Feature-owned admin panels and form field components (`*Fields.tsx`, `*Panel.tsx`) to keep route files under ~450 lines.
 
 ## 2. Wire the database schema and migration
 
 1. Re-export the new schema from `src/platform/database/schema.ts`.
 2. Run `pnpm db:generate` to generate a new SQL migration and snapshot in `migrations/`. Never edit an already-applied migration.
 3. If any new table has a `user_id` foreign key or `*email*` column:
-   - Classify it in `GDPR_TABLE_MANIFEST` in `tests/unit/gdpr-coverage.test.ts`.
-   - If it holds erasable PII, handle it in `src/features/members/services/gdpr-erasure.ts` and `src/features/members/services/gdpr-export.ts`.
+   - Classify it in `GDPR_TABLE_MANIFEST` in `tests/unit/gdpr-coverage.test.ts` (with `modulePath` and `calledFromOrchestrator` for feature-owned erasure).
+   - If it holds exportable or erasable PII, implement the handlers in `src/features/<name>/gdpr.ts` and wire them into `src/features/members/services/gdpr-export.ts` and `src/features/members/services/gdpr-erasure.ts`.
 
 ## 3. Register the feature flag, routes, and permissions
 
@@ -37,7 +38,7 @@ Each feature lives in `src/features/<name>/` with the standard layout:
 2. **Feature registry**: Register the flag in `FEATURE_REGISTRY` in `src/platform/feature-registry.ts` with its `publicRoutes`, `adminRoutes`, and `permissionPrefixes`.
    - `src/platform/features.ts` derives public route gating, admin route gating (`/admin/feature-disabled`), and permission-to-feature checks from this single registry.
 3. **Permissions**:
-   - Add `<area>.<resource>.<action>` entries to `PERMISSION_CATALOGUE` in `src/platform/permissions/catalogue.ts`.
+   - Declare `<area>.<resource>.<action>` entries in `PERMISSION_CATALOGUE` (`src/platform/permissions/catalogue.ts`) using `defineResourcePermissions` / `definePermission` from `src/platform/permissions/builders.ts`.
    - Keep `view`, `add`, `change`, `publish`, and `delete` permissions distinct.
    - Check `src/platform/permissions/seed.ts` if default staff group presets need special handling.
 
@@ -45,12 +46,13 @@ Each feature lives in `src/features/<name>/` with the standard layout:
 
 1. **Sidebar entry**: Add the item to `ADMIN_NAV_GROUPS` in `src/features/admin/nav.ts` with its `to`, `icon`, `permissions`, and `feature`.
 2. **Admin copy, breadcrumbs, and page guide**:
-   - Add nav labels, URL breadcrumb segments (`segments`), and contextual help (`guides`) in `src/features/admin/copy.ts` (and a feature lexicon module under `src/features/admin/lexicon/` if adding app-specific strings).
+   - Add nav labels and URL breadcrumb segments in `src/features/admin/copy/shell.ts` and contextual help in `src/features/admin/copy/guides.ts`.
+   - Add app-specific translations in a colocated `{ sv, fi }` lexicon module under `src/features/admin/lexicon/<name>.ts` using `defineAdminPhrases` / `splitAdminPhrases` (`src/features/admin/copy/phrases.ts`) and register it in `src/features/admin/lexicon/index.ts`.
 3. **Admin routes**: Add flat TanStack Router files under `src/routes/admin/`:
    - `<name>.tsx`: Layout route returning `<Outlet />`.
-   - `<name>.index.tsx`: Paginated list route with search/filters using shared primitives from `src/components/admin/admin-ui.tsx`.
-   - `<name>.new.tsx`: Creation form route.
-   - `<name>.$<id>.tsx`: Detail/edit route. **Must include `remountDeps: ({ params }) => params`** so form state resets cleanly when switching records.
+   - `<name>.index.tsx`: Paginated list route using shared primitives from `src/components/admin/admin-ui.tsx` and `parseAdminPageParam` / `useAdminListSearch` from `src/components/admin/list-search.ts`.
+   - `<name>.new.tsx`: Creation form route using `useAdminFormAction` from `src/components/admin/use-admin-form-action.ts`.
+   - `<name>.$<id>.tsx`: Detail/edit route using `useAdminFormAction`. **Must include `remountDeps: ({ params }) => params`** so form state resets cleanly when switching records.
 4. **Admin overview (optional)**: If the feature should appear on `/admin`, add its visibility flag and bounded aggregate counts to `src/features/admin-overview/service.ts`, `src/features/admin-overview/server-fns.ts`, and `src/routes/admin/index.tsx`.
 
 ## 5. Wire optional platform integrations
@@ -79,4 +81,6 @@ The test suite automatically checks the main wiring invariants:
 - `tests/unit/guard-coverage.test.ts`: Admin server-fn permission guards and reviewed public POST allowlist.
 - `tests/unit/architecture-invariants.test.ts`: `remountDeps`, HTML sanitization sinks, safe URI decoding, Helsinki datetime handling, and prefixed storage keys.
 - `tests/unit/schema-migration-drift.test.ts`: Schema/migration drift and FK indexes.
-- `tests/unit/gdpr-coverage.test.ts`: GDPR manifest coverage for tables with `user_id` or `*email*` columns.
+- `tests/unit/gdpr-coverage.test.ts`: GDPR manifest coverage for tables with `user_id` or `*email*` columns and zero cross-feature schema imports in `members`.
+- `tests/unit/queue-handler-delegation.test.ts`: Thin queue dispatcher in `src/platform/jobs/consumer.ts`.
+- `tests/unit/admin-copy.test.ts` and `tests/unit/messages-parity.test.ts`: Full `en`/`sv`/`fi` translation parity for admin phrases, `<Admin*>` props, and Paraglide `messages/*.json`.
