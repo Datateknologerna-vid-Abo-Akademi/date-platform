@@ -1,185 +1,394 @@
-export const sv: Record<string, string> = {
-  "Expense claims": "Kostnadsersättningar",
-  "Treasurer signatures": "Kassörssignaturer",
-  "Review member expense claims, receipts, and treasurer signatures.":
-    "Granska medlemmars kostnadsersättningar, kvitton, signering och utbetalningar.",
-  Unpaid: "Obetalda",
-  Paid: "Betalda",
-  All: "Alla",
-  Pending: "Väntar",
-  Approved: "Godkänd",
-  Rejected: "Avslagen",
-  Signed: "Signerad",
-  Unsigned: "Osignerad",
-  Stage: "Skede",
-  "All stages": "Alla skeden",
-  "Next step": "Nästa steg",
-  Approve: "Godkänn",
-  Reject: "Neka",
-  Sign: "Signera",
-  "Sign claim": "Signera utlägg",
-  "Mark paid": "Markera betald",
-  "Decision date": "Beslutsdatum",
-  "Paid date": "Betalningsdatum",
-  "Reason / motivation": "Motivering",
-  "Required when rejecting": "Obligatorisk vid avslag",
-  "Optional note shown to the member": "Valfri kommentar som visas för medlemmen",
-  "Record decision": "Registrera beslut",
-  "Confirm signing": "Bekräfta signering",
-  "Confirm payment": "Bekräfta utbetalning",
-  "Reset to pending": "Återställ till väntande",
-  "Remove signature": "Ta bort signatur",
-  "Undo payment": "Ångra utbetalning",
-  "Undo steps": "Ångra steg",
-  "Paid archive": "Betalda arkiv",
-  "Open paid archive": "Öppna betalda arkivet",
-  "Search description, recipient, or submitter": "Sök beskrivning, mottagare eller inskickare",
-  "No expense claims match these filters": "Inga kostnadsersättningar matchar dessa filter",
-  "No unpaid expense claims": "Inga obetalda kostnadsersättningar",
-  "No paid expense claims yet": "Inga betalda kostnadsersättningar ännu",
-  "No expense claims yet": "Inga kostnadsersättningar ännu",
-  "Try a different search or clear the filters.": "Prova en annan sökning eller rensa filtren.",
-  "Claims appear here when members submit expenses through the public form.":
-    "Ersättningar visas här när medlemmar skickar in utlägg via formuläret.",
-  "Selected claims": "Valda utlägg",
-  "Clear selection": "Rensa urval",
-  "New signature": "Ny signatur",
-  "Add signature": "Lägg till signatur",
-  "Edit signature": "Redigera signatur",
-  "Signature name": "Signaturens namn",
-  "Signature image": "Signaturbild",
-  "Scale (%)": "Skala (%)",
-  Active: "Aktiv",
-  Inactive: "Inaktiv",
-  "Active signature": "Aktiv signatur",
-  "Preview on form": "Förhandsgranska på blankett",
-  "Save signature": "Spara signatur",
-  "Delete signature": "Radera signatur",
-  "Delete claim": "Radera utlägg",
-  "Used on claims": "Använd på utlägg",
-  "No treasurer signatures yet": "Inga kassörssignaturer ännu",
-  "Upload a signature image to stamp onto approved expense PDFs.":
-    "Ladda upp en signaturbild för att stämpla godkända utläggsblanketter.",
-  "You do not have permission to view expense claims.":
-    "Du har inte behörighet att visa kostnadsersättningar.",
-  "You do not have permission to view treasurer signatures.":
-    "Du har inte behörighet att visa kassörssignaturer.",
-  "Claim details": "Uppgifter om utlägget",
-  "Edit claim": "Redigera utlägg",
-  "Save claim": "Spara utlägg",
-  "Payment method": "Betalningsmetod",
-  "Bank account": "Kontonummer",
-  "Bank transfer": "Banköverföring",
-  Cash: "Kontant",
-  "Submitted by": "Inskickad av",
-  "Submitted at": "Inskickad",
-  "Reviewed by": "Behandlad av",
-  "Signed by": "Signerad av",
-  "Paid at": "Betald",
-  "Not reviewed yet": "Inte behandlad ännu",
-  "Not signed": "Inte signerad",
-  "Not paid": "Inte betald",
-  "Not provided": "Ej angivet",
-  Receipts: "Kvitton",
-  "No receipts attached.": "Inga bifogade kvitton.",
-  "Open receipt": "Öppna kvitto",
-  "Receipt unavailable": "Kvitto otillgängligt",
-  Review: "Granska",
-  View: "Visa",
-  Signing: "Signering",
-  Claims: "Utlägg",
-  Claim: "Utlägg",
-};
+import { defineAdminPhrases, splitAdminPhrases } from "../copy/phrases";
 
-export const fi: Record<string, string> = {
-  "Expense claims": "Kulukorvaukset",
-  "Treasurer signatures": "Rahastonhoitajan allekirjoitukset",
-  "Review member expense claims, receipts, and treasurer signatures.":
-    "Tarkista jäsenten kulukorvaukset, kuitit, allekirjoitukset ja maksut.",
-  Unpaid: "Maksamattomat",
-  Paid: "Maksetut",
-  All: "Kaikki",
-  Pending: "Odottaa",
-  Approved: "Hyväksytty",
-  Rejected: "Hylätty",
-  Signed: "Allekirjoitettu",
-  Unsigned: "Allekirjoittamaton",
-  Stage: "Vaihe",
-  "All stages": "Kaikki vaiheet",
-  "Next step": "Seuraava vaihe",
-  Approve: "Hyväksy",
-  Reject: "Hylkää",
-  Sign: "Allekirjoita",
-  "Sign claim": "Allekirjoita korvaus",
-  "Mark paid": "Merkitse maksetuksi",
-  "Decision date": "Päätöspäivä",
-  "Paid date": "Maksupäivä",
-  "Reason / motivation": "Perustelu",
-  "Required when rejecting": "Pakollinen hylättäessä",
-  "Optional note shown to the member": "Valinnainen perustelu jäsenelle",
-  "Record decision": "Kirjaa päätös",
-  "Confirm signing": "Vahvista allekirjoitus",
-  "Confirm payment": "Vahvista maksu",
-  "Reset to pending": "Palauta odottavaksi",
-  "Remove signature": "Poista allekirjoitus",
-  "Undo payment": "Peru maksu",
-  "Undo steps": "Peruuta vaiheita",
-  "Paid archive": "Maksettujen arkisto",
-  "Open paid archive": "Avaa maksettujen arkisto",
-  "Search description, recipient, or submitter": "Hae kuvausta, saajaa tai lähettäjää",
-  "No expense claims match these filters": "Yksikään kulukorvaus ei vastaa suodattimia",
-  "No unpaid expense claims": "Ei maksamattomia kulukorvauksia",
-  "No paid expense claims yet": "Ei vielä maksettuja kulukorvauksia",
-  "No expense claims yet": "Ei vielä kulukorvauksia",
-  "Try a different search or clear the filters.": "Kokeile toista hakua tai tyhjennä suodattimet.",
-  "Claims appear here when members submit expenses through the public form.":
-    "Kulukorvaukset näkyvät täällä, kun jäsenet lähettävät niitä lomakkeella.",
-  "Selected claims": "Valitut korvaukset",
-  "Clear selection": "Tyhjennä valinta",
-  "New signature": "Uusi allekirjoitus",
-  "Add signature": "Lisää allekirjoitus",
-  "Edit signature": "Muokkaa allekirjoitusta",
-  "Signature name": "Allekirjoituksen nimi",
-  "Signature image": "Allekirjoituskuva",
-  "Scale (%)": "Skaala (%)",
-  Active: "Aktiivinen",
-  Inactive: "Ei aktiivinen",
-  "Active signature": "Aktiivinen allekirjoitus",
-  "Preview on form": "Esikatsele lomakkeella",
-  "Save signature": "Tallenna allekirjoitus",
-  "Delete signature": "Poista allekirjoitus",
-  "Delete claim": "Poista korvaus",
-  "Used on claims": "Käytetty korvauksissa",
-  "No treasurer signatures yet": "Ei vielä allekirjoituksia",
-  "Upload a signature image to stamp onto approved expense PDFs.":
-    "Lataa allekirjoituskuva hyväksyttyihin kulukorvauslomakkeisiin.",
-  "You do not have permission to view expense claims.":
-    "Sinulla ei ole oikeutta tarkastella kulukorvauksia.",
-  "You do not have permission to view treasurer signatures.":
-    "Sinulla ei ole oikeutta tarkastella rahastonhoitajan allekirjoituksia.",
-  "Claim details": "Korvauksen tiedot",
-  "Edit claim": "Muokkaa korvausta",
-  "Save claim": "Tallenna korvaus",
-  "Payment method": "Maksutapa",
-  "Bank account": "Tilinumero",
-  "Bank transfer": "Tilisiirto",
-  Cash: "Käteinen",
-  "Submitted by": "Lähettäjä",
-  "Submitted at": "Lähetetty",
-  "Reviewed by": "Käsittelijä",
-  "Signed by": "Allekirjoittaja",
-  "Paid at": "Maksettu",
-  "Not reviewed yet": "Ei vielä käsitelty",
-  "Not signed": "Ei allekirjoitettu",
-  "Not paid": "Ei maksettu",
-  "Not provided": "Ei annettu",
-  Receipts: "Kuitit",
-  "No receipts attached.": "Ei liitettyjä kuitteja.",
-  "Open receipt": "Avaa kuitti",
-  "Receipt unavailable": "Kuitti ei saatavilla",
-  Review: "Käsittele",
-  View: "Näytä",
-  Signing: "Allekirjoitus",
-  Claims: "Korvaukset",
-  Claim: "Korvaus",
-};
+const PHRASES = defineAdminPhrases({
+  "Expense claims": {
+    sv: "Kostnadsersättningar",
+    fi: "Kulukorvaukset",
+  },
+  "Treasurer signatures": {
+    sv: "Kassörssignaturer",
+    fi: "Rahastonhoitajan allekirjoitukset",
+  },
+  "Review member expense claims, receipts, and treasurer signatures.": {
+    sv: "Granska medlemmars kostnadsersättningar, kvitton, signering och utbetalningar.",
+    fi: "Tarkista jäsenten kulukorvaukset, kuitit, allekirjoitukset ja maksut.",
+  },
+  Unpaid: {
+    sv: "Obetalda",
+    fi: "Maksamattomat",
+  },
+  Paid: {
+    sv: "Betalda",
+    fi: "Maksetut",
+  },
+  All: {
+    sv: "Alla",
+    fi: "Kaikki",
+  },
+  Pending: {
+    sv: "Väntar",
+    fi: "Odottaa",
+  },
+  Approved: {
+    sv: "Godkänd",
+    fi: "Hyväksytty",
+  },
+  Rejected: {
+    sv: "Avslagen",
+    fi: "Hylätty",
+  },
+  Signed: {
+    sv: "Signerad",
+    fi: "Allekirjoitettu",
+  },
+  Unsigned: {
+    sv: "Osignerad",
+    fi: "Allekirjoittamaton",
+  },
+  Stage: {
+    sv: "Skede",
+    fi: "Vaihe",
+  },
+  "All stages": {
+    sv: "Alla skeden",
+    fi: "Kaikki vaiheet",
+  },
+  "Next step": {
+    sv: "Nästa steg",
+    fi: "Seuraava vaihe",
+  },
+  Approve: {
+    sv: "Godkänn",
+    fi: "Hyväksy",
+  },
+  Reject: {
+    sv: "Neka",
+    fi: "Hylkää",
+  },
+  Sign: {
+    sv: "Signera",
+    fi: "Allekirjoita",
+  },
+  "Sign claim": {
+    sv: "Signera utlägg",
+    fi: "Allekirjoita korvaus",
+  },
+  "Mark paid": {
+    sv: "Markera betald",
+    fi: "Merkitse maksetuksi",
+  },
+  "Decision date": {
+    sv: "Beslutsdatum",
+    fi: "Päätöspäivä",
+  },
+  "Paid date": {
+    sv: "Betalningsdatum",
+    fi: "Maksupäivä",
+  },
+  "Reason / motivation": {
+    sv: "Motivering",
+    fi: "Perustelu",
+  },
+  "Required when rejecting": {
+    sv: "Obligatorisk vid avslag",
+    fi: "Pakollinen hylättäessä",
+  },
+  "Optional note shown to the member": {
+    sv: "Valfri kommentar som visas för medlemmen",
+    fi: "Valinnainen perustelu jäsenelle",
+  },
+  "Record decision": {
+    sv: "Registrera beslut",
+    fi: "Kirjaa päätös",
+  },
+  "Confirm signing": {
+    sv: "Bekräfta signering",
+    fi: "Vahvista allekirjoitus",
+  },
+  "Confirm payment": {
+    sv: "Bekräfta utbetalning",
+    fi: "Vahvista maksu",
+  },
+  "Reset to pending": {
+    sv: "Återställ till väntande",
+    fi: "Palauta odottavaksi",
+  },
+  "Remove signature": {
+    sv: "Ta bort signatur",
+    fi: "Poista allekirjoitus",
+  },
+  "Undo payment": {
+    sv: "Ångra utbetalning",
+    fi: "Peru maksu",
+  },
+  "Undo steps": {
+    sv: "Ångra steg",
+    fi: "Peruuta vaiheita",
+  },
+  "Paid archive": {
+    sv: "Betalda arkiv",
+    fi: "Maksettujen arkisto",
+  },
+  "Open paid archive": {
+    sv: "Öppna betalda arkivet",
+    fi: "Avaa maksettujen arkisto",
+  },
+  "Search description, recipient, or submitter": {
+    sv: "Sök beskrivning, mottagare eller inskickare",
+    fi: "Hae kuvausta, saajaa tai lähettäjää",
+  },
+  "No expense claims match these filters": {
+    sv: "Inga kostnadsersättningar matchar dessa filter",
+    fi: "Yksikään kulukorvaus ei vastaa suodattimia",
+  },
+  "No unpaid expense claims": {
+    sv: "Inga obetalda kostnadsersättningar",
+    fi: "Ei maksamattomia kulukorvauksia",
+  },
+  "No paid expense claims yet": {
+    sv: "Inga betalda kostnadsersättningar ännu",
+    fi: "Ei vielä maksettuja kulukorvauksia",
+  },
+  "No expense claims yet": {
+    sv: "Inga kostnadsersättningar ännu",
+    fi: "Ei vielä kulukorvauksia",
+  },
+  "Try a different search or clear the filters.": {
+    sv: "Prova en annan sökning eller rensa filtren.",
+    fi: "Kokeile toista hakua tai tyhjennä suodattimet.",
+  },
+  "Claims appear here when members submit expenses through the public form.": {
+    sv: "Ersättningar visas här när medlemmar skickar in utlägg via formuläret.",
+    fi: "Kulukorvaukset näkyvät täällä, kun jäsenet lähettävät niitä lomakkeella.",
+  },
+  "Selected claims": {
+    sv: "Valda utlägg",
+    fi: "Valitut korvaukset",
+  },
+  "Clear selection": {
+    sv: "Rensa urval",
+    fi: "Tyhjennä valinta",
+  },
+  "New signature": {
+    sv: "Ny signatur",
+    fi: "Uusi allekirjoitus",
+  },
+  "Add signature": {
+    sv: "Lägg till signatur",
+    fi: "Lisää allekirjoitus",
+  },
+  "Edit signature": {
+    sv: "Redigera signatur",
+    fi: "Muokkaa allekirjoitusta",
+  },
+  "Signature name": {
+    sv: "Signaturens namn",
+    fi: "Allekirjoituksen nimi",
+  },
+  "Signature image": {
+    sv: "Signaturbild",
+    fi: "Allekirjoituskuva",
+  },
+  "Scale (%)": {
+    sv: "Skala (%)",
+    fi: "Skaala (%)",
+  },
+  Active: {
+    sv: "Aktiv",
+    fi: "Aktiivinen",
+  },
+  Inactive: {
+    sv: "Inaktiv",
+    fi: "Ei aktiivinen",
+  },
+  "Active signature": {
+    sv: "Aktiv signatur",
+    fi: "Aktiivinen allekirjoitus",
+  },
+  "Preview on form": {
+    sv: "Förhandsgranska på blankett",
+    fi: "Esikatsele lomakkeella",
+  },
+  "Save signature": {
+    sv: "Spara signatur",
+    fi: "Tallenna allekirjoitus",
+  },
+  "Delete signature": {
+    sv: "Radera signatur",
+    fi: "Poista allekirjoitus",
+  },
+  "Delete claim": {
+    sv: "Radera utlägg",
+    fi: "Poista korvaus",
+  },
+  "Used on claims": {
+    sv: "Använd på utlägg",
+    fi: "Käytetty korvauksissa",
+  },
+  "No treasurer signatures yet": {
+    sv: "Inga kassörssignaturer ännu",
+    fi: "Ei vielä allekirjoituksia",
+  },
+  "Upload a signature image to stamp onto approved expense PDFs.": {
+    sv: "Ladda upp en signaturbild för att stämpla godkända utläggsblanketter.",
+    fi: "Lataa allekirjoituskuva hyväksyttyihin kulukorvauslomakkeisiin.",
+  },
+  "You do not have permission to view expense claims.": {
+    sv: "Du har inte behörighet att visa kostnadsersättningar.",
+    fi: "Sinulla ei ole oikeutta tarkastella kulukorvauksia.",
+  },
+  "You do not have permission to view treasurer signatures.": {
+    sv: "Du har inte behörighet att visa kassörssignaturer.",
+    fi: "Sinulla ei ole oikeutta tarkastella rahastonhoitajan allekirjoituksia.",
+  },
+  "Claim details": {
+    sv: "Uppgifter om utlägget",
+    fi: "Korvauksen tiedot",
+  },
+  "Edit claim": {
+    sv: "Redigera utlägg",
+    fi: "Muokkaa korvausta",
+  },
+  "Save claim": {
+    sv: "Spara utlägg",
+    fi: "Tallenna korvaus",
+  },
+  "Payment method": {
+    sv: "Betalningsmetod",
+    fi: "Maksutapa",
+  },
+  "Bank account": {
+    sv: "Kontonummer",
+    fi: "Tilinumero",
+  },
+  "Bank transfer": {
+    sv: "Banköverföring",
+    fi: "Tilisiirto",
+  },
+  Cash: {
+    sv: "Kontant",
+    fi: "Käteinen",
+  },
+  "Submitted by": {
+    sv: "Inskickad av",
+    fi: "Lähettäjä",
+  },
+  "Submitted at": {
+    sv: "Inskickad",
+    fi: "Lähetetty",
+  },
+  "Reviewed by": {
+    sv: "Behandlad av",
+    fi: "Käsittelijä",
+  },
+  "Signed by": {
+    sv: "Signerad av",
+    fi: "Allekirjoittaja",
+  },
+  "Paid at": {
+    sv: "Betald",
+    fi: "Maksettu",
+  },
+  "Not reviewed yet": {
+    sv: "Inte behandlad ännu",
+    fi: "Ei vielä käsitelty",
+  },
+  "Not signed": {
+    sv: "Inte signerad",
+    fi: "Ei allekirjoitettu",
+  },
+  "Not paid": {
+    sv: "Inte betald",
+    fi: "Ei maksettu",
+  },
+  "Not provided": {
+    sv: "Ej angivet",
+    fi: "Ei annettu",
+  },
+  Receipts: {
+    sv: "Kvitton",
+    fi: "Kuitit",
+  },
+  "No receipts attached.": {
+    sv: "Inga bifogade kvitton.",
+    fi: "Ei liitettyjä kuitteja.",
+  },
+  "Open receipt": {
+    sv: "Öppna kvitto",
+    fi: "Avaa kuitti",
+  },
+  "Receipt unavailable": {
+    sv: "Kvitto otillgängligt",
+    fi: "Kuitti ei saatavilla",
+  },
+  Review: {
+    sv: "Granska",
+    fi: "Käsittele",
+  },
+  View: {
+    sv: "Visa",
+    fi: "Näytä",
+  },
+  Signing: {
+    sv: "Signering",
+    fi: "Allekirjoitus",
+  },
+  Claims: {
+    sv: "Utlägg",
+    fi: "Korvaukset",
+  },
+  Claim: {
+    sv: "Utlägg",
+    fi: "Korvaus",
+  },
+  "What was submitted, by whom, and its review, signing, and payment state.": {
+    sv: "Vad som skickades in, av vem, samt status för granskning, signering och utbetalning.",
+    fi: "Mitä lähetettiin, kenen toimesta sekä käsittely-, allekirjoitus- ja maksutila.",
+  },
+  "Receipts submitted with this claim open through short-lived download links.": {
+    sv: "Kvitton som skickats in med det här utlägget öppnas via kortlivade nedladdningslänkar.",
+    fi: "Tämän korvauksen mukana lähetetyt kuitit avautuvat lyhytaikaisten latauslinkkien kautta.",
+  },
+  "Correct claim values before signing. Changing financial fields on an approved claim resets it to pending.":
+    {
+      sv: "Korrigera utläggets uppgifter före signering. Om ekonomiska fält ändras på ett godkänt utlägg återställs det till väntande.",
+      fi: "Korjaa korvauksen tiedot ennen allekirjoitusta. Taloustietojen muuttaminen hyväksytyssä korvauksessa palauttaa sen odottavaksi.",
+    },
+  "Steps are undone in reverse order: undo payment first, then remove signature, then reset to pending.":
+    {
+      sv: "Steg ångras i omvänd ordning: ångra utbetalning först, ta sedan bort signatur och återställ slutligen till väntande.",
+      fi: "Vaiheet peruutetaan käänteisessä järjestyksessä: peru ensin maksu, poista sitten allekirjoitus ja palauta lopuksi odottavaksi.",
+    },
+  "Deleting an unsigned expense claim permanently removes its record and uploaded receipts.": {
+    sv: "När ett osignerat utlägg raderas tas både posten och uppladdade kvitton bort permanent.",
+    fi: "Allekirjoittamattoman kulukorvauksen poistaminen poistaa pysyvästi sen tiedot ja ladatut kuitit.",
+  },
+  "Permanently delete this expense claim and its receipts?": {
+    sv: "Radera det här utlägget och dess kvitton permanent?",
+    fi: "Poistetaanko tämä kulukorvaus ja sen kuitit pysyvästi?",
+  },
+  "Adjust signature settings and preview the result on a sample reimbursement PDF.": {
+    sv: "Justera signaturinställningarna och förhandsgranska resultatet på en exempelblankett i PDF-format.",
+    fi: "Säädä allekirjoituksen asetuksia ja esikatsele lopputulos mallilomakkeen PDF-tiedostossa.",
+  },
+  "Deleting this signature permanently removes its image from storage.": {
+    sv: "När den här signaturen raderas tas dess bild bort permanent från lagringen.",
+    fi: "Tämän allekirjoituksen poistaminen poistaa sen kuvan pysyvästi tallennustilasta.",
+  },
+  "Manage signature images stamped onto approved expense claim PDFs. Only one signature can be active at a time.":
+    {
+      sv: "Hantera signaturbilder som stämplas på godkända utläggsblanketter. Bara en signatur kan vara aktiv åt gången.",
+      fi: "Hallitse hyväksyttyihin kulukorvauslomakkeisiin leimattavia allekirjoituskuvia. Vain yksi allekirjoitus voi olla aktiivinen kerrallaan.",
+    },
+  "Upload a transparent PNG or clean JPEG scan of the treasurer signature and adjust its printed scale.":
+    {
+      sv: "Ladda upp en transparent PNG eller en ren JPEG-skanning av kassörens signatur och justera dess utskriftsskala.",
+      fi: "Lataa läpinäkyvä PNG-kuva tai selkeä JPEG-skannaus rahastonhoitajan allekirjoituksesta ja säädä sen tulostusskaalaa.",
+    },
+  "Use Preview on form to verify size and placement on a sample claim PDF before saving.": {
+    sv: "Använd Förhandsgranska på blankett för att kontrollera storlek och placering på en exempelblankett innan du sparar.",
+    fi: "Käytä Esikatsele lomakkeella -toimintoa koon ja sijainnin tarkistamiseen mallilomakkeessa ennen tallentamista.",
+  },
+});
+
+export const { sv, fi } = splitAdminPhrases(PHRASES);

@@ -1,147 +1,246 @@
-export const sv: Record<string, string> = {
-  "You do not have permission to view the alumni mailing list.":
-    "Du har inte behörighet att se sändlistan för alumner.",
-  "Manage the alumni mailing list and review signup and update submissions.":
-    "Hantera sändlistan för alumner och granska anmälningar och uppdateringar.",
-  "Search email address": "Sök e-postadress",
-  "{count} address": "{count} adress",
-  "{count} addresses": "{count} adresser",
-  "These addresses receive alumni notification emails.":
-    "Dessa adresser får e-postmeddelanden om alumner.",
-  "The address is stored in lowercase.": "Adressen sparas med små bokstäver.",
-  "No addresses match this search": "Inga adresser matchar sökningen",
-  "No alumni recipients yet": "Inga mottagare i sändlistan ännu",
-  "Try a different email address.": "Prova en annan e-postadress.",
-  "Add the addresses that should receive alumni notifications.":
-    "Lägg till adresserna som ska få meddelanden om alumner.",
-  addresses: "adresser",
-  "Alumni address added.": "Alumnadressen tillagd.",
-  "Could not add the alumni address.": "Det gick inte att lägga till alumnadressen.",
-  "The alumni address could not be found.": "Alumnadressen hittades inte.",
-  'Address "{email}" removed.': 'Adressen "{email}" togs bort.',
-  "Could not remove the alumni address.": "Det gick inte att ta bort alumnadressen.",
-  Submissions: "Inlämningar",
-  "Alumni sections": "Alumnavsnitt",
-  "You do not have permission to view alumni submissions.":
-    "Du har inte behörighet att se alumninlämningar.",
-  "Review alumni signup and update submissions and track their sheet sync.":
-    "Granska anmälningar och uppdateringar från alumner och följ synkroniseringen med kalkylbladet.",
-  "Search name, email, operation, or details": "Sök namn, e-post, åtgärd eller uppgifter",
-  "{count} submission": "{count} inlämning",
-  "{count} submissions": "{count} inlämningar",
-  "Sync state": "Synkroniseringsstatus",
-  "Sync state: {state}": "Synkroniseringsstatus: {state}",
-  "All sync states": "Alla synkroniseringsstatusar",
-  "Pending sync": "Väntar på synkronisering",
-  "Open a submission to review its details and mark it as synced.":
-    "Öppna en inlämning för att granska dess detaljer och markera den som synkroniserad.",
-  "No submissions match these filters": "Inga inlämningar matchar dessa filter",
-  "No alumni submissions yet": "Inga inlämningar från alumner ännu",
-  "Submissions appear here when someone fills in the alumni form.":
-    "Inlämningar visas här när någon fyller i alumnformuläret.",
-  "Sync status": "Synkroniseringsstatus",
-  submissions: "inlämningar",
-  "Submission not found": "Inlämningen hittades inte",
-  "This submission may have been removed or the link is out of date.":
-    "Inlämningen kan ha tagits bort eller så är länken gammal.",
-  "The submission could not be found.": "Inlämningen hittades inte.",
-  "Submission marked synced.": "Inlämningen markerad som synkroniserad.",
-  "Could not mark the submission synced.":
-    "Det gick inte att markera inlämningen som synkroniserad.",
-  "submitted {date}": "inskickad {date}",
-  "Marking...": "Markerar...",
-  "Mark synced": "Markera som synkroniserad",
-  "Contact, operation, and sheet sync status.":
-    "Kontakt, åtgärd och status för kalkylbladssynkronisering.",
-  "Graduation year": "Inskrivningsår",
-  "Not provided": "Inte angivet",
-  "Synced at": "Synkroniserad",
-  "Not synced": "Inte synkroniserad",
-  "Sheet reference": "Kalkylbladsreferens",
-  "Fields collected in the alumni form.": "Fält som samlas in i alumnformuläret.",
-  "No extra fields were submitted.": "Inga extra fält skickades in.",
-  "Do not know": "Vet inte",
-  Phone: "Telefon",
-  "Postal code": "Postnummer",
-  City: "Stad",
-  Country: "Land",
-  "Year of admission": "Inskrivningsår",
-  Employer: "Arbetsgivare",
-  "Work title": "Arbetsuppgift",
-  "TFiF membership": "TFiF-medlemskap",
-  "Alumni newsletter": "Alumnnyhetsbrev",
-};
+import { defineAdminPhrases, splitAdminPhrases } from "../copy/phrases";
 
-export const fi: Record<string, string> = {
-  "You do not have permission to view the alumni mailing list.":
-    "Sinulla ei ole oikeutta tarkastella alumnien postituslistaa.",
-  "Manage the alumni mailing list and review signup and update submissions.":
-    "Hallitse alumnien postituslistaa ja tarkista ilmoittautumiset ja päivitykset.",
-  "Search email address": "Hae sähköpostiosoitetta",
-  "{count} address": "{count} osoite",
-  "{count} addresses": "{count} osoitetta",
-  "These addresses receive alumni notification emails.":
-    "Nämä osoitteet saavat alumnitiedotteet sähköpostitse.",
-  "The address is stored in lowercase.": "Osoite tallennetaan pienillä kirjaimilla.",
-  "No addresses match this search": "Yksikään osoite ei vastaa hakua",
-  "No alumni recipients yet": "Postituslistalla ei ole vielä vastaanottajia",
-  "Try a different email address.": "Kokeile toista sähköpostiosoitetta.",
-  "Add the addresses that should receive alumni notifications.":
-    "Lisää osoitteet, jotka saavat alumnitiedotteet.",
-  addresses: "osoitetta",
-  "Alumni address added.": "Alumniosoite lisätty.",
-  "Could not add the alumni address.": "Alumniosoitteen lisääminen epäonnistui.",
-  "The alumni address could not be found.": "Alumniosoitetta ei löytynyt.",
-  'Address "{email}" removed.': 'Osoite "{email}" poistettiin.',
-  "Could not remove the alumni address.": "Alumniosoitteen poistaminen epäonnistui.",
-  Submissions: "Vastaukset",
-  "Alumni sections": "Alumni-osiot",
-  "You do not have permission to view alumni submissions.":
-    "Sinulla ei ole oikeutta tarkastella alumnivastauksia.",
-  "Review alumni signup and update submissions and track their sheet sync.":
-    "Tarkista alumnien ilmoittautumiset ja päivitykset sekä seuraa niiden synkronointia taulukkoon.",
-  "Search name, email, operation, or details":
-    "Hae nimellä, sähköpostilla, toimenpiteellä tai tiedoilla",
-  "{count} submission": "{count} vastaus",
-  "{count} submissions": "{count} vastausta",
-  "Sync state": "Synkronointitila",
-  "Sync state: {state}": "Synkronointitila: {state}",
-  "All sync states": "Kaikki synkronointitilat",
-  "Pending sync": "Odottaa synkronointia",
-  "Open a submission to review its details and mark it as synced.":
-    "Avaa vastaus tarkistaaksesi sen tiedot ja merkitse se synkronoiduksi.",
-  "No submissions match these filters": "Yksikään vastaus ei vastaa suodattimia",
-  "No alumni submissions yet": "Ei vielä alumnivastauksia",
-  "Submissions appear here when someone fills in the alumni form.":
-    "Vastaukset näkyvät täällä, kun joku täyttää alumnilomakkeen.",
-  "Sync status": "Synkronointitila",
-  submissions: "vastausta",
-  "Submission not found": "Vastausta ei löytynyt",
-  "This submission may have been removed or the link is out of date.":
-    "Vastaus on saatettu poistaa tai linkki on vanhentunut.",
-  "The submission could not be found.": "Vastausta ei löytynyt.",
-  "Submission marked synced.": "Vastaus merkitty synkronoiduksi.",
-  "Could not mark the submission synced.": "Vastauksen merkitseminen synkronoiduksi epäonnistui.",
-  "submitted {date}": "lähetetty {date}",
-  "Marking...": "Merkitään...",
-  "Mark synced": "Merkitse synkronoiduksi",
-  "Contact, operation, and sheet sync status.":
-    "Yhteystiedot, toimenpide ja taulukkosynkronoinnin tila.",
-  "Graduation year": "Aloitusvuosi",
-  "Not provided": "Ei ilmoitettu",
-  "Synced at": "Synkronoitu",
-  "Not synced": "Ei synkronoitu",
-  "Sheet reference": "Taulukkoviite",
-  "Fields collected in the alumni form.": "Alumnilomakkeessa kerätyt kentät.",
-  "No extra fields were submitted.": "Ylimääräisiä kenttiä ei lähetetty.",
-  "Do not know": "En tiedä",
-  Phone: "Puhelin",
-  "Postal code": "Postinumero",
-  City: "Kaupunki",
-  Country: "Maa",
-  "Year of admission": "Aloitusvuosi",
-  Employer: "Työnantaja",
-  "Work title": "Työnimike",
-  "TFiF membership": "TFiF-jäsenyys",
-  "Alumni newsletter": "Alumnitiedote",
-};
+const PHRASES = defineAdminPhrases({
+  "You do not have permission to view the alumni mailing list.": {
+    sv: "Du har inte behörighet att se sändlistan för alumner.",
+    fi: "Sinulla ei ole oikeutta tarkastella alumnien postituslistaa.",
+  },
+  "Manage the alumni mailing list and review signup and update submissions.": {
+    sv: "Hantera sändlistan för alumner och granska anmälningar och uppdateringar.",
+    fi: "Hallitse alumnien postituslistaa ja tarkista ilmoittautumiset ja päivitykset.",
+  },
+  "Search email address": {
+    sv: "Sök e-postadress",
+    fi: "Hae sähköpostiosoitetta",
+  },
+  "{count} address": {
+    sv: "{count} adress",
+    fi: "{count} osoite",
+  },
+  "{count} addresses": {
+    sv: "{count} adresser",
+    fi: "{count} osoitetta",
+  },
+  "These addresses receive alumni notification emails.": {
+    sv: "Dessa adresser får e-postmeddelanden om alumner.",
+    fi: "Nämä osoitteet saavat alumnitiedotteet sähköpostitse.",
+  },
+  "The address is stored in lowercase.": {
+    sv: "Adressen sparas med små bokstäver.",
+    fi: "Osoite tallennetaan pienillä kirjaimilla.",
+  },
+  "No addresses match this search": {
+    sv: "Inga adresser matchar sökningen",
+    fi: "Yksikään osoite ei vastaa hakua",
+  },
+  "No alumni recipients yet": {
+    sv: "Inga mottagare i sändlistan ännu",
+    fi: "Postituslistalla ei ole vielä vastaanottajia",
+  },
+  "Try a different email address.": {
+    sv: "Prova en annan e-postadress.",
+    fi: "Kokeile toista sähköpostiosoitetta.",
+  },
+  "Add the addresses that should receive alumni notifications.": {
+    sv: "Lägg till adresserna som ska få meddelanden om alumner.",
+    fi: "Lisää osoitteet, jotka saavat alumnitiedotteet.",
+  },
+  addresses: {
+    sv: "adresser",
+    fi: "osoitetta",
+  },
+  "Alumni address added.": {
+    sv: "Alumnadressen tillagd.",
+    fi: "Alumniosoite lisätty.",
+  },
+  "Could not add the alumni address.": {
+    sv: "Det gick inte att lägga till alumnadressen.",
+    fi: "Alumniosoitteen lisääminen epäonnistui.",
+  },
+  "The alumni address could not be found.": {
+    sv: "Alumnadressen hittades inte.",
+    fi: "Alumniosoitetta ei löytynyt.",
+  },
+  'Address "{email}" removed.': {
+    sv: 'Adressen "{email}" togs bort.',
+    fi: 'Osoite "{email}" poistettiin.',
+  },
+  "Could not remove the alumni address.": {
+    sv: "Det gick inte att ta bort alumnadressen.",
+    fi: "Alumniosoitteen poistaminen epäonnistui.",
+  },
+  Submissions: {
+    sv: "Inlämningar",
+    fi: "Vastaukset",
+  },
+  "Alumni sections": {
+    sv: "Alumnavsnitt",
+    fi: "Alumni-osiot",
+  },
+  "You do not have permission to view alumni submissions.": {
+    sv: "Du har inte behörighet att se alumninlämningar.",
+    fi: "Sinulla ei ole oikeutta tarkastella alumnivastauksia.",
+  },
+  "Review alumni signup and update submissions and track their sheet sync.": {
+    sv: "Granska anmälningar och uppdateringar från alumner och följ synkroniseringen med kalkylbladet.",
+    fi: "Tarkista alumnien ilmoittautumiset ja päivitykset sekä seuraa niiden synkronointia taulukkoon.",
+  },
+  "Search name, email, operation, or details": {
+    sv: "Sök namn, e-post, åtgärd eller uppgifter",
+    fi: "Hae nimellä, sähköpostilla, toimenpiteellä tai tiedoilla",
+  },
+  "{count} submission": {
+    sv: "{count} inlämning",
+    fi: "{count} vastaus",
+  },
+  "{count} submissions": {
+    sv: "{count} inlämningar",
+    fi: "{count} vastausta",
+  },
+  "Sync state": {
+    sv: "Synkroniseringsstatus",
+    fi: "Synkronointitila",
+  },
+  "Sync state: {state}": {
+    sv: "Synkroniseringsstatus: {state}",
+    fi: "Synkronointitila: {state}",
+  },
+  "All sync states": {
+    sv: "Alla synkroniseringsstatusar",
+    fi: "Kaikki synkronointitilat",
+  },
+  "Pending sync": {
+    sv: "Väntar på synkronisering",
+    fi: "Odottaa synkronointia",
+  },
+  "Open a submission to review its details and mark it as synced.": {
+    sv: "Öppna en inlämning för att granska dess detaljer och markera den som synkroniserad.",
+    fi: "Avaa vastaus tarkistaaksesi sen tiedot ja merkitse se synkronoiduksi.",
+  },
+  "No submissions match these filters": {
+    sv: "Inga inlämningar matchar dessa filter",
+    fi: "Yksikään vastaus ei vastaa suodattimia",
+  },
+  "No alumni submissions yet": {
+    sv: "Inga inlämningar från alumner ännu",
+    fi: "Ei vielä alumnivastauksia",
+  },
+  "Submissions appear here when someone fills in the alumni form.": {
+    sv: "Inlämningar visas här när någon fyller i alumnformuläret.",
+    fi: "Vastaukset näkyvät täällä, kun joku täyttää alumnilomakkeen.",
+  },
+  "Sync status": {
+    sv: "Synkroniseringsstatus",
+    fi: "Synkronointitila",
+  },
+  submissions: {
+    sv: "inlämningar",
+    fi: "vastausta",
+  },
+  "Submission not found": {
+    sv: "Inlämningen hittades inte",
+    fi: "Vastausta ei löytynyt",
+  },
+  "This submission may have been removed or the link is out of date.": {
+    sv: "Inlämningen kan ha tagits bort eller så är länken gammal.",
+    fi: "Vastaus on saatettu poistaa tai linkki on vanhentunut.",
+  },
+  "The submission could not be found.": {
+    sv: "Inlämningen hittades inte.",
+    fi: "Vastausta ei löytynyt.",
+  },
+  "Submission marked synced.": {
+    sv: "Inlämningen markerad som synkroniserad.",
+    fi: "Vastaus merkitty synkronoiduksi.",
+  },
+  "Could not mark the submission synced.": {
+    sv: "Det gick inte att markera inlämningen som synkroniserad.",
+    fi: "Vastauksen merkitseminen synkronoiduksi epäonnistui.",
+  },
+  "submitted {date}": {
+    sv: "inskickad {date}",
+    fi: "lähetetty {date}",
+  },
+  "Marking...": {
+    sv: "Markerar...",
+    fi: "Merkitään...",
+  },
+  "Mark synced": {
+    sv: "Markera som synkroniserad",
+    fi: "Merkitse synkronoiduksi",
+  },
+  "Contact, operation, and sheet sync status.": {
+    sv: "Kontakt, åtgärd och status för kalkylbladssynkronisering.",
+    fi: "Yhteystiedot, toimenpide ja taulukkosynkronoinnin tila.",
+  },
+  "Graduation year": {
+    sv: "Inskrivningsår",
+    fi: "Aloitusvuosi",
+  },
+  "Not provided": {
+    sv: "Inte angivet",
+    fi: "Ei ilmoitettu",
+  },
+  "Synced at": {
+    sv: "Synkroniserad",
+    fi: "Synkronoitu",
+  },
+  "Not synced": {
+    sv: "Inte synkroniserad",
+    fi: "Ei synkronoitu",
+  },
+  "Sheet reference": {
+    sv: "Kalkylbladsreferens",
+    fi: "Taulukkoviite",
+  },
+  "Fields collected in the alumni form.": {
+    sv: "Fält som samlas in i alumnformuläret.",
+    fi: "Alumnilomakkeessa kerätyt kentät.",
+  },
+  "No extra fields were submitted.": {
+    sv: "Inga extra fält skickades in.",
+    fi: "Ylimääräisiä kenttiä ei lähetetty.",
+  },
+  "Do not know": {
+    sv: "Vet inte",
+    fi: "En tiedä",
+  },
+  Phone: {
+    sv: "Telefon",
+    fi: "Puhelin",
+  },
+  "Postal code": {
+    sv: "Postnummer",
+    fi: "Postinumero",
+  },
+  City: {
+    sv: "Stad",
+    fi: "Kaupunki",
+  },
+  Country: {
+    sv: "Land",
+    fi: "Maa",
+  },
+  "Year of admission": {
+    sv: "Inskrivningsår",
+    fi: "Aloitusvuosi",
+  },
+  Employer: {
+    sv: "Arbetsgivare",
+    fi: "Työnantaja",
+  },
+  "Work title": {
+    sv: "Arbetsuppgift",
+    fi: "Työnimike",
+  },
+  "TFiF membership": {
+    sv: "TFiF-medlemskap",
+    fi: "TFiF-jäsenyys",
+  },
+  "Alumni newsletter": {
+    sv: "Alumnnyhetsbrev",
+    fi: "Alumnitiedote",
+  },
+});
+
+export const { sv, fi } = splitAdminPhrases(PHRASES);
