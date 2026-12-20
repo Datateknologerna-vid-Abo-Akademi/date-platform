@@ -82,6 +82,7 @@ export type PlatformEnv = Omit<
 interface RequestContextStore {
   env: PlatformEnv;
   memo: Map<string, unknown>;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 const requestEnvStorage = new AsyncLocalStorage<RequestContextStore>();
@@ -103,11 +104,30 @@ export function getRequestMemo(): Map<string, unknown> | null {
 }
 
 /**
+ * Returns a request-scoped `waitUntil` callback when running inside a Cloudflare
+ * Worker request context, or null outside a request scope (e.g. direct service tests).
+ */
+export function getRequestWaitUntil(): ((promise: Promise<unknown>) => void) | null {
+  return requestEnvStorage.getStore()?.waitUntil ?? null;
+}
+
+/**
  * Runs a call with a request-scoped env override, used to route anonymous public
  * reads through a D1 session while auth and admin paths keep the primary binding.
  */
-export function runWithRequestEnv<T>(overrideEnv: PlatformEnv, fn: () => T): T {
-  return requestEnvStorage.run({ env: overrideEnv, memo: new Map() }, fn);
+export function runWithRequestEnv<T>(
+  overrideEnv: PlatformEnv,
+  fn: () => T,
+  ctx?: Pick<ExecutionContext, "waitUntil">,
+): T {
+  return requestEnvStorage.run(
+    {
+      env: overrideEnv,
+      memo: new Map(),
+      waitUntil: ctx ? (promise) => ctx.waitUntil(promise) : undefined,
+    },
+    fn,
+  );
 }
 
 /**

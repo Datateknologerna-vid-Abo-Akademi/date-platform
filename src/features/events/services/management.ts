@@ -14,6 +14,7 @@ import {
   mergeDynamicRegistrationPreferences,
   parseStoredPreferenceRecord,
 } from "../validation";
+import { notifyEventRoomInvalidated } from "./reconciliation";
 import {
   formatDynamicValidationError,
   getEventSlugById,
@@ -566,9 +567,11 @@ export async function updateManagedRegistration(
     await primaryUpdate;
   }
 
+  const storageEventId = state.event.parentEventId ?? state.event.id;
   const parentSlug = state.event.parentEventId
     ? await getEventSlugById(env, state.event.parentEventId)
     : null;
   await purgeEventPublicCache(env, [slug, parentSlug], false);
+  await notifyEventRoomInvalidated(env, storageEventId, [slug, parentSlug]);
   return { ok: true };
 }

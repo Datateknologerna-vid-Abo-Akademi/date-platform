@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, lte, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
@@ -8,7 +8,7 @@ import {
   dispatchOutboxEntriesFastPath,
   prepareOutboxEntry,
 } from "@/platform/jobs/outbox";
-import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
+import { constantTimeEqualHashedStrings, sha256Hex } from "@/platform/security/encoding";
 import { extractPublicPreferences } from "../public-preferences";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
 import {
@@ -20,7 +20,7 @@ import {
   registrationTermsMissing,
   validateDynamicRegistrationAnswers,
 } from "../validation";
-import { scheduleEventRoomReconciliationFallback } from "./reconciliation";
+import { scheduleEventRoomReconciliationFallback, syncEventRoomWithD1 } from "./reconciliation";
 import {
   attemptEventPasscode,
   hashEventPasscode,
@@ -38,6 +38,7 @@ export type RegisterEventResult =
       avecAttendeeId?: string;
       avecAttendeeNr?: number;
       isReserveOverflow: boolean;
+      replayed?: true;
       postCommitWarning?: "invoice_queue_failed";
     }
   | {
@@ -54,6 +55,73 @@ export type RegisterEventResult =
         | "terms_required"
         | "rate_limited";
     };
+
+async function findIdempotentRegistration(
+  db: ReturnType<typeof createDb>,
+  storageEventId: string,
+  event: Pick<typeof events.$inferSelect, "id" | "parentEventId" | "signUpMaxParticipants">,
+  idempotencyKeyHash: string,
+  email: string,
+): Promise<Extract<RegisterEventResult, { ok: true }> | null> {
+  const matchConditions = [
+    eq(eventAttendees.eventId, storageEventId),
+    eq(eventAttendees.idempotencyKeyHash, idempotencyKeyHash),
+    eq(eventAttendees.email, email),
+  ];
+  if (event.parentEventId) {
+    matchConditions.push(eq(eventAttendees.originalEventId, event.id));
+  }
+  const [primary] = await db
+    .select({
+      id: eventAttendees.id,
+      attendeeNr: eventAttendees.attendeeNr,
+    })
+    .from(eventAttendees)
+    .where(and(...matchConditions))
+    .limit(1);
+  if (!primary) {
+    return null;
+  }
+
+  const [avecRows, positionRows] = await Promise.all([
+    db
+      .select({
+        id: eventAttendees.id,
+        attendeeNr: eventAttendees.attendeeNr,
+      })
+      .from(eventAttendees)
+      .where(
+        and(eq(eventAttendees.eventId, storageEventId), eq(eventAttendees.avecForId, primary.id)),
+      )
+      .limit(1),
+    event.signUpMaxParticipants > 0 && !event.parentEventId
+      ? db
+          .select({ position: count() })
+          .from(eventAttendees)
+          .where(
+            and(
+              eq(eventAttendees.eventId, storageEventId),
+              lte(eventAttendees.attendeeNr, primary.attendeeNr),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+  const avec = avecRows[0];
+  const position = Number(positionRows[0]?.position ?? 0);
+  const isReserveOverflow =
+    event.signUpMaxParticipants > 0 &&
+    !event.parentEventId &&
+    position > event.signUpMaxParticipants;
+
+  return {
+    ok: true,
+    attendeeId: primary.id,
+    attendeeNr: primary.attendeeNr,
+    ...(avec ? { avecAttendeeId: avec.id, avecAttendeeNr: avec.attendeeNr } : {}),
+    isReserveOverflow,
+    replayed: true,
+  };
+}
 
 /**
  * Registers an attendee (and optional avec) using the per-event Durable Object for
@@ -74,6 +142,7 @@ export async function registerEventSignup(
     clientIp?: string | null;
     prefetchedEvent?: typeof events.$inferSelect | null;
     now?: Date;
+    waitUntil?: ((promise: Promise<unknown>) => void) | null;
   },
 ): Promise<RegisterEventResult> {
   if (!getFeatureFlags(env).events) return { ok: false, code: "event_not_found" };
@@ -157,6 +226,21 @@ export async function registerEventSignup(
 
   if (!storageEvent) {
     return { ok: false, code: "event_not_found" };
+  }
+
+  const idempotencyKeyHash = input.idempotencyKey ? await sha256Hex(input.idempotencyKey) : null;
+
+  if (idempotencyKeyHash) {
+    const existingReplay = await findIdempotentRegistration(
+      db,
+      storageEventId,
+      event,
+      idempotencyKeyHash,
+      input.email,
+    );
+    if (existingReplay) {
+      return existingReplay;
+    }
   }
 
   // Indexed duplicate check in D1 before touching the DO (primary + optional avec).
@@ -248,182 +332,255 @@ export async function registerEventSignup(
 
   const seats: 1 | 2 = input.avec ? 2 : 1;
   const roomStub = env.EVENT_ROOM.getByName(storageEventId);
-  const reservation = await roomStub.reserveSlot({
-    email: input.email,
-    extraEmails: input.avec ? [input.avec.email] : undefined,
-    seats,
-    maxParticipants: event.signUpMaxParticipants,
-    isChildEvent: event.parentEventId !== null,
-    eventId: event.id,
-    d1AttendeeCount,
-    d1ChildAttendeeCount,
-    d1AttendeeNrCounter: storageEvent.attendeeNrCounter,
-  });
-
-  if (!reservation.ok) {
-    return { ok: false, code: reservation.reason };
-  }
-
-  const now = new Date();
-  const attendeeId = crypto.randomUUID();
-  const primaryNr = reservation.assignedNumbers[0] ?? reservation.nextCounter;
-  const avecId = input.avec ? crypto.randomUUID() : null;
-  const avecNr = reservation.assignedNumbers[1];
   const invoiceLocale = options.locale ?? "sv";
-  const invoiceAttendeeIds = avecId && avecNr !== undefined ? [attendeeId, avecId] : [attendeeId];
-  const invoiceOutboxEntries = invoiceAttendeeIds.map((targetAttendeeId) =>
-    prepareOutboxEntry(
-      {
-        type: "billing.create_event_invoice",
-        eventId: event.id,
-        attendeeId: targetAttendeeId,
-        locale: invoiceLocale,
-      },
-      { now },
-    ),
-  );
 
-  try {
-    const updateCounterStmt = db
-      .update(events)
-      .set({
-        attendeeNrCounter: sql`MAX(${events.attendeeNrCounter}, ${reservation.nextCounter})`,
-        updatedAt: now,
-      })
-      .where(eq(events.id, storageEventId));
-
-    const insertPrimaryStmt = db.insert(eventAttendees).values({
-      id: attendeeId,
-      eventId: storageEventId,
-      originalEventId: event.parentEventId ? event.id : null,
-      userId: options.userId ?? null,
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const reservation = await roomStub.reserveSlot({
       email: input.email,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      anonymous: input.anonymous,
-      attendeeNr: primaryNr,
-      preferencesJson: JSON.stringify(cleanedPrimaryPreferences),
-      createdAt: now,
-      updatedAt: now,
+      extraEmails: input.avec ? [input.avec.email] : undefined,
+      seats,
+      maxParticipants: event.signUpMaxParticipants,
+      isChildEvent: event.parentEventId !== null,
+      eventId: event.id,
+      storageEventId,
+      d1AttendeeCount,
+      d1ChildAttendeeCount,
+      d1AttendeeNrCounter: storageEvent.attendeeNrCounter,
     });
 
-    const outboxInsertStmts = invoiceOutboxEntries.map((entry) => buildOutboxInsertStmt(db, entry));
+    if (!reservation.ok) {
+      if (reservation.reason === "duplicate_email" && idempotencyKeyHash) {
+        const replayed = await findIdempotentRegistration(
+          db,
+          storageEventId,
+          event,
+          idempotencyKeyHash,
+          input.email,
+        );
+        if (replayed) {
+          return replayed;
+        }
+      }
+      return { ok: false, code: reservation.reason };
+    }
 
-    if (input.avec && avecId && avecNr !== undefined) {
-      const insertAvecStmt = db.insert(eventAttendees).values({
-        id: avecId,
+    const now = new Date();
+    const attendeeId = crypto.randomUUID();
+    const primaryNr = reservation.assignedNumbers[0] ?? reservation.nextCounter;
+    const avecId = input.avec ? crypto.randomUUID() : null;
+    const avecNr = reservation.assignedNumbers[1];
+    const invoiceAttendeeIds = avecId && avecNr !== undefined ? [attendeeId, avecId] : [attendeeId];
+    const invoiceOutboxEntries = invoiceAttendeeIds.map((targetAttendeeId) =>
+      prepareOutboxEntry(
+        {
+          type: "billing.create_event_invoice",
+          eventId: event.id,
+          attendeeId: targetAttendeeId,
+          locale: invoiceLocale,
+        },
+        { now },
+      ),
+    );
+
+    try {
+      const updateCounterStmt = db
+        .update(events)
+        .set({
+          attendeeNrCounter: sql`MAX(${events.attendeeNrCounter}, ${reservation.nextCounter})`,
+          updatedAt: now,
+        })
+        .where(eq(events.id, storageEventId));
+
+      const insertPrimaryStmt = db.insert(eventAttendees).values({
+        id: attendeeId,
         eventId: storageEventId,
         originalEventId: event.parentEventId ? event.id : null,
-        userId: null,
-        email: input.avec.email,
-        firstName: input.avec.firstName,
-        lastName: input.avec.lastName,
-        anonymous: input.avec.anonymous,
-        attendeeNr: avecNr,
-        avecForId: attendeeId,
-        preferencesJson: JSON.stringify(avecPreferences),
+        userId: options.userId ?? null,
+        email: input.email,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        anonymous: input.anonymous,
+        attendeeNr: primaryNr,
+        idempotencyKeyHash,
+        preferencesJson: JSON.stringify(cleanedPrimaryPreferences),
         createdAt: now,
         updatedAt: now,
       });
 
-      await db.batch([updateCounterStmt, insertPrimaryStmt, insertAvecStmt, ...outboxInsertStmts]);
-    } else {
-      await db.batch([updateCounterStmt, insertPrimaryStmt, ...outboxInsertStmts]);
-    }
-  } catch (error) {
-    try {
-      await roomStub.releaseClaimedEmail(
-        input.avec ? [input.email, input.avec.email] : input.email,
-        seats,
-        event.parentEventId ? event.id : null,
+      const outboxInsertStmts = invoiceOutboxEntries.map((entry) =>
+        buildOutboxInsertStmt(db, entry),
       );
-    } catch (releaseError) {
-      console.error(
-        JSON.stringify({
-          level: "error",
-          event: "registration.do_release_failed",
-          storageEventId,
-          error: releaseError instanceof Error ? releaseError.message : String(releaseError),
-        }),
-      );
-      await scheduleEventRoomReconciliationFallback(env, storageEventId, {
-        dropAttendeeNrs: reservation.assignedNumbers,
-        dropReservationId: reservation.reservationId,
-      });
-    }
-    if (isUniqueConstraintError(error)) {
-      if (isAttendeeNrUniqueError(error)) {
-        throw error;
-      }
-      return { ok: false, code: "duplicate_email" };
-    }
-    throw error;
-  }
 
-  await purgeEventPublicCache(env, [event.slug, storageEvent.slug]);
-
-  // Post-commit side effects: D1 is already durable. Never fail a committed signup
-  // if a live WebSocket fan-out or Queue enqueue hiccups; retry once and log clearly.
-  try {
-    const publicNames = new Set(
-      eventFields.filter((field) => field.publicInfo).map((field) => field.name),
-    );
-    const publicPreferences = extractPublicPreferences(cleanedPrimaryPreferences, publicNames);
-    const broadcastSlugs = [event.slug];
-    if (event.id !== storageEvent.id && !event.passcode && !event.signUpMembersOnly) {
-      broadcastSlugs.push(storageEvent.slug);
-    }
-    for (const targetSlug of broadcastSlugs) {
-      await roomStub.broadcastRegistration({
-        type: "attendee.registered",
-        eventSlug: targetSlug,
-        anonymous: input.anonymous,
-        displayName: input.anonymous ? "Anonym" : `${input.firstName} ${input.lastName}`,
-        attendeeNr: primaryNr,
-        publicPreferences,
-        totalCount: reservation.totalCount,
-        timestamp: now.toISOString(),
-      });
-    }
-    if (input.avec && avecId && avecNr !== undefined) {
-      const avecPublicPreferences = extractPublicPreferences(avecPreferences, publicNames);
-      for (const targetSlug of broadcastSlugs) {
-        await roomStub.broadcastRegistration({
-          type: "attendee.registered",
-          eventSlug: targetSlug,
+      if (input.avec && avecId && avecNr !== undefined) {
+        const insertAvecStmt = db.insert(eventAttendees).values({
+          id: avecId,
+          eventId: storageEventId,
+          originalEventId: event.parentEventId ? event.id : null,
+          userId: null,
+          email: input.avec.email,
+          firstName: input.avec.firstName,
+          lastName: input.avec.lastName,
           anonymous: input.avec.anonymous,
-          displayName: input.avec.anonymous
-            ? "Anonym"
-            : `${input.avec.firstName} ${input.avec.lastName}`,
           attendeeNr: avecNr,
-          publicPreferences: avecPublicPreferences,
-          totalCount: reservation.totalCount,
-          timestamp: now.toISOString(),
+          avecForId: attendeeId,
+          preferencesJson: JSON.stringify(avecPreferences),
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        await db.batch([
+          updateCounterStmt,
+          insertPrimaryStmt,
+          insertAvecStmt,
+          ...outboxInsertStmts,
+        ]);
+      } else {
+        await db.batch([updateCounterStmt, insertPrimaryStmt, ...outboxInsertStmts]);
+      }
+    } catch (error) {
+      try {
+        await roomStub.releaseClaimedEmail(
+          input.avec ? [input.email, input.avec.email] : input.email,
+          seats,
+          event.parentEventId ? event.id : null,
+        );
+      } catch (releaseError) {
+        console.error(
+          JSON.stringify({
+            level: "error",
+            event: "registration.do_release_failed",
+            storageEventId,
+            error: releaseError instanceof Error ? releaseError.message : String(releaseError),
+          }),
+        );
+        await scheduleEventRoomReconciliationFallback(env, storageEventId, {
+          dropAttendeeNrs: reservation.assignedNumbers,
+          dropReservationId: reservation.reservationId,
         });
       }
+      if (isUniqueConstraintError(error)) {
+        if (isAttendeeNrUniqueError(error)) {
+          if (attempt === 0) {
+            await syncEventRoomWithD1(env, storageEventId, {
+              dropAttendeeNrs: reservation.assignedNumbers,
+              dropReservationId: reservation.reservationId,
+            });
+            continue;
+          }
+          throw error;
+        }
+        if (idempotencyKeyHash) {
+          const replayed = await findIdempotentRegistration(
+            db,
+            storageEventId,
+            event,
+            idempotencyKeyHash,
+            input.email,
+          );
+          if (replayed) {
+            return replayed;
+          }
+        }
+        return { ok: false, code: "duplicate_email" };
+      }
+      throw error;
     }
-  } catch (broadcastError) {
-    console.warn(
-      JSON.stringify({
-        level: "warn",
-        event: "registration.post_commit_broadcast_failed",
-        storageEventId,
-        attendeeId,
-        error: broadcastError instanceof Error ? broadcastError.message : String(broadcastError),
-      }),
-    );
+
+    // Mark the reservation as durably committed so the DO alarm skips D1 checks for it.
+    if (typeof roomStub.confirmReservation === "function") {
+      try {
+        await roomStub.confirmReservation(reservation.reservationId);
+      } catch {
+        // Best-effort: D1 is already durable, and the alarm will verify against D1 if needed.
+      }
+    }
+
+    await purgeEventPublicCache(env, [event.slug, storageEvent.slug]);
+
+    // Post-commit side effects: D1 is already durable. Never fail a committed signup
+    // if a live WebSocket fan-out or Queue enqueue hiccups; schedule broadcast off the
+    // critical response path when `waitUntil` is available.
+    const broadcastWork = (async () => {
+      try {
+        const publicNames = new Set(
+          eventFields.filter((field) => field.publicInfo).map((field) => field.name),
+        );
+        const publicPreferences = extractPublicPreferences(cleanedPrimaryPreferences, publicNames);
+        const broadcastSlugs = [event.slug];
+        if (event.id !== storageEvent.id && !event.passcode && !event.signUpMembersOnly) {
+          broadcastSlugs.push(storageEvent.slug);
+        }
+        const parentTotalCount =
+          broadcastSlugs.length > 1 && typeof roomStub.getRoomSnapshot === "function"
+            ? (await roomStub.getRoomSnapshot()).attendeeCount
+            : reservation.totalCount;
+
+        for (const targetSlug of broadcastSlugs) {
+          const targetTotalCount =
+            targetSlug === event.slug ? reservation.totalCount : parentTotalCount;
+          await roomStub.broadcastRegistration({
+            type: "attendee.registered",
+            eventSlug: targetSlug,
+            anonymous: input.anonymous,
+            displayName: input.anonymous ? "Anonym" : `${input.firstName} ${input.lastName}`,
+            attendeeNr: primaryNr,
+            publicPreferences,
+            totalCount: targetTotalCount,
+            timestamp: now.toISOString(),
+          });
+        }
+        if (input.avec && avecId && avecNr !== undefined) {
+          const avecPublicPreferences = extractPublicPreferences(avecPreferences, publicNames);
+          for (const targetSlug of broadcastSlugs) {
+            const targetTotalCount =
+              targetSlug === event.slug ? reservation.totalCount : parentTotalCount;
+            await roomStub.broadcastRegistration({
+              type: "attendee.registered",
+              eventSlug: targetSlug,
+              anonymous: input.avec.anonymous,
+              displayName: input.avec.anonymous
+                ? "Anonym"
+                : `${input.avec.firstName} ${input.avec.lastName}`,
+              attendeeNr: avecNr,
+              publicPreferences: avecPublicPreferences,
+              totalCount: targetTotalCount,
+              timestamp: now.toISOString(),
+            });
+          }
+        }
+      } catch (broadcastError) {
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            event: "registration.post_commit_broadcast_failed",
+            storageEventId,
+            attendeeId,
+            error:
+              broadcastError instanceof Error ? broadcastError.message : String(broadcastError),
+          }),
+        );
+      }
+    })();
+
+    if (options.waitUntil) {
+      options.waitUntil(broadcastWork);
+    } else {
+      await broadcastWork;
+    }
+
+    const dispatchResult = await dispatchOutboxEntriesFastPath(env, invoiceOutboxEntries, { now });
+    const postCommitWarning: "invoice_queue_failed" | undefined =
+      dispatchResult.failed > 0 ? "invoice_queue_failed" : undefined;
+
+    return {
+      ok: true,
+      attendeeId,
+      attendeeNr: primaryNr,
+      ...(avecId && avecNr !== undefined ? { avecAttendeeId: avecId, avecAttendeeNr: avecNr } : {}),
+      isReserveOverflow: reservation.isReserveOverflow,
+      ...(postCommitWarning ? { postCommitWarning } : {}),
+    };
   }
 
-  const dispatchResult = await dispatchOutboxEntriesFastPath(env, invoiceOutboxEntries, { now });
-  const postCommitWarning: "invoice_queue_failed" | undefined =
-    dispatchResult.failed > 0 ? "invoice_queue_failed" : undefined;
-
-  return {
-    ok: true,
-    attendeeId,
-    attendeeNr: primaryNr,
-    ...(avecId && avecNr !== undefined ? { avecAttendeeId: avecId, avecAttendeeNr: avecNr } : {}),
-    isReserveOverflow: reservation.isReserveOverflow,
-    ...(postCommitWarning ? { postCommitWarning } : {}),
-  };
+  throw new Error("Failed to allocate unique attendee number.");
 }

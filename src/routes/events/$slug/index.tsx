@@ -21,6 +21,7 @@ import {
 } from "@/features/events/public-preferences";
 import {
   getEventBySlugFn,
+  getEventLiveAttendeesFn,
   registerForEventFn,
   unlockEventPasscodeFn,
 } from "@/features/events/server-fns";
@@ -215,7 +216,23 @@ function UnlockedEventDetailPage({
   const { event, fields, registrationState, attendees: initialAttendees } = detail;
   const locale = getActiveLocale();
   const anonymousLabel = locale === "en" ? "Anonymous" : locale === "fi" ? "Anonyymi" : "Anonymt";
-  const { attendees } = useLiveAttendees(event.id, initialAttendees);
+  const handleResyncAttendees = React.useCallback(async () => {
+    const fresh = await getEventLiveAttendeesFn({ data: event.slug });
+    if (!fresh) return null;
+    return {
+      attendees: fresh.attendees,
+      attendeeCount: fresh.attendeeCount,
+    };
+  }, [event.slug]);
+  const {
+    attendees,
+    attendeeCount: liveAttendeeCount,
+    connected: liveConnected,
+    resync: resyncAttendees,
+  } = useLiveAttendees(event.id, initialAttendees, {
+    initialAttendeeCount: detail.attendeeCount,
+    onResync: handleResyncAttendees,
+  });
 
   const [firstName, setFirstName] = React.useState("");
   const [lastName, setLastName] = React.useState("");
@@ -238,6 +255,7 @@ function UnlockedEventDetailPage({
     text: string;
   } | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const idempotencyKeyRef = React.useRef<{ signature: string; key: string } | null>(null);
 
   const title = pickLocalizedText(
     { sv: event.titleSv, en: event.titleEn, fi: event.titleFi },
@@ -286,7 +304,7 @@ function UnlockedEventDetailPage({
 
   const effectiveAttendeeCount = registrationState.showAttendeeList
     ? attendees.length
-    : detail.attendeeCount;
+    : liveAttendeeCount;
   const isFull =
     event.signUpMaxParticipants > 0 && effectiveAttendeeCount >= event.signUpMaxParticipants;
   const isChildFull = isFull && event.parentEventId !== null;
@@ -328,6 +346,18 @@ function UnlockedEventDetailPage({
     }
     setSubmitting(true);
 
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedAvecEmail =
+      event.avecAllowed && includeAvec ? avecEmail.trim().toLowerCase() : "";
+    const submissionSignature = `${event.slug}|${normalizedEmail}|${normalizedAvecEmail}`;
+    if (!idempotencyKeyRef.current || idempotencyKeyRef.current.signature !== submissionSignature) {
+      idempotencyKeyRef.current = {
+        signature: submissionSignature,
+        key: crypto.randomUUID(),
+      };
+    }
+    const idempotencyKey = idempotencyKeyRef.current.key;
+
     try {
       const result = await registerForEventFn({
         data: {
@@ -338,6 +368,7 @@ function UnlockedEventDetailPage({
           anonymous,
           termsAccepted,
           preferences,
+          idempotencyKey,
           avec:
             event.avecAllowed && includeAvec
               ? {
@@ -353,6 +384,7 @@ function UnlockedEventDetailPage({
       });
 
       if (result.ok) {
+        idempotencyKeyRef.current = null;
         const confirmedNr = result.avecAttendeeNr
           ? `${result.attendeeNr} & #${result.avecAttendeeNr}`
           : String(result.attendeeNr);
@@ -372,6 +404,9 @@ function UnlockedEventDetailPage({
         setAvecEmail("");
         setAvecAnonymous(false);
         setAvecPreferences({});
+        if (!liveConnected) {
+          void resyncAttendees();
+        }
         if (
           (seasonalTheme === "arsfest" || seasonalTheme === "baal" || seasonalTheme === "kk100") &&
           typeof window !== "undefined"
@@ -404,7 +439,7 @@ function UnlockedEventDetailPage({
         setStatusMessage({ kind: "error", text: errorText });
       }
     } catch {
-      setStatusMessage({ kind: "error", text: m.events_closed() });
+      setStatusMessage({ kind: "error", text: m.events_signup_network_error() });
     } finally {
       setSubmitting(false);
       setCaptchaReset((value) => value + 1);

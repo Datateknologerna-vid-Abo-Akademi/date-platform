@@ -49,6 +49,7 @@ export {
 export {
   canAccessEventLiveSocket,
   getPublishedEventBySlug,
+  getPublishedEventLiveAttendees,
   listPublishedEvents,
   listPublishedEventsForFeed,
   type PasscodeLockedEventPreview,

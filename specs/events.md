@@ -26,8 +26,11 @@ editor and to the public page.
    - **Child events** (`parent_event_id IS NOT NULL`) hard-block signups once `attendee_count + seats > sign_up_max_participants`.
    - **Parent/standalone events** remain open when full and allow uncapped overflow onto the reserve list, showing a reserve notice.
    - Child events store attendees against their parent event (`storageEventId = event.parentEventId ?? event.id`) and track `original_event_id`.
-3. **Concurrent Registration & Step-10 `attendee_nr`**:
-   - Per-storage-event Durable Object (`EventRegistrationRoom`) serializes burst reservations in SQLite `transactionSync`: zero oversubscription on child events, zero duplicate emails, zero `attendee_nr` collisions.
+3. **Concurrent Registration, Self-Healing & Step-10 `attendee_nr`**:
+   - Per-storage-event Durable Object (`EventRegistrationRoom`) lazily seeds `claimed_emails` and per-child `event_counts` from D1 on cold start and serializes burst reservations in SQLite `transactionSync`: zero oversubscription on child events, zero duplicate emails, zero `attendee_nr` collisions.
+   - Reservations enter `claimed_emails` as unconfirmed (`confirmed = 0`) and arm a Durable Object `alarm()` (15s window); successful D1 commits confirm the reservation, while crashed Workers are self-healed by `alarm()` verifying stale pending claims against D1 and reclaiming leaked seats.
+   - `releaseClaimedEmail` decrements counts strictly by deleted rows (idempotent across retries), and public signups reconcile and retry once on an `attendee_nr` unique collision.
+   - Optional client-generated `idempotencyKey` (stored hashed as `idempotency_key_hash` on the primary `event_attendees` row with `UNIQUE(event_id, idempotency_key_hash)`) replays the original confirmation on dropped-connection retries when both the key hash and normalized email match, without leaking attendee numbers to mismatched callers.
    - `attendee_nr` allocates in steps of 10 (`floor(max / 10) * 10 + 10`, plus `+20` for an avec) so legacy/imported non-step-10 numbers never collide.
    - D1 `UNIQUE(event_id, email)` and `UNIQUE(event_id, attendee_nr)` remain final persistence guards.
 4. **Change & Cancel Links**:
@@ -41,4 +44,6 @@ editor and to the public page.
    - The public attendee list renders the legacy table: `#`, `Namn`, and one column per registration field marked `public_info`, in Django's reversed `choice_number` order. Missing answers are blank, booleans render as `True`/`False`, anonymous attendees render the italic anonymized label, and reserve-list rows use the muted `event-full` color.
    - Joint events with a Django `redirect_link` keep that external destination in the imported event, the public event listing, the homepage calendar, and the event detail route. The Django importer trims surrounding whitespace before storing the URL.
 5. **Live Attendee List**:
-   - Clients connect to `/ws/events/<storageEventId>` served by `EventRegistrationRoom` using Cloudflare Hibernatable WebSockets (replacing Django Channels).
+   - Clients connect to `/ws/events/<eventId>` routed to the storage event's `EventRegistrationRoom` using Cloudflare Hibernatable WebSockets (replacing Django Channels).
+   - `room.snapshot` returns the per-child attendee count for child events and the storage event count for parent/standalone events.
+   - Cancellations, attendee edits, reorders, admin mutations, and GDPR anonymizations broadcast `room.invalidate`, and `useLiveAttendees` resynchronizes from the non-cached `getEventLiveAttendeesFn` endpoint on WebSocket reconnect, initial snapshot mismatch, or `room.invalidate`.

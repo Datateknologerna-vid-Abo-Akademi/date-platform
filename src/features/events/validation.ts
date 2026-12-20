@@ -10,6 +10,7 @@ export const EventRegistrationInputSchema = z.object({
   termsAccepted: z.boolean().optional(),
   passcode: z.string().optional(),
   turnstileToken: z.string().optional(),
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
   avec: z
     .object({
       email: z.string().trim().email().toLowerCase(),

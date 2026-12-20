@@ -20,12 +20,40 @@ interface RegistrationBroadcastMessage {
   timestamp: string;
 }
 
+interface RoomSnapshotMessage {
+  type: "room.snapshot";
+  attendeeCount: number;
+  activeViewers?: number;
+}
+
+interface RoomInvalidateMessage {
+  type: "room.invalidate";
+  eventSlug?: string;
+  timestamp?: string;
+}
+
+type LiveEventSocketMessage =
+  | Partial<RegistrationBroadcastMessage>
+  | Partial<RoomSnapshotMessage>
+  | Partial<RoomInvalidateMessage>;
+
+export interface LiveAttendeesResyncResult {
+  attendees: PublicAttendeeItem[];
+  attendeeCount: number;
+}
+
+export interface UseLiveAttendeesOptions {
+  initialAttendeeCount?: number;
+  onResync?: () => Promise<LiveAttendeesResyncResult | null>;
+}
+
 const INITIAL_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
 
 /**
- * Subscribes to `/ws/events/:storageEventId` (backed by `EventRegistrationRoom` DO)
- * and appends incoming registrations in real time.
+ * Subscribes to `/ws/events/:eventId` (backed by `EventRegistrationRoom` DO),
+ * appends incoming registrations in real time, and resynchronizes from D1 on
+ * reconnect, initial snapshot mismatch, or `room.invalidate` broadcasts.
  *
  * Parity with DaTe 2.0 `live-attendee-list.js`: reconnects with capped exponential
  * backoff (1s doubling to 30s, reset once a connection stays open).
@@ -33,13 +61,66 @@ const MAX_BACKOFF_MS = 30_000;
 export function useLiveAttendees(
   storageEventId: string,
   initialAttendees: PublicAttendeeItem[],
-): { attendees: PublicAttendeeItem[]; connected: boolean } {
+  options?: UseLiveAttendeesOptions,
+): {
+  attendees: PublicAttendeeItem[];
+  attendeeCount: number;
+  connected: boolean;
+  resync: () => Promise<void>;
+} {
+  const initialCount = options?.initialAttendeeCount ?? initialAttendees.length;
   const [attendees, setAttendees] = React.useState<PublicAttendeeItem[]>(initialAttendees);
+  const [attendeeCount, setAttendeeCount] = React.useState<number>(initialCount);
   const [connected, setConnected] = React.useState(false);
 
+  const attendeesRef = React.useRef<PublicAttendeeItem[]>(initialAttendees);
+  const attendeeCountRef = React.useRef<number>(initialCount);
+  const onResyncRef = React.useRef(options?.onResync);
+  const resyncInFlightRef = React.useRef(false);
+  const resyncQueuedRef = React.useRef(false);
+  const mountedRef = React.useRef(true);
+
+  onResyncRef.current = options?.onResync;
+
   React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    attendeesRef.current = initialAttendees;
+    attendeeCountRef.current = initialCount;
     setAttendees(initialAttendees);
-  }, [initialAttendees]);
+    setAttendeeCount(initialCount);
+  }, [initialAttendees, initialCount]);
+
+  const resync = React.useCallback(async () => {
+    const fetcher = onResyncRef.current;
+    if (!fetcher) return;
+    if (resyncInFlightRef.current) {
+      resyncQueuedRef.current = true;
+      return;
+    }
+    resyncInFlightRef.current = true;
+    try {
+      do {
+        resyncQueuedRef.current = false;
+        const fresh = await fetcher();
+        if (fresh && mountedRef.current) {
+          attendeesRef.current = fresh.attendees;
+          attendeeCountRef.current = fresh.attendeeCount;
+          setAttendees(fresh.attendees);
+          setAttendeeCount(fresh.attendeeCount);
+        }
+      } while (resyncQueuedRef.current && mountedRef.current);
+    } catch {
+      // Transient resync failures leave the current list intact; next reconnect or event retries.
+    } finally {
+      resyncInFlightRef.current = false;
+    }
+  }, []);
 
   React.useEffect(() => {
     if (typeof window === "undefined") {
@@ -47,6 +128,7 @@ export function useLiveAttendees(
     }
 
     let closed = false;
+    let hasConnectedOnce = false;
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let backoffMs = INITIAL_BACKOFF_MS;
@@ -61,11 +143,15 @@ export function useLiveAttendees(
       socket.addEventListener("open", () => {
         setConnected(true);
         backoffMs = INITIAL_BACKOFF_MS;
+        if (hasConnectedOnce) {
+          void resync();
+        }
+        hasConnectedOnce = true;
       });
 
       socket.addEventListener("message", (event) => {
         try {
-          const payload = JSON.parse(String(event.data)) as Partial<RegistrationBroadcastMessage>;
+          const payload = JSON.parse(String(event.data)) as LiveEventSocketMessage;
           if (payload.type === "attendee.registered" && typeof payload.attendeeNr === "number") {
             const incomingNr = payload.attendeeNr;
             const incomingName = payload.displayName ?? "Anonym";
@@ -77,7 +163,7 @@ export function useLiveAttendees(
               if (prev.some((item) => item.attendeeNr === incomingNr)) {
                 return prev;
               }
-              return [
+              const next = [
                 ...prev,
                 {
                   id: `live_${incomingNr}`,
@@ -88,7 +174,36 @@ export function useLiveAttendees(
                   createdAt: incomingTime,
                 },
               ].sort((a, b) => a.attendeeNr - b.attendeeNr);
+              attendeesRef.current = next;
+              return next;
             });
+
+            if (typeof payload.totalCount === "number") {
+              attendeeCountRef.current = payload.totalCount;
+              setAttendeeCount(payload.totalCount);
+            } else {
+              setAttendeeCount((prev) => {
+                const next = Math.max(prev + 1, attendeesRef.current.length);
+                attendeeCountRef.current = next;
+                return next;
+              });
+            }
+            return;
+          }
+
+          if (payload.type === "room.snapshot" && typeof payload.attendeeCount === "number") {
+            const snapshotCount = payload.attendeeCount;
+            const localCount = attendeeCountRef.current;
+            attendeeCountRef.current = snapshotCount;
+            setAttendeeCount(snapshotCount);
+            if (snapshotCount !== localCount) {
+              void resync();
+            }
+            return;
+          }
+
+          if (payload.type === "room.invalidate") {
+            void resync();
           }
         } catch {
           // Ignore non-JSON control frames such as pong.
@@ -118,7 +233,7 @@ export function useLiveAttendees(
       }
       socket?.close();
     };
-  }, [storageEventId]);
+  }, [storageEventId, resync]);
 
-  return { attendees, connected };
+  return { attendees, attendeeCount, connected, resync };
 }

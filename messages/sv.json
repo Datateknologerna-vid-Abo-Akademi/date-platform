@@ -20,6 +20,7 @@
   "events_signup_success": "Din anmälan är registrerad (#{nr}).",
   "events_signup_duplicate": "Den här e-postadressen är redan anmäld till evenemanget.",
   "events_signup_full": "Evenemanget är fullbokat.",
+  "events_signup_network_error": "Anslutningen bröts under anmälan. Försök igen för att bekräfta din plats.",
   "events_manage_link": "Ändra eller avboka din anmälan",
   "events_manage_sent": "Om e-postadressen finns bland anmälningarna har en länk skickats.",
   "auth_login_title": "Logga in",

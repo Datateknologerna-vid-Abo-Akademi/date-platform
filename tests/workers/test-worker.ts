@@ -1,5 +1,5 @@
 import { apiApp } from "@/api/app";
-import { canAccessEventLiveSocket } from "@/features/events/service";
+import { resolveEventLiveSocketAccess } from "@/features/events/service";
 import type { PlatformEnv } from "@/platform/env";
 import { handleQueueBatch, handleScheduledEvent } from "@/platform/jobs/consumer";
 
@@ -17,11 +17,23 @@ export default {
     }
     if (url.pathname.startsWith("/ws/events/")) {
       const key = decodeURIComponent(url.pathname.replace("/ws/events/", ""));
-      const allowed = await canAccessEventLiveSocket(env, key, request.headers.get("cookie"));
-      if (!allowed) {
+      const access = await resolveEventLiveSocketAccess(env, key, request.headers.get("cookie"));
+      if (!access.allowed) {
         return new Response("Forbidden", { status: 403 });
       }
-      return env.EVENT_ROOM.getByName(key).fetch(request);
+      const taggedUrl = new URL(request.url);
+      taggedUrl.searchParams.set("eventSlug", access.eventSlug);
+      const wsHeaders = new Headers(request.headers);
+      wsHeaders.set("x-ws-event-id", access.eventId);
+      wsHeaders.set("x-ws-storage-event-id", access.storageEventId);
+      if (access.eventId !== access.storageEventId) wsHeaders.set("x-ws-is-child", "1");
+      if (access.requiresAuth) wsHeaders.set("x-ws-requires-auth", "1");
+      if (access.userId) wsHeaders.set("x-ws-actor-id", access.userId);
+      if (access.sessionId) wsHeaders.set("x-ws-session-id", access.sessionId);
+      if (access.passcodeHash) wsHeaders.set("x-ws-passcode-hash", access.passcodeHash);
+      return env.EVENT_ROOM.getByName(access.storageEventId).fetch(
+        new Request(taggedUrl.toString(), { method: request.method, headers: wsHeaders }),
+      );
     }
     return new Response("Not Found", { status: 404 });
   },

@@ -8,7 +8,11 @@ import { adminAuditLog } from "@/platform/permissions/schema";
 import { escapeCsvCell } from "@/platform/security/csv";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
 import { parseStoredPreferenceRecord, validateDynamicRegistrationAnswers } from "../validation";
-import { scheduleEventRoomReconciliationFallback, syncEventRoomWithD1 } from "./reconciliation";
+import {
+  notifyEventRoomInvalidated,
+  scheduleEventRoomReconciliationFallback,
+  syncEventRoomWithD1,
+} from "./reconciliation";
 import {
   EVENT_IN_CHUNK_SIZE,
   getEventSlugById,
@@ -464,6 +468,7 @@ export async function adminAddEventAttendee(
       maxParticipants: 0,
       isChildEvent: event.parentEventId !== null,
       eventId: event.id,
+      storageEventId,
       d1AttendeeCount,
       d1ChildAttendeeCount,
       d1AttendeeNrCounter: currentMax,
@@ -515,7 +520,16 @@ export async function adminAddEventAttendee(
           : []),
       ]);
 
+      if (typeof roomStub.confirmReservation === "function") {
+        try {
+          await roomStub.confirmReservation(reservation.reservationId);
+        } catch {
+          // Best-effort: D1 is already durable.
+        }
+      }
+
       await purgeEventPublicCache(env, [event.slug, storageEvent.slug]);
+      await notifyEventRoomInvalidated(env, storageEventId, [event.slug, storageEvent.slug]);
       return { ok: true, id, attendeeNr: nextNr };
     } catch (error) {
       try {
@@ -697,6 +711,7 @@ export async function adminUpdateEventAttendee(
   }
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
   await purgeEventPublicCache(env, [event.slug, parentSlug], false);
+  await notifyEventRoomInvalidated(env, storageEventId, [event.slug, parentSlug]);
   return { ok: true };
 }
 
@@ -798,6 +813,7 @@ export async function reorderEventAttendeeAdmin(
   await syncEventRoomWithD1(env, storageEventId);
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
   await purgeEventPublicCache(env, [event.slug, parentSlug], false);
+  await notifyEventRoomInvalidated(env, storageEventId, [event.slug, parentSlug]);
   return {
     ok: true,
     swapped: true,
@@ -937,6 +953,7 @@ export async function adminDeleteEventAttendee(
   });
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
   await purgeEventPublicCache(env, [event.slug, parentSlug]);
+  await notifyEventRoomInvalidated(env, storageEventId, [event.slug, parentSlug]);
   return {
     ok: true,
     deletedCount: deletedRows.length,

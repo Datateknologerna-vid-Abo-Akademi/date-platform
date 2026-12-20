@@ -466,5 +466,99 @@ describe("Events Durable Object, billing, and attendance regressions", () => {
     expect(eventNewAdminRoute).toContain("helsinkiLocalToIso");
     expect(attendanceIndexRoute).toContain("nowMs: Date.now()");
     expect(attendanceIndexRoute).toContain("getAttendanceEventStatus(event, now)");
+    expect(eventDetailRoute).toContain("events_signup_network_error");
+  });
+
+  it("keeps releaseClaimedEmail strictly idempotent so duplicate releases cannot undercount child capacity", async () => {
+    const mock = createMockDurableObjectState();
+    const room = new EventRegistrationRoom(mock.ctx, {} as PlatformEnv);
+    await mock.ready();
+
+    const first = await room.reserveSlot({
+      email: "spot-1@abo.fi",
+      seats: 1,
+      maxParticipants: 2,
+      isChildEvent: true,
+      eventId: "child-idempotent",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    const second = await room.reserveSlot({
+      email: "spot-2@abo.fi",
+      seats: 1,
+      maxParticipants: 2,
+      isChildEvent: true,
+      eventId: "child-idempotent",
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+
+    // Release spot-1 twice (e.g. retry after timeout). Count must drop by 1, not 2.
+    await room.releaseClaimedEmail("spot-1@abo.fi", 1, "child-idempotent");
+    await room.releaseClaimedEmail("spot-1@abo.fi", 1, "child-idempotent");
+
+    expect((await room.getRoomSnapshot()).attendeeCount).toBe(1);
+    expect((await room.getRoomSnapshot("child-idempotent")).attendeeCount).toBe(1);
+
+    // Exactly one more signup fits into cap 2; a fourth must be rejected.
+    const third = await room.reserveSlot({
+      email: "spot-3@abo.fi",
+      seats: 1,
+      maxParticipants: 2,
+      isChildEvent: true,
+      eventId: "child-idempotent",
+      d1AttendeeCount: 1,
+      d1ChildAttendeeCount: 1,
+      d1AttendeeNrCounter: 20,
+    });
+    const fourth = await room.reserveSlot({
+      email: "spot-4@abo.fi",
+      seats: 1,
+      maxParticipants: 2,
+      isChildEvent: true,
+      eventId: "child-idempotent",
+      d1AttendeeCount: 2,
+      d1ChildAttendeeCount: 2,
+      d1AttendeeNrCounter: 30,
+    });
+    expect(third.ok).toBe(true);
+    expect(fourth).toEqual({ ok: false, reason: "child_event_full" });
+  });
+
+  it("returns per-child counts in getRoomSnapshot and scopes room.invalidate broadcasts by slug", async () => {
+    const mock = createMockDurableObjectState();
+    const room = new EventRegistrationRoom(mock.ctx, {} as PlatformEnv);
+    await mock.ready();
+
+    await room.reconcileFromD1(
+      [
+        { email: "p1@abo.fi", attendeeNr: 10, originalEventId: null },
+        { email: "p2@abo.fi", attendeeNr: 20, originalEventId: null },
+        { email: "c1@abo.fi", attendeeNr: 30, originalEventId: "child-alpha" },
+      ],
+      30,
+    );
+
+    expect((await room.getRoomSnapshot()).attendeeCount).toBe(3);
+    expect((await room.getRoomSnapshot("child-alpha")).attendeeCount).toBe(1);
+    expect((await room.getRoomSnapshot("child-beta")).attendeeCount).toBe(0);
+
+    const alphaMessages = mock.attachMockSocket(["event:child-alpha-slug"]);
+    const betaMessages = mock.attachMockSocket(["event:child-beta-slug"]);
+    const attendanceMessages = mock.attachMockSocket(["attendance:rollcall-1"]);
+
+    const delivered = await room.broadcastRoomInvalidate(["child-alpha-slug"]);
+    expect(delivered).toBe(1);
+    expect(alphaMessages).toHaveLength(1);
+    expect(JSON.parse(alphaMessages[0] ?? "{}")).toMatchObject({
+      type: "room.invalidate",
+      eventSlug: "child-alpha-slug",
+    });
+    expect(betaMessages).toHaveLength(0);
+    expect(attendanceMessages).toHaveLength(0);
   });
 });

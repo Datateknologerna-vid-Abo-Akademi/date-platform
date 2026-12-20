@@ -54,12 +54,45 @@ export async function scheduleEventRoomReconciliationFallback(
   }
 }
 
+export async function notifyEventRoomInvalidated(
+  env: PlatformEnv,
+  storageEventId: string,
+  eventSlugs?: Array<string | null | undefined>,
+  waitUntil?: ((promise: Promise<unknown>) => void) | null,
+): Promise<void> {
+  const work = (async () => {
+    try {
+      const roomStub = env.EVENT_ROOM.getByName(storageEventId);
+      if (typeof roomStub.broadcastRoomInvalidate === "function") {
+        await roomStub.broadcastRoomInvalidate(eventSlugs);
+      }
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "events.do_invalidate_broadcast_failed",
+          storageEventId,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  })();
+
+  if (waitUntil) {
+    waitUntil(work);
+    return;
+  }
+  await work;
+}
+
 export async function syncEventRoomWithD1(
   env: PlatformEnv,
   storageEventId: string,
   options?: EventRoomDropOptions & {
     throwOnError?: boolean;
     scheduleFallbackOnError?: boolean;
+    notifyInvalidate?: boolean;
+    invalidateSlugs?: Array<string | null | undefined>;
   },
 ): Promise<boolean> {
   const db = createDb(env.DB);
@@ -82,7 +115,13 @@ export async function syncEventRoomWithD1(
   const dropOptions = normalizeDropOptions(options);
   try {
     const roomStub = env.EVENT_ROOM.getByName(storageEventId);
-    await roomStub.reconcileFromD1(rows, counter, dropOptions);
+    await roomStub.reconcileFromD1(rows, counter, {
+      ...(dropOptions ?? {}),
+      storageEventId,
+    });
+    if (options?.notifyInvalidate) {
+      await notifyEventRoomInvalidated(env, storageEventId, options.invalidateSlugs);
+    }
     return true;
   } catch (error) {
     console.warn(

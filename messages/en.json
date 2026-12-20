@@ -20,6 +20,7 @@
   "events_signup_success": "Your registration is confirmed (#{nr}).",
   "events_signup_duplicate": "This email address is already registered for the event.",
   "events_signup_full": "This event is full.",
+  "events_signup_network_error": "Connection lost while submitting your registration. Please retry to confirm your spot.",
   "events_manage_link": "Change or cancel your registration",
   "events_manage_sent": "If the email address matches a registration, a management link has been sent.",
   "auth_login_title": "Sign in",
