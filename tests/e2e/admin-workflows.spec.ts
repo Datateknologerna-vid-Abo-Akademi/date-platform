@@ -69,27 +69,36 @@ test.describe("admin shell localization", () => {
     expect(headers["strict-transport-security"]).toBeUndefined();
   });
 
-  test("opens the admin guide in the active language", async ({ page }) => {
+  test("opens the admin visual help in the active language", async ({ page }) => {
     await signInAsAdmin(page);
     await page.goto("/admin/ctf", { waitUntil: "networkidle" });
 
-    await page.getByRole("button", { name: "Guide" }).click();
+    // Visual help never auto-opens on arrival; it opens only when clicking the ? Help button.
+    await expect(page.locator("dialog.admin-help-dialog[open]")).toHaveCount(0);
+
+    const helpDialog = page.locator("dialog.admin-help-dialog[open]");
+    await page.locator('[data-admin-tour="help-button"]').click();
+    await expect(helpDialog).toBeVisible();
+    await expect(helpDialog.getByRole("tab", { name: "Tour", selected: true })).toBeVisible();
+    await expect(helpDialog.getByRole("heading", { name: "CTF", level: 1 })).toBeVisible();
+
+    await helpDialog.getByRole("tab", { name: "Guide" }).click();
     await expect(
-      page.getByRole("heading", { name: "How the admin works", level: 2 }),
+      helpDialog.getByText(
+        "Delete controls always ask for a second confirmation before anything is removed.",
+      ),
     ).toBeVisible();
-    await expect(page.getByText("Delete actions ask for confirmation in two steps.")).toBeVisible();
-    await page.getByRole("button", { name: "Close guide" }).click();
-    await expect(page.getByRole("heading", { name: "How the admin works", level: 2 })).toHaveCount(
-      0,
-    );
+    await helpDialog.getByRole("button", { name: "Close help" }).click();
+    await expect(helpDialog).toHaveCount(0);
 
     await page.getByLabel("Language").selectOption("sv");
-    await page.getByRole("button", { name: "Guide" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Så här fungerar administrationen", level: 2 }),
-    ).toBeVisible();
-    await expect(page.getByText("På den här sidan: CTF", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Stäng guide" }).click();
+    await page.locator('[data-admin-tour="help-button"]').click();
+    await expect(helpDialog).toBeVisible();
+    await expect(helpDialog.getByRole("tab", { name: "Rundtur", selected: true })).toBeVisible();
+    await helpDialog.getByRole("tab", { name: "Guide" }).click();
+    await expect(helpDialog.getByText("Aktuell sida", { exact: true })).toBeVisible();
+    await helpDialog.getByRole("button", { name: "Stäng hjälp" }).click();
+    await expect(helpDialog).toHaveCount(0);
   });
 
   test("localizes the CTF admin flow in Swedish", async ({ page }) => {

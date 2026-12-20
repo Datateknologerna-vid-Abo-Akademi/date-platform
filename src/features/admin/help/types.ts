@@ -1,0 +1,82 @@
+import type { SupportedLocale } from "@associations/schema";
+
+export type LocalizedText = Record<SupportedLocale, string>;
+export type LocalizedList = Record<SupportedLocale, readonly string[]>;
+
+export type AdminHelpMode = "tour" | "guide" | "directory";
+
+export type AdminPageKind = "overview" | "list" | "create" | "detail" | "subpage";
+
+export type TourStepPlacement = "auto" | "top" | "bottom" | "left" | "right" | "center";
+
+export interface AdminTourStepDefinition {
+  id: string;
+  /** CSS selector(s) tried in order to find the live element to spotlight. Omit for a centered step. */
+  selectors?: readonly string[];
+  /** When set, only include this step on matching page kinds. */
+  pageKinds?: readonly AdminPageKind[];
+  /** Skip this step if none of the selectors match a visible DOM element. */
+  optionalIfMissing?: boolean;
+  /** Temporarily open the mobile sidebar drawer when spotlighting the sidebar on narrow screens. */
+  requiresSidebar?: boolean;
+  placement?: TourStepPlacement;
+  title: LocalizedText;
+  body: LocalizedText;
+  tip?: LocalizedText;
+}
+
+export interface AdminHelpTask {
+  id: string;
+  title: LocalizedText;
+  steps: LocalizedList;
+}
+
+export interface AdminHelpEntry {
+  prefix: string;
+  /** Key matching `ADMIN_COPY_BY_LOCALE[locale].nav` (or a clear fallback label). */
+  label: string;
+  group: "Workspace" | "Content" | "Community" | "Finance" | "Settings";
+  /** Concise one-sentence summary of what this app manages. */
+  summary: LocalizedText;
+  /** Legacy-compatible short bullet points for getAdminPageGuide(). */
+  sections: LocalizedList;
+  /** Step-by-step recipes for the common jobs board members do in this app. */
+  tasks: readonly AdminHelpTask[];
+  /** Important rules, edge cases, and gotchas that replace external docs. */
+  rules: LocalizedList;
+  /** Plain-language summary of permissions and visibility rules for this app. */
+  permissionsNote: LocalizedText;
+  /** Additional keywords (across en/sv/fi) that help directory search find this app. */
+  keywords?: readonly string[];
+  /** App-specific visual spotlight steps merged with page-pattern steps. */
+  tourSteps?: readonly AdminTourStepDefinition[];
+}
+
+export interface ResolvedTourStep {
+  id: string;
+  selectors: readonly string[];
+  optionalIfMissing: boolean;
+  requiresSidebar: boolean;
+  placement: TourStepPlacement;
+  title: string;
+  body: string;
+  tip?: string;
+}
+
+export interface SpotlightRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+export type CardPlacement = "top" | "bottom" | "left" | "right" | "center" | "sheet";
+
+export interface CardLayout {
+  placement: CardPlacement;
+  top: number;
+  left: number;
+  width: number;
+  /** Arrow offset along the shared edge, in pixels from the card's left/top. */
+  arrowOffset: number | null;
+}

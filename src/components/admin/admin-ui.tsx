@@ -61,7 +61,7 @@ export function AdminPageHeader({
   const copy = getAdminCopy(getActiveLocale());
   const eyebrowLabel = copy.groups[eyebrow] ?? eyebrow;
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-admin-tour="page-header">
       {back}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
@@ -82,7 +82,12 @@ export function AdminPageHeader({
           ) : null}
         </div>
         {actions ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>
+          <div
+            data-admin-tour="page-actions"
+            className="flex flex-wrap items-center justify-end gap-2"
+          >
+            {actions}
+          </div>
         ) : null}
       </div>
     </div>
@@ -164,7 +169,10 @@ export function AdminDangerZone({
   const copy = getAdminCopy(getActiveLocale()).shared;
   const resolvedTitle = title ?? copy.dangerZone;
   return (
-    <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-5 py-4">
+    <section
+      data-admin-tour="danger-zone"
+      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-5 py-4"
+    >
       <div className="flex min-w-0 items-start gap-3">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
         <div className="min-w-0">
@@ -205,7 +213,7 @@ export function AdminFilterBar({
   const copy = getAdminCopy(getActiveLocale()).shared;
 
   return (
-    <section className="admin-section p-4">
+    <section data-admin-tour="filter-bar" className="admin-section p-4">
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <div className="min-w-0 basis-full sm:max-w-md sm:basis-auto sm:flex-1">{search}</div>
         {filters ? (

@@ -27,6 +27,7 @@ export function LanguageTabs({
 }) {
   return (
     <div
+      data-admin-tour="language-tabs"
       className={cn(
         "inline-flex items-center gap-0.5 rounded-lg border border-stone-200 bg-stone-100 p-0.5",
         className,
