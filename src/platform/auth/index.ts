@@ -122,7 +122,12 @@ export function createAuth(env: PlatformEnv) {
       username({
         minUsernameLength: 2,
         maxUsernameLength: 150,
-        usernameValidator: (value) => /^[A-Za-z0-9._-]+$/.test(value),
+        // Preserve exact Django username casing (migrated member tables contain
+        // mixed-case usernames and case-colliding pairs).
+        usernameNormalization: false,
+        // Accept legacy Django usernames (including Unicode letters and spaces);
+        // new signups apply stricter character rules in MemberSignupSchema.
+        usernameValidator: (value) => /^[^\p{Cc}\p{Cf}]+$/u.test(value),
       }),
       twoFactor({
         issuer: association.shortName,
