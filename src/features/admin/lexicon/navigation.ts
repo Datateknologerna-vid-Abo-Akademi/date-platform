@@ -347,6 +347,95 @@ const PHRASES = defineAdminPhrases({
     sv: "Objekttyp, etiketter, mål, föräldragrupp, målgrupp och ordning.",
     fi: "Kohteen tyyppi, nimikkeet, osoite, yläryhmä, kohdeyleisö ja järjestys.",
   },
+  "All items": {
+    sv: "Alla objekt",
+    fi: "Kaikki kohteet",
+  },
+  "Add sub-item": {
+    sv: "Lägg till underobjekt",
+    fi: "Lisää alakohta",
+  },
+  "Adding a sub-item inside {parent}.": {
+    sv: "Lägger till ett underobjekt i {parent}.",
+    fi: "Lisätään alakohta kohteeseen {parent}.",
+  },
+  "Choose a page or section...": {
+    sv: "Välj en sida eller avdelning...",
+    fi: "Valitse sivu tai osio...",
+  },
+  "Collapse all": {
+    sv: "Fäll ihop alla",
+    fi: "Sulje kaikki",
+  },
+  "Drag to reorder": {
+    sv: "Dra för att ändra ordning",
+    fi: "Vedä järjestääksesi uudelleen",
+  },
+  "Drop inside": {
+    sv: "Släpp inuti",
+    fi: "Pudota sisään",
+  },
+  "Drop inside {group}": {
+    sv: "Släpp inuti {group}",
+    fi: "Pudota ryhmään {group}",
+  },
+  "Dropdown group": {
+    sv: "Rullgardinsgrupp",
+    fi: "Pudotusvalikkoryhmä",
+  },
+  "Dropdown group heading": {
+    sv: "Rubrik för rullgardinsgrupp",
+    fi: "Pudotusvalikkoryhmän otsikko",
+  },
+  "Empty dropdown group: hidden in the public header until sub-items are added.": {
+    sv: "Tom rullgardinsgrupp: dold i den publika menyn tills underobjekt läggs till.",
+    fi: "Tyhjä pudotusvalikkoryhmä: piilotettu julkisessa ylätunnisteessa kunnes alakohtia lisätään.",
+  },
+  "Empty group": {
+    sv: "Tom grupp",
+    fi: "Tyhjä ryhmä",
+  },
+  "Enter a site path starting with /, a full https:// URL, or a #fragment.": {
+    sv: "Ange en sökväg som börjar med /, en fullständig https://-URL eller ett #fragment.",
+    fi: "Anna sivuston polku, joka alkaa merkillä /, täysi https://-URL tai #ankkuri.",
+  },
+  "Expand all": {
+    sv: "Expandera alla",
+    fi: "Laajenna kaikki",
+  },
+  "Item type": {
+    sv: "Objekttyp",
+    fi: "Kohteen tyyppi",
+  },
+  "No destination URL is needed. Save this group and add sub-items under it so it appears as a dropdown in the site header.":
+    {
+      sv: "Ingen mål-URL behövs. Spara gruppen och lägg till underobjekt under den så visas den som en rullgardinsmeny i sidhuvudet.",
+      fi: "Kohde-URL-osoitetta ei tarvita. Tallenna ryhmä ja lisää sen alle alakohtia, jotta se näkyy pudotusvalikkona sivuston ylätunnisteessa.",
+    },
+  "Pick an existing static page or built-in section to fill the destination automatically.": {
+    sv: "Välj en befintlig statisk sida eller inbyggd avdelning för att fylla i destinationen automatiskt.",
+    fi: "Valitse olemassa oleva staattinen sivu tai sisäänrakennettu osio täyttääksesi kohteen automaattisesti.",
+  },
+  "Quick pick a page or section": {
+    sv: "Snabbval av sida eller avdelning",
+    fi: "Pikavalinta sivulle tai osiolle",
+  },
+  "Saving order...": {
+    sv: "Sparar ordning...",
+    fi: "Tallennetaan järjestystä...",
+  },
+  "Site sections": {
+    sv: "Webbplatsens avdelningar",
+    fi: "Sivuston osiot",
+  },
+  "Static pages": {
+    sv: "Statiska sidor",
+    fi: "Staattiset sivut",
+  },
+  empty: {
+    sv: "tom",
+    fi: "tyhjä",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);

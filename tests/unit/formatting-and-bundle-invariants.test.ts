@@ -99,11 +99,12 @@ describe("Bundle lazy-loading and admin lexicon invariants", () => {
   it("removes empty admin lexicon stub files", () => {
     const dir = path.join(ROOT, "src/features/admin/lexicon");
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".ts") && f !== "index.ts");
-    expect(files.length).toBe(10);
+    expect(files.length).toBeGreaterThanOrEqual(27);
     for (const file of files) {
       const content = fs.readFileSync(path.join(dir, file), "utf8");
       expect(content).not.toMatch(/export const sv[^=]*=\s*\{\s*\};/);
       expect(content).not.toMatch(/export const fi[^=]*=\s*\{\s*\};/);
+      expect(content).not.toMatch(/defineAdminPhrases\(\s*\{\s*\}\s*\)/);
     }
   });
 });

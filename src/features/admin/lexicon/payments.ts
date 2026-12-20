@@ -190,6 +190,22 @@ const PHRASES = defineAdminPhrases({
     sv: "Livstidsbetalningar löper aldrig ut och räknas alltid som aktiva.",
     fi: "Elinikäiset maksut eivät vanhene ja ne lasketaan aina voimassa oleviksi.",
   },
+  "All payments": {
+    sv: "Alla betalningar",
+    fi: "Kaikki maksut",
+  },
+  "Expiry date": {
+    sv: "Utgångsdatum",
+    fi: "Voimassaolon päättymispäivä",
+  },
+  Lifetime: {
+    sv: "Livstid",
+    fi: "Elinikäinen",
+  },
+  "Recalculate expiry from plan": {
+    sv: "Beräkna utgångsdatum på nytt från planen",
+    fi: "Laske vanhenemispäivä uudelleen suunnitelmasta",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);

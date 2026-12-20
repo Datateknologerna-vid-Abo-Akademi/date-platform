@@ -197,6 +197,22 @@ const PHRASES = defineAdminPhrases({
     sv: "Det gick inte att bekräfta uppladdningen av bakgrundsbilden.",
     fi: "Taustakuvan latausta ei voitu vahvistaa.",
   },
+  "Add to menu": {
+    sv: "Lägg till i menyn",
+    fi: "Lisää valikkoon",
+  },
+  "In menu": {
+    sv: "I menyn",
+    fi: "Valikossa",
+  },
+  "Linked in navigation:": {
+    sv: "Länkad i navigeringen:",
+    fi: "Linkitetty navigaatiossa:",
+  },
+  "This page is not linked in the site header menu yet.": {
+    sv: "Den här sidan är inte länkad i sidhuvudets meny ännu.",
+    fi: "Tätä sivua ei ole vielä linkitetty sivuston ylätunnisteen valikkoon.",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);

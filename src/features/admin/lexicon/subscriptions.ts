@@ -248,6 +248,26 @@ const PHRASES = defineAdminPhrases({
     sv: "dag",
     fi: "päivä",
   },
+  "All subscriptions": {
+    sv: "Alla prenumerationer",
+    fi: "Kaikki tilaukset",
+  },
+  Expiry: {
+    sv: "Utgång",
+    fi: "Voimassaolo",
+  },
+  Price: {
+    sv: "Pris",
+    fi: "Hinta",
+  },
+  Plan: {
+    sv: "Plan",
+    fi: "Tilaus",
+  },
+  Renewal: {
+    sv: "Förnyelse",
+    fi: "Uusiutuminen",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);

@@ -241,6 +241,34 @@ const PHRASES = defineAdminPhrases({
     sv: "Alumnnyhetsbrev",
     fi: "Alumnitiedote",
   },
+  "All submissions": {
+    sv: "Alla inlämningar",
+    fi: "Kaikki vastaukset",
+  },
+  "Add address": {
+    sv: "Lägg till adress",
+    fi: "Lisää osoite",
+  },
+  Operation: {
+    sv: "Åtgärd",
+    fi: "Toimenpide",
+  },
+  Synced: {
+    sv: "Synkroniserat",
+    fi: "Synkronoitu",
+  },
+  "Mark as synced": {
+    sv: "Markera som synkroniserad",
+    fi: "Merkitse synkronoiduksi",
+  },
+  "Could not enqueue Google Sheets sync retry.": {
+    sv: "Det gick inte att köa omförsök för Google Sheets-synkroniseringen.",
+    fi: "Google Sheets -synkronoinnin uudelleenyritystä ei voitu asettaa jonoon.",
+  },
+  "Google Sheets sync retry queued.": {
+    sv: "Omförsök för Google Sheets-synkronisering har lagts i kö.",
+    fi: "Google Sheets -synkronoinnin uudelleenyritys asetettu jonoon.",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);

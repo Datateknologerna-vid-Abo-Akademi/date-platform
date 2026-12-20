@@ -281,6 +281,110 @@ const PHRASES = defineAdminPhrases({
     sv: "Det gick inte att bekräfta dokumentuppladdningen.",
     fi: "Dokumentin latauksen vahvistaminen epäonnistui.",
   },
+  "All collections": {
+    sv: "Alla samlingar",
+    fi: "Kaikki kokoelmat",
+  },
+  "Delete collection": {
+    sv: "Ta bort samling",
+    fi: "Poista kokoelma",
+  },
+  "Collection not found": {
+    sv: "Samlingen hittades inte",
+    fi: "Kokoelmaa ei löytynyt",
+  },
+  "This collection may have been deleted or the link is out of date.": {
+    sv: "Samlingen kan ha tagits bort eller så är länken gammal.",
+    fi: "Kokoelma on saatettu poistaa tai linkki on vanhentunut.",
+  },
+  "Collection sections": {
+    sv: "Samlingsavsnitt",
+    fi: "Kokoelman osiot",
+  },
+  "Title, URL slug, collection type, and freshman access.": {
+    sv: "Titel, URL-slug, samlingstyp och gulisåtkomst.",
+    fi: "Otsikko, URL-tunniste, kokoelmatyyppi ja ensimmäisen vuoden opiskelijoiden käyttöoikeus.",
+  },
+  "You have view access to this collection.": {
+    sv: "Du har läsbehörighet till den här samlingen.",
+    fi: "Sinulla on lukuoikeus tähän kokoelmaan.",
+  },
+  "Collection title": {
+    sv: "Samlingens titel",
+    fi: "Kokoelman otsikko",
+  },
+  "Search collection title or slug": {
+    sv: "Sök samlingstitel eller slug",
+    fi: "Hae kokoelman otsikolla tai tunnisteella",
+  },
+  "A collection with this slug already exists. Choose another slug.": {
+    sv: "En samling med denna slug finns redan. Välj en annan slug.",
+    fi: "Kokoelma tällä tunnisteella on jo olemassa. Valitse toinen tunniste.",
+  },
+  Freshmen: {
+    sv: "Gulisar",
+    fi: "Ensimmäisen vuoden opiskelijat",
+  },
+  "Hidden from freshmen": {
+    sv: "Dold för gulisar",
+    fi: "Piilotettu ensimmäisen vuoden opiskelijoilta",
+  },
+  "Any freshman access": {
+    sv: "All gulisåtkomst",
+    fi: "Mikä tahansa ensimmäisen vuoden käyttöoikeus",
+  },
+  "Visible to freshmen": {
+    sv: "Synlig för gulisar",
+    fi: "Näkyy ensimmäisen vuoden opiskelijoille",
+  },
+  Documents: {
+    sv: "Dokument",
+    fi: "Dokumentit",
+  },
+  Document: {
+    sv: "Dokument",
+    fi: "Dokumentti",
+  },
+  "Collection type cannot be changed while documents are stored in this collection.": {
+    sv: "Samlingstypen kan inte ändras medan dokument finns lagrade i samlingen.",
+    fi: "Kokoelman tyyppiä ei voi muuttaa, kun kokoelmassa on tallennettuja asiakirjoja.",
+  },
+  "Copy public URL": {
+    sv: "Kopiera publik URL",
+    fi: "Kopioi julkinen URL",
+  },
+  "Could not copy the URL.": {
+    sv: "Det gick inte att kopiera URL:en.",
+    fi: "URL-osoitetta ei voitu kopioida.",
+  },
+  "Could not rename the document.": {
+    sv: "Det gick inte att byta namn på dokumentet.",
+    fi: "Asiakirjaa ei voitu nimetä uudelleen.",
+  },
+  "Could not save the document.": {
+    sv: "Det gick inte att spara dokumentet.",
+    fi: "Asiakirjaa ei voitu tallentaa.",
+  },
+  "Document renamed.": {
+    sv: "Dokumentets namn ändrades.",
+    fi: "Asiakirja nimettiin uudelleen.",
+  },
+  "Document title": {
+    sv: "Dokumenttitel",
+    fi: "Asiakirjan otsikko",
+  },
+  "Enter a document title before saving.": {
+    sv: "Ange en dokumenttitel innan du sparar.",
+    fi: "Anna asiakirjan otsikko ennen tallentamista.",
+  },
+  Rename: {
+    sv: "Byt namn",
+    fi: "Nimeä uudelleen",
+  },
+  "The document could not be updated.": {
+    sv: "Dokumentet kunde inte uppdateras.",
+    fi: "Asiakirjaa ei voitu päivittää.",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);

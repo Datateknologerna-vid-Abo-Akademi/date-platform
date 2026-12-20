@@ -206,6 +206,26 @@ const PHRASES = defineAdminPhrases({
     sv: "Det gick inte att ladda upp logotypen.",
     fi: "Logon lataaminen epäonnistui.",
   },
+  "All sponsors": {
+    sv: "Alla sponsorer",
+    fi: "Kaikki sponsorit",
+  },
+  "Delete sponsor": {
+    sv: "Ta bort sponsor",
+    fi: "Poista sponsori",
+  },
+  "Target URL": {
+    sv: "Mållänk",
+    fi: "Kohde-URL",
+  },
+  "Target URL (optional)": {
+    sv: "Mål-URL (valfritt)",
+    fi: "Kohde-URL (valinnainen)",
+  },
+  "Optional. Visitors open this address when they click the logo.": {
+    sv: "Valfritt. Besökare öppnar den här adressen när de klickar på logotypen.",
+    fi: "Valinnainen. Vierailijat avaavat tämän osoitteen klikatessaan logoa.",
+  },
 });
 
 export const { sv, fi } = splitAdminPhrases(PHRASES);
