@@ -1,9 +1,11 @@
 import { resolveAssociationConfig } from "@associations/index";
 import type { AssociationConfig, AssociationFeatures } from "@associations/schema";
 import type { PlatformEnv } from "@/platform/env";
+import { FEATURE_REGISTRY_ENTRIES, type FeatureKey } from "@/platform/feature-registry";
 import type { PermissionKey } from "@/platform/permissions";
 
-export type FeatureKey = keyof AssociationFeatures;
+export type { FeatureKey } from "@/platform/feature-registry";
+export { FEATURE_REGISTRY, FEATURE_REGISTRY_ENTRIES } from "@/platform/feature-registry";
 
 export class FeatureDisabledError extends Error {
   readonly status = 404;
@@ -22,33 +24,14 @@ export interface PublicFeatureRoute {
 }
 
 /**
- * Public route ownership. A disabled feature is not served on its public
- * routes, including its detail, upload, and self-service subroutes.
+ * Public route ownership derived from `FEATURE_REGISTRY`. A disabled feature
+ * is not served on its public routes, including its detail, upload, and
+ * self-service subroutes.
  */
-export const PUBLIC_FEATURE_ROUTES: readonly PublicFeatureRoute[] = [
-  { prefix: "/events", feature: "events" },
-  { prefix: "/news", feature: "news" },
-  { prefix: "/polls", feature: "polls" },
-  { prefix: "/publications", feature: "publications" },
-  { prefix: "/gallery", feature: "gallery" },
-  { prefix: "/archive/documents", feature: "archive" },
-  { prefix: "/archive/exams", feature: "exambank" },
-  { prefix: "/booking", feature: "booking" },
-  { prefix: "/expenses", feature: "expenses" },
-  { prefix: "/alumni", feature: "alumni" },
-  { prefix: "/attendance", feature: "attendance" },
-  { prefix: "/ctf", feature: "ctf" },
-  { prefix: "/klotterplanket", feature: "klotterplanket" },
-  { prefix: "/lucia", feature: "lucia" },
-  { prefix: "/members/functionaries", feature: "functionaries" },
-  { prefix: "/members/funktionar", feature: "functionaries" },
-  { prefix: "/forms", feature: "feedback" },
-  { prefix: "/social/harassment", feature: "harassment" },
-  { prefix: "/pages", feature: "pages" },
-  { prefix: "/registration-terms", feature: "registrationTerms" },
-  { prefix: "/signup", feature: "membersSignup" },
-  { prefix: "/april", feature: "aprilFools" },
-];
+export const PUBLIC_FEATURE_ROUTES: readonly PublicFeatureRoute[] =
+  FEATURE_REGISTRY_ENTRIES.flatMap(([feature, entry]) =>
+    entry.publicRoutes.map((prefix) => ({ prefix, feature })),
+  );
 
 function normalizePath(pathname: string): string {
   const normalized = pathname.replace(/\/+$/, "");
@@ -61,30 +44,10 @@ export function matchesRoutePrefix(pathname: string, prefix: string): boolean {
   return path === base || path.startsWith(`${base}/`);
 }
 
-const ADMIN_FEATURE_ROUTES: ReadonlyArray<PublicFeatureRoute> = [
-  { prefix: "/admin/events", feature: "events" },
-  { prefix: "/admin/booking", feature: "booking" },
-  { prefix: "/admin/attendance", feature: "attendance" },
-  { prefix: "/admin/news", feature: "news" },
-  { prefix: "/admin/pages", feature: "pages" },
-  { prefix: "/admin/navigation", feature: "navigation" },
-  { prefix: "/admin/ads", feature: "ads" },
-  { prefix: "/admin/instagram", feature: "instagram" },
-  { prefix: "/admin/gallery", feature: "gallery" },
-  { prefix: "/admin/archive", feature: "archive" },
-  { prefix: "/admin/exams", feature: "exambank" },
-  { prefix: "/admin/publications", feature: "publications" },
-  { prefix: "/admin/ctf", feature: "ctf" },
-  { prefix: "/admin/polls", feature: "polls" },
-  { prefix: "/admin/functionaries", feature: "functionaries" },
-  { prefix: "/admin/alumni", feature: "alumni" },
-  { prefix: "/admin/feedback", feature: "feedback" },
-  { prefix: "/admin/harassment", feature: "harassment" },
-  { prefix: "/admin/klotterplanket", feature: "klotterplanket" },
-  { prefix: "/admin/lucia", feature: "lucia" },
-  { prefix: "/admin/expenses", feature: "expenses" },
-  { prefix: "/admin/billing", feature: "billing" },
-];
+export const ADMIN_FEATURE_ROUTES: ReadonlyArray<PublicFeatureRoute> =
+  FEATURE_REGISTRY_ENTRIES.flatMap(([feature, entry]) =>
+    entry.adminRoutes.map((prefix) => ({ prefix, feature })),
+  );
 
 const PUBLIC_FEATURE_PREFIXES: readonly PublicFeatureRoute[] = PUBLIC_FEATURE_ROUTES.map(
   (route) => ({
@@ -114,30 +77,10 @@ export function getPublicFeatureForPath(pathname: string): FeatureKey | null {
   return match?.feature ?? null;
 }
 
-const PERMISSION_FEATURE_PREFIXES: ReadonlyArray<{ prefix: string; feature: FeatureKey }> = [
-  { prefix: "news.", feature: "news" },
-  { prefix: "events.", feature: "events" },
-  { prefix: "pages.page.", feature: "pages" },
-  { prefix: "pages.navigation.", feature: "navigation" },
-  { prefix: "ads.", feature: "ads" },
-  { prefix: "instagram.", feature: "instagram" },
-  { prefix: "gallery.", feature: "gallery" },
-  { prefix: "archive.", feature: "archive" },
-  { prefix: "exambank.", feature: "exambank" },
-  { prefix: "publications.", feature: "publications" },
-  { prefix: "ctf.", feature: "ctf" },
-  { prefix: "polls.", feature: "polls" },
-  { prefix: "functionaries.", feature: "functionaries" },
-  { prefix: "alumni.", feature: "alumni" },
-  { prefix: "feedback.", feature: "feedback" },
-  { prefix: "harassment.", feature: "harassment" },
-  { prefix: "klotterplanket.", feature: "klotterplanket" },
-  { prefix: "lucia.", feature: "lucia" },
-  { prefix: "expenses.", feature: "expenses" },
-  { prefix: "billing.", feature: "billing" },
-  { prefix: "booking.", feature: "booking" },
-  { prefix: "attendance.", feature: "attendance" },
-];
+const PERMISSION_FEATURE_PREFIXES: ReadonlyArray<{ prefix: string; feature: FeatureKey }> =
+  FEATURE_REGISTRY_ENTRIES.flatMap(([feature, entry]) =>
+    entry.permissionPrefixes.map((prefix) => ({ prefix, feature })),
+  ).sort((a, b) => b.prefix.length - a.prefix.length);
 
 export function getFeatureForPermissionKey(key: PermissionKey): FeatureKey | null {
   return PERMISSION_FEATURE_PREFIXES.find(({ prefix }) => key.startsWith(prefix))?.feature ?? null;
