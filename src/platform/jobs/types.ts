@@ -104,4 +104,12 @@ export const PlatformJobSchema = z.discriminatedUnion("type", [
   ExpenseBoardNotificationJobSchema,
 ]);
 
+export type SendEmailJob = z.infer<typeof SendEmailJobSchema>;
+export type EventManagementLinkJob = z.infer<typeof EventManagementLinkJobSchema>;
+export type EventBillingJob = z.infer<typeof EventBillingJobSchema>;
+export type EventReconcileRoomJob = z.infer<typeof EventReconcileRoomJobSchema>;
+export type AlumniSyncJob = z.infer<typeof AlumniSyncJobSchema>;
+export type AlumniUpdateTokenJob = z.infer<typeof AlumniUpdateTokenJobSchema>;
+export type BookingConfirmationJob = z.infer<typeof BookingConfirmationJobSchema>;
+export type ExpenseBoardNotificationJob = z.infer<typeof ExpenseBoardNotificationJobSchema>;
 export type PlatformJob = z.infer<typeof PlatformJobSchema>;
