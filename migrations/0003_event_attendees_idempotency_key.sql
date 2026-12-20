@@ -1,0 +1,2 @@
+ALTER TABLE `event_attendees` ADD `idempotency_key_hash` text;--> statement-breakpoint
+CREATE UNIQUE INDEX `uniq_event_attendees_event_idempotency` ON `event_attendees` (`event_id`,`idempotency_key_hash`);

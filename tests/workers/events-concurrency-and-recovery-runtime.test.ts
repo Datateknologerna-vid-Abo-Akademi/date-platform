@@ -1,0 +1,630 @@
+import { applyD1Migrations, env, SELF } from "cloudflare:test";
+import { eq } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
+import { eventAttendees, events } from "@/features/events/schema";
+import {
+  adminDeleteEventAttendee,
+  buildManagementExpiry,
+  cancelManagedRegistration,
+  getPublishedEventLiveAttendees,
+  listAdminEventAttendees,
+  registerEventSignup,
+  signSignupManagementToken,
+} from "@/features/events/service";
+import { createDb } from "@/platform/database";
+import type { PlatformEnv } from "@/platform/env";
+
+interface TestEnv extends PlatformEnv {
+  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
+}
+
+const testEnv = env as unknown as TestEnv;
+
+function makeQuietEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
+  return {
+    ...testEnv,
+    ...overrides,
+    JOBS: {
+      send: async () => undefined,
+    },
+  } as unknown as PlatformEnv;
+}
+
+async function seedEvent(
+  db: ReturnType<typeof createDb>,
+  overrides: Partial<typeof events.$inferInsert> & { id: string; slug: string },
+) {
+  const now = new Date();
+  await db.insert(events).values({
+    titleSv: overrides.slug,
+    contentSv: "Test event",
+    eventDateStart: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+    eventDateEnd: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000 + 3 * 60 * 60 * 1000),
+    signUpEnabled: true,
+    requireRegistrationTerms: false,
+    signUpMembersOnly: false,
+    signUpOpenMembers: new Date(now.getTime() - 60_000),
+    signUpOpenOthers: new Date(now.getTime() - 60_000),
+    signUpDeadline: new Date(now.getTime() + 6 * 24 * 60 * 60 * 1000),
+    signUpCancelling: true,
+    signUpCancellingDeadline: new Date(now.getTime() + 6 * 24 * 60 * 60 * 1000),
+    signUpMaxParticipants: 1,
+    attendeeNrCounter: 0,
+    avecAllowed: true,
+    captchaRequired: false,
+    titleShine: false,
+    backgroundImageLayout: "full",
+    publishedAt: new Date(now.getTime() - 60_000),
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  });
+}
+
+function nextWsMessage(ws: WebSocket, timeoutMs = 3_000): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("Timed out waiting for WebSocket message"));
+    }, timeoutMs);
+    ws.addEventListener(
+      "message",
+      (event) => {
+        clearTimeout(timer);
+        resolve(JSON.parse(String(event.data)) as Record<string, unknown>);
+      },
+      { once: true },
+    );
+  });
+}
+
+describe("Events concurrency, crash recovery, idempotency, and live resync runtime", () => {
+  beforeAll(async () => {
+    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
+  });
+
+  it("lets exactly one concurrent signup claim the last child spot and agrees with the organizer list", async () => {
+    const db = createDb(testEnv.DB);
+    const runtimeEnv = makeQuietEnv();
+    const parentId = "evt_race_parent";
+    const childId = "evt_race_child";
+
+    await seedEvent(db, {
+      id: parentId,
+      slug: "race-parent",
+      signUpMaxParticipants: 100,
+    });
+    await seedEvent(db, {
+      id: childId,
+      slug: "race-child-last-spot",
+      parentEventId: parentId,
+      signUpMaxParticipants: 1,
+    });
+
+    const racers = Array.from({ length: 6 }, (_, index) =>
+      registerEventSignup(
+        runtimeEnv,
+        {
+          eventSlug: "race-child-last-spot",
+          firstName: `Racer${index}`,
+          lastName: "Student",
+          email: `racer-${index}@abo.fi`,
+          anonymous: false,
+          preferences: {},
+        },
+        { isMember: true },
+      ),
+    );
+
+    const results = await Promise.all(racers);
+    const winners = results.filter((res) => res.ok);
+    const losers = results.filter((res) => !res.ok);
+
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(5);
+    expect(losers.every((res) => !res.ok && res.code === "child_event_full")).toBe(true);
+
+    const adminList = await listAdminEventAttendees(runtimeEnv, childId);
+    const publicLive = await getPublishedEventLiveAttendees(runtimeEnv, "race-child-last-spot", {
+      isMember: true,
+      isAuthenticated: true,
+    });
+
+    expect(adminList).toHaveLength(1);
+    expect(adminList[0]?.attendeeNr).toBe(winners[0]?.attendeeNr);
+    expect(publicLive?.attendeeCount).toBe(1);
+    expect(publicLive?.attendees.map((a) => a.attendeeNr)).toEqual(
+      adminList.map((a) => a.attendeeNr),
+    );
+  });
+
+  it("places the second concurrent standalone signup on reserve without losing either record", async () => {
+    const db = createDb(testEnv.DB);
+    const runtimeEnv = makeQuietEnv();
+    const standaloneId = "evt_race_standalone";
+
+    await seedEvent(db, {
+      id: standaloneId,
+      slug: "race-standalone-cap1",
+      signUpMaxParticipants: 1,
+    });
+
+    const [first, second] = await Promise.all([
+      registerEventSignup(
+        runtimeEnv,
+        {
+          eventSlug: "race-standalone-cap1",
+          firstName: "First",
+          lastName: "Member",
+          email: "standalone-a@abo.fi",
+          anonymous: false,
+          preferences: {},
+        },
+        { isMember: true },
+      ),
+      registerEventSignup(
+        runtimeEnv,
+        {
+          eventSlug: "race-standalone-cap1",
+          firstName: "Second",
+          lastName: "Member",
+          email: "standalone-b@abo.fi",
+          anonymous: false,
+          preferences: {},
+        },
+        { isMember: true },
+      ),
+    ]);
+
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+
+    // Exactly one holds the confirmed spot and the other is flagged as reserve overflow.
+    expect([first.isReserveOverflow, second.isReserveOverflow].sort()).toEqual([false, true]);
+    expect(new Set([first.attendeeNr, second.attendeeNr]).size).toBe(2);
+  });
+
+  it("replays dropped-connection retries idempotently without duplicates and blocks key/email mismatches", async () => {
+    const db = createDb(testEnv.DB);
+    const runtimeEnv = makeQuietEnv();
+    const eventId = "evt_idempotency_retry";
+
+    await seedEvent(db, {
+      id: eventId,
+      slug: "idempotency-retry-event",
+      signUpMaxParticipants: 10,
+      avecAllowed: true,
+    });
+
+    const idempotencyKey = "client-attempt-uuid-0001";
+    const first = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "idempotency-retry-event",
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada-retry@abo.fi",
+        anonymous: false,
+        idempotencyKey,
+        avec: {
+          firstName: "Grace",
+          lastName: "Hopper",
+          email: "grace-retry@abo.fi",
+          anonymous: false,
+          preferences: {},
+        },
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+
+    // Retrying the exact same submission after a dropped response returns the original confirmation.
+    const replay = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "idempotency-retry-event",
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada-retry@abo.fi",
+        anonymous: false,
+        idempotencyKey,
+        avec: {
+          firstName: "Grace",
+          lastName: "Hopper",
+          email: "grace-retry@abo.fi",
+          anonymous: false,
+          preferences: {},
+        },
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(replay).toEqual({
+      ok: true,
+      attendeeId: first.attendeeId,
+      attendeeNr: first.attendeeNr,
+      avecAttendeeId: first.avecAttendeeId,
+      avecAttendeeNr: first.avecAttendeeNr,
+      isReserveOverflow: false,
+      replayed: true,
+    });
+
+    // Different key for the same email is still rejected as duplicate_email (no attendeeNr leak).
+    const differentKey = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "idempotency-retry-event",
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada-retry@abo.fi",
+        anonymous: false,
+        idempotencyKey: "different-attempt-uuid-0002",
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(differentKey).toEqual({ ok: false, code: "duplicate_email" });
+
+    // Same key with a different email does not replay Ada's registration.
+    const wrongEmail = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "idempotency-retry-event",
+        firstName: "Mallory",
+        lastName: "Probe",
+        email: "mallory@abo.fi",
+        anonymous: false,
+        idempotencyKey,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(wrongEmail).toEqual({ ok: false, code: "duplicate_email" });
+
+    const adminRows = await listAdminEventAttendees(runtimeEnv, eventId);
+    expect(adminRows).toHaveLength(2);
+  });
+
+  it("self-heals crashed Worker ghost reservations via the DO alarm reap path while keeping committed claims", async () => {
+    const db = createDb(testEnv.DB);
+    const runtimeEnv = makeQuietEnv();
+    const parentId = "evt_alarm_parent";
+    const childId = "evt_alarm_child";
+
+    await seedEvent(db, {
+      id: parentId,
+      slug: "alarm-parent",
+      signUpMaxParticipants: 50,
+    });
+    await seedEvent(db, {
+      id: childId,
+      slug: "alarm-child-cap1",
+      parentEventId: parentId,
+      signUpMaxParticipants: 1,
+    });
+
+    // Simulate a Worker dying right after DO.reserveSlot before db.batch commits.
+    const room = testEnv.EVENT_ROOM.getByName(parentId);
+    const leaked = await room.reserveSlot({
+      email: "crashed-worker@abo.fi",
+      seats: 1,
+      maxParticipants: 1,
+      isChildEvent: true,
+      eventId: childId,
+      storageEventId: parentId,
+      d1AttendeeCount: 0,
+      d1ChildAttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(leaked.ok).toBe(true);
+
+    // While fresh (< 15s), a competing signup is blocked.
+    const blocked = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "alarm-child-cap1",
+        firstName: "Waiting",
+        lastName: "Member",
+        email: "waiting-member@abo.fi",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(blocked).toEqual({ ok: false, code: "child_event_full" });
+
+    // Once the DO alarm runs past the 15s stale threshold, the uncommitted ghost is reaped.
+    const reaped = await room.reapStalePendingClaims(Date.now() + 20_000);
+    expect(reaped).toEqual({ confirmed: 0, dropped: 1 });
+    expect((await room.getRoomSnapshot(childId)).attendeeCount).toBe(0);
+
+    // Now the waiting member can claim the last spot and commit to D1.
+    const claimed = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "alarm-child-cap1",
+        firstName: "Waiting",
+        lastName: "Member",
+        email: "waiting-member@abo.fi",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(claimed.ok).toBe(true);
+
+    // Simulate a Worker that committed to D1 but crashed before confirmReservation:
+    // the alarm must confirm (not drop) the committed row.
+    const committedStandaloneId = "evt_alarm_committed";
+    await seedEvent(db, {
+      id: committedStandaloneId,
+      slug: "alarm-committed-event",
+      signUpMaxParticipants: 5,
+    });
+    const committedRoom = testEnv.EVENT_ROOM.getByName(committedStandaloneId);
+    const pendingCommitted = await committedRoom.reserveSlot({
+      email: "committed-before-crash@abo.fi",
+      seats: 1,
+      maxParticipants: 5,
+      isChildEvent: false,
+      eventId: committedStandaloneId,
+      storageEventId: committedStandaloneId,
+      d1AttendeeCount: 0,
+      d1AttendeeNrCounter: 0,
+    });
+    expect(pendingCommitted.ok).toBe(true);
+    if (!pendingCommitted.ok) return;
+
+    const now = new Date();
+    await db.insert(eventAttendees).values({
+      id: "att_committed_before_crash",
+      eventId: committedStandaloneId,
+      email: "committed-before-crash@abo.fi",
+      firstName: "Saved",
+      lastName: "Row",
+      anonymous: false,
+      attendeeNr: pendingCommitted.assignedNumbers[0] ?? 10,
+      preferencesJson: "{}",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const confirmedRes = await committedRoom.reapStalePendingClaims(Date.now() + 20_000);
+    expect(confirmedRes).toEqual({ confirmed: 1, dropped: 0 });
+    expect((await committedRoom.getRoomSnapshot()).attendeeCount).toBe(1);
+  });
+
+  it("lazily seeds a cold DO from pre-existing D1 attendees and recovers from an attendee_nr unique collision", async () => {
+    const db = createDb(testEnv.DB);
+    const runtimeEnv = makeQuietEnv();
+    const eventId = "evt_cold_seed_collision";
+    const now = new Date();
+
+    await seedEvent(db, {
+      id: eventId,
+      slug: "cold-seed-collision",
+      signUpMaxParticipants: 10,
+      attendeeNrCounter: 10,
+    });
+
+    // Pre-existing row #10 in D1 on a brand-new cold DO.
+    await db.insert(eventAttendees).values({
+      id: "att_legacy_10",
+      eventId,
+      email: "legacy-10@abo.fi",
+      firstName: "Legacy",
+      lastName: "Ten",
+      anonymous: false,
+      attendeeNr: 10,
+      preferencesJson: "{}",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Seed the DO via a first signup, then sneak row #30 into D1 behind the DO's back
+    // so the next registration collides on attendee_nr = 30 and must reconcile+retry to #40.
+    const first = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "cold-seed-collision",
+        firstName: "Second",
+        lastName: "User",
+        email: "second-user@abo.fi",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.attendeeNr).toBe(20);
+
+    // Sneak row #30 directly into D1 without telling the DO.
+    await db.insert(eventAttendees).values({
+      id: "att_sneaked_30",
+      eventId,
+      email: "sneaked-30@abo.fi",
+      firstName: "Sneaked",
+      lastName: "Thirty",
+      anonymous: false,
+      attendeeNr: 30,
+      preferencesJson: "{}",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const recovered = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "cold-seed-collision",
+        firstName: "Recovered",
+        lastName: "User",
+        email: "recovered-user@abo.fi",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(recovered.ok).toBe(true);
+    if (!recovered.ok) return;
+    expect(recovered.attendeeNr).toBe(40);
+  });
+
+  it("sends per-child room.snapshot counts, broadcasts room.invalidate on cancel/delete, and resyncs with organizer list", async () => {
+    const db = createDb(testEnv.DB);
+    const runtimeEnv = makeQuietEnv({
+      SIGNING_SECRET: testEnv.SIGNING_SECRET ?? "test-signing-secret",
+    });
+    const parentId = "evt_ws_resync_parent";
+    const childId = "evt_ws_resync_child";
+
+    await seedEvent(db, {
+      id: parentId,
+      slug: "ws-resync-parent",
+      signUpMaxParticipants: 50,
+    });
+    await seedEvent(db, {
+      id: childId,
+      slug: "ws-resync-child",
+      parentEventId: parentId,
+      signUpMaxParticipants: 5,
+    });
+
+    // Register 2 attendees on the parent event first so parentCount (2) != childCount (0).
+    for (const i of [1, 2]) {
+      const parentReg = await registerEventSignup(
+        runtimeEnv,
+        {
+          eventSlug: "ws-resync-parent",
+          firstName: `Parent${i}`,
+          lastName: "Member",
+          email: `ws-parent-${i}@abo.fi`,
+          anonymous: false,
+          preferences: {},
+        },
+        { isMember: true },
+      );
+      expect(parentReg.ok).toBe(true);
+    }
+
+    // 1. Open WebSocket to the child event: room.snapshot must report childCount = 0 (not 2).
+    const firstUpgrade = await SELF.fetch(`http://localhost/ws/events/${childId}`, {
+      headers: { Upgrade: "websocket", Origin: "http://localhost" },
+    });
+    expect(firstUpgrade.status).toBe(101);
+    const ws1 = firstUpgrade.webSocket;
+    expect(ws1).toBeTruthy();
+    if (!ws1) return;
+    const initialSnapshotPromise = nextWsMessage(ws1);
+    ws1.accept();
+    const initialSnapshot = await initialSnapshotPromise;
+    expect(initialSnapshot).toMatchObject({
+      type: "room.snapshot",
+      attendeeCount: 0,
+    });
+
+    // 2. Simulate client disconnect while a registration happens.
+    ws1.close(1000, "network drop");
+
+    const missedReg = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "ws-resync-child",
+        firstName: "Missed",
+        lastName: "WhileOffline",
+        email: "missed-offline@abo.fi",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(missedReg.ok).toBe(true);
+    if (!missedReg.ok) return;
+
+    // 3. Reconnect: new room.snapshot reports childCount = 1, and resync endpoint matches organizer list.
+    const secondUpgrade = await SELF.fetch(`http://localhost/ws/events/${childId}`, {
+      headers: { Upgrade: "websocket", Origin: "http://localhost" },
+    });
+    expect(secondUpgrade.status).toBe(101);
+    const ws2 = secondUpgrade.webSocket;
+    expect(ws2).toBeTruthy();
+    if (!ws2) return;
+    const reconnectSnapshotPromise = nextWsMessage(ws2);
+    ws2.accept();
+    const reconnectSnapshot = await reconnectSnapshotPromise;
+    expect(reconnectSnapshot).toMatchObject({
+      type: "room.snapshot",
+      attendeeCount: 1,
+    });
+
+    const liveAfterReconnect = await getPublishedEventLiveAttendees(runtimeEnv, "ws-resync-child", {
+      isMember: true,
+      isAuthenticated: true,
+    });
+    const adminAfterReconnect = await listAdminEventAttendees(runtimeEnv, childId);
+    expect(liveAfterReconnect?.attendeeCount).toBe(1);
+    expect(liveAfterReconnect?.attendees.map((a) => a.attendeeNr)).toEqual(
+      adminAfterReconnect.map((a) => a.attendeeNr),
+    );
+
+    // 4. Self-service cancellation broadcasts room.invalidate to connected viewers.
+    const childEventRow = await db.query.events.findFirst({ where: eq(events.id, childId) });
+    expect(childEventRow).toBeTruthy();
+    if (!childEventRow) return;
+
+    const cancelToken = await signSignupManagementToken(
+      {
+        eventId: childId,
+        attendeeId: missedReg.attendeeId,
+        email: "missed-offline@abo.fi",
+        expiresAtMs: buildManagementExpiry(childEventRow),
+      },
+      runtimeEnv.SIGNING_SECRET ?? "test-signing-secret",
+    );
+
+    const invalidatePromise = nextWsMessage(ws2);
+    const cancelRes = await cancelManagedRegistration(runtimeEnv, "ws-resync-child", cancelToken);
+    expect(cancelRes).toEqual({ ok: true });
+
+    const invalidateMsg = await invalidatePromise;
+    expect(invalidateMsg).toMatchObject({ type: "room.invalidate" });
+
+    // 5. After resync, public live attendees and organizer list both agree (0 attendees).
+    const liveAfterCancel = await getPublishedEventLiveAttendees(runtimeEnv, "ws-resync-child", {
+      isMember: true,
+      isAuthenticated: true,
+    });
+    const adminAfterCancel = await listAdminEventAttendees(runtimeEnv, childId);
+    expect(liveAfterCancel?.attendeeCount).toBe(0);
+    expect(liveAfterCancel?.attendees).toEqual([]);
+    expect(adminAfterCancel).toEqual([]);
+
+    // 6. Admin delete also broadcasts room.invalidate.
+    const regFramePromise = nextWsMessage(ws2);
+    const secondReg = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "ws-resync-child",
+        firstName: "Admin",
+        lastName: "Deleted",
+        email: "admin-deleted@abo.fi",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(secondReg.ok).toBe(true);
+    if (!secondReg.ok) return;
+    const regFrame = await regFramePromise;
+    expect(regFrame).toMatchObject({ type: "attendee.registered" });
+
+    const adminDeleteInvalidate = nextWsMessage(ws2);
+    const delRes = await adminDeleteEventAttendee(runtimeEnv, childId, secondReg.attendeeId);
+    expect(delRes).toMatchObject({ ok: true, deletedCount: 1 });
+    expect(await adminDeleteInvalidate).toMatchObject({ type: "room.invalidate" });
+
+    ws2.close(1000, "done");
+  });
+});

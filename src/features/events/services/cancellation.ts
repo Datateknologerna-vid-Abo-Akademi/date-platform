@@ -10,6 +10,7 @@ import {
 } from "@/platform/jobs/outbox";
 import { eventAttendees } from "../schema";
 import { eventRequiresAuthForManagement, getManagedRegistration } from "./management";
+import { notifyEventRoomInvalidated } from "./reconciliation";
 import { getEventSlugById, isForeignKeyConstraintError, purgeEventPublicCache } from "./shared";
 
 export async function cancelManagedRegistration(
@@ -110,5 +111,6 @@ export async function cancelManagedRegistration(
     ? await getEventSlugById(env, state.event.parentEventId)
     : null;
   await purgeEventPublicCache(env, [slug, parentSlug]);
+  await notifyEventRoomInvalidated(env, storageEventId, [slug, parentSlug]);
   return { ok: true };
 }

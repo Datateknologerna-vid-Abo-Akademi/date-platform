@@ -218,8 +218,10 @@ async function handleRequest(
 
   // 1. External API & Better Auth routes handled by Hono.
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
-    const response = await runWithRequestEnv(requestEnv, () =>
-      apiApp.fetch(request, requestEnv, ctx),
+    const response = await runWithRequestEnv(
+      requestEnv,
+      () => apiApp.fetch(request, requestEnv, ctx),
+      ctx,
     );
     const feedPolicy =
       !isLocalRequest &&
@@ -256,6 +258,8 @@ async function handleRequest(
     taggedUrl.searchParams.set("eventSlug", access.eventSlug);
     const wsHeaders = new Headers(request.headers);
     wsHeaders.set("x-ws-event-id", access.eventId);
+    wsHeaders.set("x-ws-storage-event-id", access.storageEventId);
+    if (access.eventId !== access.storageEventId) wsHeaders.set("x-ws-is-child", "1");
     if (access.requiresAuth) wsHeaders.set("x-ws-requires-auth", "1");
     if (access.userId) wsHeaders.set("x-ws-actor-id", access.userId);
     if (access.sessionId) wsHeaders.set("x-ws-session-id", access.sessionId);
@@ -338,7 +342,7 @@ async function handleRequest(
 
   const renderDocument = async () => {
     let response = await paraglideMiddleware(localizedRequest, () =>
-      runWithRequestEnv(requestEnv, () => tanstackHandler.fetch(localizedRequest)),
+      runWithRequestEnv(requestEnv, () => tanstackHandler.fetch(localizedRequest), ctx),
     );
     const isDocumentGet =
       (request.method === "GET" || request.method === "HEAD") &&

@@ -286,6 +286,7 @@ export async function anonymizeGdprDataByEmail(
           firstName: "Anonym",
           lastName: "",
           anonymous: true,
+          idempotencyKeyHash: null,
           preferencesJson: "{}",
           updatedAt: now,
         })
@@ -324,6 +325,7 @@ export async function anonymizeGdprDataByEmail(
   for (const [storageEventId, entries] of reconcileEntriesByEventId) {
     const synced = await syncEventRoomWithD1(env, storageEventId, {
       scheduleFallbackOnError: false,
+      notifyInvalidate: true,
     });
     if (synced) {
       for (const entry of entries) {

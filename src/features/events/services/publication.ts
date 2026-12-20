@@ -466,6 +466,34 @@ export async function getPublishedEventBySlug(
   };
 }
 
+/**
+ * Returns the canonical public attendee list and count directly from D1 for
+ * WebSocket reconnect / invalidation resyncs, enforcing the exact same
+ * publication, auth, passcode, and child-event visibility rules as `getPublishedEventBySlug`.
+ */
+export async function getPublishedEventLiveAttendees(
+  env: PlatformEnv,
+  slug: string,
+  options?: {
+    sessionPasscodeHash?: string | null;
+    isMember?: boolean;
+    isLoggedIn?: boolean;
+    isAuthenticated?: boolean;
+    actorGroups?: readonly string[];
+    now?: Date;
+  },
+) {
+  const detail = await getPublishedEventBySlug(env, slug, options);
+  if (detail?.status !== "ok") {
+    return null;
+  }
+  return {
+    attendeeCount: detail.attendeeCount,
+    showAttendeeList: detail.registrationState.showAttendeeList,
+    attendees: detail.attendees,
+  };
+}
+
 export async function verifyEventPasscode(
   env: PlatformEnv,
   slug: string,

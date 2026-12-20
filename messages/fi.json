@@ -20,6 +20,7 @@
   "events_signup_success": "Ilmoittautumisesi on vahvistettu (#{nr}).",
   "events_signup_duplicate": "Tämä sähköpostiosoite on jo ilmoitettu tapahtumaan.",
   "events_signup_full": "Tapahtuma on täynnä.",
+  "events_signup_network_error": "Yhteys katkesi ilmoittautumisen aikana. Yritä uudelleen vahvistaaksesi paikkasi.",
   "events_manage_link": "Muokkaa tai peru ilmoittautumisesi",
   "events_manage_sent": "Jos sähköpostiosoite löytyy ilmoittautumisista, hallintalinkki on lähetetty.",
   "auth_login_title": "Kirjaudu sisään",

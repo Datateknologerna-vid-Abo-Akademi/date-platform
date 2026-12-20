@@ -111,6 +111,8 @@ export const eventAttendees = sqliteTable(
     avecForId: text("avec_for_id").references((): AnySQLiteColumn => eventAttendees.id, {
       onDelete: "set null",
     }),
+    /** SHA-256 hex digest of a client-generated idempotency key for safe dropped-connection retries. */
+    idempotencyKeyHash: text("idempotency_key_hash"),
     preferencesJson: text("preferences_json").notNull().default("{}"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
@@ -118,6 +120,10 @@ export const eventAttendees = sqliteTable(
   (table) => [
     uniqueIndex("uniq_event_attendees_event_email").on(table.eventId, table.email),
     uniqueIndex("uniq_event_attendees_event_nr").on(table.eventId, table.attendeeNr),
+    uniqueIndex("uniq_event_attendees_event_idempotency").on(
+      table.eventId,
+      table.idempotencyKeyHash,
+    ),
     index("idx_event_attendees_email").on(table.email),
     index("idx_event_attendees_original_event").on(table.originalEventId),
     index("idx_event_attendees_avec_for").on(table.avecForId),

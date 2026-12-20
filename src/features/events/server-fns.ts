@@ -25,6 +25,7 @@ import { createDb } from "@/platform/database";
 import {
   getAssociationConfig,
   getEnv,
+  getRequestWaitUntil,
   isLanguageFeaturesEnabled,
   resolvePreviewEnv,
 } from "@/platform/env";
@@ -54,6 +55,7 @@ import {
   getEventManagementRequestContext,
   getManagedRegistration,
   getPublishedEventBySlug,
+  getPublishedEventLiveAttendees,
   listAdminEventAttendeePairingOptions,
   listAdminEventAttendeesPage,
   listAdminEventParentOptions,
@@ -233,6 +235,27 @@ export const getEventBySlugFn = createServerFn({ method: "GET" })
     return detail;
   });
 
+export const getEventLiveAttendeesFn = createServerFn({ method: "GET" })
+  .validator((slug: string) => z.string().min(1).parse(slug))
+  .handler(async ({ data: slug }) => {
+    const env = getEnv();
+    assertFeatureEnabled(getAssociationConfig(env), "events");
+    const headers = getRequestHeaders();
+    setResponseHeader("Cache-Control", "private, no-store");
+    const [sessionPasscodeHash, current] = await Promise.all([
+      readEventPasscodeGrant(env, slug),
+      getCurrentActor(env, headers).catch(() => null),
+    ]);
+    const isAuthenticated = Boolean(current);
+    return getPublishedEventLiveAttendees(env, slug, {
+      sessionPasscodeHash,
+      isMember: current?.actor.hasActiveSubscription ?? false,
+      isLoggedIn: isAuthenticated,
+      isAuthenticated,
+      actorGroups: current?.actor.staffGroups ?? [],
+    });
+  });
+
 export const unlockEventPasscodeFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ slug: z.string().min(1), passcode: z.string().min(1) }).parse(input),
@@ -271,25 +294,37 @@ export const registerForEventFn = createServerFn({ method: "POST" })
     assertFeatureEnabled(getAssociationConfig(env), "events");
     const headers = getRequestHeaders();
     const clientKey = getClientRateLimitKey(headers);
+    const db = createDb(env.DB);
+    const [current, eventRow, sessionPasscodeHash] = await Promise.all([
+      getCurrentActor(env, headers).catch(() => null),
+      db.select().from(events).where(eq(events.slug, data.eventSlug)).limit(1),
+      readEventPasscodeGrant(env, data.eventSlug),
+    ]);
+    const prefetchedEvent = eventRow[0] ?? null;
+    const isPublished = Boolean(prefetchedEvent && isEventPublished(prefetchedEvent));
+    // Key authenticated users by userId so students on shared campus NAT Wi-Fi
+    // do not share one IP rate-limit bucket or contend on the same D1 rows.
+    const rateLimitSubject = current?.actor.id ? `user:${current.actor.id}` : clientKey;
+    const useCaptchaBurstAllowance =
+      !current?.actor.id && isPublished && prefetchedEvent?.captchaRequired;
+    const eventLimit = useCaptchaBurstAllowance ? 120 : 30;
+    const globalLimit = useCaptchaBurstAllowance ? 240 : 60;
     const [eventRate, globalRate] = await Promise.all([
       consumeD1RateLimit(env, {
-        key: `events:register:${data.eventSlug}:${clientKey}`,
-        limit: 30,
+        key: `events:register:${data.eventSlug}:${rateLimitSubject}`,
+        limit: eventLimit,
         windowSeconds: 10 * 60,
       }),
       consumeD1RateLimit(env, {
-        key: `events:register:global:${clientKey}`,
-        limit: 60,
+        key: `events:register:global:${rateLimitSubject}`,
+        limit: globalLimit,
         windowSeconds: 10 * 60,
       }),
     ]);
     if (!eventRate.allowed || !globalRate.allowed) {
       return { ok: false as const, code: "rate_limited" as const };
     }
-    const db = createDb(env.DB);
-    const eventRow = await db.select().from(events).where(eq(events.slug, data.eventSlug)).limit(1);
-    const prefetchedEvent = eventRow[0] ?? null;
-    if (prefetchedEvent && isEventPublished(prefetchedEvent) && prefetchedEvent.captchaRequired) {
+    if (isPublished && prefetchedEvent?.captchaRequired) {
       const captcha = await verifyTurnstile(
         env,
         data.turnstileToken,
@@ -299,10 +334,6 @@ export const registerForEventFn = createServerFn({ method: "POST" })
         return { ok: false as const, code: "captcha_failed" as const };
       }
     }
-    const [current, sessionPasscodeHash] = await Promise.all([
-      getCurrentActor(env, headers).catch(() => null),
-      readEventPasscodeGrant(env, data.eventSlug),
-    ]);
     return registerEventSignup(env, data, {
       isMember: current?.actor.hasActiveSubscription ?? false,
       isAuthenticated: Boolean(current),
@@ -310,9 +341,10 @@ export const registerForEventFn = createServerFn({ method: "POST" })
       userId: current?.actor.id ?? null,
       locale: "sv",
       sessionPasscodeHash,
-      clientKey: getClientRateLimitKey(headers),
+      clientKey,
       registrationTermsEnabled: getAssociationConfig(env).features.registrationTerms,
       prefetchedEvent,
+      waitUntil: getRequestWaitUntil(),
     });
   });
 
