@@ -46,7 +46,7 @@ export const sv: Record<string, string> = {
   "{count} member uses this membership type": "{count} medlem använder den här medlemstypen",
   "{count} members use this membership type": "{count} medlemmar använder den här medlemstypen",
   "You have view access only. Ask a staff member with membership type change permission to edit this type.":
-    "Du har endast läsbehörighet. Be någon i personalen som har behörighet att ändra medlemstyper att redigera den här typen.",
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra medlemstyper att redigera den här typen.",
   "Save membership type": "Spara medlemstyp",
   "You have view access to this membership type.":
     "Du har läsbehörighet till den här medlemstypen.",

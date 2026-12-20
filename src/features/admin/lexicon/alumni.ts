@@ -7,13 +7,13 @@ export const sv: Record<string, string> = {
   "{count} address": "{count} adress",
   "{count} addresses": "{count} adresser",
   "These addresses receive alumni notification emails.":
-    "Dessa adresser får alumnaviseringar via e-post.",
+    "Dessa adresser får e-postmeddelanden om alumner.",
   "The address is stored in lowercase.": "Adressen sparas med små bokstäver.",
   "No addresses match this search": "Inga adresser matchar sökningen",
   "No alumni recipients yet": "Inga mottagare i sändlistan ännu",
   "Try a different email address.": "Prova en annan e-postadress.",
   "Add the addresses that should receive alumni notifications.":
-    "Lägg till adresserna som ska få alumnaviseringar.",
+    "Lägg till adresserna som ska få meddelanden om alumner.",
   addresses: "adresser",
   "Alumni address added.": "Alumnadressen tillagd.",
   "Could not add the alumni address.": "Det gick inte att lägga till alumnadressen.",

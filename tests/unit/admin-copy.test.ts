@@ -38,6 +38,8 @@ describe("admin copy", () => {
   it("translates shared labels and statuses in Swedish and Finnish", () => {
     expect(translateAdminPhrase("Status", "sv")).toBe("Status");
     expect(translateAdminPhrase("Title", "sv")).toBe("Titel");
+    expect(translateAdminPhrase("Freshmen", "sv")).toBe("Gulisar");
+    expect(translateAdminPhrase("Hide from freshmen", "sv")).toBe("Dölj för gulisar");
     expect(translateAdminPhrase("Delete", "fi")).toBe("Poista");
     expect(translateAdminPhrase("Active", "fi")).toBe("Käytössä");
     expect(translateAdminPhrase("Save details", "sv")).toBe("Spara detaljer");

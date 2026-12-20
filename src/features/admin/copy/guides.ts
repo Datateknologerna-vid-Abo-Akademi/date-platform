@@ -27,7 +27,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
         "Create and edit events, manage registration fields, and open attendees from the change page tabs.",
       ],
       sv: [
-        "Skapa och redigera evenemang, hantera anmälningsfält och öppna anmälda från flikarna på ändringssidan.",
+        "Skapa och redigera evenemang, hantera anmälningsfält och öppna anmälda från flikarna på redigeringssidan.",
       ],
       fi: [
         "Luo ja muokkaa tapahtumia, hallitse ilmoittautumiskenttiä ja avaa ilmoittautuneet muokkaussivun välilehdistä.",
@@ -42,7 +42,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
         "Rooms, bookings, and booking instructions have separate pages. Closures live in the room change tabs.",
       ],
       sv: [
-        "Rum, bokningar och bokningsinstruktioner har egna sidor. Stängningar finns i flikarna på rumsändringssidan.",
+        "Rum, bokningar och bokningsinstruktioner har egna sidor. Stängningar finns i flikarna på rummets redigeringssida.",
       ],
       fi: [
         "Tiloilla, tilauksilla ja tilausohjeilla on omat sivut. Sulkuajat ovat tilan muokkaussivun välilehdissä.",
@@ -57,7 +57,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
         "Create attendance events, link polls, and manage non-member guests from the section tabs.",
       ],
       sv: [
-        "Skapa närvarohändelser, koppla omröstningar och hantera icke-medlemsgäster från avsnittsflikarna.",
+        "Skapa närvarohändelser, koppla omröstningar och hantera gäster (ej medlemmar) från avsnittsflikarna.",
       ],
       fi: [
         "Luo läsnäolotapahtumia, liitä äänestyksiä ja hallitse ei-jäsenvieraita osiovälilehdistä.",
@@ -141,7 +141,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
     label: "Archive",
     sections: {
       en: ["Collections hold documents. Upload files on the change page."],
-      sv: ["Samlingar innehåller dokument. Ladda upp filer på ändringssidan."],
+      sv: ["Samlingar innehåller dokument. Ladda upp filer på redigeringssidan."],
       fi: ["Kokoelmat sisältävät dokumentteja. Lataa tiedostoja muokkaussivulla."],
     },
   },
@@ -150,7 +150,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
     label: "Exam bank",
     sections: {
       en: ["Create archives and manage files and access settings from the change page."],
-      sv: ["Skapa arkiv och hantera filer och åtkomstinställningar från ändringssidan."],
+      sv: ["Skapa arkiv och hantera filer och åtkomstinställningar från redigeringssidan."],
       fi: ["Luo arkistoja ja hallitse tiedostoja ja käyttöoikeusasetuksia muokkaussivulla."],
     },
   },
@@ -160,7 +160,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
     sections: {
       en: ["Collections hold issues. Issues and uploads live on the collection change page."],
       sv: [
-        "Samlingar innehåller utgåvor. Utgåvor och uppladdningar finns på samlingens ändringssida.",
+        "Samlingar innehåller utgåvor. Utgåvor och uppladdningar finns på samlingens redigeringssida.",
       ],
       fi: ["Kokoelmat sisältävät numeroita. Numerot ja lataukset ovat kokoelman muokkaussivulla."],
     },
@@ -173,7 +173,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
         "Create challenges, flags, clues, and post-mortems. Flags and edit forms load lazily on the change page.",
       ],
       sv: [
-        "Skapa utmaningar, flaggor, ledtrådar och efteranalyser. Flaggor och redigeringsformulär laddas vid behov på ändringssidan.",
+        "Skapa utmaningar, flaggor, ledtrådar och efteranalyser. Flaggor och redigeringsformulär laddas vid behov på redigeringssidan.",
       ],
       fi: [
         "Luo haasteita, lippuja, vihjeitä ja jälkianalyyseja. Liput ja muokkauslomakkeet latautuvat tarvittaessa muokkaussivulla.",
@@ -277,7 +277,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
     sections: {
       en: ["Review submissions, then adjust intro copy and notification recipients in settings."],
       sv: [
-        "Granska inlämningar och justera sedan inledningstext och aviseringsmottagare i inställningarna.",
+        "Granska inskickad feedback och justera inledningstext och e-postmottagare i inställningarna.",
       ],
       fi: [
         "Tarkista vastaukset ja säädä sitten johdantotekstiä ja ilmoitusten vastaanottajia asetuksissa.",
@@ -383,9 +383,7 @@ export const PAGE_GUIDES: AdminPageGuide[] = [
     label: "Agent access",
     sections: {
       en: ["Manage OAuth clients, issued tokens, the agent audit log, and registration settings."],
-      sv: [
-        "Hantera OAuth-klienter, utfärdade token, agentrevisionsloggen och registreringsinställningar.",
-      ],
+      sv: ["Hantera OAuth-klienter, utfärdade token, agentloggen och registreringsinställningar."],
       fi: [
         "Hallitse OAuth-asiakkaita, myönnettyjä tunnuksia, agentin tarkastuslokia ja rekisteröintiasetuksia.",
       ],

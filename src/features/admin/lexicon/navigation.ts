@@ -50,7 +50,7 @@ export const sv: Record<string, string> = {
   "Labels, parent group, destination, audience, and order.":
     "Etiketter, föräldragrupp, mål, målgrupp och ordning.",
   "You have view access only. Ask a staff member with navigation change permission to edit this item.":
-    "Du har endast läsbehörighet. Be någon i personalen med behörighet att ändra navigering att redigera det här objektet.",
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra navigering att redigera det här objektet.",
   "Back to navigation": "Tillbaka till navigering",
   "Save item": "Spara objekt",
   "Label preview": "Förhandsvisning av etikett",
@@ -100,7 +100,7 @@ export const sv: Record<string, string> = {
   "Linked page": "Länkad sida",
   "No static page exists at {path} yet.": "Det finns ingen statisk sida på {path} ännu.",
   "Create it so visitors clicking this menu link see content instead of a 404.":
-    "Skapa den så att besökare som klickar på menylänken ser innehåll i stället för 404.",
+    "Skapa den så att besökare som klickar på menylänken ser innehåll istället för 404.",
   "Page created, but adding it to the header menu failed. You can add it below.":
     "Sidan skapades, men det gick inte att lägga till den i huvudmenyn. Du kan lägga till den nedan.",
 };

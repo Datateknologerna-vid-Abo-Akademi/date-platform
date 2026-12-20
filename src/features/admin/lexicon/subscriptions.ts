@@ -55,7 +55,7 @@ export const sv: Record<string, string> = {
   "{count} payments recorded": "{count} betalningar registrerade",
   "Payments recorded": "Registrerade betalningar",
   "You have view access only. Ask a staff member with subscription change permission to edit this plan.":
-    "Du har endast läsbehörighet. Be någon i personalen som har behörighet att ändra prenumerationer att redigera den här planen.",
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra prenumerationer att redigera den här planen.",
   "You have view access to this plan.": "Du har läsbehörighet till den här planen.",
   "Subscription name is required.": "Prenumerationens namn krävs.",
   "Enter a valid non-negative price.": "Ange ett giltigt pris som inte är negativt.",
@@ -66,7 +66,7 @@ export const sv: Record<string, string> = {
   "e.g. Årsmedlemskap 2026": "t.ex. Årsmedlemskap 2026",
   "Shown on member signup and renewal pages.":
     "Visas på sidorna för medlemsregistrering och förnyelse.",
-  "Stored in cents to avoid rounding drift.": "Sparas i öre för att undvika avrundningsfel.",
+  "Stored in cents to avoid rounding drift.": "Sparas i cent för att undvika avrundningsfel.",
   "Expires (uncheck for lifetime plans)": "Går ut (avmarkera för livstidsplaner)",
   "Unchecked plans never expire and do not ask for a renewal period.":
     "Avmarkerade planer går aldrig ut och kräver ingen förnyelseperiod.",
