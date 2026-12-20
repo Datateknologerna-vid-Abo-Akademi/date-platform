@@ -1,0 +1,109 @@
+/* Flagship Årsfest full-page takeover and dark frosted gala styling (legacy arsfest.css parity) */
+body:has([data-seasonal-takeover="true"]) > header,
+body:has([data-seasonal-takeover="true"]) > footer {
+  display: none;
+}
+
+.arsfest-shell {
+  font-family: "Josefin Sans", sans-serif;
+  color: var(--arsfest-text, #e9ecef);
+}
+
+.arsfest-card {
+  background-color: var(--arsfest-card-bg, rgba(6, 56, 32, 0.85));
+  border: 1px solid var(--arsfest-border, #adb5bd);
+  color: var(--arsfest-text, #e9ecef);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.arsfest-tab-btn {
+  background-color: var(--arsfest-btn-bg, #0a3925);
+  border: 1px solid var(--arsfest-border, #adb5bd);
+  color: #ffffff;
+}
+
+.arsfest-tab-btn:hover {
+  background-color: var(--arsfest-btn-hover-bg, #0d3927);
+  color: #ffffff;
+}
+
+.arsfest-tab-btn.is-active {
+  background-color: var(--arsfest-btn-active-bg, #125236);
+  border-color: #ffffff;
+}
+
+.arsfest-tab-btn:active {
+  transform: scale(1.04);
+}
+
+.arsfest-content {
+  --foreground: var(--arsfest-text, #e9ecef);
+  --card-foreground: var(--arsfest-text, #e9ecef);
+  --muted-foreground: rgba(233, 236, 239, 0.78);
+  --border: rgba(173, 181, 189, 0.4);
+  --assoc-link: #ffffff;
+  --assoc-link-hover: #e9ecef;
+}
+
+.arsfest-content .rich-content a {
+  color: var(--arsfest-text, #e9ecef);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.arsfest-content .rich-content a:hover {
+  color: #ffffff;
+}
+
+.arsfest-content .ck-content figure.table {
+  margin: 0.75rem 0 1.25rem;
+  width: 100%;
+}
+
+.arsfest-shell .arsfest-content .rich-content > table,
+.arsfest-shell .arsfest-content .ck-content figure.table > table {
+  border: 0;
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.arsfest-shell .arsfest-content .rich-content > table td,
+.arsfest-shell .arsfest-content .rich-content > table th,
+.arsfest-shell .arsfest-content .ck-content figure.table > table td,
+.arsfest-shell .arsfest-content .ck-content figure.table > table th {
+  border: 0;
+  padding: 8px;
+  text-align: left;
+  background: transparent;
+  color: var(--arsfest-text, #e9ecef);
+}
+
+.arsfest-shell .arsfest-content .rich-content > table tr:hover,
+.arsfest-shell .arsfest-content .ck-content figure.table > table tr:hover {
+  transition: background-color 200ms ease;
+  background-color: var(--arsfest-row-hover-bg, #495057);
+  color: #ffffff;
+}
+
+.arsfest-shell
+  .arsfest-content
+  input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+.arsfest-shell .arsfest-content textarea,
+.arsfest-shell .arsfest-content select {
+  border-color: #adb5bd;
+  background-color: #ffffff;
+  color: #1c1917;
+  color-scheme: light;
+}
+
+.arsfest-content form button[type="submit"] {
+  background-color: var(--arsfest-btn-bg, #0a3925);
+  color: #ffffff;
+  border: 1px solid var(--arsfest-border, #adb5bd);
+}
+
+.arsfest-content form button[type="submit"]:hover {
+  background-color: var(--arsfest-btn-hover-bg, #0d3927);
+  color: #ffffff;
+}

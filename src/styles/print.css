@@ -1,0 +1,39 @@
+/* Clean print layout for member certificates, event attendee lists, and expense claims */
+@media print {
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  body > header,
+  body > footer,
+  .admin-sidebar,
+  .admin-topbar,
+  [data-cookie-banner="true"],
+  [role="dialog"],
+  .no-print {
+    display: none;
+  }
+
+  .admin-shell,
+  .admin-shell > div {
+    padding-left: 0;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .admin-section {
+    border-color: #d4d4d8;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  table {
+    page-break-inside: auto;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

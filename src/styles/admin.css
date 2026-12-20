@@ -1,0 +1,326 @@
+/* Admin control panel: a separate operational surface from the public site. */
+.admin-shell {
+  --background: #f4f3ef;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --primary: #1c1917;
+  --primary-foreground: #ffffff;
+  --secondary: #f0eee8;
+  --secondary-foreground: #292524;
+  --muted: #f0eee8;
+  --muted-foreground: #6b6862;
+  --accent: var(--assoc-admin-accent, #f2c65c);
+  --accent-foreground: var(--assoc-admin-accent-fg, #1c1917);
+  --border: #e4e0d7;
+  --ring: var(--assoc-admin-accent-hover, #e5b94e);
+  --input-bg: #ffffff;
+  --radius: 0.75rem;
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+
+.admin-shell h1,
+.admin-shell h2,
+.admin-shell h3,
+.admin-shell h4 {
+  font-family: inherit;
+  letter-spacing: -0.02em;
+}
+
+.admin-shell input,
+.admin-shell textarea,
+.admin-shell select {
+  font-family: inherit;
+}
+
+.admin-sidebar {
+  background: #141413;
+  color: #d6d3d1;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+.admin-sidebar-kicker {
+  color: #a8a29e;
+}
+
+.admin-sidebar-title,
+.admin-sidebar-user-name {
+  color: #ffffff;
+}
+
+.admin-sidebar-group-label {
+  color: #78716c;
+}
+
+.admin-sidebar-close {
+  color: #a8a29e;
+}
+
+.admin-sidebar-close:hover {
+  color: #ffffff;
+}
+
+.admin-sidebar-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.admin-sidebar-user {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.admin-sidebar-user-email {
+  color: #a8a29e;
+}
+
+.admin-sidebar-action {
+  color: #a8a29e;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.admin-sidebar-action:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.admin-brand-mark {
+  display: inline-flex;
+  height: 2.1rem;
+  width: 2.1rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.65rem;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 88%, white),
+    var(--assoc-admin-accent-hover, #e5b94e)
+  );
+  color: var(--assoc-admin-accent-fg, #1c1917);
+  font-size: 0.95rem;
+  font-weight: 800;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 28%, transparent);
+}
+
+.admin-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: 0.55rem;
+  padding: 0.46rem 0.75rem;
+  color: #a8a29e;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.admin-nav-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fafaf9;
+}
+
+.admin-nav-link.is-active {
+  background: var(--assoc-admin-accent, #f2c65c);
+  color: var(--assoc-admin-accent-fg, #1c1917);
+  font-weight: 600;
+}
+
+/* Light-mode sidebar for light-surface associations (e.g. KK, Biologica, HF, SF, Pulterit).
+   Dark-surface associations (e.g. DaTe, Impuls) retain the dark sidebar in light mode. */
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar {
+  background: #ffffff;
+  color: #44403c;
+  box-shadow: inset -1px 0 0 #e7e5e0;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-kicker,
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-group-label,
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-close {
+  color: #78716c;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-title,
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-user-name,
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-close:hover {
+  color: #1c1917;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-footer {
+  border-top-color: #e7e5e0;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-user {
+  background: #f4f3ef;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-user-email,
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-action {
+  color: #57534e;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-sidebar-action:hover {
+  background: #f4f3ef;
+  color: #1c1917;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-nav-link {
+  color: #57534e;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-nav-link:hover {
+  background: #f4f3ef;
+  color: #1c1917;
+}
+
+.admin-shell[data-sidebar-surface="light"] .admin-nav-link.is-active {
+  background: var(--assoc-admin-accent, #f2c65c);
+  color: var(--assoc-admin-accent-fg, #1c1917);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--assoc-admin-accent-fg, #1c1917) 14%, transparent);
+}
+
+.admin-topbar {
+  box-shadow: 0 1px 0 rgba(28, 25, 23, 0.04);
+}
+
+.admin-section {
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
+}
+
+.admin-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.admin-label > input,
+.admin-label > textarea,
+.admin-label > select {
+  margin-top: 0.35rem;
+  font-weight: 400;
+}
+
+.admin-help {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.admin-input {
+  width: 100%;
+  border: 1px solid #d6d1c4;
+  border-radius: 0.55rem;
+  background: #fff;
+  padding: 0.5rem 0.7rem;
+  color: #1c1917;
+  font-size: 0.8125rem;
+  outline: none;
+}
+
+.admin-input:focus {
+  border-color: var(--assoc-admin-accent-hover, #c99b2e);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 24%, transparent);
+}
+
+.admin-primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 0.65rem;
+  background: #1c1917;
+  padding: 0.6rem 0.95rem;
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.18);
+  transition:
+    background-color 120ms ease,
+    transform 120ms ease;
+}
+
+.admin-primary-button:hover {
+  background: #292524;
+}
+
+.admin-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid #d6d1c4;
+  border-radius: 0.65rem;
+  background: #fff;
+  padding: 0.55rem 0.85rem;
+  color: #292524;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.admin-secondary-button:hover {
+  background: #f5f3ee;
+}
+
+/* CKEditor 5 inside the admin control panel. */
+.ckeditor-field .ckeditor-shell {
+  overflow: hidden;
+  border: 1px solid #d6d1c4;
+  border-radius: 0.7rem;
+  background: #fff;
+}
+
+.ckeditor-field .ckeditor-shell:focus-within {
+  border-color: #c99b2e;
+  box-shadow: 0 0 0 3px rgba(201, 155, 46, 0.16);
+}
+
+.ckeditor-field .ck.ck-editor__main > .ck-editor__editable {
+  min-height: var(--ck-min-height, 260px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ckeditor-field .ck.ck-editor__top .ck-sticky-panel .ck-toolbar {
+  border: 0;
+  border-bottom: 1px solid #e7e2d8;
+  border-radius: 0;
+  background: #faf9f6;
+}
+
+.ckeditor-field .ck.ck-editor__main > .ck-editor__editable.ck-focused {
+  border: 0;
+  box-shadow: none;
+}
+
+.ckeditor-field .ck.ck-editor__editable_inline > :first-child {
+  margin-top: 0;
+}
+
+.ckeditor-field .ck.ck-editor__editable_inline {
+  padding: 0.85rem 1rem;
+}
+
+.ckeditor-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #d6d1c4;
+  border-radius: 0.7rem;
+  background: #faf9f6;
+  color: #8a857d;
+  font-size: 0.75rem;
+}

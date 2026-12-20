@@ -1,0 +1,185 @@
+:root {
+  --assoc-primary: #000000;
+  --assoc-primary-light: #202020;
+  --assoc-primary-mid: #3d3d3d;
+  --assoc-primary-lighter: #505050;
+  --assoc-primary-transparent: rgba(0, 0, 0, 0.9);
+  --assoc-primary-transparenter: rgba(0, 0, 0, 0.85);
+  --assoc-primary-foreground: #ffffff;
+  --assoc-button-bg: #000000;
+  --assoc-button-fg: #ffffff;
+  --assoc-canvas-bg: #000000;
+  --assoc-canvas-foreground: #ffffff;
+  --assoc-accent: #d4af37;
+  --assoc-accent-foreground: #111111;
+  --assoc-light-link: #7a6012;
+  --assoc-light-link-hover: #5c460c;
+  --assoc-link: #e6b445;
+  --assoc-link-hover: #c9982e;
+  --assoc-surface: #202020;
+  --assoc-surface-fg: #eaeaea;
+  --assoc-surface-muted: #2b2b2b;
+  --assoc-surface-muted-fg: #b3b3b3;
+  --assoc-surface-border: #454545;
+  --assoc-card: #2d2d2d;
+  --assoc-card-fg: #f4f4f4;
+  --assoc-input-bg: #171717;
+  --assoc-news-gradient-from: #eaeaea;
+  --assoc-news-gradient-to: #ffffff;
+  --assoc-body-font: "Josefin Sans", system-ui, sans-serif;
+  --assoc-heading-font: "Josefin Sans", system-ui, sans-serif;
+  --assoc-hero-font: "Josefin Sans", system-ui, sans-serif;
+  --hf-logo-pace: 0.7;
+
+  --background: var(--assoc-surface);
+  --foreground: var(--assoc-surface-fg);
+  --card: var(--assoc-card);
+  --card-foreground: var(--assoc-card-fg);
+  --input-bg: var(--assoc-input-bg);
+  --primary: var(--assoc-button-bg);
+  --primary-foreground: var(--assoc-button-fg);
+  --secondary: var(--assoc-surface-muted);
+  --secondary-foreground: var(--assoc-surface-fg);
+  --muted: var(--assoc-surface-muted);
+  --muted-foreground: var(--assoc-surface-muted-fg);
+  --accent: var(--assoc-accent);
+  --accent-foreground: var(--assoc-accent-foreground);
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --success: #15803d;
+  --border: var(--assoc-surface-border);
+  --ring: var(--assoc-focus-ring, var(--assoc-accent));
+  --radius: 0.375rem;
+}
+
+html[data-surface="dark"] {
+  color-scheme: dark;
+  --destructive: #f87171;
+  --destructive-foreground: #1c1917;
+  --success: #4ade80;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background-color: var(--assoc-canvas-bg);
+    color: var(--assoc-canvas-foreground);
+    font-family: var(--assoc-body-font);
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--assoc-heading-font);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* DaTe gold title-shine (deep high-contrast gold at rest, bright gold sweep on hover) */
+.title-shine {
+  display: inline-block;
+  padding-top: 0.14em;
+  margin-top: -0.14em;
+  background: linear-gradient(
+    110deg,
+    #5c460c 0%,
+    #7a6012 38%,
+    #d4af37 50%,
+    #7a6012 62%,
+    #5c460c 100%
+  );
+  background-size: 250% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: background-position 0.75s ease;
+}
+
+.title-shine:hover,
+a:hover .title-shine {
+  background-position: 100% 50%;
+}
+
+html[data-surface="dark"] .title-shine {
+  background-image: linear-gradient(
+    110deg,
+    #c9982e 0%,
+    #e6b445 30%,
+    #f7dc8a 50%,
+    #e6b445 70%,
+    #c9982e 100%
+  );
+}
+
+.assoc-light-panel {
+  --assoc-surface: #ffffff;
+  --assoc-surface-muted: #f4f4f5;
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --input-bg: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #606060;
+  --border: #e4e4e7;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --success: #15803d;
+  --assoc-link: var(--assoc-light-link);
+  --assoc-link-hover: var(--assoc-light-link-hover);
+  color-scheme: light;
+}
+
+html[data-surface="dark"] .assoc-light-panel .title-shine {
+  background-image: linear-gradient(
+    110deg,
+    #5c460c 0%,
+    #7a6012 38%,
+    #d4af37 50%,
+    #7a6012 62%,
+    #5c460c 100%
+  );
+}
+
+.title-shine-on-dark {
+  display: inline-block;
+  padding-top: 0.14em;
+  margin-top: -0.14em;
+  background: linear-gradient(
+    110deg,
+    #c9982e 0%,
+    #e6b445 30%,
+    #f7dc8a 50%,
+    #e6b445 70%,
+    #c9982e 100%
+  );
+  background-size: 250% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: background-position 0.75s ease;
+}
+
+.title-shine-on-dark:hover {
+  background-position: 100% 50%;
+}

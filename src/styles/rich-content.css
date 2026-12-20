@@ -1,0 +1,395 @@
+/* Public rich-text typography for CKEditor / imported Django HTML bodies */
+.rich-content {
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  display: flow-root;
+}
+
+.rich-content > :first-child {
+  margin-top: 0;
+}
+
+.rich-content > :last-child {
+  margin-bottom: 0;
+}
+
+.rich-content p {
+  margin: 0 0 1rem;
+}
+
+.rich-content h1,
+.rich-content h2,
+.rich-content h3,
+.rich-content h4,
+.rich-content h5,
+.rich-content h6 {
+  color: inherit;
+  font-weight: 500;
+  line-height: 1.2;
+  margin-top: 1.25em;
+  margin-bottom: 0.5rem;
+}
+
+.rich-content h1 {
+  font-size: 2.25rem;
+}
+
+.rich-content h2 {
+  font-size: 2rem;
+}
+
+.rich-content h3 {
+  font-size: 1.75rem;
+}
+
+.rich-content h4 {
+  font-size: 1.5rem;
+}
+
+.rich-content h5 {
+  font-size: 1.25rem;
+}
+
+.rich-content h6 {
+  font-size: 1rem;
+}
+
+.rich-content a {
+  color: var(--assoc-link);
+  text-decoration: none;
+}
+
+.rich-content a:hover {
+  color: var(--assoc-link-hover);
+  text-decoration: underline;
+}
+
+.rich-content ul,
+.rich-content ol {
+  margin: 0 0 1rem;
+  padding-left: 2rem;
+}
+
+.rich-content ul {
+  list-style-type: disc;
+}
+
+.rich-content ol {
+  list-style-type: decimal;
+}
+
+.rich-content li {
+  margin: 0.25em 0;
+}
+
+.rich-content blockquote {
+  margin: 1em 0;
+  border-left: 5px solid #ccc;
+  font-style: italic;
+  padding-left: 1.5em;
+  padding-right: 1.5em;
+  overflow: hidden;
+}
+
+.rich-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 5px;
+}
+
+.rich-content > table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+  display: block;
+  overflow-x: auto;
+}
+
+.rich-content > table th,
+.rich-content > table td {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.rich-content > table th {
+  background: var(--muted);
+  font-weight: 600;
+}
+
+/* CKEditor 5 content classes (parity with legacy static/common/core/css/ck-content.css) */
+.ck-content {
+  --ck-content-image-style-spacing: 1.5em;
+  --ck-content-inline-image-style-spacing: 0.75em;
+  --ck-content-color-image-caption-background: #f7f7f7;
+  --ck-content-color-image-caption-text: #333333;
+  --ck-content-color-table-caption-background: #f7f7f7;
+  --ck-content-color-table-caption-text: #333333;
+}
+
+.ck-content .text-tiny {
+  font-size: 0.7em;
+}
+
+.ck-content .text-small {
+  font-size: 0.85em;
+}
+
+.ck-content .text-big {
+  font-size: 1.4em;
+}
+
+.ck-content .text-huge {
+  font-size: 1.8em;
+}
+
+.ck-content .marker-yellow {
+  background-color: #fdfd77;
+  color: #111111;
+}
+
+.ck-content .marker-green {
+  background-color: #62f962;
+  color: #111111;
+}
+
+.ck-content .marker-pink {
+  background-color: #fc7899;
+  color: #111111;
+}
+
+.ck-content .marker-blue {
+  background-color: #72ccfd;
+  color: #111111;
+}
+
+.ck-content .pen-red {
+  color: #e71313;
+  background-color: transparent;
+}
+
+.ck-content .pen-green {
+  color: #128a00;
+  background-color: transparent;
+}
+
+.ck-content .image {
+  clear: both;
+  display: table;
+  margin: 0.9em auto;
+  min-width: 50px;
+  text-align: center;
+}
+
+.ck-content .image img {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+  max-width: 100%;
+  min-width: 100%;
+}
+
+.ck-content .image > figcaption {
+  background-color: var(--ck-content-color-image-caption-background);
+  caption-side: bottom;
+  color: var(--ck-content-color-image-caption-text);
+  display: table-caption;
+  font-size: 0.75em;
+  overflow-wrap: anywhere;
+  padding: 0.6em;
+  word-break: normal;
+}
+
+.ck-content .image-style-align-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.ck-content .image-style-align-left {
+  float: left;
+  margin-right: var(--ck-content-image-style-spacing);
+}
+
+.ck-content .image-style-align-right {
+  float: right;
+  margin-left: var(--ck-content-image-style-spacing);
+}
+
+.ck-content .image.image-style-align-left,
+.ck-content .image.image-style-align-right {
+  clear: none;
+}
+
+.ck-content .image.image-style-side {
+  float: right;
+  margin-left: var(--ck-content-image-style-spacing);
+  max-width: 50%;
+}
+
+.ck-content .image.image-style-block-align-left,
+.ck-content .image.image-style-block-align-right {
+  max-width: calc(100% - var(--ck-content-image-style-spacing));
+}
+
+.ck-content .image.image-style-block-align-left {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+.ck-content .image.image-style-block-align-right {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+.ck-content .image-inline {
+  align-items: flex-start;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.ck-content .image-inline img {
+  flex-grow: 1;
+  flex-shrink: 1;
+  max-width: 100%;
+}
+
+.ck-content img.image_resized {
+  height: auto;
+}
+
+.ck-content .image.image_resized {
+  box-sizing: border-box;
+  display: block;
+  max-width: 100%;
+}
+
+.ck-content .image.image_resized img {
+  height: auto;
+  width: 100%;
+}
+
+.ck-content figure.table {
+  display: table;
+  margin: 0.9em auto;
+  max-width: 100%;
+  width: fit-content;
+}
+
+.ck-content figure.table > figcaption,
+.ck-content figure.table > table > caption {
+  background-color: var(--ck-content-color-table-caption-background);
+  caption-side: top;
+  color: var(--ck-content-color-table-caption-text);
+  display: table-caption;
+  font-size: 0.75em;
+  padding: 0.6em;
+  text-align: center;
+}
+
+.ck-content .image.image_resized > figcaption {
+  display: block;
+}
+
+.ck-content figure.table > table {
+  border: 1px double #b3b3b3;
+  border-collapse: collapse;
+  border-spacing: 0;
+  height: auto;
+  width: 100%;
+}
+
+.ck-content figure.table > table td,
+.ck-content figure.table > table th {
+  border: 1px solid #bfbfbf;
+  min-width: 2em;
+  overflow-wrap: break-word;
+  padding: 0.4em;
+}
+
+.ck-content figure.table > table > thead > tr > th,
+.ck-content figure.table > table > tbody > tr > th {
+  background: rgba(255, 255, 255, 0.06);
+  font-weight: 600;
+  text-align: start;
+}
+
+.ck-content figure.table .ck-table-resized {
+  table-layout: fixed;
+}
+
+@media (max-width: 767.98px) {
+  .ck-content figure.table {
+    display: block;
+    overflow-x: auto;
+    width: auto;
+  }
+}
+
+.ck-content figure.media {
+  margin: 1.25rem 0;
+}
+
+.ck-content .ck-media-embed-iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 0.5rem;
+}
+
+.ck-content ul.todo-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.ck-content ul.todo-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.ck-content ul.todo-list input[type="checkbox"] {
+  margin-right: 0.4rem;
+}
+
+.rich-content.lucia-candidate-content {
+  color: #27272a;
+  font-family: "Josefin Sans", sans-serif;
+  line-height: 1.7;
+}
+
+.rich-content.lucia-candidate-content a {
+  color: #960014;
+}
+
+.rich-content pre {
+  margin: 1rem 0;
+  overflow-x: auto;
+  border-radius: 0.375rem;
+  background: #18181b;
+  color: #f4f4f5;
+  padding: 0.85rem 1rem;
+  font-size: 0.85rem;
+}
+
+.rich-content code {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.1rem 0.35rem;
+  font-size: 0.875em;
+}
+
+.rich-content pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.rich-content hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
