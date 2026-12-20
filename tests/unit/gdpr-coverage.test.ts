@@ -4,10 +4,19 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const MIGRATIONS_DIR = path.join(ROOT, "migrations");
-const MEMBERS_GDPR_ERASURE_PATH = path.join(ROOT, "src/features/members/services/gdpr-erasure.ts");
+const MEMBERS_GDPR_EXPORT_REL = "src/features/members/services/gdpr-export.ts";
+const MEMBERS_GDPR_ERASURE_REL = "src/features/members/services/gdpr-erasure.ts";
+const MEMBERS_GDPR_ERASURE_PATH = path.join(ROOT, MEMBERS_GDPR_ERASURE_REL);
 
 type GdprDisposition =
-  | { kind: "erased"; schemaVar: string; helperName?: string; note: string }
+  | {
+      kind: "erased";
+      schemaVar: string;
+      modulePath?: string;
+      calledFromOrchestrator?: string;
+      helperName?: string;
+      note: string;
+    }
   | { kind: "retained"; note: string }
   | { kind: "config"; note: string };
 
@@ -50,37 +59,57 @@ const GDPR_TABLE_MANIFEST: Record<string, GdprDisposition> = {
   agent_access_tokens: {
     kind: "erased",
     schemaVar: "agentAccessTokens",
+    modulePath: "src/features/agentaccess/gdpr.ts",
+    calledFromOrchestrator: "eraseAgentAccessGdprData",
     note: "Tokens revoked on erasure",
   },
   agent_handle_mappings: {
     kind: "erased",
     schemaVar: "agentHandleMappings",
+    modulePath: "src/features/agentaccess/gdpr.ts",
+    calledFromOrchestrator: "eraseAgentAccessGdprData",
     note: "Pseudonymous handle mappings deleted",
   },
   alumni_submissions: {
     kind: "erased",
     schemaVar: "alumniSubmissions",
+    modulePath: "src/features/alumni/gdpr.ts",
+    calledFromOrchestrator: "anonymizeAlumniGdprData",
     note: "Alumni submission PII redacted",
   },
   alumni_update_tokens: {
     kind: "erased",
     schemaVar: "alumniUpdateTokens",
+    modulePath: "src/features/alumni/gdpr.ts",
+    calledFromOrchestrator: "anonymizeAlumniGdprData",
     note: "Alumni update tokens deleted",
   },
-  ctf_guesses: { kind: "erased", schemaVar: "ctfGuesses", note: "Member guess history deleted" },
+  ctf_guesses: {
+    kind: "erased",
+    schemaVar: "ctfGuesses",
+    modulePath: "src/features/ctf/gdpr.ts",
+    calledFromOrchestrator: "eraseCtfGdprData",
+    note: "Member guess history deleted",
+  },
   event_attendees: {
     kind: "erased",
     schemaVar: "eventAttendees",
+    modulePath: "src/features/events/gdpr.ts",
+    calledFromOrchestrator: "anonymizeEventGdprData",
     note: "Attendee PII anonymized while preserving seat count",
   },
   feedback_submissions: {
     kind: "erased",
     schemaVar: "feedbackSubmissions",
+    modulePath: "src/features/feedback/gdpr.ts",
+    calledFromOrchestrator: "anonymizeFeedbackGdprData",
     note: "Submitter email cleared while preserving feedback message",
   },
   functionary_assignments: {
     kind: "erased",
     schemaVar: "functionaryAssignments",
+    modulePath: "src/features/functionaries/gdpr.ts",
+    calledFromOrchestrator: "anonymizeFunctionariesGdprData",
     note: "Public display name anonymized",
   },
   job_outbox: {
@@ -92,6 +121,8 @@ const GDPR_TABLE_MANIFEST: Record<string, GdprDisposition> = {
   room_bookings: {
     kind: "erased",
     schemaVar: "roomBookings",
+    modulePath: "src/features/booking/gdpr.ts",
+    calledFromOrchestrator: "anonymizeBookingGdprData",
     note: "Booker name/email/title/purpose/cancelCodeHash anonymized",
   },
   admin_audit_log: {
@@ -153,6 +184,13 @@ interface SnapshotTable {
   foreignKeys?: Record<string, { tableTo: string; columnsFrom: string[] }>;
 }
 
+function extractExportedFunctionBody(source: string, functionName: string): string | null {
+  const fnStart = source.indexOf(`export async function ${functionName}`);
+  if (fnStart === -1) return null;
+  const nextExport = source.indexOf("\nexport ", fnStart + 1);
+  return nextExport === -1 ? source.slice(fnStart) : source.slice(fnStart, nextExport);
+}
+
 describe("GDPR table coverage manifest", () => {
   const journal = JSON.parse(
     fs.readFileSync(path.join(MIGRATIONS_DIR, "meta", "_journal.json"), "utf8"),
@@ -188,29 +226,84 @@ describe("GDPR table coverage manifest", () => {
     expect(stale).toEqual([]);
   });
 
-  it("verifies every erased table is actually mutated inside anonymizeGdprDataByEmail", () => {
-    const source = fs.readFileSync(MEMBERS_GDPR_ERASURE_PATH, "utf8");
-    const fnStart = source.indexOf("export async function anonymizeGdprDataByEmail");
-    expect(fnStart).toBeGreaterThan(-1);
-    const nextExport = source.indexOf("\nexport ", fnStart + 1);
-    const fnBody = nextExport === -1 ? source.slice(fnStart) : source.slice(fnStart, nextExport);
+  it("verifies every erased table is actually mutated inside anonymizeGdprDataByEmail or its delegated feature module", () => {
+    const orchestratorSource = fs.readFileSync(MEMBERS_GDPR_ERASURE_PATH, "utf8");
+    const orchestratorBody = extractExportedFunctionBody(
+      orchestratorSource,
+      "anonymizeGdprDataByEmail",
+    );
+    expect(orchestratorBody).not.toBeNull();
+    if (!orchestratorBody) return;
+
+    const moduleCache = new Map<string, string>();
+    const readModule = (relPath: string): string => {
+      const cached = moduleCache.get(relPath);
+      if (cached !== undefined) return cached;
+      const content = fs.readFileSync(path.join(ROOT, relPath), "utf8");
+      moduleCache.set(relPath, content);
+      return content;
+    };
 
     const unreferenced: string[] = [];
     for (const [tableName, entry] of Object.entries(GDPR_TABLE_MANIFEST)) {
       if (entry.kind !== "erased") continue;
       if (entry.helperName) {
         const helperPattern = new RegExp(`\\b${entry.helperName}\\s*\\(`);
-        if (!helperPattern.test(fnBody)) {
+        if (!helperPattern.test(orchestratorBody)) {
           unreferenced.push(`${tableName} (${entry.helperName})`);
         }
         continue;
       }
+
+      const targetModuleRel = entry.modulePath ?? MEMBERS_GDPR_ERASURE_REL;
       const mutationPattern = new RegExp(`\\.(?:update|delete)\\(\\s*${entry.schemaVar}\\s*\\)`);
-      if (!mutationPattern.test(fnBody)) {
-        unreferenced.push(`${tableName} (${entry.schemaVar})`);
+
+      if (entry.calledFromOrchestrator) {
+        const orchestratorCallPattern = new RegExp(`\\b${entry.calledFromOrchestrator}\\s*\\(`);
+        if (!orchestratorCallPattern.test(orchestratorBody)) {
+          unreferenced.push(
+            `${tableName} (orchestrator does not call ${entry.calledFromOrchestrator})`,
+          );
+          continue;
+        }
+        const featureSource = readModule(targetModuleRel);
+        const featureFnBody = extractExportedFunctionBody(
+          featureSource,
+          entry.calledFromOrchestrator,
+        );
+        if (!featureFnBody || !mutationPattern.test(featureFnBody)) {
+          unreferenced.push(
+            `${tableName} (${targetModuleRel}::${entry.calledFromOrchestrator} does not mutate ${entry.schemaVar})`,
+          );
+        }
+        continue;
+      }
+
+      const targetBody =
+        targetModuleRel === MEMBERS_GDPR_ERASURE_REL
+          ? orchestratorBody
+          : readModule(targetModuleRel);
+      if (!mutationPattern.test(targetBody)) {
+        unreferenced.push(`${tableName} (${entry.schemaVar} in ${targetModuleRel})`);
       }
     }
 
     expect(unreferenced).toEqual([]);
+  });
+
+  it("keeps gdpr-export.ts and gdpr-erasure.ts decoupled from other features' schema modules", () => {
+    const crossFeatureSchemaImport =
+      /from\s+["'](?:@\/features\/(?!members\/)|\.\.\/\.\.\/(?!members\/))[^"']+\/schema["']/g;
+    const violations: string[] = [];
+
+    for (const relPath of [MEMBERS_GDPR_EXPORT_REL, MEMBERS_GDPR_ERASURE_REL]) {
+      const source = fs.readFileSync(path.join(ROOT, relPath), "utf8");
+      const matches = source.match(crossFeatureSchemaImport);
+      if (matches) {
+        violations.push(`${relPath}: ${matches.join(", ")}`);
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 });
