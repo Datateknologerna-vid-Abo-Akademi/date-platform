@@ -1,5 +1,7 @@
 import { resolveAssociationConfig } from "@associations/index";
 import { describe, expect, it } from "vitest";
+import { ADMIN_APP_GROUPS } from "@/features/admin/apps";
+import { ADMIN_COPY_BY_LOCALE } from "@/features/admin/copy/shell";
 import { ADMIN_NAV_GROUPS, buildAdminNavGroups } from "@/features/admin/nav";
 import { ALL_PERMISSION_KEYS, type PermissionKey } from "@/platform/permissions/catalogue";
 
@@ -99,5 +101,32 @@ describe("admin navigation permissions", () => {
     );
     expect(visibleWithBothOff).not.toContain("/admin/pages");
     expect(visibleWithBothOff).not.toContain("/admin/navigation");
+  });
+
+  it("derives nav labels and top-level breadcrumb segments from ADMIN_APP_GROUPS with no duplicate routes", () => {
+    const routes = ADMIN_APP_GROUPS.flatMap((group) =>
+      group.items.flatMap((item) =>
+        item.sections ? item.sections.map((section) => section.to) : [item.to],
+      ),
+    );
+    expect(new Set(routes).size).toBe(routes.length);
+
+    for (const locale of ["en", "sv", "fi"] as const) {
+      const copy = ADMIN_COPY_BY_LOCALE[locale];
+      for (const group of ADMIN_APP_GROUPS) {
+        expect(copy.groups[group.label.en]).toBe(group.label[locale]);
+        for (const item of group.items) {
+          expect(copy.nav[item.label.en]).toBe(item.label[locale]);
+          if (item.sections) {
+            for (const section of item.sections) {
+              expect(copy.nav[section.label.en]).toBe(section.label[locale]);
+            }
+          }
+        }
+      }
+      expect(copy.nav["Ad banners"]).toBe(copy.nav.Sponsors);
+      expect(copy.segments.ads).toBe(copy.nav.Sponsors);
+      expect(copy.segments.exams).toBe(copy.nav["Exam bank"]);
+    }
   });
 });
