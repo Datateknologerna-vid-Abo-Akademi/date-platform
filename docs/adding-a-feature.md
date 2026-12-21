@@ -8,6 +8,8 @@ End-to-end checklist for adding a vertical feature slice and wiring it into D1, 
 pnpm scaffold:feature -- --name <slug> --title "<Title>" --group Content --dry-run
 ```
 
+Valid `--group` values (admin sidebar groups, default `Content`): `Workspace`, `Content`, `Community`, `Finance`, `Settings`. Optional `--resource <name>` sets the singular permission resource name.
+
 Standard layout under `src/features/<name>/`:
 
 - `schema.ts`: Drizzle SQLite tables with explicit indexes on every FK and lookup/sort column.
