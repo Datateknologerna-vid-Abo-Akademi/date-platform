@@ -45,8 +45,8 @@ Each feature lives in `src/features/<name>/` with the standard layout:
 ## 4. Hook up the Admin workbench
 
 1. **Sidebar entry**: Add the item to `ADMIN_NAV_GROUPS` in `src/features/admin/nav.ts` with its `to`, `icon`, `permissions`, and `feature`.
-2. **Admin copy, breadcrumbs, and page guide**:
-   - Add nav labels and URL breadcrumb segments in `src/features/admin/copy/shell.ts` and contextual help in `src/features/admin/copy/guides.ts`.
+2. **Admin copy, breadcrumbs, and contextual help**:
+   - Add nav labels and URL breadcrumb segments in `src/features/admin/copy/shell.ts` and register the app's contextual help entry in `src/features/admin/help/` (which drives `PAGE_GUIDES`).
    - Add app-specific translations in a colocated `{ sv, fi }` lexicon module under `src/features/admin/lexicon/<name>.ts` using `defineAdminPhrases` / `splitAdminPhrases` (`src/features/admin/copy/phrases.ts`) and register it in `src/features/admin/lexicon/index.ts`.
 3. **Admin routes**: Add flat TanStack Router files under `src/routes/admin/`:
    - `<name>.tsx`: Layout route returning `<Outlet />`.
@@ -80,6 +80,7 @@ The test suite automatically checks the main wiring invariants:
 - `tests/unit/feature-registry.test.ts`: Feature registry, admin route coverage, permission coverage, and sidebar alignment.
 - `tests/unit/guard-coverage.test.ts`: Admin server-fn permission guards and reviewed public POST allowlist.
 - `tests/unit/architecture-invariants.test.ts`: `remountDeps`, HTML sanitization sinks, safe URI decoding, Helsinki datetime handling, and prefixed storage keys.
+- `tests/unit/architecture-boundaries.test.ts`: `associations/` isolation, `src/platform/` schema composition roots, and reviewed cross-feature schema import / mutation boundaries.
 - `tests/unit/schema-migration-drift.test.ts`: Schema/migration drift and FK indexes.
 - `tests/unit/gdpr-coverage.test.ts`: GDPR manifest coverage for tables with `user_id` or `*email*` columns and zero cross-feature schema imports in `members`.
 - `tests/unit/queue-handler-delegation.test.ts`: Thin queue dispatcher in `src/platform/jobs/consumer.ts`.

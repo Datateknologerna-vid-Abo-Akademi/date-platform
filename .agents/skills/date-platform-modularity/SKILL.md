@@ -25,7 +25,10 @@ Do not over-fragment: keep cohesive code together and avoid creating tiny single
   - GDPR export and erasure logic lives in `src/features/<name>/gdpr.ts` and is orchestrated from `src/features/members/services/gdpr-{export,erasure}.ts`.
   - Admin sub-panels and form fieldsets live in `src/features/<name>/admin/` (which also keeps them covered by `tests/unit/guard-coverage.test.ts`).
   - App-specific admin translations live in a dedicated lexicon module under `src/features/admin/lexicon/<name>.ts` rather than growing `src/features/admin/copy/common.ts`.
-- **Never import another feature's `schema.ts` directly** from cross-cutting orchestrators (`consumer.ts`, `gdpr-export.ts`, `gdpr-erasure.ts`). Go through exported feature modules.
+- **Cross-feature schema imports are mechanically bounded** (`tests/unit/architecture-boundaries.test.ts`):
+  - Cross-cutting orchestrators (`src/platform/jobs/consumer.ts`, `src/features/members/services/gdpr-{export,erasure}.ts`) must stay free of other features' `schema.ts` imports and delegate to `jobs.ts` / `gdpr.ts`.
+  - Sanctioned read-only cross-cutting read models (`src/features/admin-overview/service.ts`, `src/features/agentaccess/services/mcp/*`, `src/platform/seo/crawl.ts`) and reviewed domain pairs (`events`/`billing`, `attendance`/`polls`, `publications`/`members`) may import foreign schemas for read queries and Drizzle FKs, but cross-feature mutations must go through exported feature services (except reviewed D1 atomic batch cascades).
+  - `associations/` must never import from `src/` so association schemas remain safe for standalone deploy and migration scripts.
 - **Never hardcode raw SQL table or column strings** across features. Derive table and column names from Drizzle schema definitions (`getTableName(table)` and column `.name`, as in `src/features/admin-overview/service.ts`).
 
 ## Reuse before writing new code
@@ -45,6 +48,7 @@ Check these shared homes before writing new helpers or scaffolding:
 `pnpm verify` enforces key boundaries automatically:
 
 - `tests/unit/feature-registry.test.ts`: feature flags, non-core admin routes, non-core permissions, and sidebar nav alignment.
+- `tests/unit/architecture-boundaries.test.ts`: `associations/` isolation, `src/platform/` composition-root limits, and reviewed cross-feature schema import / mutation boundaries.
 - `tests/unit/queue-handler-delegation.test.ts`: keeps `src/platform/jobs/consumer.ts` a thin dispatcher without feature schema imports.
 - `tests/unit/gdpr-coverage.test.ts`: enforces GDPR manifest coverage and keeps `gdpr-{export,erasure}.ts` free of cross-feature schema imports.
 - `tests/unit/admin-copy.test.ts` and `tests/unit/messages-parity.test.ts`: enforces `en`/`sv`/`fi` parity and catches untranslated `translateAdminPhrase` literals and `<Admin*>` static props.
