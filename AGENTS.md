@@ -17,13 +17,12 @@ Guidance for AI coding agents building **DaTe Platform 3.0** (`date-platform`), 
    - Model association differences as typed, mix-and-match options and reusable templates in `associations/` (never scatter `if (association.id === "...")` branches across feature components when a typed config option or layout preset fits).
    - Provide reusable templates (`associations/homepage-templates.ts`, palette/typography presets, feature flags) so associations inherit a shared baseline and override only what differs (for example, toggling whole sections, moving widgets between sidebar and bottom, reordering slots, or choosing a different display style).
    - When associations genuinely disagree on how a surface should look or behave, add a clean typed variant/option to `associations/schema.ts` and register the component variant rather than hardcoding association IDs.
-4. **Behavioral Specs & Verification**:
-   - Before modifying a domain, read its spec in `docs/specs/` (indexed in `docs/README.md`).
+4. **Tests & Verification**:
+   - Keep domain invariants documented near the code that enforces them and covered by automated tests.
    - Every new feature should follow `docs/adding-a-feature.md` and ship with:
-     1. A concise spec in `docs/specs/<feature>.md` (when the feature has non-trivial domain invariants)
+     1. Unit/parity tests (`tests/unit/` or `tests/parity/`) + Workers runtime tests (`tests/workers/`)
      2. `legacy_id` columns & mappers in `scripts/migrate-from-django/` if migrating legacy Django data
-     3. Pure domain/parity tests (`tests/parity/` or `tests/unit/`) + Workers runtime tests (`tests/workers/`)
-     4. Explicit indexes & caching strategy respecting `docs/performance.md`
+     3. Explicit indexes & caching strategy respecting `docs/performance.md`
 
 ## Cloudflare Workers & D1 Rules (Mandatory)
 

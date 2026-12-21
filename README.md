@@ -63,7 +63,7 @@ To run against an external association config locally, set `ASSOCIATION_CONFIG_P
 ```text
 associations/   Typed AssociationConfigSchema, homepage presets, external loader, and built-in default demo config
 deploy/         Example deployment target config (deploy/target.example.json)
-docs/           Guides, security & performance references, cutover runbook, and behavioral specs (docs/specs/)
+docs/           Developer guides, security & performance references, migration guide, and cutover runbook
 messages/       Paraglide UI translation catalogues (sv, en, fi)
 migrations/     Drizzle-generated Cloudflare D1 SQL migrations
 public/         Shared static headers and public assets (per-association branding is staged at deploy time into /branding/)
@@ -124,7 +124,7 @@ The repeatable Django to Cloudflare D1 import pipeline lives in [`scripts/migrat
 
 ## Documentation
 
-- [`docs/README.md`](./docs/README.md): Index of all guides, runbooks, and behavioral specs (`docs/specs/`)
+- [`docs/README.md`](./docs/README.md): Index of all developer guides and operational runbooks
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md): Branching, architecture map, and pull request conventions
 - [`docs/adding-a-feature.md`](./docs/adding-a-feature.md): Adding and wiring a new feature slice
 - [`docs/security.md`](./docs/security.md): Authorization, staff permissions, and security controls

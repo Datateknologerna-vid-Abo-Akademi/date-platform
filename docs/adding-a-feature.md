@@ -53,11 +53,10 @@ Only touch what your feature uses:
 - **External API & MCP**: Mount a Hono sub-router in `src/api/app.ts` if needed. For MCP exposure, register the app in `src/features/agentaccess/policy/scopes.ts`, add tool descriptors in `policy/mcp-tools-*.ts` (scope permissions derive automatically from the tool catalog), and add handlers under `services/mcp/`. Add sensitive apps to `FORBIDDEN_MCP_APPS`.
 - **Django migration**: Add `legacyId` columns and mappers in `scripts/migrate-from-django/`.
 
-## 6. Spec and verification
+## 6. Tests and verification
 
-1. Add a concise behavioral spec in `docs/specs/<name>.md` if the feature has non-trivial domain invariants.
-2. Add unit/parity tests under `tests/unit/` or `tests/parity/` and runtime tests under `tests/workers/`.
-3. Check wiring quickly, then run full verification:
+1. Document any non-obvious domain invariants in short comments in `src/features/<name>/service.ts` (or `policy.ts`) and lock them in with unit/parity tests under `tests/unit/` or `tests/parity/` plus Workers runtime tests under `tests/workers/`.
+2. Check wiring quickly, then run full verification:
 
 ```bash
 pnpm check:feature <name>

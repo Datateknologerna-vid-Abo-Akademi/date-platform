@@ -33,7 +33,7 @@ If you are coming from `date-website` (Django), here is where each familiar conc
 
 ## Architecture and Workers constraints
 
-Before editing auth, D1 queries, storage, caching, or routes, read [`AGENTS.md`](./AGENTS.md) and the relevant spec in [`docs/README.md`](./docs/README.md). When building a new vertical feature slice and hooking it into the admin workbench, follow [`docs/adding-a-feature.md`](./docs/adding-a-feature.md).
+Before editing auth, D1 queries, storage, caching, or routes, read [`AGENTS.md`](./AGENTS.md) and the relevant guides in [`docs/README.md`](./docs/README.md). When building a new vertical feature slice and hooking it into the admin workbench, follow [`docs/adding-a-feature.md`](./docs/adding-a-feature.md).
 
 Association-specific behavior belongs in typed configuration under `associations/` rather than hardcoded `association.id === "..."` branches across feature components.
 
