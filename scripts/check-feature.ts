@@ -386,16 +386,16 @@ export function checkFeatureWiring(query: string, root: string = DEFAULT_ROOT): 
   });
 
   const specCandidates = [
-    `specs/${toKebabCase(normalized)}.md`,
-    `specs/${sliceDir}.md`,
-    `specs/${flagKey}.md`,
+    `docs/specs/${toKebabCase(normalized)}.md`,
+    `docs/specs/${sliceDir}.md`,
+    `docs/specs/${flagKey}.md`,
   ];
   const foundSpec = specCandidates.find((rel) => fs.existsSync(path.join(root, rel)));
   checks.push({
     id: "spec-doc",
     label: "Feature specification",
     status: "info",
-    detail: foundSpec ? `Found ${foundSpec}` : `No dedicated specs/${sliceDir}.md (optional)`,
+    detail: foundSpec ? `Found ${foundSpec}` : `No dedicated docs/specs/${sliceDir}.md (optional)`,
   });
 
   return {

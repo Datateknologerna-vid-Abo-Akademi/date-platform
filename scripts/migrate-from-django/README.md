@@ -121,7 +121,7 @@ BETTER_AUTH_SECRET="$BETTER_AUTH_SECRET" pnpm migrate:apply -- \
   --remote
 ```
 
-If a transient error stops at shard `N`, re-run with `--sql <path> --resume-from N`. For the full production provisioning, cutover, and rollback checklist, see [specs/cutover-runbook.md](../../specs/cutover-runbook.md).
+If a transient error stops at shard `N`, re-run with `--sql <path> --resume-from N`. For the full production provisioning, cutover, and rollback checklist, see [docs/cutover-runbook.md](../../docs/cutover-runbook.md).
 
 ## Password Hash, 2FA, and Passkey Preservation
 

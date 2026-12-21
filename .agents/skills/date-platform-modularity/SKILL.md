@@ -35,7 +35,7 @@ Do not over-fragment: keep cohesive code together and avoid creating tiny single
 
 Check these shared homes before writing new helpers or scaffolding:
 
-- **Starting a new feature slice**: run `pnpm scaffold:feature -- --name <slug> --title "<Title>" --group <Group>` (supports `--dry-run`) and follow `specs/adding-a-feature.md`.
+- **Starting a new feature slice**: run `pnpm scaffold:feature -- --name <slug> --title "<Title>" --group <Group>` (supports `--dry-run`), follow `docs/adding-a-feature.md`, and run `pnpm check:feature <slug>`.
 - **Feature flags and route/permission gating**: register every flag once in `FEATURE_REGISTRY` (`src/platform/feature-registry.ts`); `src/platform/features.ts` derives public routes, admin routes, and permission prefixes from it automatically.
 - **Permissions**: declare CRUD resources with `defineResourcePermissions` / `definePermission` (`src/platform/permissions/builders.ts`) in `src/platform/permissions/catalogue.ts` instead of hand-writing repetitive objects.
 - **Admin UI chrome**: reuse `AdminPageHeader`, `AdminFilterBar`, `AdminSection`, `AdminEmptyState`, `AdminPagination`, `AdminNotice`, `AdminStatusBadge`, `AdminDangerZone`, and `AdminDeleteAction` from `src/components/admin/admin-ui.tsx`, plus `onAdminRowClick` (`clickable-row.ts`) and `LanguageTabs` (`language-tabs.tsx`).

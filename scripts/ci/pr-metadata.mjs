@@ -252,10 +252,7 @@ const PATH_LABEL_RULES = [
   },
   {
     label: "documentation",
-    test: (f) =>
-      f.startsWith("docs/") ||
-      f.startsWith("specs/") ||
-      (/^[^/]+\.md$/i.test(f) && f !== "SECURITY.md"),
+    test: (f) => f.startsWith("docs/") || (/^[^/]+\.md$/i.test(f) && f !== "SECURITY.md"),
   },
   {
     label: "dependencies",

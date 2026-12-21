@@ -116,7 +116,7 @@ export function canActorAccessMemberByScope(
 export type PollRestriction = "anyone" | "members" | "ordinary_members" | "voting_members";
 
 /**
- * Parity rule from `docs/dev/members.md` and `specs/permissions-and-groups.md`:
+ * Parity rule from `docs/security.md`:
  * - `anyone`: public, no login needed.
  * - `members`: any authenticated active member (no active subscription required).
  * - `ordinary_members`: active member with `ordinary` profile (no active subscription required).
