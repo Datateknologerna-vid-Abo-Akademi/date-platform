@@ -1,25 +1,18 @@
 # Production Cutover and Rollback Runbook
 
-Operational guide for provisioning Cloudflare resources, importing Django data, verifying parity, cutting over DNS, and rolling back per association. For migration details, see [data-migration.md](./data-migration.md).
+Operational guide for provisioning Cloudflare resources, importing Django data, verifying parity, cutting over DNS, and rolling back for any association target (`<assoc>`). For migration details, see [data-migration.md](./data-migration.md).
 
-## 1. Rollout Waves
+## 1. Rollout Approach
 
-Roll out one wave at a time and let each wave soak with board feedback:
+Roll out one association (or small wave) at a time and soak with board feedback before moving on:
 
-| Wave | Associations | Key checks |
-| --- | --- | --- |
-| Wave 1 | `pulterit`, `hf` | Pulterit Finnish default locale, `functionariesBackgroundUrl`, `staticPageBodyBackground`, partner CTA; HF `Hemort` signup label, sidebar partner grid |
-| Wave 2 | `biocum`, `impuls`, `sf` | Biocum sidebar partner carousel + bottom lunch; Impuls titled Instagram conveyor + alumni Sheets + harassment copy; SF `Evig SF:are` lifetime scope, `Gulispass` archive eligibility, `Klotterplanket` |
-| Wave 3 | `kk`, `date` | KK Lucia, seasonal event templates (`Baal`, `Tomtejakt`, `Wappmiddag`), Instagram conveyor, alumni Sheets, April Fools; DaTe booking, 5-stage expenses + signatures, attendance, CTF, Agent Access, alumni Sheets |
-
-### Remaining pre-cutover checks
-
-- `date` completed its production rehearsal on `prod.datateknologerna.org` (60-model D1 import with 0 FK violations, 40/40 parity routes, legacy PBKDF2 + TOTP login with scrypt upgrade, B2 reads + presigned upload, password-reset email, and live Worker rollback/roll-forward).
-- Still open before full rollout: verify Alumni Google Sheets against a non-production test sheet, measure authenticated `/admin` p95 on remote EU D1, and run staging B2 + rehearsal checks for the remaining six associations (`pulterit`, `hf`, `biocum`, `impuls`, `sf`, `kk`).
+- Start with associations that have the smallest enabled feature surface (core CMS, events, archives, polls).
+- Follow with associations that enable additional modules (carousels, Instagram embeds, alumni Google Sheets, archive eligibility, Klotterplanket, Lucia, room booking, expenses, attendance, CTF, or Agent Access).
+- Verify Alumni Google Sheets against a non-production test sheet before enabling live sync, and check B2 bucket CORS + private downloads on each association's preview hostname before cutover.
 
 ## 2. One-Time Provisioning per Association
 
-Replace `<assoc>` with `pulterit`, `hf`, `biocum`, `impuls`, `sf`, `kk`, or `date`:
+Replace `<assoc>` with the association ID from its deployment target config:
 
 1. **Create EU D1, KV, and Queues**:
    ```sh
@@ -36,7 +29,7 @@ Replace `<assoc>` with `pulterit`, `hf`, `biocum`, `impuls`, `sf`, `kk`, or `dat
    - Add both preview and production origins to `allowedOrigins` on both buckets for `s3_put`, `s3_get`, `s3_head` with `content-type` in `allowedHeaders`.
 4. **Target config & secrets**:
    - Configure `<assoc>.json` in the external infrastructure repo (modeled on [`deploy/target.example.json`](../deploy/target.example.json)) and validate with `scripts/build-deploy-config.mjs --config <path/to/target.json>`.
-   - Set runtime secrets on `date-platform-<assoc>`: `BETTER_AUTH_SECRET`, `SIGNING_SECRET`, `B2_ACCESS_KEY_ID`, `B2_SECRET_ACCESS_KEY`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_SITE_KEY`, plus optional `ALERT_WEBHOOK_URL` and `ALUMNI_SETTINGS` (for `date`, `kk`, `impuls`).
+   - Set runtime secrets on `date-platform-<assoc>`: `BETTER_AUTH_SECRET`, `SIGNING_SECRET`, `B2_ACCESS_KEY_ID`, `B2_SECRET_ACCESS_KEY`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_SITE_KEY`, plus optional `ALERT_WEBHOOK_URL` and `ALUMNI_SETTINGS` (when alumni Google Sheets sync is enabled).
    - Superusers are managed via CLI only (`pnpm superuser grant <user> --remote -c .cloudflare/output/v1/workers/default/worker.config.json`).
 
 ## 3. Pre-Cutover Dress Rehearsal (`<assoc>-next.<domain>`)
@@ -60,7 +53,7 @@ Replace `<assoc>` with `pulterit`, `hf`, `biocum`, `impuls`, `sf`, `kk`, or `dat
    pnpm exec cf deploy --prebuilt --no-provision
    node scripts/check-parity.mjs --target https://<assoc>-next.<domain> --legacy https://<domain>
    ```
-4. Manual smoke check: legacy password + 2FA/passkey login, `/admin` overview + association modules, private B2 download and direct B2 upload, password-reset email delivery, and security headers (`CSP`, `HSTS`, `nosniff`, `DENY`).
+4. Manual smoke check: legacy password + 2FA/passkey login, `/admin` overview + enabled modules, private B2 download and direct B2 upload, password-reset email delivery, and security headers (`CSP`, `HSTS`, `nosniff`, `DENY`).
 
 ## 4. Live Cutover Window (15 to 30 Minutes)
 

@@ -35,4 +35,4 @@
 
 - **Worker upload**: 9.75 MiB raw / 2.06 MiB gzip (305 ms startup).
 - **Edge-cached public TTFB**: `/` 21 ms p50 (41 ms p95), `/events` 16 ms p50 (40 ms p95), `/events/<slug>` 11 ms p50 (28 ms p95), `/api/v1/health` 14 ms p50 (29 ms p95).
-- **Production EU rehearsal (`prod.datateknologerna.org`)**: `/` 46 ms p50, `/events` 41 ms p50, `/news` 40 ms p50, `/publications/publications` 100 ms p50.
+- **Remote EU production rehearsal**: `/` 46 ms p50, `/events` 41 ms p50, `/news` 40 ms p50, `/publications/publications` 100 ms p50.

@@ -47,7 +47,7 @@ Member entitlements live on `membership_types.permission_profile` (separate from
 
 - `ordinary`: Full member access, including ordinary and voting polls.
 - `freshman` (`Gulnäbb`): Member access; excluded from ordinary/voting polls and `hide_for_gulis` gallery/archive/exam content.
-- `non_voting` (for example SF `Extra medlem`): Same as `ordinary` except excluded from ordinary/voting polls.
+- `non_voting`: Same as `ordinary` except excluded from ordinary/voting polls.
 - `supporting`: Excluded from member-only polls and restricted gallery/exam content.
 - `senior`: Member access aligned with legacy Django profile rules.
 
