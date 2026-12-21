@@ -956,6 +956,33 @@ function Admin${pascal}DetailPage() {
   );
 
   files.set(
+    `src/features/admin/lexicon/${slug}.ts`,
+    `import { defineAdminPhrases, splitAdminPhrases } from "../copy/phrases";
+
+const PHRASES = defineAdminPhrases({
+  "${title}": {
+    sv: "${title}",
+    fi: "${title}",
+  },
+  "All items": {
+    sv: "Alla poster",
+    fi: "Kaikki kohteet",
+  },
+  "No items yet": {
+    sv: "Inga poster ännu",
+    fi: "Ei kohteita vielä",
+  },
+  "Deleting this item cannot be undone.": {
+    sv: "Den här borttagningen kan inte ångras.",
+    fi: "Tätä poistoa ei voi perua.",
+  },
+});
+
+export const { sv, fi } = splitAdminPhrases(PHRASES);
+`,
+  );
+
+  files.set(
     `tests/unit/${slug}-validation.test.ts`,
     `import { describe, expect, it } from "vitest";
 import { ${pascal}CreateInputSchema, ${pascal}UpdateInputSchema } from "@/features/${slug}/validation";
@@ -994,11 +1021,11 @@ describe("${slug} validation", () => {
     `   ...defineResourcePermissions({ area: "${snake}", resource: "${resource}", singular: "${resource}", plural: "${title.toLowerCase()}", actions: ["view", "add", "change", "delete"] }),`,
     `5. src/features/admin/nav.ts (${group} group):`,
     `   { to: "/admin/${slug}", label: "${title}", icon: FileText, permissions: ["${viewPerm}"], feature: "${camel}" }`,
-    `6. src/features/admin/copy/shell.ts, guides.ts & lexicon/${slug}.ts:`,
-    `   Add "${title}" nav label, "${slug}" segment label, "/admin/${slug}" page guide (en, sv, fi), and colocated { sv, fi } app phrases via defineAdminPhrases.`,
+    `6. src/features/admin/lexicon/index.ts & src/features/admin/help/:`,
+    `   Import and spread \`sv\`/\`fi\` from \`./${slug}\` (already generated for you), add the "${title}" nav/segment labels, and add a contextual help entry for "/admin/${slug}".`,
     `7. Optional domain hooks: add src/features/${slug}/gdpr.ts if storing user_id/email PII, or src/features/${slug}/jobs.ts for queue jobs.`,
-    `8. Generate D1 migration & run verification:`,
-    `   pnpm db:generate && pnpm lint:fix && pnpm verify`,
+    `8. Verify wiring, generate D1 migration, and run full checks:`,
+    `   pnpm check:feature ${slug} && pnpm db:generate && pnpm lint:fix && pnpm verify`,
   ].join("\n");
 
   return { files, wiringChecklist };

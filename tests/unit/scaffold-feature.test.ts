@@ -72,6 +72,7 @@ describe("feature scaffolder", () => {
       "src/routes/admin/press-releases.index.tsx",
       "src/routes/admin/press-releases.new.tsx",
       "src/routes/admin/press-releases.$itemId.tsx",
+      "src/features/admin/lexicon/press-releases.ts",
       "tests/unit/press-releases-validation.test.ts",
     ]);
 
@@ -110,9 +111,17 @@ describe("feature scaffolder", () => {
       'requirePermission(env, getRequestHeaders(), "press_releases.release.delete")',
     );
 
+    const lexicon = fs.readFileSync(
+      path.join(outDir, "src/features/admin/lexicon/press-releases.ts"),
+      "utf8",
+    );
+    expect(lexicon).toContain("defineAdminPhrases");
+    expect(lexicon).toContain('"Press releases"');
+    expect(lexicon).toContain('"No items yet"');
+
     expect(result.wiringChecklist).toContain("FEATURE_REGISTRY");
     expect(result.wiringChecklist).toContain("defineResourcePermissions");
-    expect(result.wiringChecklist).toContain("defineAdminPhrases");
+    expect(result.wiringChecklist).toContain("check:feature press-releases");
     expect(result.wiringChecklist).toContain("pressReleases");
 
     // Refuses to overwrite without --force
@@ -137,7 +146,7 @@ describe("feature scaffolder", () => {
       dryRun: true,
       force: false,
     });
-    expect(result.written.length).toBe(10);
+    expect(result.written.length).toBe(11);
     expect(fs.readdirSync(outDir)).toEqual([]);
   });
 });
