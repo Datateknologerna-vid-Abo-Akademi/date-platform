@@ -38,6 +38,7 @@ export {
   MCP_MAX_BODY_BYTES,
   MCP_SUPPORTED_VERSIONS,
   parseAgentScope,
+  SCOPE_REQUIRED_PERMISSIONS,
   type ScopeAction,
   type ScopeGroup,
 } from "./policy/scopes";

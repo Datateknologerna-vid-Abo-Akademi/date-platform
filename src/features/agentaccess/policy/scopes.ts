@@ -5,6 +5,7 @@ import {
   hasAnyPermission,
   type PermissionKey,
 } from "@/platform/permissions";
+import { deriveScopeRequiredPermissions, MCP_TOOL_CATALOG } from "./mcp-tool-catalog";
 
 export const MCP_SUPPORTED_VERSIONS = ["2025-06-18", "2026-07-28"] as const;
 export const MCP_MAX_BODY_BYTES = 256 * 1024;
@@ -73,43 +74,13 @@ export function getAllScopeDescriptions(association: AssociationConfig): Record<
   return out;
 }
 
-const SCOPE_REQUIRED_PERMISSIONS: Record<string, readonly PermissionKey[]> = {
-  "read:news": ["news.post.view"],
-  "write:news": ["news.post.add", "news.post.change"],
-  "delete:news": ["news.post.delete"],
-  "read:staticpages": ["pages.page.view", "pages.navigation.view"],
-  "write:staticpages": ["pages.page.add", "pages.page.change"],
-  "delete:staticpages": ["pages.page.delete"],
-  "read:events": ["events.event.view", "events.registration.view"],
-  "read:polls": ["polls.poll.view"],
-  "read:booking": ["booking.booking.view", "booking.room.view"],
-  "read:expenses": ["expenses.claim.view"],
-  "read:attendance": ["attendance.event.view"],
-  "read:ctf": ["ctf.event.view", "ctf.flag.view"],
-  "write:ctf": ["ctf.event.add", "ctf.event.change", "ctf.flag.add"],
-  "delete:ctf": ["ctf.flag.delete"],
-  "read:gallery": ["gallery.album.view"],
-  "read:publications": ["publications.collection.view", "publications.file.view"],
-  "read:members": ["members.member.view"],
-  "write:members": ["members.member.change"],
-  "read:ads": ["ads.banner.view"],
-  "write:ads": ["ads.banner.change"],
-  "delete:ads": ["ads.banner.change"],
-  "read:archive": ["archive.collection.view", "archive.document.view"],
-  "read:billing": ["billing.config.view", "billing.invoice.view"],
-  "read:exambank": ["exambank.archive.view", "exambank.file.view"],
-  "read:functionaries": ["functionaries.role.view", "functionaries.assignment.view"],
-  "write:functionaries": [
-    "functionaries.role.add",
-    "functionaries.role.change",
-    "functionaries.assignment.add",
-  ],
-  "read:instagram": ["instagram.embed.view"],
-  "write:instagram": ["instagram.embed.change"],
-  "delete:instagram": ["instagram.embed.change"],
-  "read:lucia": ["lucia.candidate.view"],
-  "write:lucia": ["lucia.candidate.change"],
-};
+/**
+ * Permissions required for an actor to be offered or use each MCP scope.
+ * Derived directly from `MCP_TOOL_CATALOG` so adding or changing a tool
+ * automatically keeps OAuth scope grants and runtime checks in sync.
+ */
+export const SCOPE_REQUIRED_PERMISSIONS: Readonly<Record<string, readonly PermissionKey[]>> =
+  deriveScopeRequiredPermissions(MCP_TOOL_CATALOG);
 
 export function canActorUseAgentAccess(actor: AuthActor | null): boolean {
   if (!actor?.isActive) return false;
@@ -129,7 +100,7 @@ export function getGrantableScopeDescriptionsForActor(
   const out: Record<string, string> = {};
   for (const [scope, description] of Object.entries(all)) {
     const required = SCOPE_REQUIRED_PERMISSIONS[scope];
-    if (!required || hasAnyPermission(actor, required)) {
+    if (required && required.length > 0 && hasAnyPermission(actor, required)) {
       out[scope] = description;
     }
   }
