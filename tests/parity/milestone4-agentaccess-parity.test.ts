@@ -11,10 +11,14 @@ import {
   getAllScopeDescriptions,
   getCanonicalMcpResourceUrl,
   getExposedAppLabels,
+  getGrantableScopeDescriptionsForActor,
   groupScopesByApp,
+  hasScopePermissionForActor,
   isValidMcpResourceIndicator,
   listAvailableMcpToolsForAssociation,
+  MCP_TOOL_CATALOG,
   parseAgentScope,
+  SCOPE_REQUIRED_PERMISSIONS,
   sanitizeArgumentsForAudit,
   serializeBillingInvoiceForAgent,
   serializeBookingForAgent,
@@ -24,6 +28,7 @@ import {
   serializeMemberForAgent,
   verifyPkceS256,
 } from "@/features/agentaccess/policy";
+import type { AuthActor } from "@/platform/permissions";
 
 describe("Milestone 4 parity (AgentAccess scopes, opaque handles, secret stripping, PKCE S256)", () => {
   it("permanently excludes sensitive apps and respects per-association feature flags", () => {
@@ -283,5 +288,49 @@ describe("Milestone 4 parity (AgentAccess scopes, opaque handles, secret strippi
     expect("email" in member).toBe(false);
     expect("name" in member).toBe(false);
     expect("username" in member).toBe(false);
+  });
+
+  it("derives SCOPE_REQUIRED_PERMISSIONS directly from MCP_TOOL_CATALOG and fails closed for actors without a matching tool permission", () => {
+    const expectedByScope = new Map<string, Set<string>>();
+    for (const tool of MCP_TOOL_CATALOG) {
+      let set = expectedByScope.get(tool.requiredScope);
+      if (!set) {
+        set = new Set<string>();
+        expectedByScope.set(tool.requiredScope, set);
+      }
+      set.add(tool.requiredPermission);
+    }
+
+    for (const assoc of Object.values(ASSOCIATIONS)) {
+      for (const scope of Object.keys(getAllScopeDescriptions(assoc))) {
+        const derived = SCOPE_REQUIRED_PERMISSIONS[scope];
+        expect(derived, `Expected derived permissions for ${scope}`).toBeDefined();
+        expect(derived?.length ?? 0).toBeGreaterThan(0);
+        expect(new Set(derived)).toEqual(expectedByScope.get(scope));
+      }
+    }
+
+    const registrationOnlyActor: AuthActor = {
+      id: "u-reg",
+      isActive: true,
+      isSuperuser: false,
+      twoFactorEnabled: false,
+      twoFactorVerified: false,
+      staffGroups: [],
+      hasActiveSubscription: true,
+      archiveAccessEligible: false,
+      permissions: new Set(["events.registration.view"]),
+    };
+    expect(hasScopePermissionForActor(registrationOnlyActor, "read:events")).toBe(false);
+    expect(getGrantableScopeDescriptionsForActor(registrationOnlyActor, dateConfig)).toEqual({});
+
+    const eventViewerActor: AuthActor = {
+      ...registrationOnlyActor,
+      permissions: new Set(["events.event.view"]),
+    };
+    expect(hasScopePermissionForActor(eventViewerActor, "read:events")).toBe(true);
+    expect(
+      Object.keys(getGrantableScopeDescriptionsForActor(eventViewerActor, dateConfig)),
+    ).toEqual(["read:events"]);
   });
 });
