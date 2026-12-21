@@ -8,7 +8,7 @@ description: Use when changing date-platform code in historically error-prone ar
 This is a quick reference for failure classes that have repeated in this
 codebase, not a gate on every edit. Docs or copy changes can skip it. For the
 current security control map and performance budgets, see
-`specs/permissions-and-security-map.md` and `specs/performance.md`.
+`docs/security.md` and `docs/performance.md`.
 
 ## Recurring traps
 
@@ -49,7 +49,7 @@ current security control map and performance budgets, see
   foreign key column and new lookup/sort, avoid `LOWER(column)` in predicates,
   avoid duplicate indexes, do not put queries in loops, bound list endpoints,
   and register any new `user_id` or `*email*` table in
-  `tests/unit/gdpr-coverage.test.ts`. Read `specs/performance.md` before
+  `tests/unit/gdpr-coverage.test.ts`. Read `docs/performance.md` before
   changing a hot path.
 - **Routes and cache:** dynamic detail routes with form state (admin and
   public) use `remountDeps`; public cache policy lives in

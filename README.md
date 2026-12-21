@@ -63,11 +63,11 @@ To run against an external association config locally, set `ASSOCIATION_CONFIG_P
 ```text
 associations/   Typed AssociationConfigSchema, homepage presets, external loader, and built-in default demo config
 deploy/         Example deployment target config (deploy/target.example.json)
+docs/           Developer guides, security & performance references, migration guide, and cutover runbook
 messages/       Paraglide UI translation catalogues (sv, en, fi)
 migrations/     Drizzle-generated Cloudflare D1 SQL migrations
 public/         Shared static headers and public assets (per-association branding is staged at deploy time into /branding/)
-scripts/        Deployment config builder, Django -> D1 migration tools, permission sync, superuser CLI
-specs/          Feature contracts, security map, performance budgets, and cutover runbook
+scripts/        Deployment config builder, Django -> D1 migration tools, feature scaffold/check, permission sync, superuser CLI
 src/
   api/          External Hono HTTP routes (/api/v1/*, /api/auth/*, /mcp)
   components/   Shared UI, public layout, and admin primitives
@@ -116,20 +116,21 @@ pnpm exec cf d1 migrations apply <d1-database-id> --dir ./migrations
 pnpm exec cf deploy --prebuilt --no-provision
 ```
 
-See [`specs/cutover-runbook.md`](./specs/cutover-runbook.md) for provisioning Cloudflare D1, KV, Queues, Turnstile, Email Sending, Backblaze B2 keys, Worker secrets, and DNS cutover.
+See [`docs/cutover-runbook.md`](./docs/cutover-runbook.md) for provisioning Cloudflare D1, KV, Queues, Turnstile, Email Sending, Backblaze B2 keys, Worker secrets, and DNS cutover.
 
 ## Migrating from `date-website`
 
-The repeatable Django to Cloudflare D1 import pipeline lives in [`scripts/migrate-from-django/`](./scripts/migrate-from-django/README.md) and is specified in [`specs/data-migration.md`](./specs/data-migration.md). It preserves member accounts, Django `pbkdf2_sha256` password hashes (upgraded lazily to scrypt on first sign-in), TOTP 2FA secrets, backup codes, passkeys, events, attendees, galleries, archives, publications, polls, and billing records.
+The repeatable Django to Cloudflare D1 import pipeline lives in [`scripts/migrate-from-django/`](./scripts/migrate-from-django/README.md) and is documented in [`docs/data-migration.md`](./docs/data-migration.md). It preserves member accounts, Django `pbkdf2_sha256` password hashes (upgraded lazily to scrypt on first sign-in), TOTP 2FA secrets, backup codes, passkeys, events, attendees, galleries, archives, publications, polls, and billing records.
 
 ## Documentation
 
-- [`CONTRIBUTING.md`](./CONTRIBUTING.md): Branching, pull requests, and commit conventions
+- [`docs/README.md`](./docs/README.md): Index of all developer guides and operational runbooks
+- [`CONTRIBUTING.md`](./CONTRIBUTING.md): Branching, architecture map, and pull request conventions
+- [`docs/adding-a-feature.md`](./docs/adding-a-feature.md): Adding and wiring a new feature slice
+- [`docs/security.md`](./docs/security.md): Authorization, staff permissions, and security controls
+- [`docs/performance.md`](./docs/performance.md): Performance budgets, D1 query rules, and edge caching
 - [`SECURITY.md`](./SECURITY.md): Reporting security issues
 - [`AGENTS.md`](./AGENTS.md): Architecture rules and Cloudflare Workers / D1 constraints for coding agents
-- [`specs/parity-status.md`](./specs/parity-status.md): Feature parity matrix and links to all domain contracts
-- [`specs/permissions-and-security-map.md`](./specs/permissions-and-security-map.md): Authorization model and security controls
-- [`specs/performance.md`](./specs/performance.md): Performance budgets, D1 query rules, and cache invalidation
 
 ## History and credits
 

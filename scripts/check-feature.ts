@@ -366,7 +366,7 @@ export function checkFeatureWiring(query: string, root: string = DEFAULT_ROOT): 
     }
   }
 
-  // 9. Informational: MCP exposure & spec doc
+  // 9. Informational: MCP exposure
   const scopesSource = readFileSafe(path.join(root, "src/features/agentaccess/policy/scopes.ts"));
   const mcpStatus = new RegExp(`featureFlag\\s*:\\s*["']${flagKey}["']`).test(scopesSource)
     ? "exposed"
@@ -383,19 +383,6 @@ export function checkFeatureWiring(query: string, root: string = DEFAULT_ROOT): 
     label: "MCP agent access",
     status: "info",
     detail: `Status: ${mcpStatus}`,
-  });
-
-  const specCandidates = [
-    `specs/${toKebabCase(normalized)}.md`,
-    `specs/${sliceDir}.md`,
-    `specs/${flagKey}.md`,
-  ];
-  const foundSpec = specCandidates.find((rel) => fs.existsSync(path.join(root, rel)));
-  checks.push({
-    id: "spec-doc",
-    label: "Feature specification",
-    status: "info",
-    detail: foundSpec ? `Found ${foundSpec}` : `No dedicated specs/${sliceDir}.md (optional)`,
   });
 
   return {

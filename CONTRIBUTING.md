@@ -18,7 +18,7 @@ If you are coming from `date-website` (Django), here is where each familiar conc
 | `app/models.py` | `src/features/<name>/schema.ts` (re-exported in `src/platform/database/schema.ts`, migrations via `pnpm db:generate`) |
 | `app/forms.py` + `views.py` | `src/features/<name>/validation.ts` + `service.ts` (or `services/*.ts`) + `server-fns.ts` |
 | `app/urls.py` + templates | TanStack file routes in `src/routes/<name>/` (public) and `src/routes/admin/<name>.*.tsx` (admin) |
-| `app/admin.py` | `src/features/<name>/admin/` panels + sidebar/copy registration in `src/features/admin/` |
+| `app/admin.py` | `src/features/<name>/admin/` panels + app entry in `src/features/admin/apps.ts` |
 | `INSTALLED_APPS` + `settings.py` | `associations/schema.ts` (flags) + `src/platform/feature-registry.ts` (routes & permission prefixes) |
 | `Meta.permissions` + `@permission_required` | `src/platform/permissions/catalogue.ts` + `requirePermission` in `server-fns.ts` |
 | `django-rosetta` / `.po` files | Public UI: `messages/{en,sv,fi}.json` (`pnpm i18n:compile`). Admin UI: `src/features/admin/lexicon/<name>.ts` |
@@ -28,12 +28,12 @@ If you are coming from `date-website` (Django), here is where each familiar conc
 
 - **Add a table or column**: edit `src/features/<name>/schema.ts`, re-export in `src/platform/database/schema.ts`, index every FK and lookup column, then run `pnpm db:generate && pnpm db:migrate:local`.
 - **Add or edit an admin screen**: put DB queries in `src/features/<name>/service.ts`, wrap them with Zod + `requirePermission` in `src/features/<name>/server-fns.ts`, render them in `src/routes/admin/<name>.*.tsx` (remember `remountDeps: ({ params }) => params` on `$id` edit routes), and add Swedish/Finnish strings in `src/features/admin/lexicon/<name>.ts`.
-- **Start a brand-new feature**: run `pnpm scaffold:feature -- --name <slug> --title "<Title>" --group Content --dry-run` and follow [`specs/adding-a-feature.md`](./specs/adding-a-feature.md).
+- **Start a brand-new feature**: run `pnpm scaffold:feature -- --name <slug> --title "<Title>" --group Content --dry-run`, follow [`docs/adding-a-feature.md`](./docs/adding-a-feature.md), and check wiring with `pnpm check:feature <slug>`.
 - **Verify everything before opening a PR**: run `pnpm verify`. The mechanical tests in `tests/unit/` catch missing feature-registry entries, unguarded admin server functions, missing FK indexes, missing translations, and cross-feature boundary violations.
 
 ## Architecture and Workers constraints
 
-Before editing auth, D1 queries, storage, caching, or routes, read [`AGENTS.md`](./AGENTS.md) and the relevant contract in [`specs/`](./specs/parity-status.md). When building a new vertical feature slice and hooking it into the admin workbench, follow [`specs/adding-a-feature.md`](./specs/adding-a-feature.md).
+Before editing auth, D1 queries, storage, caching, or routes, read [`AGENTS.md`](./AGENTS.md) and the relevant guides in [`docs/README.md`](./docs/README.md). When building a new vertical feature slice and hooking it into the admin workbench, follow [`docs/adding-a-feature.md`](./docs/adding-a-feature.md).
 
 Association-specific behavior belongs in typed configuration under `associations/` rather than hardcoded `association.id === "..."` branches across feature components.
 

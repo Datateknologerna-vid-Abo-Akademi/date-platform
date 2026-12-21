@@ -17,14 +17,12 @@ Guidance for AI coding agents building **DaTe Platform 3.0** (`date-platform`), 
    - Model association differences as typed, mix-and-match options and reusable templates in `associations/` (never scatter `if (association.id === "...")` branches across feature components when a typed config option or layout preset fits).
    - Provide reusable templates (`associations/homepage-templates.ts`, palette/typography presets, feature flags) so associations inherit a shared baseline and override only what differs (for example, toggling whole sections, moving widgets between sidebar and bottom, reordering slots, or choosing a different display style).
    - When associations genuinely disagree on how a surface should look or behave, add a clean typed variant/option to `associations/schema.ts` and register the component variant rather than hardcoding association IDs.
-4. **Executable-Spec Parity Workflow**:
-   - Treat [`date-website`](https://github.com/Datateknologerna-vid-Abo-Akademi/date-website) and `specs/` as the behavioral specification.
-   - Before modifying a module, read `specs/parity-status.md` and the corresponding feature contract in `specs/`.
-   - Every new feature MUST ship with:
-     1. A contract doc in `specs/<feature>.md`
-     2. `legacy_id` columns & mappers in `scripts/migrate-from-django/` for repeatable Django -> D1 import
-     3. Pure domain/parity tests (`tests/parity/`) + Workers runtime tests (`tests/workers/`)
-     4. Explicit indexes & caching strategy respecting `specs/performance.md`
+4. **Tests & Verification**:
+   - Keep domain invariants documented near the code that enforces them and covered by automated tests.
+   - Every new feature should follow `docs/adding-a-feature.md` and ship with:
+     1. Unit/parity tests (`tests/unit/` or `tests/parity/`) + Workers runtime tests (`tests/workers/`)
+     2. `legacy_id` columns & mappers in `scripts/migrate-from-django/` if migrating legacy Django data
+     3. Explicit indexes & caching strategy respecting `docs/performance.md`
 
 ## Cloudflare Workers & D1 Rules (Mandatory)
 
@@ -64,6 +62,7 @@ pnpm typecheck                # Strict TypeScript check
 pnpm lint                     # Biome lint & format check
 pnpm test                     # Run unit + parity test suites
 pnpm test:workers             # Run real Workers runtime tests (D1 + DO + Hono)
+pnpm check:feature --all      # Fast feature wiring diagnostic check
 pnpm verify                   # Run full CI-equivalent verification suite
 pnpm migrate:django -- --input <dump.json> --association date --dry-run
 ```
@@ -71,5 +70,5 @@ pnpm migrate:django -- --input <dump.json> --association date --dry-run
 ## Parallel Agent Assignment Guidelines
 
 Because features are vertically sliced, multiple agents can work in parallel without stepping on each other:
-- **Avoid shared-file churn**: Keep edits to `src/platform/database/schema.ts` and `src/api/app.ts` minimal and additive. `specs/parity-status.md` is the intended shared status file and should be updated in the same pull request.
+- **Avoid shared-file churn**: Keep edits to `src/platform/database/schema.ts` and `src/api/app.ts` minimal and additive.
 - **Run full verification before finishing**: `pnpm verify`.

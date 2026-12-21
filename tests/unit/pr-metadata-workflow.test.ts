@@ -111,7 +111,7 @@ describe("PR metadata automation", () => {
         { filename: "associations/schema.ts", additions: 8, deletions: 0 },
         { filename: "tests/unit/events.test.ts", additions: 50, deletions: 0 },
         { filename: ".github/workflows/release.yml", additions: 80, deletions: 0 },
-        { filename: "specs/events.md", additions: 10, deletions: 2 },
+        { filename: "docs/performance.md", additions: 10, deletions: 2 },
         { filename: "scripts/migrate-from-django/index.ts", additions: 6, deletions: 1 },
         { filename: "pnpm-lock.yaml", additions: 500, deletions: 200 },
       ]);

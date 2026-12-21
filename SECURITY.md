@@ -14,4 +14,4 @@ Do not include real member PII, active session tokens, or live production secret
 ## Scope notes
 
 - Each association deploys as an isolated Cloudflare Worker with its own D1 database, KV namespace, Queue, and Backblaze B2 credentials.
-- For an overview of the platform's authentication, authorization, CSP, rate-limiting, and upload security controls, see [`specs/permissions-and-security-map.md`](./specs/permissions-and-security-map.md).
+- For an overview of the platform's authentication, authorization, CSP, rate-limiting, and upload security controls, see [`docs/security.md`](./docs/security.md).
