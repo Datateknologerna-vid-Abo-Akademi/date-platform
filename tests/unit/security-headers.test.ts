@@ -31,8 +31,9 @@ describe("security headers", () => {
     // lunchmenu.fi must never be allowed on /admin or non-homepage routes
     expect(headers["Content-Security-Policy"]).not.toContain("https://lunchmenu.fi");
     expect(headers["Content-Security-Policy"]).toContain(
-      "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
+      "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com",
     );
+    expect(headers["Content-Security-Policy"]).toContain("https://cloudflareinsights.com");
 
     const homeHeaders = buildSecurityHeaders(new Request("https://example.org/"), {
       ...env,

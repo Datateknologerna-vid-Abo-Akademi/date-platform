@@ -50,6 +50,21 @@ function buildProtectedPublicationFileUrl(collectionSlug: string, issueSlug: str
   return `/api/v1/publications/${encodeURIComponent(collectionSlug)}/${encodeURIComponent(issueSlug)}/file`;
 }
 
+function resolveRenderableCoverUrl(
+  env: PlatformEnv,
+  coverImageKey: string | null | undefined,
+): string | null {
+  if (!coverImageKey || !isSafePublicationCoverKey(coverImageKey)) {
+    return null;
+  }
+  // Legacy Django rows sometimes store a PDF file in cover_image; browsers
+  // cannot render PDFs inside <img>, so fall back to the PDF thumbnail viewer.
+  if (coverImageKey.trim().toLowerCase().endsWith(".pdf")) {
+    return null;
+  }
+  return buildPublicMediaUrl(env, coverImageKey);
+}
+
 function projectPublicCollection(
   env: PlatformEnv,
   col: typeof publicationCollections.$inferSelect,
@@ -63,10 +78,7 @@ function projectPublicCollection(
     description: col.description,
     accessMode: col.accessMode,
     sortOrder: col.sortOrder,
-    coverUrl:
-      col.coverImageKey && isSafePublicationCoverKey(col.coverImageKey)
-        ? buildPublicMediaUrl(env, col.coverImageKey)
-        : null,
+    coverUrl: resolveRenderableCoverUrl(env, col.coverImageKey),
   };
 }
 
@@ -92,10 +104,7 @@ function projectPublicPublicationItem(
     publishedAt: item.publishedAt,
     redirectUrl: item.redirectUrl,
     pdfUrl,
-    coverUrl:
-      item.coverImageKey && isSafePublicationCoverKey(item.coverImageKey)
-        ? buildPublicMediaUrl(env, item.coverImageKey)
-        : null,
+    coverUrl: resolveRenderableCoverUrl(env, item.coverImageKey),
   };
 }
 

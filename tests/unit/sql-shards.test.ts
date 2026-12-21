@@ -81,12 +81,14 @@ describe("SQL statement splitter and D1 shard builder", () => {
     expect(result.shards[1]?.sql).toContain("'p2'");
   });
 
-  it("builds a single UNION ALL row-counts query across all verification tables", () => {
+  it("builds separate semicolon-delimited row-count queries across all verification tables", () => {
     const query = buildRowCountsSql();
     expect(query.endsWith(";")).toBe(true);
+    expect(query).not.toContain("UNION ALL");
+    expect(splitSqlStatements(query)).toHaveLength(VERIFICATION_TABLES.length);
     for (const table of VERIFICATION_TABLES) {
       expect(query).toContain(
-        `SELECT '${table}' AS table_name, COUNT(*) AS row_count FROM "${table}"`,
+        `SELECT '${table}' AS table_name, COUNT(*) AS row_count FROM "${table}";`,
       );
     }
   });

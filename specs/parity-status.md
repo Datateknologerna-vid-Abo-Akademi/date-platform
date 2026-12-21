@@ -4,7 +4,7 @@ This is the single status tracker for the Django to Workers rewrite. Agents
 should start here, then open the linked contract for the area they are working
 on.
 
-Last audited against source: 2026-12-18.
+Last audited against source: 2026-12-20.
 The verification results below include the runtime changes from the audits.
 Update this tracker whenever runtime code changes.
 
@@ -51,9 +51,9 @@ specific coverage yet.
 ### P0, cutover blockers
 
 1. Tier 1 public-UI security and broken-workflow items (`agentaccess` staff/permission scope gating, `exambank` cookie path & pre-check lockout, `polls` hidden results & attendance gate UI, `ctf` unopened flag/clue hiding & post-end first-blood & CKEditor rendering & login redirect, `lucia` auth gate & `/lucia/candidates` + `/lucia/$slug` routes, `gallery` `canViewGalleryAlbum` fixes, `events` child `originalEventId` isolation & `captchaRequired` & invoiced cancel block + confirmation, `expenses` reviewer list & pre-upload validation & login redirect) are now closed in code and covered by parity and Workers tests.
-2. Close remaining release blockers: deploy/rollback validation and verify a staging alumni Sheets delivery with `ALUMNI_SETTINGS` configured.
-3. Verify B2 media continuity for all seven associations. All seven scrubbed association dumps (`date`, `kk`, `biocum`, `hf`, `impuls`, `pulterit`, `sf`, 167,799 imported rows total) passed local 2-pass idempotent migration rehearsals with zero SQL or foreign-key errors.
-4. Provision staging resources and run browser smoke tests. Do not cut over an association until this passes.
+2. Close remaining release blockers: verify Alumni Google Sheets delivery against a non-production test sheet (live deploy/rollback drills and direct gallery B2 upload are now verified on `prod.datateknologerna.org`).
+3. Verify B2 media continuity for the remaining six associations (`kk`, `biocum`, `hf`, `impuls`, `pulterit`, `sf`); `date` public and private B2 reads are verified on `prod.datateknologerna.org`, and all seven scrubbed association dumps (167,799 imported rows total) passed local 2-pass idempotent migration rehearsals with zero SQL or foreign-key errors.
+4. Provision staging/rehearsal resources and run browser smoke tests for the remaining six associations before cutting each one over (`date` passed its production rehearsal on `prod.datateknologerna.org`: 40/40 parity routes, legacy 1.5M-iteration PBKDF2 + TOTP sign-in with automatic scrypt upgrade, and outbound password-reset email via Cloudflare Email Sending).
 5. Run the staging performance benchmark before promising the admin latency budget.
 
 ### P1, operational verification and optional polish
@@ -76,7 +76,7 @@ specific coverage yet.
 | [Polls](#polls) | Parity | Partial | Covered | Covered | Partial | Admin list, create, and change routes are migrated with server filters and pagination, multilingual question and choice editors using a language switch, locked choices after votes, status actions, and confirmed delete. Admin shell, titles, and shared controls are localized; finish domain copy localization. |
 | [News and static pages](#news-and-static-pages) | Parity | Partial | Covered | Covered | Partial | News, categories, and static pages use the migrated list/new/change pattern; localize admin copy in the admin localization pass. |
 | [Navigation](#navigation) | Parity | Parity | Covered | Covered | Parity | Admin list, new, and change routes are migrated and fully localized with server search, audience filters, pagination, language-switched labels, sibling move controls, and confirmed delete; keep Workers and Playwright tests green. |
-| [Gallery](#gallery) | Parity | Partial | Covered | Covered | Partial | Admin list/change migration is complete with a lazy photo grid, server photo search and pagination, and confirmed cover/delete flows (captions removed to match legacy Django); verify uploads against writable staging B2. |
+| [Gallery](#gallery) | Parity | Partial | Covered | Covered | Partial | Admin list/change migration is complete with a lazy photo grid, server photo search and pagination, and confirmed cover/delete flows (captions removed to match legacy Django); direct B2 upload verified on `prod.datateknologerna.org` after adding the preview origin to B2 CORS. |
 | [Archive](#archive) | Parity | Partial | Covered | Covered | Partial | Admin copy is localized. Remaining gap: verify private downloads against staging B2. |
 | [Exam bank](#exam-bank) | Parity | Partial | Covered | Covered | Partial | Admin list, create, change, and access settings routes are migrated with server filters and pagination, lazy files tab, uploads, and confirmed deletes. Admin shell, titles, and shared controls are localized; finish domain copy localization. |
 | [Publications](#publications) | Parity | Partial | Covered | Covered | Partial | Admin list, create, and change tabs are migrated: server-filtered collection list, language-switched collection titles, lazy issues tab with server search/filters and focused issue editor. Admin shell, titles, and shared controls are localized; finish domain copy localization. |
@@ -92,7 +92,7 @@ specific coverage yet.
 | [Agent access](#agent-access) | Parity | Partial | N/A | Covered | Partial | Admin clients list/new/change, tokens list, agent audit log, and registration settings are migrated with server search, filters, and pagination. Admin shell, titles, and shared controls are localized; finish domain copy localization. |
 | [Feeds and legacy URLs](#feeds-and-legacy-urls) | Parity | N/A | N/A | Covered | Parity | No known gap; keep the redirect and feed tests green. |
 | [Data migration](#data-migration) | N/A | N/A | Partial | Covered | Partial | P0: verify B2 media continuity per association (all legacy Django content models and permission codenames audited and mapped) |
-| [Deployment and cutover](#deployment-and-cutover) | N/A | N/A | N/A | N/A | Blocked | P0: replace placeholder resources and secrets; provision per-association Cloudflare resources and GitHub Environments |
+| [Deployment and cutover](#deployment-and-cutover) | N/A | N/A | N/A | N/A | Partial | P0: `date` EU resources, real secrets, 60-model remote D1 import, rollback drill, and live parity passed on `prod.datateknologerna.org`; provision and rehearse the remaining six associations and commit `date.json` in `infra` when ready for release rollouts |
 | [Performance](#performance) | N/A | N/A | N/A | Covered | Partial | P1: EU D1 public cached/uncached latency and Workers bundle guard verified in staging; remaining check is authenticated admin p95 under remote EU D1 |
 
 ## Known parity gaps by Django app
@@ -629,8 +629,32 @@ Remaining migration gaps:
 
 Production D1 and KV IDs, Queues, Durable Object namespaces, sender domains,
 Turnstile keys, B2 credentials, and `BETTER_AUTH_SECRET` are configured per
-association in GitHub Environments or gitignored `deploy/<target>.json` files
-(see [cutover-runbook.md](./cutover-runbook.md)).
+association in the external `infra` repository (`workers/date-platform/<target>.json`)
+or gitignored `deploy/<target>.json` files (see [cutover-runbook.md](./cutover-runbook.md)).
+
+DaTe production deployment rehearsal (`prod.datateknologerna.org`, `date-platform-date`,
+2026-12-19 to 2026-12-20):
+
+- Provisioned EU-jurisdiction D1 (`EEUR`), KV, main Queue, and DLQ; added
+  `prod.datateknologerna.org` to the `DaTe` Turnstile widget and to `date-public` /
+  `date-private` B2 CORS `allowedOrigins`; bound real runtime secrets blindly via
+  `cf workers secrets bulk-edit`.
+- Exported 60 installed Django models read-only and imported 49,190 SQL statements
+  across 84 shards (`--shard-kb 256`) in 5m 51s with 0 skipped rows and 0
+  `PRAGMA foreign_key_check` violations (404 users, 354 events, 3,174 attendees,
+  37,164 gallery photos, 6 encrypted TOTP devices).
+- Verified 40/40 routes via `scripts/check-parity.mjs`, 0 broken images and 0 CSP
+  console errors in Chromium, public B2 media via `media.datateknologerna.org`,
+  direct gallery photo upload to B2 via presigned PUT, real mixed-case legacy
+  PBKDF2 (1.5M iterations) + TOTP login with automatic scrypt upgrade, outbound
+  password-reset email via Cloudflare Email Sending, and live Worker rollback
+  (2.6s) + roll-forward (2.1s) via `cf workers deployments create`.
+- Public EU TTFB measured on `prod.datateknologerna.org` (10 samples/route):
+  `/` p50 46 ms, `/events` p50 41 ms, `/news` p50 40 ms,
+  `/publications/publications` p50 100 ms, `/api/v1/health` p50 102 ms.
+- Remaining before cutover: verify Alumni Google Sheets against a non-production
+  test sheet, measure authenticated `/admin` p95 on remote EU D1, and rehearse
+  the remaining six associations.
 
 ### Performance
 
