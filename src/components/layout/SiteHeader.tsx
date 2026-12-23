@@ -1,4 +1,4 @@
-import type { AssociationConfig } from "@associations/schema";
+import { type AssociationConfig, resolveHeaderVisibility } from "@associations/schema";
 import { Link, useLocation, useRouter, useRouterState } from "@tanstack/react-router";
 import { LogIn, LogOut, Menu, Pencil, Shield, User as UserIcon, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -13,7 +13,11 @@ import type { PermissionKey } from "@/platform/permissions";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { MobileDrawer } from "./MobileDrawer";
 import { TopLevelNavigationItem } from "./NavigationMenu";
-import { headerActionClass, navigationLabels } from "./site-chrome-helpers";
+import {
+  headerActionClass,
+  navigationLabels,
+  resolveHeaderControlVisibility,
+} from "./site-chrome-helpers";
 
 export function SiteHeader({
   association,
@@ -34,9 +38,10 @@ export function SiteHeader({
   const currentHref = useLocation({ select: (location) => location.href });
   const currentPathname = useLocation({ select: (location) => location.pathname });
   const routeMatches = useRouterState({ select: (state) => state.matches });
+  const headerVisibility = resolveHeaderVisibility(association);
   const pageAdminTarget = useMemo(
     () =>
-      currentUser?.isStaff
+      headerVisibility.showPageAdminEdit && currentUser?.isStaff
         ? resolvePublicPageAdminTarget({
             matches: routeMatches,
             pathname: currentPathname,
@@ -46,6 +51,7 @@ export function SiteHeader({
           })
         : null,
     [
+      headerVisibility.showPageAdminEdit,
       currentUser?.isStaff,
       routeMatches,
       currentPathname,
@@ -55,6 +61,13 @@ export function SiteHeader({
     ],
   );
   const navigation = buildNavigationTree(navItems);
+  const controls = resolveHeaderControlVisibility({
+    association,
+    currentUser,
+    hasPageAdminTarget: Boolean(pageAdminTarget),
+    availableLocalesCount: availableLocales.length,
+    hasNavigation: navigation.length > 0,
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
@@ -234,104 +247,118 @@ export function SiteHeader({
             </nav>
           ) : null}
 
-          <div className="order-2 flex shrink-0 items-center gap-0.5 sm:gap-1 lg:order-none">
+          {controls.hasRightControls ? (
             <div
-              className={
-                navigation.length > 0
-                  ? "hidden items-center gap-0.5 sm:gap-1 lg:flex"
-                  : "flex items-center gap-0.5 sm:gap-1"
-              }
+              className={`order-2 flex shrink-0 items-center gap-0.5 sm:gap-1 lg:order-none ${
+                controls.hasDesktopRightControls ? "" : "lg:hidden"
+              }`}
             >
-              {currentUser ? (
-                <>
-                  <Link
-                    to="/members/profile"
-                    title={currentUser.name}
-                    className={headerActionClass}
-                  >
-                    <UserIcon aria-hidden="true" className="size-4" />
-                    <span className="sr-only xl:not-sr-only xl:max-w-24 xl:truncate">
-                      {currentUser.name}
-                    </span>
-                  </Link>
-                  {pageAdminTarget ? (
-                    <Link
-                      to={pageAdminTarget.to}
-                      title={pageAdminTarget.title}
-                      aria-label={pageAdminTarget.label}
-                      data-testid="navbar-page-admin-link"
-                      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-current/25 bg-current/10 px-2 text-xs font-medium text-inherit transition-colors hover:bg-current/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
-                    >
-                      <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
-                      <span className="hidden xl:inline xl:max-w-36 xl:truncate">
-                        {pageAdminTarget.label}
-                      </span>
-                    </Link>
-                  ) : null}
-                  {currentUser.isStaff ? (
-                    <Link to="/admin" title={m.nav_admin()} className={headerActionClass}>
-                      <Shield aria-hidden="true" className="size-4" />
-                      <span className="sr-only 2xl:not-sr-only">{m.nav_admin()}</span>
-                    </Link>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    title={m.nav_logout()}
-                    className={headerActionClass}
-                  >
-                    <LogOut aria-hidden="true" className="size-4" />
-                    <span className="sr-only 2xl:not-sr-only">{m.nav_logout()}</span>
-                  </button>
-                </>
-              ) : (
-                <Link
-                  to="/login"
-                  search={{ redirect: currentHref.startsWith("/login") ? "/" : currentHref || "/" }}
-                  className={headerActionClass}
+              {controls.hasVisibleActions ? (
+                <div
+                  className={
+                    navigation.length > 0
+                      ? "hidden items-center gap-0.5 sm:gap-1 lg:flex"
+                      : "flex items-center gap-0.5 sm:gap-1"
+                  }
                 >
-                  <LogIn aria-hidden="true" className="size-4" />
-                  <span className="whitespace-nowrap">{m.nav_login()}</span>
-                </Link>
-              )}
+                  {currentUser ? (
+                    <>
+                      {controls.showProfile ? (
+                        <Link
+                          to="/members/profile"
+                          title={currentUser.name}
+                          className={headerActionClass}
+                        >
+                          <UserIcon aria-hidden="true" className="size-4" />
+                          <span className="sr-only xl:not-sr-only xl:max-w-24 xl:truncate">
+                            {currentUser.name}
+                          </span>
+                        </Link>
+                      ) : null}
+                      {controls.showPageAdminEdit && pageAdminTarget ? (
+                        <Link
+                          to={pageAdminTarget.to}
+                          title={pageAdminTarget.title}
+                          aria-label={pageAdminTarget.label}
+                          data-testid="navbar-page-admin-link"
+                          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-current/25 bg-current/10 px-2 text-xs font-medium text-inherit transition-colors hover:bg-current/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+                        >
+                          <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+                          <span className="hidden xl:inline xl:max-w-36 xl:truncate">
+                            {pageAdminTarget.label}
+                          </span>
+                        </Link>
+                      ) : null}
+                      {controls.showAdmin ? (
+                        <Link to="/admin" title={m.nav_admin()} className={headerActionClass}>
+                          <Shield aria-hidden="true" className="size-4" />
+                          <span className="sr-only 2xl:not-sr-only">{m.nav_admin()}</span>
+                        </Link>
+                      ) : null}
+                      {controls.showLogout ? (
+                        <button
+                          type="button"
+                          onClick={handleSignOut}
+                          title={m.nav_logout()}
+                          className={headerActionClass}
+                        >
+                          <LogOut aria-hidden="true" className="size-4" />
+                          <span className="sr-only 2xl:not-sr-only">{m.nav_logout()}</span>
+                        </button>
+                      ) : null}
+                    </>
+                  ) : controls.showLogin ? (
+                    <Link
+                      to="/login"
+                      search={{
+                        redirect: currentHref.startsWith("/login") ? "/" : currentHref || "/",
+                      }}
+                      className={headerActionClass}
+                    >
+                      <LogIn aria-hidden="true" className="size-4" />
+                      <span className="whitespace-nowrap">{m.nav_login()}</span>
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {controls.showLocaleSwitcher ? (
+                <LocaleSwitcher
+                  availableLocales={availableLocales}
+                  currentLocale={currentLocale}
+                  open={langMenuOpen}
+                  hideOnMobile={navigation.length > 0}
+                  onOpenChange={setLangMenuOpen}
+                  onBeforeOpen={() => {
+                    clearMenuCloseTimer();
+                    setOpenMenuId(null);
+                  }}
+                />
+              ) : null}
+
+              {navigation.length ? (
+                <button
+                  type="button"
+                  ref={mobileTrigger}
+                  aria-label={labels.menu}
+                  aria-controls={mobileId}
+                  aria-expanded={mobileOpen}
+                  onClick={() => {
+                    setMobileOpen(!mobileOpen);
+                    setLangMenuOpen(false);
+                    setOpenMenuId(null);
+                  }}
+                  className={`${headerActionClass} lg:hidden`}
+                >
+                  {mobileOpen ? (
+                    <X aria-hidden="true" className="size-5" />
+                  ) : (
+                    <Menu aria-hidden="true" className="size-5" />
+                  )}
+                </button>
+              ) : null}
             </div>
-
-            {availableLocales.length > 1 ? (
-              <LocaleSwitcher
-                availableLocales={availableLocales}
-                currentLocale={currentLocale}
-                open={langMenuOpen}
-                hideOnMobile={navigation.length > 0}
-                onOpenChange={setLangMenuOpen}
-                onBeforeOpen={() => {
-                  clearMenuCloseTimer();
-                  setOpenMenuId(null);
-                }}
-              />
-            ) : null}
-
-            {navigation.length ? (
-              <button
-                type="button"
-                ref={mobileTrigger}
-                aria-label={labels.menu}
-                aria-controls={mobileId}
-                aria-expanded={mobileOpen}
-                onClick={() => {
-                  setMobileOpen(!mobileOpen);
-                  setLangMenuOpen(false);
-                  setOpenMenuId(null);
-                }}
-                className={`${headerActionClass} lg:hidden`}
-              >
-                {mobileOpen ? (
-                  <X aria-hidden="true" className="size-5" />
-                ) : (
-                  <Menu aria-hidden="true" className="size-5" />
-                )}
-              </button>
-            ) : null}
-          </div>
+          ) : null}
         </div>
       </header>
 
@@ -345,6 +372,7 @@ export function SiteHeader({
           navigation={navigation}
           currentUser={currentUser}
           pageAdminTarget={pageAdminTarget}
+          controls={controls}
           currentLocale={currentLocale}
           availableLocales={availableLocales}
           currentHref={currentHref}

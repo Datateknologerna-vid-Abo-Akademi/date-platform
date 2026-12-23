@@ -1,4 +1,8 @@
-import type { AssociationConfig, SupportedLocale } from "@associations/schema";
+import {
+  type AssociationConfig,
+  resolveHeaderVisibility,
+  type SupportedLocale,
+} from "@associations/schema";
 import type { PermissionKey } from "@/platform/permissions";
 
 type FeatureKey = keyof AssociationConfig["features"];
@@ -79,10 +83,16 @@ export function resolvePublicPageAdminTarget(params: {
   matches: readonly PublicRouteMatchLike[];
   pathname: string;
   permissions: readonly PermissionKey[];
-  association: Pick<AssociationConfig, "features">;
+  association: Pick<AssociationConfig, "features"> & Partial<Pick<AssociationConfig, "header">>;
   locale: SupportedLocale;
 }): PublicPageAdminTarget | null {
   const { matches, pathname, permissions, association, locale } = params;
+  if (
+    association.header &&
+    !resolveHeaderVisibility({ header: association.header }).showPageAdminEdit
+  ) {
+    return null;
+  }
   if (permissions.length === 0) return null;
 
   const normalizedPath = pathname.replace(/\/+$/, "") || "/";

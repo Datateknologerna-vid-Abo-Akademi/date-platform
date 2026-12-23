@@ -1,4 +1,5 @@
 import { defaultAssociationConfig } from "@associations/index";
+import { resolveHeaderConfig } from "@associations/schema";
 import { describe, expect, it } from "vitest";
 import { resolvePublicPageAdminTarget } from "@/features/admin/public-admin-link";
 import { ALL_PERMISSION_KEYS, type PermissionKey } from "@/platform/permissions";
@@ -315,6 +316,36 @@ describe("resolvePublicPageAdminTarget", () => {
         pathname: "/events/non-existent",
         permissions: ALL_PERMISSION_KEYS,
         association: ALL_FEATURES,
+        locale: "en",
+      }),
+    ).toBeNull();
+  });
+
+  it("returns null when the association opts out of the contextual page admin edit button", () => {
+    const match = [{ routeId: "/events/$slug/", loaderData: { event: { id: "evt_1" } } }];
+
+    expect(
+      resolvePublicPageAdminTarget({
+        matches: match,
+        pathname: "/events/sitz-2026",
+        permissions: ALL_PERMISSION_KEYS,
+        association: {
+          ...ALL_FEATURES,
+          header: resolveHeaderConfig({ actions: { pageAdminEdit: false } }),
+        },
+        locale: "en",
+      }),
+    ).toBeNull();
+
+    expect(
+      resolvePublicPageAdminTarget({
+        matches: match,
+        pathname: "/events/sitz-2026",
+        permissions: ALL_PERMISSION_KEYS,
+        association: {
+          ...ALL_FEATURES,
+          header: resolveHeaderConfig({ showActions: false }),
+        },
         locale: "en",
       }),
     ).toBeNull();

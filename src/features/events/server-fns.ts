@@ -1,4 +1,4 @@
-import { resolveHomepageVisibility } from "@associations/schema";
+import { resolveHeaderVisibility, resolveHomepageVisibility } from "@associations/schema";
 import { createServerFn } from "@tanstack/react-start";
 import {
   getCookie,
@@ -127,8 +127,11 @@ export const getPublicSiteContextFn = createServerFn({ method: "GET" })
       tags: [PUBLIC_CACHE_TAGS.navigation, PUBLIC_CACHE_TAGS.news],
     });
     const publicFeature = data?.pathname ? getPublicFeatureForPath(data.pathname) : null;
+    const headerVisibility = resolveHeaderVisibility(association);
     const adminPermissions: PermissionKey[] =
-      current && getAdminAccessStatus(current.actor) === "authorized"
+      headerVisibility.showPageAdminEdit &&
+      current &&
+      getAdminAccessStatus(current.actor) === "authorized"
         ? current.actor.isSuperuser
           ? [...ALL_PERMISSION_KEYS]
           : [...(current.actor.permissions ?? [])]

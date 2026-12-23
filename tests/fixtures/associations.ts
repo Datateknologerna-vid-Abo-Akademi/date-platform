@@ -2,6 +2,7 @@ import { defaultAssociationConfig } from "@associations/default";
 import {
   type AssociationConfig,
   AssociationConfigSchema,
+  type AssociationHeaderSchema,
   type AssociationHomepageSchema,
 } from "@associations/schema";
 import type { z } from "zod";
@@ -13,12 +14,13 @@ const TEST_FORM_LOGO_PNG_BASE64 =
 function makeFixture(
   id: string,
   overrides: Partial<
-    Omit<AssociationConfig, "id" | "palette" | "branding" | "features" | "homepage">
+    Omit<AssociationConfig, "id" | "palette" | "branding" | "features" | "homepage" | "header">
   > & {
     palette?: Partial<AssociationConfig["palette"]>;
     branding?: Partial<AssociationConfig["branding"]>;
     features?: Partial<AssociationConfig["features"]>;
     homepage?: z.input<typeof AssociationHomepageSchema>;
+    header?: z.input<typeof AssociationHeaderSchema>;
   },
 ): AssociationConfig {
   return AssociationConfigSchema.parse({
