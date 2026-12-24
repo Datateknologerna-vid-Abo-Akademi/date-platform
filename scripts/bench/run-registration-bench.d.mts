@@ -1,5 +1,7 @@
 export interface BenchThresholds {
   maxP95MsAt100Concurrent: number;
+  maxProdP95MsAt100Concurrent: number;
+  maxBillingP95MsAt100Concurrent: number;
   maxOversubscriptions: number;
   maxInvariantFailures: number;
   maxOverloadErrorsAt100: number;
@@ -112,8 +114,10 @@ export interface BenchArmInput {
 export interface SuiteVerdict {
   passed: boolean;
   serverP95At100Ms: number | null;
+  billingServerP95At100Ms: number | null;
   clientP95At100Ms: number | null;
   serverP95At100Summary: LatencySummary | null;
+  billingServerP95At100Summary: LatencySummary | null;
   clientP95At100Summary: LatencySummary | null;
   overloadAt100: number;
   nonStressOverloadErrors: number;
@@ -124,6 +128,7 @@ export interface SuiteVerdict {
     controlsPassed: boolean;
     serverLatencyMeasuredOk: boolean;
     serverP95At100WithinThreshold: boolean;
+    billingServerP95At100WithinThreshold: boolean;
     clientP95At100WithinThreshold: boolean;
     zeroOversubscriptions: boolean;
     zeroInvariantFailures: boolean;

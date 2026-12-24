@@ -452,6 +452,64 @@ describe("benchmark verdict evaluation", () => {
     expect(verdict.checks.expectedAcceptancesOk).toBe(true);
   });
 
+  it("enforces separate latency thresholds for both ordinary and billing registration paths (reviewer regression)", () => {
+    const bothFast = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(80) }),
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          serverLatencyMs: makeLatency(80),
+        }),
+      ],
+    });
+    expect(bothFast.passed).toBe(true);
+    expect(bothFast.serverP95At100Ms).toBe(80);
+    expect(bothFast.billingServerP95At100Ms).toBe(80);
+    expect(bothFast.checks.serverP95At100WithinThreshold).toBe(true);
+    expect(bothFast.checks.billingServerP95At100WithinThreshold).toBe(true);
+
+    const slowBilling = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(80) }),
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          serverLatencyMs: makeLatency(2000),
+        }),
+      ],
+    });
+    expect(slowBilling.passed).toBe(false);
+    expect(slowBilling.serverP95At100Ms).toBe(80);
+    expect(slowBilling.billingServerP95At100Ms).toBe(2000);
+    expect(slowBilling.checks.serverP95At100WithinThreshold).toBe(true);
+    expect(slowBilling.checks.billingServerP95At100WithinThreshold).toBe(false);
+    expect(slowBilling.checkFailures.some((f) => f.includes("billing_latency"))).toBe(true);
+
+    const slowNormal = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(2000) }),
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          serverLatencyMs: makeLatency(80),
+        }),
+      ],
+    });
+    expect(slowNormal.passed).toBe(false);
+    expect(slowNormal.serverP95At100Ms).toBe(2000);
+    expect(slowNormal.billingServerP95At100Ms).toBe(80);
+    expect(slowNormal.checks.serverP95At100WithinThreshold).toBe(false);
+    expect(slowNormal.checks.billingServerP95At100WithinThreshold).toBe(true);
+    expect(slowNormal.checkFailures.some((f) => f.includes("primary_latency"))).toBe(true);
+  });
+
   it("passes a clean suite across uncapped, billing-enabled, child hard-cap, mixed cancel, and idempotency cells", () => {
     const prodVerdict = evaluateSuiteVerdict({
       suite: "prod",
