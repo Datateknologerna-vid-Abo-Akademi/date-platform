@@ -4,14 +4,13 @@ import type { PlatformEnv } from "@/platform/env";
 import { isPermissionKey, PERMISSION_CATALOGUE, type PermissionKey } from "../catalogue";
 import type { AuthActor } from "../index";
 import {
-  adminAuditLog,
   memberPermissions,
   permissions,
   staffGroupMembers,
   staffGroupPermissions,
   staffGroups,
 } from "../schema";
-import { chunkArray, PermissionGuardError } from "./guards";
+import { buildAuditLogInsert, chunkArray, PermissionGuardError } from "./guards";
 
 /**
  * Idempotently syncs the code-defined permission catalogue into D1 `permissions`.
@@ -22,23 +21,11 @@ export async function syncPermissionCatalogue(
   now = new Date(),
 ): Promise<{ upserted: number }> {
   const db = createDb(env.DB);
-  const chunks = chunkArray(PERMISSION_CATALOGUE, 10);
-
-  for (const batchRows of chunks) {
+  for (const batchRows of chunkArray(PERMISSION_CATALOGUE, 10)) {
     const queries = batchRows.map((entry) =>
       db
         .insert(permissions)
-        .values({
-          key: entry.key,
-          area: entry.area,
-          resource: entry.resource,
-          action: entry.action,
-          label: entry.label,
-          description: entry.description,
-          kind: entry.kind,
-          createdAt: now,
-          updatedAt: now,
-        })
+        .values({ ...entry, createdAt: now, updatedAt: now })
         .onConflictDoUpdate({
           target: permissions.key,
           set: {
@@ -56,8 +43,16 @@ export async function syncPermissionCatalogue(
       await db.batch(queries as [(typeof queries)[0], ...typeof queries]);
     }
   }
-
   return { upserted: PERMISSION_CATALOGUE.length };
+}
+
+function assertSuperuserForDirectPermission(actor: AuthActor): void {
+  if (!actor.isSuperuser) {
+    throw new PermissionGuardError(
+      "forbidden",
+      "Only a superuser can manage direct member permissions.",
+    );
+  }
 }
 
 export async function grantDirectPermission(
@@ -66,12 +61,7 @@ export async function grantDirectPermission(
   targetUserId: string,
   permissionKey: PermissionKey,
 ) {
-  if (!actor.isSuperuser) {
-    throw new PermissionGuardError(
-      "forbidden",
-      "Only a superuser can manage direct member permissions.",
-    );
-  }
+  assertSuperuserForDirectPermission(actor);
   if (!isPermissionKey(permissionKey)) {
     throw new PermissionGuardError(
       "invalid_permission",
@@ -84,21 +74,15 @@ export async function grantDirectPermission(
   await db.batch([
     db
       .insert(memberPermissions)
-      .values({
-        userId: targetUserId,
-        permissionKey,
-        grantedBy: actor.id,
-        grantedAt: now,
-      })
+      .values({ userId: targetUserId, permissionKey, grantedBy: actor.id, grantedAt: now })
       .onConflictDoNothing(),
-    db.insert(adminAuditLog).values({
-      id: crypto.randomUUID(),
+    buildAuditLogInsert(db, {
       actorUserId: actor.id,
       action: "member.permission.grant",
       targetType: "member",
       targetId: targetUserId,
       summary: `Granted direct permission ${permissionKey}`,
-      detailsJson: JSON.stringify({ permissionKey }),
+      details: { permissionKey },
       createdAt: now,
     }),
   ]);
@@ -111,12 +95,7 @@ export async function revokeDirectPermission(
   targetUserId: string,
   permissionKey: PermissionKey,
 ) {
-  if (!actor.isSuperuser) {
-    throw new PermissionGuardError(
-      "forbidden",
-      "Only a superuser can manage direct member permissions.",
-    );
-  }
+  assertSuperuserForDirectPermission(actor);
 
   const db = createDb(env.DB);
   const now = new Date();
@@ -129,14 +108,13 @@ export async function revokeDirectPermission(
           eq(memberPermissions.permissionKey, permissionKey),
         ),
       ),
-    db.insert(adminAuditLog).values({
-      id: crypto.randomUUID(),
+    buildAuditLogInsert(db, {
       actorUserId: actor.id,
       action: "member.permission.revoke",
       targetType: "member",
       targetId: targetUserId,
       summary: `Revoked direct permission ${permissionKey}`,
-      detailsJson: JSON.stringify({ permissionKey }),
+      details: { permissionKey },
       createdAt: now,
     }),
   ]);
@@ -147,11 +125,7 @@ export async function getMemberEffectivePermissions(env: PlatformEnv, targetUser
   const db = createDb(env.DB);
   const [groupRows, groupPermRows, directRows] = await db.batch([
     db
-      .select({
-        id: staffGroups.id,
-        name: staffGroups.name,
-        description: staffGroups.description,
-      })
+      .select({ id: staffGroups.id, name: staffGroups.name, description: staffGroups.description })
       .from(staffGroupMembers)
       .innerJoin(staffGroups, eq(staffGroups.id, staffGroupMembers.groupId))
       .where(eq(staffGroupMembers.userId, targetUserId))
@@ -177,32 +151,27 @@ export async function getMemberEffectivePermissions(env: PlatformEnv, targetUser
   ]);
 
   const sourcesByKey = new Map<PermissionKey, Set<string>>();
+  const addSource = (key: PermissionKey, source: string) => {
+    const sources = sourcesByKey.get(key) ?? new Set<string>();
+    sources.add(source);
+    sourcesByKey.set(key, sources);
+  };
   for (const row of groupPermRows) {
-    if (!isPermissionKey(row.permissionKey)) continue;
-    const sources = sourcesByKey.get(row.permissionKey) ?? new Set<string>();
-    sources.add(row.groupName);
-    sourcesByKey.set(row.permissionKey, sources);
+    if (isPermissionKey(row.permissionKey)) addSource(row.permissionKey, row.groupName);
   }
   const directPermissionKeys: PermissionKey[] = [];
   for (const row of directRows) {
     if (!isPermissionKey(row.permissionKey)) continue;
     directPermissionKeys.push(row.permissionKey);
-    const sources = sourcesByKey.get(row.permissionKey) ?? new Set<string>();
-    sources.add("Direct");
-    sourcesByKey.set(row.permissionKey, sources);
+    addSource(row.permissionKey, "Direct");
   }
-
-  const effective = [...sourcesByKey.entries()]
-    .map(([key, sources]) => ({
-      key,
-      sources: [...sources].sort(),
-    }))
-    .sort((a, b) => a.key.localeCompare(b.key));
 
   return {
     groups: groupRows,
     directPermissionKeys,
-    effective,
+    effective: [...sourcesByKey.entries()]
+      .map(([key, sources]) => ({ key, sources: [...sources].sort() }))
+      .sort((a, b) => a.key.localeCompare(b.key)),
   };
 }
 
@@ -259,22 +228,16 @@ export async function listPermissionCataloguePage(
     );
     const [firstQuery, ...restQueries] = queries;
     if (firstQuery) {
-      const chunkResults = await db.batch([firstQuery, ...restQueries]);
-      for (const rows of chunkResults) {
-        for (const row of rows) {
-          const list = groupsByKey.get(row.permissionKey) ?? [];
-          list.push({ id: row.groupId, name: row.groupName });
-          groupsByKey.set(row.permissionKey, list);
-        }
+      for (const row of (await db.batch([firstQuery, ...restQueries])).flat()) {
+        const list = groupsByKey.get(row.permissionKey) ?? [];
+        list.push({ id: row.groupId, name: row.groupName });
+        groupsByKey.set(row.permissionKey, list);
       }
     }
   }
 
   return {
-    items: pageEntries.map((entry) => ({
-      ...entry,
-      groups: groupsByKey.get(entry.key) ?? [],
-    })),
+    items: pageEntries.map((entry) => ({ ...entry, groups: groupsByKey.get(entry.key) ?? [] })),
     totalCount,
     page,
     pageSize,

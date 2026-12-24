@@ -33,6 +33,30 @@ export function listAvailableMcpTools(
   return listAvailableMcpToolsForAssociation(getAssociationConfig(env), grantedScopes);
 }
 
+function getPermittedTools(env: PlatformEnv, resolved: ResolvedAgentToken): McpToolDescriptor[] {
+  return listAvailableMcpTools(env, resolved.scopes).filter(
+    (tool) =>
+      hasScopePermissionForActor(resolved.actor, tool.requiredScope) &&
+      hasPermission(resolved.actor, tool.requiredPermission),
+  );
+}
+
+function toolErrorResponse(
+  id: string | number | null,
+  code: "denied" | "error",
+  message: string,
+): Record<string, unknown> {
+  return {
+    jsonrpc: "2.0",
+    id,
+    result: {
+      isError: true,
+      content: [{ type: "text", text: message }],
+      structuredContent: { error: { code, message } },
+    },
+  };
+}
+
 export async function executeMcpJsonRpc(
   env: PlatformEnv,
   resolved: ResolvedAgentToken,
@@ -46,20 +70,8 @@ export async function executeMcpJsonRpc(
   const id = rpc.id ?? null;
   const method = rpc.method ?? "";
 
-  if (method === "ping") {
-    return {
-      jsonrpc: "2.0",
-      id,
-      result: {},
-    };
-  }
-
-  if (method === "notifications/initialized") {
-    return {
-      jsonrpc: "2.0",
-      id,
-      result: {},
-    };
+  if (method === "ping" || method === "notifications/initialized") {
+    return { jsonrpc: "2.0", id, result: {} };
   }
 
   if (method === "initialize" || method === "server/discover") {
@@ -70,27 +82,18 @@ export async function executeMcpJsonRpc(
         protocolVersion: MCP_SUPPORTED_VERSIONS[1],
         supportedVersions: [...MCP_SUPPORTED_VERSIONS],
         capabilities: { tools: {} },
-        serverInfo: {
-          name: "date-platform-mcp",
-          version: "3.0.0",
-        },
+        serverInfo: { name: "date-platform-mcp", version: "3.0.0" },
       },
     };
   }
 
   if (method === "tools/list") {
-    const tools = listAvailableMcpTools(env, resolved.scopes)
-      .filter(
-        (tool) =>
-          hasScopePermissionForActor(resolved.actor, tool.requiredScope) &&
-          hasPermission(resolved.actor, tool.requiredPermission),
-      )
-      .map((t) => ({
-        name: t.name,
-        description: t.description,
-        inputSchema: t.inputSchema,
-        annotations: t.annotations,
-      }));
+    const tools = getPermittedTools(env, resolved).map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      annotations: t.annotations,
+    }));
     await recordAgentAudit(env, {
       userId: resolved.userId,
       tokenId: resolved.tokenId,
@@ -99,11 +102,7 @@ export async function executeMcpJsonRpc(
       outcome: "ok",
       args: {},
     });
-    return {
-      jsonrpc: "2.0",
-      id,
-      result: { tools },
-    };
+    return { jsonrpc: "2.0", id, result: { tools } };
   }
 
   if (method === "tools/call") {
@@ -115,12 +114,7 @@ export async function executeMcpJsonRpc(
         ? (rpc.params.arguments as Record<string, unknown>)
         : {};
 
-    const allowedTools = listAvailableMcpTools(env, resolved.scopes).filter(
-      (tool) =>
-        hasScopePermissionForActor(resolved.actor, tool.requiredScope) &&
-        hasPermission(resolved.actor, tool.requiredPermission),
-    );
-    const matched = allowedTools.find((t) => t.name === toolName);
+    const matched = getPermittedTools(env, resolved).find((t) => t.name === toolName);
     if (!matched) {
       await recordAgentAudit(env, {
         userId: resolved.userId,
@@ -130,16 +124,7 @@ export async function executeMcpJsonRpc(
         outcome: "denied",
         args,
       });
-      const reason = `Tool not permitted or unknown: ${toolName}`;
-      return {
-        jsonrpc: "2.0",
-        id,
-        result: {
-          isError: true,
-          content: [{ type: "text", text: reason }],
-          structuredContent: { error: { code: "denied", message: reason } },
-        },
-      };
+      return toolErrorResponse(id, "denied", `Tool not permitted or unknown: ${toolName}`);
     }
 
     const db = createDb(env.DB);
@@ -151,51 +136,22 @@ export async function executeMcpJsonRpc(
     const searchPattern = search ? `%${search}%` : null;
     const actionLabel = matched.requiredScope.split(":")[0] ?? "read";
 
-    const denyToolCall = async (reason: string) => {
+    const auditAndError = async (outcome: "denied" | "error", reason: string) => {
       await recordAgentAudit(env, {
         userId: resolved.userId,
         tokenId: resolved.tokenId,
         toolName,
         action: actionLabel,
-        outcome: "denied",
+        outcome,
         args,
       });
-      return {
-        jsonrpc: "2.0",
-        id,
-        result: {
-          isError: true,
-          content: [{ type: "text", text: reason }],
-          structuredContent: { error: { code: "denied", message: reason } },
-        },
-      };
-    };
-
-    const failToolCall = async (reason: string) => {
-      await recordAgentAudit(env, {
-        userId: resolved.userId,
-        tokenId: resolved.tokenId,
-        toolName,
-        action: actionLabel,
-        outcome: "error",
-        args,
-      });
-      return {
-        jsonrpc: "2.0",
-        id,
-        result: {
-          isError: true,
-          content: [{ type: "text", text: reason }],
-          structuredContent: { error: { code: "error", message: reason } },
-        },
-      };
+      return toolErrorResponse(id, outcome, reason);
     };
 
     const parsedOffset = decodeMcpCursor(args.cursor);
     if (toolName.endsWith("_list") && parsedOffset === null) {
-      return failToolCall("Invalid pagination cursor");
+      return auditAndError("error", "Invalid pagination cursor");
     }
-    const offset = parsedOffset ?? 0;
 
     const ctx: McpToolContext = {
       env,
@@ -203,7 +159,7 @@ export async function executeMcpJsonRpc(
       resolved,
       args,
       limit,
-      offset,
+      offset: parsedOffset ?? 0,
       search,
       searchPattern,
     };
@@ -227,23 +183,11 @@ export async function executeMcpJsonRpc(
         outcome: "error",
         args,
       }).catch(() => undefined);
-      return {
-        jsonrpc: "2.0",
-        id,
-        result: {
-          isError: true,
-          content: [{ type: "text", text: "Tool execution failed" }],
-          structuredContent: { error: { code: "error", message: "Tool execution failed" } },
-        },
-      };
+      return toolErrorResponse(id, "error", "Tool execution failed");
     }
 
-    if (outcome.kind === "deny") {
-      return denyToolCall(outcome.reason);
-    }
-    if (outcome.kind === "fail") {
-      return failToolCall(outcome.reason);
-    }
+    if (outcome.kind === "deny") return auditAndError("denied", outcome.reason);
+    if (outcome.kind === "fail") return auditAndError("error", outcome.reason);
 
     await recordAgentAudit(env, {
       userId: resolved.userId,

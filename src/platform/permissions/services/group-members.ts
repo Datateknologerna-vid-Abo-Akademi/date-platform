@@ -4,20 +4,31 @@ import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
 import { type AuthActor, isLifetimeScopedActor } from "../index";
-import {
-  adminAuditLog,
-  memberPermissions,
-  staffGroupMembers,
-  staffGroupPermissions,
-  staffGroups,
-} from "../schema";
+import { staffGroupMembers, staffGroupPermissions, staffGroups } from "../schema";
 import {
   actorHoldsKey,
-  actorKeepsGroupManageAfterChange,
   assertActorCanAssignGroupIds,
+  assertActorKeepsGroupManage,
+  assertTargetNotSuperuser,
+  buildAuditLogInsert,
   chunkArray,
   PermissionGuardError,
 } from "./guards";
+
+async function assertActorCanRemoveMemberGroups(
+  env: PlatformEnv,
+  actor: AuthActor,
+  targetUserId: string,
+  groupIds: readonly string[],
+): Promise<void> {
+  if (
+    !actor.isSuperuser &&
+    groupIds.length > 0 &&
+    (targetUserId !== actor.id || isLifetimeScopedActor(actor))
+  ) {
+    await assertActorCanAssignGroupIds(env, actor, groupIds, { mode: "remove" });
+  }
+}
 
 export async function assertActorCanAssignGroupByName(
   env: PlatformEnv,
@@ -25,9 +36,7 @@ export async function assertActorCanAssignGroupByName(
   groupIdentifier: string,
   options?: { mode?: "add" | "remove" },
 ): Promise<void> {
-  if (actor.isSuperuser) {
-    return;
-  }
+  if (actor.isSuperuser) return;
   const needle = groupIdentifier.trim();
   if (!needle) {
     throw new PermissionGuardError("not_found", "Staff group not found.");
@@ -70,19 +79,10 @@ export async function addMemberToGroup(
   ]);
 
   const group = groupRows[0];
-  if (!group) {
-    throw new PermissionGuardError("not_found", "Staff group not found.");
-  }
-  if (!actor.isSuperuser && targetRows[0]?.isSuperuser) {
-    throw new PermissionGuardError(
-      "forbidden",
-      "Only a superuser can modify a superuser's staff groups.",
-    );
-  }
+  if (!group) throw new PermissionGuardError("not_found", "Staff group not found.");
+  assertTargetNotSuperuser(actor, targetRows[0]?.isSuperuser);
   await assertActorCanAssignGroupIds(env, actor, [groupId]);
-  if (existingRows.length > 0) {
-    return { added: false as const };
-  }
+  if (existingRows.length > 0) return { added: false as const };
 
   const now = new Date();
   try {
@@ -93,21 +93,18 @@ export async function addMemberToGroup(
         assignedBy: actor.id,
         assignedAt: now,
       }),
-      db.insert(adminAuditLog).values({
-        id: crypto.randomUUID(),
+      buildAuditLogInsert(db, {
         actorUserId: actor.id,
         action: "member.group.add",
         targetType: "member",
         targetId: targetUserId,
         summary: `Added member to group ${group.name}`,
-        detailsJson: JSON.stringify({ groupId, groupName: group.name }),
+        details: { groupId, groupName: group.name },
         createdAt: now,
       }),
     ]);
   } catch (error) {
-    if (isUniqueConstraintError(error)) {
-      return { added: false as const };
-    }
+    if (isUniqueConstraintError(error)) return { added: false as const };
     throw error;
   }
 
@@ -141,27 +138,17 @@ export async function removeMemberFromGroup(
   ]);
 
   const group = groupRows[0];
-  if (!group) {
-    throw new PermissionGuardError("not_found", "Staff group not found.");
-  }
-  if (!actor.isSuperuser && targetRows[0]?.isSuperuser) {
-    throw new PermissionGuardError(
-      "forbidden",
-      "Only a superuser can modify a superuser's staff groups.",
-    );
-  }
-  if (!actor.isSuperuser && (targetUserId !== actor.id || isLifetimeScopedActor(actor))) {
-    await assertActorCanAssignGroupIds(env, actor, [groupId], { mode: "remove" });
-  }
+  if (!group) throw new PermissionGuardError("not_found", "Staff group not found.");
+  assertTargetNotSuperuser(actor, targetRows[0]?.isSuperuser);
+  await assertActorCanRemoveMemberGroups(env, actor, targetUserId, [groupId]);
 
-  if (targetUserId === actor.id && !actor.isSuperuser && groupPermRows.length > 0) {
-    const stillHasManage = await actorKeepsGroupManageAfterChange(env, actor, groupId, true);
-    if (!stillHasManage) {
-      throw new PermissionGuardError(
-        "last_group_manager",
-        "Cannot remove yourself from the group granting your last system.group.manage permission.",
-      );
-    }
+  if (targetUserId === actor.id && groupPermRows.length > 0) {
+    await assertActorKeepsGroupManage(
+      env,
+      actor,
+      { excludeGroupId: groupId },
+      "Cannot remove yourself from the group granting your last system.group.manage permission.",
+    );
   }
 
   const now = new Date();
@@ -171,14 +158,13 @@ export async function removeMemberFromGroup(
       .where(
         and(eq(staffGroupMembers.userId, targetUserId), eq(staffGroupMembers.groupId, groupId)),
       ),
-    db.insert(adminAuditLog).values({
-      id: crypto.randomUUID(),
+    buildAuditLogInsert(db, {
       actorUserId: actor.id,
       action: "member.group.remove",
       targetType: "member",
       targetId: targetUserId,
       summary: `Removed member from group ${group.name}`,
-      detailsJson: JSON.stringify({ groupId, groupName: group.name }),
+      details: { groupId, groupName: group.name },
       createdAt: now,
     }),
   ]);
@@ -205,19 +191,12 @@ export async function setMemberGroups(
       .limit(1),
   ]);
 
-  if (!actor.isSuperuser && targetRows[0]?.isSuperuser) {
-    throw new PermissionGuardError(
-      "forbidden",
-      "Only a superuser can modify a superuser's staff groups.",
-    );
-  }
+  assertTargetNotSuperuser(actor, targetRows[0]?.isSuperuser);
 
   const currentSet = new Set(currentRows.map((row) => row.groupId));
   const nextSet = new Set(nextGroupIds);
-
   const toAdd = [...nextSet].filter((id) => !currentSet.has(id));
   const toRemove = [...currentSet].filter((id) => !nextSet.has(id));
-
   if (toAdd.length === 0 && toRemove.length === 0) {
     return { addedGroupIds: [] as string[], removedGroupIds: [] as string[] };
   }
@@ -225,54 +204,19 @@ export async function setMemberGroups(
   if (toAdd.length > 0) {
     await assertActorCanAssignGroupIds(env, actor, toAdd, { mode: "add" });
   }
-  if (
-    !actor.isSuperuser &&
-    toRemove.length > 0 &&
-    (targetUserId !== actor.id || isLifetimeScopedActor(actor))
-  ) {
-    await assertActorCanAssignGroupIds(env, actor, toRemove, { mode: "remove" });
-  }
+  await assertActorCanRemoveMemberGroups(env, actor, targetUserId, toRemove);
 
   if (
     targetUserId === actor.id &&
-    !actor.isSuperuser &&
     toRemove.length > 0 &&
     actorHoldsKey(actor, "system.group.manage")
   ) {
-    const remainingGroupIds = [...nextSet];
-    const directGrantQuery = db
-      .select({ key: memberPermissions.permissionKey })
-      .from(memberPermissions)
-      .where(
-        and(
-          eq(memberPermissions.userId, actor.id),
-          eq(memberPermissions.permissionKey, "system.group.manage"),
-        ),
-      )
-      .limit(1);
-    const remainingQueries = chunkArray(remainingGroupIds, 50).map((chunk) =>
-      db
-        .select({ groupId: staffGroupPermissions.groupId })
-        .from(staffGroupPermissions)
-        .where(
-          and(
-            inArray(staffGroupPermissions.groupId, chunk),
-            eq(staffGroupPermissions.permissionKey, "system.group.manage"),
-          ),
-        )
-        .limit(1),
+    await assertActorKeepsGroupManage(
+      env,
+      actor,
+      { remainingGroupIds: [...nextSet] },
+      "Cannot remove your own last system.group.manage permission.",
     );
-    const [directGrant, ...remainingResults] = await db.batch([
-      directGrantQuery,
-      ...remainingQueries,
-    ]);
-    const hasRemainingGroupManage = remainingResults.some((rows) => rows.length > 0);
-    if (directGrant.length === 0 && !hasRemainingGroupManage) {
-      throw new PermissionGuardError(
-        "last_group_manager",
-        "Cannot remove your own last system.group.manage permission.",
-      );
-    }
   }
 
   const now = new Date();
@@ -292,14 +236,13 @@ export async function setMemberGroups(
       );
     }
     statements.push(
-      db.insert(adminAuditLog).values({
-        id: crypto.randomUUID(),
+      buildAuditLogInsert(db, {
         actorUserId: actor.id,
         action: "member.group.remove",
         targetType: "member",
         targetId: targetUserId,
         summary: `Removed member from ${toRemove.length} group(s)`,
-        detailsJson: JSON.stringify({ groupIds: toRemove }),
+        details: { groupIds: toRemove },
         createdAt: now,
       }),
     );
@@ -322,14 +265,13 @@ export async function setMemberGroups(
       );
     }
     statements.push(
-      db.insert(adminAuditLog).values({
-        id: crypto.randomUUID(),
+      buildAuditLogInsert(db, {
         actorUserId: actor.id,
         action: "member.group.add",
         targetType: "member",
         targetId: targetUserId,
         summary: `Added member to ${toAdd.length} group(s)`,
-        detailsJson: JSON.stringify({ groupIds: toAdd }),
+        details: { groupIds: toAdd },
         createdAt: now,
       }),
     );

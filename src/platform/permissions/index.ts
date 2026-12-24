@@ -10,14 +10,12 @@ export {
   getVoteCounterSeedPermissionKeys,
   hasAnyActionPermission,
   isPermissionKey,
-  LEGACY_CODENAME_TO_PERMISSION,
   PERMISSION_BY_KEY,
   PERMISSION_CATALOGUE,
   type PermissionAction,
   type PermissionDefinition,
   type PermissionKey,
   type PermissionKind,
-  resolveLegacyCodename,
 } from "./catalogue";
 
 export const LIFETIME_MEMBERSHIP_TYPE_NAME = "Evig SF:are";

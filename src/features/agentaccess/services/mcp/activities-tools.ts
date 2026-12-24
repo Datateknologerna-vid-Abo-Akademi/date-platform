@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, like, or } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { ctfEvents, ctfFlags } from "@/features/ctf/schema";
 import { addCtfFlag, createCtfEvent, deleteCtfFlag, updateCtfEvent } from "@/features/ctf/service";
 import { functionaryAssignments, functionaryRoles } from "@/features/functionaries/schema";
@@ -11,130 +11,198 @@ import { luciaCandidates } from "@/features/lucia/schema";
 import { saveLuciaCandidate } from "@/features/lucia/service";
 import { isSafeOptionalHttpOrRelativeUrl } from "@/features/pages/validation";
 import { deriveOpaqueHandle, serializeCtfFlagForAgent } from "../../policy";
-import { paginateRows, recordAgentHandleMappings, resolveAgentHandleForToken } from "../shared";
-import { failResult, type McpToolHandler, okResult } from "./context";
+import { recordAgentHandleMappings, resolveAgentHandleForToken } from "../shared";
+import {
+  combineWhere,
+  countWhere,
+  createDeleteByIdHandler,
+  createTableGetHandler,
+  createTableListHandler,
+  failResult,
+  type McpToolHandler,
+  okResult,
+  optBoolArg,
+  optIntArg,
+  optStrArg,
+  rawStrArg,
+  strArg,
+  toIsoOrNull,
+} from "./context";
+
+const CTF_EVENT_SELECT = {
+  id: ctfEvents.id,
+  slug: ctfEvents.slug,
+  titleSv: ctfEvents.titleSv,
+  startDate: ctfEvents.startDate,
+  endDate: ctfEvents.endDate,
+  publishedAt: ctfEvents.publishedAt,
+};
+
+const CTF_FLAG_SELECT = {
+  id: ctfFlags.id,
+  ctfId: ctfFlags.ctfId,
+  slug: ctfFlags.slug,
+  title: ctfFlags.title,
+  solvedAt: ctfFlags.solvedAt,
+};
+
+const ROLE_SELECT = {
+  id: functionaryRoles.id,
+  titleSv: functionaryRoles.titleSv,
+  titleEn: functionaryRoles.titleEn,
+  titleFi: functionaryRoles.titleFi,
+  isBoard: functionaryRoles.isBoard,
+  isTutor: functionaryRoles.isTutor,
+  sortOrder: functionaryRoles.sortOrder,
+};
+
+const LUCIA_SELECT = {
+  id: luciaCandidates.id,
+  slug: luciaCandidates.slug,
+  title: luciaCandidates.title,
+  imgUrl: luciaCandidates.imgUrl,
+  pollUrl: luciaCandidates.pollUrl,
+  publishedAt: luciaCandidates.publishedAt,
+  createdAt: luciaCandidates.createdAt,
+};
+
+function serializeRole(row: {
+  id: string;
+  titleSv: string;
+  titleEn: string | null;
+  titleFi: string | null;
+  isBoard: boolean;
+  isTutor: boolean;
+  sortOrder: number;
+}) {
+  return {
+    id: row.id,
+    title_sv: row.titleSv,
+    title_en: row.titleEn,
+    title_fi: row.titleFi,
+    is_board: row.isBoard,
+    is_tutor: row.isTutor,
+    sort_order: row.sortOrder,
+  };
+}
+
+function serializeLucia(row: {
+  id: string;
+  slug: string;
+  title: string;
+  imgUrl: string;
+  pollUrl: string;
+  publishedAt: Date | null;
+  createdAt: Date;
+}) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    img_url: row.imgUrl,
+    poll_url: row.pollUrl,
+    published: row.publishedAt !== null,
+    published_at: toIsoOrNull(row.publishedAt),
+    created_at: row.createdAt.toISOString(),
+  };
+}
+
+function parseLuciaCandidateArgs(args: Record<string, unknown>) {
+  const slug = strArg(args, "slug");
+  const title = strArg(args, "title");
+  const imgUrl = strArg(args, "img_url");
+  const pollUrl = strArg(args, "poll_url");
+  if (
+    !slug ||
+    !title ||
+    !isSafeOptionalHttpOrRelativeUrl(imgUrl) ||
+    !isSafeOptionalHttpOrRelativeUrl(pollUrl)
+  ) {
+    return null;
+  }
+  return {
+    slug,
+    title,
+    content: rawStrArg(args, "content"),
+    imgUrl,
+    pollUrl,
+    published: args.published === true,
+  };
+}
 
 export const activitiesToolHandlers: Record<string, McpToolHandler> = {
-  ctf_event_list: async ({ db, limit, offset, searchPattern }) => {
-    const whereClause = searchPattern
-      ? or(like(ctfEvents.titleSv, searchPattern), like(ctfEvents.slug, searchPattern))
-      : undefined;
-    const rows = await db
-      .select({
-        id: ctfEvents.id,
-        slug: ctfEvents.slug,
-        titleSv: ctfEvents.titleSv,
-        startDate: ctfEvents.startDate,
-        endDate: ctfEvents.endDate,
-        publishedAt: ctfEvents.publishedAt,
-      })
-      .from(ctfEvents)
-      .where(whereClause)
-      .orderBy(desc(ctfEvents.startDate), asc(ctfEvents.id))
-      .limit(limit + 1)
-      .offset(offset);
-    const { pageRows, nextCursor } = paginateRows(rows, limit, offset);
-    return okResult({
-      count: pageRows.length,
-      items: pageRows.map((row) => ({
-        id: row.id,
-        slug: row.slug,
-        title: row.titleSv,
-        start_date: row.startDate.toISOString(),
-        end_date: row.endDate.toISOString(),
-        published: row.publishedAt !== null,
-      })),
-      nextCursor,
-    });
-  },
-
-  ctf_event_get: async ({ db, args }) => {
-    const idArg = typeof args.id === "string" ? args.id.trim() : "";
-    const slugArg = typeof args.slug === "string" ? args.slug.trim() : "";
-    if (!idArg && !slugArg) return failResult("Missing CTF event id or slug");
-    const rows = await db
-      .select({
-        id: ctfEvents.id,
-        slug: ctfEvents.slug,
-        titleSv: ctfEvents.titleSv,
-        titleEn: ctfEvents.titleEn,
-        titleFi: ctfEvents.titleFi,
-        contentSv: ctfEvents.contentSv,
-        contentEn: ctfEvents.contentEn,
-        contentFi: ctfEvents.contentFi,
-        startDate: ctfEvents.startDate,
-        endDate: ctfEvents.endDate,
-        publishedAt: ctfEvents.publishedAt,
-      })
-      .from(ctfEvents)
-      .where(idArg ? eq(ctfEvents.id, idArg) : eq(ctfEvents.slug, slugArg))
-      .limit(1);
-    const row = rows[0];
-    if (!row) return failResult("CTF event not found");
-    const flags = await db
-      .select({
-        id: ctfFlags.id,
-        ctfId: ctfFlags.ctfId,
-        slug: ctfFlags.slug,
-        title: ctfFlags.title,
-        solvedAt: ctfFlags.solvedAt,
-      })
-      .from(ctfFlags)
-      .where(eq(ctfFlags.ctfId, row.id))
-      .orderBy(asc(ctfFlags.slug), asc(ctfFlags.id));
-    return okResult({
+  ctf_event_list: createTableListHandler({
+    table: ctfEvents,
+    select: CTF_EVENT_SELECT,
+    searchCols: [ctfEvents.titleSv, ctfEvents.slug],
+    orderBy: [desc(ctfEvents.startDate), asc(ctfEvents.id)],
+    mapRow: (row) => ({
       id: row.id,
       slug: row.slug,
-      title_sv: row.titleSv,
-      title_en: row.titleEn,
-      title_fi: row.titleFi,
-      content_sv: row.contentSv,
-      content_en: row.contentEn,
-      content_fi: row.contentFi,
+      title: row.titleSv,
       start_date: row.startDate.toISOString(),
       end_date: row.endDate.toISOString(),
       published: row.publishedAt !== null,
-      published_at: row.publishedAt ? row.publishedAt.toISOString() : null,
-      flags: flags.map(serializeCtfFlagForAgent),
-    });
-  },
+    }),
+  }),
 
-  ctf_flag_list: async ({ db, args, limit, offset, searchPattern }) => {
-    const ctfIdFilter = typeof args.ctf_id === "string" ? args.ctf_id.trim() : "";
-    const conditions = [];
-    if (ctfIdFilter) conditions.push(eq(ctfFlags.ctfId, ctfIdFilter));
-    if (searchPattern) {
-      conditions.push(or(like(ctfFlags.title, searchPattern), like(ctfFlags.slug, searchPattern)));
-    }
-    const rows = await db
-      .select({
-        id: ctfFlags.id,
-        ctfId: ctfFlags.ctfId,
-        slug: ctfFlags.slug,
-        title: ctfFlags.title,
-        solvedAt: ctfFlags.solvedAt,
-      })
-      .from(ctfFlags)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(asc(ctfFlags.slug), asc(ctfFlags.id))
-      .limit(limit + 1)
-      .offset(offset);
-    const { pageRows, nextCursor } = paginateRows(rows, limit, offset);
-    return okResult({
-      count: pageRows.length,
-      items: pageRows.map(serializeCtfFlagForAgent),
-      nextCursor,
-    });
-  },
+  ctf_event_get: createTableGetHandler({
+    table: ctfEvents,
+    select: {
+      ...CTF_EVENT_SELECT,
+      titleEn: ctfEvents.titleEn,
+      titleFi: ctfEvents.titleFi,
+      contentSv: ctfEvents.contentSv,
+      contentEn: ctfEvents.contentEn,
+      contentFi: ctfEvents.contentFi,
+    },
+    idCol: ctfEvents.id,
+    secondary: { col: ctfEvents.slug },
+    missingMessage: "Missing CTF event id or slug",
+    notFoundMessage: "CTF event not found",
+    serialize: async (row, { db }) => {
+      const flags = await db
+        .select(CTF_FLAG_SELECT)
+        .from(ctfFlags)
+        .where(eq(ctfFlags.ctfId, row.id))
+        .orderBy(asc(ctfFlags.slug), asc(ctfFlags.id));
+      return {
+        id: row.id,
+        slug: row.slug,
+        title_sv: row.titleSv,
+        title_en: row.titleEn,
+        title_fi: row.titleFi,
+        content_sv: row.contentSv,
+        content_en: row.contentEn,
+        content_fi: row.contentFi,
+        start_date: row.startDate.toISOString(),
+        end_date: row.endDate.toISOString(),
+        published: row.publishedAt !== null,
+        published_at: toIsoOrNull(row.publishedAt),
+        flags: flags.map(serializeCtfFlagForAgent),
+      };
+    },
+  }),
+
+  ctf_flag_list: createTableListHandler({
+    table: ctfFlags,
+    select: CTF_FLAG_SELECT,
+    extraWhere: ({ args }) => {
+      const id = strArg(args, "ctf_id");
+      return id ? eq(ctfFlags.ctfId, id) : undefined;
+    },
+    searchCols: [ctfFlags.title, ctfFlags.slug],
+    orderBy: [asc(ctfFlags.slug), asc(ctfFlags.id)],
+    mapRow: serializeCtfFlagForAgent,
+  }),
 
   ctf_event_create: async ({ env, args }) => {
-    const slug = typeof args.slug === "string" ? args.slug.trim() : "";
-    const titleSv = typeof args.title_sv === "string" ? args.title_sv.trim() : "";
-    const contentSv = typeof args.content_sv === "string" ? args.content_sv : "";
-    const startDate =
-      typeof args.start_date === "string" ? new Date(args.start_date) : new Date(Number.NaN);
-    const endDate =
-      typeof args.end_date === "string" ? new Date(args.end_date) : new Date(Number.NaN);
+    const slug = strArg(args, "slug");
+    const titleSv = strArg(args, "title_sv");
+    const startRaw = optStrArg(args, "start_date");
+    const endRaw = optStrArg(args, "end_date");
+    const startDate = startRaw ? new Date(startRaw) : new Date(Number.NaN);
+    const endDate = endRaw ? new Date(endRaw) : new Date(Number.NaN);
     if (
       !slug ||
       !titleSv ||
@@ -147,7 +215,7 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
     const created = await createCtfEvent(env, {
       slug,
       titleSv,
-      contentSv,
+      contentSv: rawStrArg(args, "content_sv"),
       startDate,
       endDate,
       publishImmediately: args.publish === true,
@@ -156,40 +224,36 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
   },
 
   ctf_event_update: async ({ env, args }) => {
-    const eventId = typeof args.id === "string" ? args.id.trim() : "";
+    const eventId = strArg(args, "id");
     if (!eventId) return failResult("Missing CTF event id");
     const patch: Parameters<typeof updateCtfEvent>[2] = {};
-    if (typeof args.title_sv === "string" && args.title_sv.trim()) {
-      patch.titleSv = args.title_sv.trim();
+    const titleSv = strArg(args, "title_sv");
+    if (titleSv) patch.titleSv = titleSv;
+    const contentSv = optStrArg(args, "content_sv");
+    if (contentSv !== undefined) patch.contentSv = contentSv;
+    for (const [argKey, patchKey] of [
+      ["start_date", "startDate"],
+      ["end_date", "endDate"],
+    ] as const) {
+      const raw = optStrArg(args, argKey);
+      if (raw !== undefined) {
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) return failResult(`Invalid ${argKey}`);
+        patch[patchKey] = d;
+      }
     }
-    if (typeof args.content_sv === "string") {
-      patch.contentSv = args.content_sv;
-    }
-    if (typeof args.start_date === "string") {
-      const d = new Date(args.start_date);
-      if (Number.isNaN(d.getTime())) return failResult("Invalid start_date");
-      patch.startDate = d;
-    }
-    if (typeof args.end_date === "string") {
-      const d = new Date(args.end_date);
-      if (Number.isNaN(d.getTime())) return failResult("Invalid end_date");
-      patch.endDate = d;
-    }
-    if (typeof args.published === "boolean") {
-      patch.published = args.published;
-    }
+    const published = optBoolArg(args, "published");
+    if (published !== undefined) patch.published = published;
     const ok = await updateCtfEvent(env, eventId, patch);
     if (!ok) return failResult("CTF event not found or invalid date range");
     return okResult({ updated: true, id: eventId });
   },
 
   ctf_flag_create: async ({ env, args }) => {
-    const ctfId = typeof args.ctf_id === "string" ? args.ctf_id.trim() : "";
-    const slug = typeof args.slug === "string" ? args.slug.trim() : "";
-    const title = typeof args.title === "string" ? args.title.trim() : "";
-    const flagValue = typeof args.flag_value === "string" ? args.flag_value.trim() : "";
-    const clues = typeof args.clues === "string" ? args.clues : "";
-    const solution = typeof args.solution === "string" ? args.solution : "";
+    const ctfId = strArg(args, "ctf_id");
+    const slug = strArg(args, "slug");
+    const title = strArg(args, "title");
+    const flagValue = strArg(args, "flag_value");
     if (!ctfId || !slug || !title || !flagValue) {
       return failResult("Missing required CTF flag arguments");
     }
@@ -198,205 +262,141 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
       slug,
       title,
       flagValue,
-      clues,
-      solution,
+      clues: rawStrArg(args, "clues"),
+      solution: rawStrArg(args, "solution"),
     });
     if (!created.ok) {
-      const msg =
+      return failResult(
         created.code === "duplicate_flag_slug"
           ? "Duplicate CTF flag slug"
           : created.code === "ctf_not_found"
             ? "CTF event not found"
-            : "Could not create CTF flag";
-      return failResult(msg);
+            : "Could not create CTF flag",
+      );
     }
     return okResult({ created: true, ctf_id: ctfId, slug });
   },
 
-  ctf_flag_delete: async ({ env, args }) => {
-    const flagId = typeof args.id === "string" ? args.id.trim() : "";
-    if (!flagId) return failResult("Missing CTF flag id");
-    const deleted = await deleteCtfFlag(env, flagId);
-    if (!deleted) return failResult("CTF flag not found");
-    return okResult({ deleted: true, id: flagId });
-  },
+  ctf_flag_delete: createDeleteByIdHandler(
+    deleteCtfFlag,
+    "Missing CTF flag id",
+    "CTF flag not found",
+  ),
 
-  functionaries_role_list: async ({ db, limit, offset, searchPattern }) => {
-    const whereClause = searchPattern
-      ? or(
-          like(functionaryRoles.titleSv, searchPattern),
-          like(functionaryRoles.titleEn, searchPattern),
-          like(functionaryRoles.titleFi, searchPattern),
-        )
-      : undefined;
-    const rows = await db
-      .select({
-        id: functionaryRoles.id,
-        titleSv: functionaryRoles.titleSv,
-        titleEn: functionaryRoles.titleEn,
-        titleFi: functionaryRoles.titleFi,
-        isBoard: functionaryRoles.isBoard,
-        isTutor: functionaryRoles.isTutor,
-        sortOrder: functionaryRoles.sortOrder,
-      })
-      .from(functionaryRoles)
-      .where(whereClause)
-      .orderBy(
-        asc(functionaryRoles.sortOrder),
-        asc(functionaryRoles.titleSv),
-        asc(functionaryRoles.id),
-      )
-      .limit(limit + 1)
-      .offset(offset);
-    const { pageRows, nextCursor } = paginateRows(rows, limit, offset);
-    return okResult({
-      count: pageRows.length,
-      items: pageRows.map((row) => ({
-        id: row.id,
-        title_sv: row.titleSv,
-        title_en: row.titleEn,
-        title_fi: row.titleFi,
-        is_board: row.isBoard,
-        is_tutor: row.isTutor,
-        sort_order: row.sortOrder,
-      })),
-      nextCursor,
-    });
-  },
+  functionaries_role_list: createTableListHandler({
+    table: functionaryRoles,
+    select: ROLE_SELECT,
+    searchCols: [functionaryRoles.titleSv, functionaryRoles.titleEn, functionaryRoles.titleFi],
+    orderBy: [
+      asc(functionaryRoles.sortOrder),
+      asc(functionaryRoles.titleSv),
+      asc(functionaryRoles.id),
+    ],
+    mapRow: serializeRole,
+  }),
 
-  functionaries_role_get: async ({ db, args }) => {
-    const roleId = typeof args.id === "string" ? args.id.trim() : "";
-    if (!roleId) return failResult("Missing functionary role id");
-    const rows = await db
-      .select({
-        id: functionaryRoles.id,
-        titleSv: functionaryRoles.titleSv,
-        titleEn: functionaryRoles.titleEn,
-        titleFi: functionaryRoles.titleFi,
-        isBoard: functionaryRoles.isBoard,
-        isTutor: functionaryRoles.isTutor,
-        sortOrder: functionaryRoles.sortOrder,
-      })
-      .from(functionaryRoles)
-      .where(eq(functionaryRoles.id, roleId))
-      .limit(1);
-    const row = rows[0];
-    if (!row) return failResult("Functionary role not found");
-    const [assignCountRow] = await db
-      .select({ total: count() })
-      .from(functionaryAssignments)
-      .where(eq(functionaryAssignments.roleId, row.id));
-    return okResult({
+  functionaries_role_get: createTableGetHandler({
+    table: functionaryRoles,
+    select: ROLE_SELECT,
+    idCol: functionaryRoles.id,
+    missingMessage: "Missing functionary role id",
+    notFoundMessage: "Functionary role not found",
+    serialize: async (row, { db }) => ({
+      ...serializeRole(row),
+      assignment_count: await countWhere(
+        db,
+        functionaryAssignments,
+        functionaryAssignments.roleId,
+        row.id,
+      ),
+    }),
+  }),
+
+  functionaries_assignment_list: createTableListHandler({
+    table: functionaryAssignments,
+    select: {
+      id: functionaryAssignments.id,
+      roleId: functionaryAssignments.roleId,
+      userId: functionaryAssignments.userId,
+      displayName: functionaryAssignments.displayName,
+      year: functionaryAssignments.year,
+      createdAt: functionaryAssignments.createdAt,
+    },
+    extraWhere: ({ args }) => {
+      const year = optIntArg(args, "year");
+      const roleId = strArg(args, "role_id");
+      return combineWhere(
+        year !== undefined ? eq(functionaryAssignments.year, year) : undefined,
+        roleId ? eq(functionaryAssignments.roleId, roleId) : undefined,
+      );
+    },
+    searchCols: [functionaryAssignments.displayName],
+    orderBy: [
+      desc(functionaryAssignments.year),
+      asc(functionaryAssignments.displayName),
+      asc(functionaryAssignments.id),
+    ],
+    mapRow: async (row, { resolved }) => ({
       id: row.id,
-      title_sv: row.titleSv,
-      title_en: row.titleEn,
-      title_fi: row.titleFi,
-      is_board: row.isBoard,
-      is_tutor: row.isTutor,
-      sort_order: row.sortOrder,
-      assignment_count: Number(assignCountRow?.total ?? 0),
-    });
-  },
-
-  functionaries_assignment_list: async ({
-    env,
-    db,
-    resolved,
-    args,
-    limit,
-    offset,
-    searchPattern,
-  }) => {
-    const yearFilter =
-      typeof args.year === "number" && Number.isInteger(args.year) ? args.year : null;
-    const roleIdFilter = typeof args.role_id === "string" ? args.role_id.trim() : "";
-    const conditions = [];
-    if (yearFilter !== null) conditions.push(eq(functionaryAssignments.year, yearFilter));
-    if (roleIdFilter) conditions.push(eq(functionaryAssignments.roleId, roleIdFilter));
-    if (searchPattern) {
-      conditions.push(like(functionaryAssignments.displayName, searchPattern));
-    }
-    const rows = await db
-      .select({
-        id: functionaryAssignments.id,
-        roleId: functionaryAssignments.roleId,
-        userId: functionaryAssignments.userId,
-        displayName: functionaryAssignments.displayName,
-        year: functionaryAssignments.year,
-        createdAt: functionaryAssignments.createdAt,
-      })
-      .from(functionaryAssignments)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(
-        desc(functionaryAssignments.year),
-        asc(functionaryAssignments.displayName),
-        asc(functionaryAssignments.id),
-      )
-      .limit(limit + 1)
-      .offset(offset);
-    const { pageRows, nextCursor } = paginateRows(rows, limit, offset);
-    const items = await Promise.all(
-      pageRows.map(async (row) => ({
-        id: row.id,
-        role_id: row.roleId,
-        // Use a functionaries-scoped namespace so plaintext display_name cannot be joined
-        // against pseudonymous `members.member` handles in expenses, booking, or members tools.
-        member_handle: row.userId
-          ? await deriveOpaqueHandle(resolved.handleKey, "functionaries.member", row.userId)
-          : null,
-        display_name: row.displayName,
-        year: row.year,
-        created_at: row.createdAt.toISOString(),
-      })),
-    );
-    await recordAgentHandleMappings(
-      env,
-      resolved,
-      pageRows.flatMap((row, index) => {
-        const handle = items[index]?.member_handle;
-        return handle && row.userId
-          ? [
-              {
-                handle,
-                appLabel: "functionaries",
-                modelName: "member",
-                targetId: row.userId,
-              },
-            ]
-          : [];
-      }),
-    );
-    return okResult({ count: items.length, items, nextCursor });
-  },
+      role_id: row.roleId,
+      // Functionaries-scoped namespace prevents joining plaintext display_name against
+      // pseudonymous `members.member` handles in expenses, booking, or members tools.
+      member_handle: row.userId
+        ? await deriveOpaqueHandle(resolved.handleKey, "functionaries.member", row.userId)
+        : null,
+      display_name: row.displayName,
+      year: row.year,
+      created_at: row.createdAt.toISOString(),
+    }),
+    afterMap: async (pageRows, items, { env, resolved }) => {
+      await recordAgentHandleMappings(
+        env,
+        resolved,
+        pageRows.flatMap((row, index) => {
+          const handle = items[index]?.member_handle;
+          return handle && row.userId
+            ? [{ handle, appLabel: "functionaries", modelName: "member", targetId: row.userId }]
+            : [];
+        }),
+      );
+    },
+  }),
 
   functionaries_role_create: async ({ env, args }) => {
-    const titleSv = typeof args.title_sv === "string" ? args.title_sv.trim() : "";
+    const titleSv = strArg(args, "title_sv");
     if (!titleSv) return failResult("Missing functionary role title_sv");
     const created = await createFunctionaryRoleAdmin(env, {
       titleSv,
-      titleEn: typeof args.title_en === "string" ? args.title_en : undefined,
-      titleFi: typeof args.title_fi === "string" ? args.title_fi : undefined,
+      titleEn: optStrArg(args, "title_en"),
+      titleFi: optStrArg(args, "title_fi"),
       isBoard: args.is_board === true,
       isTutor: args.is_tutor === true,
-      sortOrder:
-        typeof args.sort_order === "number" && Number.isInteger(args.sort_order)
-          ? args.sort_order
-          : 0,
+      sortOrder: optIntArg(args, "sort_order") ?? 0,
     });
     return okResult({ created: true, id: created.id });
   },
 
   functionaries_role_update: async ({ env, args }) => {
-    const roleId = typeof args.id === "string" ? args.id.trim() : "";
+    const roleId = strArg(args, "id");
     if (!roleId) return failResult("Missing functionary role id");
     const updated = await updateFunctionaryRoleAdmin(env, roleId, {
-      ...(typeof args.title_sv === "string" ? { titleSv: args.title_sv } : {}),
-      ...(typeof args.title_en === "string" ? { titleEn: args.title_en } : {}),
-      ...(typeof args.title_fi === "string" ? { titleFi: args.title_fi } : {}),
-      ...(typeof args.is_board === "boolean" ? { isBoard: args.is_board } : {}),
-      ...(typeof args.is_tutor === "boolean" ? { isTutor: args.is_tutor } : {}),
-      ...(typeof args.sort_order === "number" && Number.isInteger(args.sort_order)
-        ? { sortOrder: args.sort_order }
+      ...(optStrArg(args, "title_sv") !== undefined
+        ? { titleSv: optStrArg(args, "title_sv") }
+        : {}),
+      ...(optStrArg(args, "title_en") !== undefined
+        ? { titleEn: optStrArg(args, "title_en") }
+        : {}),
+      ...(optStrArg(args, "title_fi") !== undefined
+        ? { titleFi: optStrArg(args, "title_fi") }
+        : {}),
+      ...(optBoolArg(args, "is_board") !== undefined
+        ? { isBoard: optBoolArg(args, "is_board") }
+        : {}),
+      ...(optBoolArg(args, "is_tutor") !== undefined
+        ? { isTutor: optBoolArg(args, "is_tutor") }
+        : {}),
+      ...(optIntArg(args, "sort_order") !== undefined
+        ? { sortOrder: optIntArg(args, "sort_order") }
         : {}),
     });
     if (!updated.ok) return failResult("Functionary role not found");
@@ -404,18 +404,19 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
   },
 
   functionaries_assignment_create: async ({ env, db, resolved, args }) => {
-    const roleId = typeof args.role_id === "string" ? args.role_id.trim() : "";
-    const displayName = typeof args.display_name === "string" ? args.display_name.trim() : "";
-    const year = typeof args.year === "number" && Number.isInteger(args.year) ? args.year : null;
-    if (!roleId || !displayName || year === null || year < 1900 || year > 2200) {
+    const roleId = strArg(args, "role_id");
+    const displayName = strArg(args, "display_name");
+    const year = optIntArg(args, "year");
+    if (!roleId || !displayName || year === undefined || year < 1900 || year > 2200) {
       return failResult("Invalid functionary assignment arguments");
     }
     let userId: string | null = null;
-    if (typeof args.member_handle === "string" && args.member_handle.trim()) {
+    const memberHandle = strArg(args, "member_handle");
+    if (memberHandle) {
       const resolvedMember = await resolveAgentHandleForToken(
         db,
         resolved.tokenId,
-        args.member_handle.trim(),
+        memberHandle,
         "members",
         "member",
       );
@@ -438,97 +439,28 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
     return okResult({ created: true, id: created.id });
   },
 
-  lucia_candidate_list: async ({ db, limit, offset, searchPattern }) => {
-    const whereClause = searchPattern
-      ? or(like(luciaCandidates.title, searchPattern), like(luciaCandidates.slug, searchPattern))
-      : undefined;
-    const rows = await db
-      .select({
-        id: luciaCandidates.id,
-        slug: luciaCandidates.slug,
-        title: luciaCandidates.title,
-        imgUrl: luciaCandidates.imgUrl,
-        pollUrl: luciaCandidates.pollUrl,
-        publishedAt: luciaCandidates.publishedAt,
-        createdAt: luciaCandidates.createdAt,
-      })
-      .from(luciaCandidates)
-      .where(whereClause)
-      .orderBy(desc(luciaCandidates.createdAt), asc(luciaCandidates.id))
-      .limit(limit + 1)
-      .offset(offset);
-    const { pageRows, nextCursor } = paginateRows(rows, limit, offset);
-    return okResult({
-      count: pageRows.length,
-      items: pageRows.map((row) => ({
-        id: row.id,
-        slug: row.slug,
-        title: row.title,
-        img_url: row.imgUrl,
-        poll_url: row.pollUrl,
-        published: row.publishedAt !== null,
-        published_at: row.publishedAt ? row.publishedAt.toISOString() : null,
-        created_at: row.createdAt.toISOString(),
-      })),
-      nextCursor,
-    });
-  },
+  lucia_candidate_list: createTableListHandler({
+    table: luciaCandidates,
+    select: LUCIA_SELECT,
+    searchCols: [luciaCandidates.title, luciaCandidates.slug],
+    orderBy: [desc(luciaCandidates.createdAt), asc(luciaCandidates.id)],
+    mapRow: serializeLucia,
+  }),
 
-  lucia_candidate_get: async ({ db, args }) => {
-    const idArg = typeof args.id === "string" ? args.id.trim() : "";
-    const slugArg = typeof args.slug === "string" ? args.slug.trim() : "";
-    if (!idArg && !slugArg) return failResult("Missing Lucia candidate id or slug");
-    const rows = await db
-      .select({
-        id: luciaCandidates.id,
-        slug: luciaCandidates.slug,
-        title: luciaCandidates.title,
-        content: luciaCandidates.content,
-        imgUrl: luciaCandidates.imgUrl,
-        pollUrl: luciaCandidates.pollUrl,
-        publishedAt: luciaCandidates.publishedAt,
-        createdAt: luciaCandidates.createdAt,
-      })
-      .from(luciaCandidates)
-      .where(idArg ? eq(luciaCandidates.id, idArg) : eq(luciaCandidates.slug, slugArg))
-      .limit(1);
-    const row = rows[0];
-    if (!row) return failResult("Lucia candidate not found");
-    return okResult({
-      id: row.id,
-      slug: row.slug,
-      title: row.title,
-      content: row.content,
-      img_url: row.imgUrl,
-      poll_url: row.pollUrl,
-      published: row.publishedAt !== null,
-      published_at: row.publishedAt ? row.publishedAt.toISOString() : null,
-      created_at: row.createdAt.toISOString(),
-    });
-  },
+  lucia_candidate_get: createTableGetHandler({
+    table: luciaCandidates,
+    select: { ...LUCIA_SELECT, content: luciaCandidates.content },
+    idCol: luciaCandidates.id,
+    secondary: { col: luciaCandidates.slug },
+    missingMessage: "Missing Lucia candidate id or slug",
+    notFoundMessage: "Lucia candidate not found",
+    serialize: (row) => ({ ...serializeLucia(row), content: row.content }),
+  }),
 
   lucia_candidate_create: async ({ env, args }) => {
-    const slug = typeof args.slug === "string" ? args.slug.trim() : "";
-    const title = typeof args.title === "string" ? args.title.trim() : "";
-    const content = typeof args.content === "string" ? args.content : "";
-    const imgUrl = typeof args.img_url === "string" ? args.img_url.trim() : "";
-    const pollUrl = typeof args.poll_url === "string" ? args.poll_url.trim() : "";
-    if (
-      !slug ||
-      !title ||
-      !isSafeOptionalHttpOrRelativeUrl(imgUrl) ||
-      !isSafeOptionalHttpOrRelativeUrl(pollUrl)
-    ) {
-      return failResult("Invalid Lucia candidate arguments");
-    }
-    const saved = await saveLuciaCandidate(env, {
-      slug,
-      title,
-      content,
-      imgUrl,
-      pollUrl,
-      published: args.published === true,
-    });
+    const parsed = parseLuciaCandidateArgs(args);
+    if (!parsed) return failResult("Invalid Lucia candidate arguments");
+    const saved = await saveLuciaCandidate(env, parsed);
     if (!saved.ok) {
       return failResult(
         saved.code === "reserved_slug"
@@ -538,34 +470,14 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
             : "Could not create Lucia candidate",
       );
     }
-    return okResult({ created: true, id: saved.id, slug });
+    return okResult({ created: true, id: saved.id, slug: parsed.slug });
   },
 
   lucia_candidate_update: async ({ env, args }) => {
-    const candidateId = typeof args.id === "string" ? args.id.trim() : "";
-    const slug = typeof args.slug === "string" ? args.slug.trim() : "";
-    const title = typeof args.title === "string" ? args.title.trim() : "";
-    const content = typeof args.content === "string" ? args.content : "";
-    const imgUrl = typeof args.img_url === "string" ? args.img_url.trim() : "";
-    const pollUrl = typeof args.poll_url === "string" ? args.poll_url.trim() : "";
-    if (
-      !candidateId ||
-      !slug ||
-      !title ||
-      !isSafeOptionalHttpOrRelativeUrl(imgUrl) ||
-      !isSafeOptionalHttpOrRelativeUrl(pollUrl)
-    ) {
-      return failResult("Invalid Lucia candidate arguments");
-    }
-    const saved = await saveLuciaCandidate(env, {
-      id: candidateId,
-      slug,
-      title,
-      content,
-      imgUrl,
-      pollUrl,
-      published: args.published === true,
-    });
+    const id = strArg(args, "id");
+    const parsed = parseLuciaCandidateArgs(args);
+    if (!id || !parsed) return failResult("Invalid Lucia candidate arguments");
+    const saved = await saveLuciaCandidate(env, { id, ...parsed });
     if (!saved.ok) {
       return failResult(
         saved.code === "not_found"
@@ -575,6 +487,6 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
             : "Duplicate Lucia candidate slug",
       );
     }
-    return okResult({ updated: true, id: saved.id, slug });
+    return okResult({ updated: true, id: saved.id, slug: parsed.slug });
   },
 };

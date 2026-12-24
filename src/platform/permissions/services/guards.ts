@@ -5,29 +5,26 @@ import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { isPermissionKey, type PermissionKey } from "../catalogue";
 import { type AuthActor, isLifetimeScopedActor } from "../index";
-import { memberPermissions, staffGroupMembers, staffGroupPermissions } from "../schema";
+import {
+  adminAuditLog,
+  memberPermissions,
+  staffGroupMembers,
+  staffGroupPermissions,
+} from "../schema";
+
+export type PermissionGuardCode =
+  | "forbidden"
+  | "not_found"
+  | "system_group"
+  | "duplicate_name"
+  | "last_superuser"
+  | "last_group_manager"
+  | "invalid_permission";
 
 export class PermissionGuardError extends Error {
-  readonly code:
-    | "forbidden"
-    | "not_found"
-    | "system_group"
-    | "duplicate_name"
-    | "last_superuser"
-    | "last_group_manager"
-    | "invalid_permission";
+  readonly code: PermissionGuardCode;
 
-  constructor(
-    code:
-      | "forbidden"
-      | "not_found"
-      | "system_group"
-      | "duplicate_name"
-      | "last_superuser"
-      | "last_group_manager"
-      | "invalid_permission",
-    message: string,
-  ) {
+  constructor(code: PermissionGuardCode, message: string) {
     super(message);
     this.name = "PermissionGuardError";
     this.code = code;
@@ -40,6 +37,30 @@ export function chunkArray<T>(items: readonly T[], size: number): T[][] {
     chunks.push(items.slice(i, i + size));
   }
   return chunks;
+}
+
+export function buildAuditLogInsert(
+  db: ReturnType<typeof createDb>,
+  entry: {
+    actorUserId: string;
+    action: string;
+    targetType: "member" | "staff_group";
+    targetId: string;
+    summary: string;
+    details: Record<string, unknown>;
+    createdAt: Date;
+  },
+) {
+  return db.insert(adminAuditLog).values({
+    id: crypto.randomUUID(),
+    actorUserId: entry.actorUserId,
+    action: entry.action,
+    targetType: entry.targetType,
+    targetId: entry.targetId,
+    summary: entry.summary,
+    detailsJson: JSON.stringify(entry.details),
+    createdAt: entry.createdAt,
+  });
 }
 
 export function normalizePermissionKeys(keys: readonly string[]): PermissionKey[] {
@@ -59,13 +80,21 @@ export function actorHoldsKey(actor: AuthActor, key: PermissionKey): boolean {
   return actor.permissions?.has(key) ?? false;
 }
 
+export function assertTargetNotSuperuser(
+  actor: AuthActor,
+  targetIsSuperuser: boolean | undefined,
+  message = "Only a superuser can modify a superuser's staff groups.",
+): void {
+  if (!actor.isSuperuser && targetIsSuperuser) {
+    throw new PermissionGuardError("forbidden", message);
+  }
+}
+
 export function assertActorCanGrantKeys(
   actor: AuthActor,
   addedKeys: readonly PermissionKey[],
 ): void {
-  if (actor.isSuperuser) {
-    return;
-  }
+  if (actor.isSuperuser) return;
   for (const key of addedKeys) {
     if (key === "system.group.manage") {
       throw new PermissionGuardError(
@@ -88,9 +117,7 @@ export async function assertActorCanAssignGroupIds(
   groupIds: readonly string[],
   options?: { mode?: "add" | "remove" },
 ): Promise<void> {
-  if (actor.isSuperuser || groupIds.length === 0) {
-    return;
-  }
+  if (actor.isSuperuser || groupIds.length === 0) return;
   const db = createDb(env.DB);
   const chunkQueries = chunkArray(groupIds, 50).map((chunk) =>
     db
@@ -99,18 +126,13 @@ export async function assertActorCanAssignGroupIds(
       .where(inArray(staffGroupPermissions.groupId, chunk)),
   );
   const [firstQuery, ...restQueries] = chunkQueries;
-  if (!firstQuery) {
-    return;
-  }
-  const chunkResults = await db.batch([firstQuery, ...restQueries]);
-  const permKeys: PermissionKey[] = [];
-  for (const rows of chunkResults) {
-    for (const row of rows) {
-      if (isPermissionKey(row.permissionKey)) {
-        permKeys.push(row.permissionKey);
-      }
-    }
-  }
+  if (!firstQuery) return;
+
+  const permKeys = (await db.batch([firstQuery, ...restQueries]))
+    .flat()
+    .map((row) => row.permissionKey)
+    .filter((key): key is PermissionKey => isPermissionKey(key));
+
   if (
     options?.mode === "remove" &&
     isLifetimeScopedActor(actor) &&
@@ -126,22 +148,16 @@ export async function assertActorCanAssignGroupIds(
 
 /**
  * Ensures a non-superuser actor dominates the effective permissions of every
- * targeted member before performing sensitive account mutations (password reset,
- * email/status changes, 2FA disable, GDPR erasure). Prevents lower-privileged
- * member administrators from taking over or disrupting higher-privileged staff.
+ * targeted member before performing sensitive account mutations.
  */
 export async function assertActorDominatesTargetMembers(
   env: PlatformEnv,
   actor: AuthActor,
   targetUserIds: readonly string[],
 ): Promise<void> {
-  if (actor.isSuperuser) {
-    return;
-  }
+  if (actor.isSuperuser) return;
   const uniqueIds = Array.from(new Set(targetUserIds.filter((id) => id && id !== actor.id)));
-  if (uniqueIds.length === 0) {
-    return;
-  }
+  if (uniqueIds.length === 0) return;
 
   const db = createDb(env.DB);
   const actorIsLifetimeScoped = isLifetimeScopedActor(actor);
@@ -173,22 +189,15 @@ export async function assertActorDominatesTargetMembers(
     ]);
 
     for (const target of targetUsers) {
-      if (target.isSuperuser) {
-        throw new PermissionGuardError(
-          "forbidden",
-          "Only a superuser can modify a superuser account.",
-        );
-      }
+      assertTargetNotSuperuser(
+        actor,
+        target.isSuperuser,
+        "Only a superuser can modify a superuser account.",
+      );
     }
 
     const permsByUser = new Map<string, Set<PermissionKey>>();
-    for (const row of groupPermRows) {
-      if (!isPermissionKey(row.permissionKey)) continue;
-      const set = permsByUser.get(row.userId) ?? new Set<PermissionKey>();
-      set.add(row.permissionKey);
-      permsByUser.set(row.userId, set);
-    }
-    for (const row of directPermRows) {
+    for (const row of [...groupPermRows, ...directPermRows]) {
       if (!isPermissionKey(row.permissionKey)) continue;
       const set = permsByUser.get(row.userId) ?? new Set<PermissionKey>();
       set.add(row.permissionKey);
@@ -197,9 +206,7 @@ export async function assertActorDominatesTargetMembers(
 
     for (const target of targetUsers) {
       const targetPerms = permsByUser.get(target.id);
-      if (!targetPerms || targetPerms.size === 0) {
-        continue;
-      }
+      if (!targetPerms || targetPerms.size === 0) continue;
       if (targetPerms.has("system.group.manage")) {
         throw new PermissionGuardError(
           "forbidden",
@@ -238,48 +245,65 @@ export async function assertActorDominatesTargetMember(
   await assertActorDominatesTargetMembers(env, actor, [targetUserId]);
 }
 
-export async function actorKeepsGroupManageAfterChange(
+/**
+ * Guards against a non-superuser removing their own last `system.group.manage` grant
+ * (via group edit, group deletion, or removing themselves from a group).
+ */
+export async function assertActorKeepsGroupManage(
   env: PlatformEnv,
   actor: AuthActor,
-  removedGroupId: string,
-  userRemovedFromGroup: boolean,
-): Promise<boolean> {
-  if (actor.isSuperuser) {
-    return true;
-  }
+  scope: { excludeGroupId: string } | { remainingGroupIds: readonly string[] },
+  message: string,
+): Promise<void> {
+  if (actor.isSuperuser) return;
   const db = createDb(env.DB);
-  const [directGrant, otherGroupGrants] = await db.batch([
-    db
-      .select({ key: memberPermissions.permissionKey })
-      .from(memberPermissions)
-      .where(
-        and(
-          eq(memberPermissions.userId, actor.id),
-          eq(memberPermissions.permissionKey, "system.group.manage"),
-        ),
-      )
-      .limit(1),
-    db
-      .select({ groupId: staffGroupMembers.groupId })
-      .from(staffGroupMembers)
-      .innerJoin(
-        staffGroupPermissions,
-        eq(staffGroupPermissions.groupId, staffGroupMembers.groupId),
-      )
-      .where(
-        and(
-          eq(staffGroupMembers.userId, actor.id),
-          eq(staffGroupPermissions.permissionKey, "system.group.manage"),
-          ne(staffGroupMembers.groupId, removedGroupId),
-        ),
-      )
-      .limit(1),
-  ]);
+  const directGrantQuery = db
+    .select({ key: memberPermissions.permissionKey })
+    .from(memberPermissions)
+    .where(
+      and(
+        eq(memberPermissions.userId, actor.id),
+        eq(memberPermissions.permissionKey, "system.group.manage"),
+      ),
+    )
+    .limit(1);
 
-  if (directGrant.length > 0 || otherGroupGrants.length > 0) {
-    return true;
+  const groupGrantQueries =
+    "excludeGroupId" in scope
+      ? [
+          db
+            .select({ groupId: staffGroupMembers.groupId })
+            .from(staffGroupMembers)
+            .innerJoin(
+              staffGroupPermissions,
+              eq(staffGroupPermissions.groupId, staffGroupMembers.groupId),
+            )
+            .where(
+              and(
+                eq(staffGroupMembers.userId, actor.id),
+                eq(staffGroupPermissions.permissionKey, "system.group.manage"),
+                ne(staffGroupMembers.groupId, scope.excludeGroupId),
+              ),
+            )
+            .limit(1),
+        ]
+      : chunkArray(scope.remainingGroupIds, 50).map((chunk) =>
+          db
+            .select({ groupId: staffGroupPermissions.groupId })
+            .from(staffGroupPermissions)
+            .where(
+              and(
+                inArray(staffGroupPermissions.groupId, chunk),
+                eq(staffGroupPermissions.permissionKey, "system.group.manage"),
+              ),
+            )
+            .limit(1),
+        );
+
+  const [directGrant, ...groupResults] = await db.batch([directGrantQuery, ...groupGrantQueries]);
+  if (directGrant.length === 0 && !groupResults.some((rows) => rows.length > 0)) {
+    throw new PermissionGuardError("last_group_manager", message);
   }
-  return !userRemovedFromGroup;
 }
 
 export async function getMemberMembershipTypeName(
@@ -288,17 +312,13 @@ export async function getMemberMembershipTypeName(
 ): Promise<{ exists: boolean; membershipTypeName: string | null }> {
   const db = createDb(env.DB);
   const rows = await db
-    .select({
-      id: user.id,
-      membershipTypeName: membershipTypes.name,
-    })
+    .select({ id: user.id, membershipTypeName: membershipTypes.name })
     .from(user)
     .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
     .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
     .where(eq(user.id, userId))
     .limit(1);
-  if (!rows[0]) {
-    return { exists: false, membershipTypeName: null };
-  }
-  return { exists: true, membershipTypeName: rows[0].membershipTypeName ?? null };
+  return rows[0]
+    ? { exists: true, membershipTypeName: rows[0].membershipTypeName ?? null }
+    : { exists: false, membershipTypeName: null };
 }

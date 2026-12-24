@@ -6,60 +6,42 @@ import { isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
 import { isPermissionKey, type PermissionKey } from "../catalogue";
 import { type AuthActor, LIFETIME_MEMBERSHIP_TYPE_NAME } from "../index";
-import { adminAuditLog, staffGroupMembers, staffGroupPermissions, staffGroups } from "../schema";
+import { staffGroupMembers, staffGroupPermissions, staffGroups } from "../schema";
 import {
-  actorKeepsGroupManageAfterChange,
   assertActorCanAssignGroupIds,
   assertActorCanGrantKeys,
+  assertActorKeepsGroupManage,
+  buildAuditLogInsert,
   chunkArray,
   normalizePermissionKeys,
   PermissionGuardError,
 } from "./guards";
 
-export async function listStaffGroups(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const [groups, memberCounts, permCounts] = await db.batch([
-    db.select().from(staffGroups).orderBy(asc(staffGroups.name)),
-    db
-      .select({ groupId: staffGroupMembers.groupId, total: count() })
-      .from(staffGroupMembers)
-      .groupBy(staffGroupMembers.groupId),
-    db
-      .select({ groupId: staffGroupPermissions.groupId, total: count() })
-      .from(staffGroupPermissions)
-      .groupBy(staffGroupPermissions.groupId),
-  ]);
+function toCountMap(rows: readonly { groupId: string; total: number }[]): Map<string, number> {
+  return new Map(rows.map((r) => [r.groupId, Number(r.total)]));
+}
 
-  const memberCountMap = new Map(memberCounts.map((r) => [r.groupId, Number(r.total)]));
-  const permCountMap = new Map(permCounts.map((r) => [r.groupId, Number(r.total)]));
-
+function withGroupCounts<T extends { id: string }>(
+  groups: readonly T[],
+  memberCounts: Map<string, number>,
+  permCounts: Map<string, number>,
+) {
   return groups.map((group) => ({
     ...group,
-    memberCount: memberCountMap.get(group.id) ?? 0,
-    permissionCount: permCountMap.get(group.id) ?? 0,
+    memberCount: memberCounts.get(group.id) ?? 0,
+    permissionCount: permCounts.get(group.id) ?? 0,
   }));
 }
 
-export type StaffGroupAdminListParams = {
-  query?: string;
-  kind?: "all" | "system" | "custom";
-  page?: number;
-  pageSize?: number;
-};
-
-async function loadStaffGroupCounts(
+async function attachStaffGroupCounts<T extends { id: string }>(
   db: ReturnType<typeof createDb>,
-  groupIds: readonly string[],
-): Promise<{
-  memberCountMap: Map<string, number>;
-  permissionCountMap: Map<string, number>;
-}> {
-  const memberCountMap = new Map<string, number>();
-  const permissionCountMap = new Map<string, number>();
-  if (groupIds.length === 0) {
-    return { memberCountMap, permissionCountMap };
-  }
-  const chunks = chunkArray(groupIds, 50);
+  groups: readonly T[],
+) {
+  if (groups.length === 0) return [];
+  const chunks = chunkArray(
+    groups.map((g) => g.id),
+    50,
+  );
   const memberQueries = chunks.map((chunk) =>
     db
       .select({ groupId: staffGroupMembers.groupId, total: count() })
@@ -76,24 +58,37 @@ async function loadStaffGroupCounts(
   );
   const allQueries = [...memberQueries, ...permissionQueries];
   const [firstQuery, ...restQueries] = allQueries;
-  if (!firstQuery) {
-    return { memberCountMap, permissionCountMap };
-  }
+  if (!firstQuery) return [];
   const results = await db.batch([firstQuery, ...restQueries]);
-  const memberResults = results.slice(0, memberQueries.length);
-  const permissionResults = results.slice(memberQueries.length);
-  for (const rows of memberResults) {
-    for (const row of rows) {
-      memberCountMap.set(row.groupId, Number(row.total));
-    }
-  }
-  for (const rows of permissionResults) {
-    for (const row of rows) {
-      permissionCountMap.set(row.groupId, Number(row.total));
-    }
-  }
-  return { memberCountMap, permissionCountMap };
+  return withGroupCounts(
+    groups,
+    toCountMap(results.slice(0, memberQueries.length).flat()),
+    toCountMap(results.slice(memberQueries.length).flat()),
+  );
 }
+
+export async function listStaffGroups(env: PlatformEnv) {
+  const db = createDb(env.DB);
+  const [groups, memberRows, permRows] = await db.batch([
+    db.select().from(staffGroups).orderBy(asc(staffGroups.name)),
+    db
+      .select({ groupId: staffGroupMembers.groupId, total: count() })
+      .from(staffGroupMembers)
+      .groupBy(staffGroupMembers.groupId),
+    db
+      .select({ groupId: staffGroupPermissions.groupId, total: count() })
+      .from(staffGroupPermissions)
+      .groupBy(staffGroupPermissions.groupId),
+  ]);
+  return withGroupCounts(groups, toCountMap(memberRows), toCountMap(permRows));
+}
+
+export type StaffGroupAdminListParams = {
+  query?: string;
+  kind?: "all" | "system" | "custom";
+  page?: number;
+  pageSize?: number;
+};
 
 export async function listStaffGroupsPage(
   env: PlatformEnv,
@@ -110,47 +105,30 @@ export async function listStaffGroupsPage(
       sql`(LOWER(${staffGroups.name}) LIKE ${pattern} OR LOWER(${staffGroups.description}) LIKE ${pattern})`,
     );
   }
-  if (params.kind === "system") {
-    conditions.push(eq(staffGroups.isSystem, true));
-  } else if (params.kind === "custom") {
-    conditions.push(eq(staffGroups.isSystem, false));
-  }
+  if (params.kind === "system") conditions.push(eq(staffGroups.isSystem, true));
+  else if (params.kind === "custom") conditions.push(eq(staffGroups.isSystem, false));
+
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const requestedOffset = (requestedPage - 1) * pageSize;
-  const [countRows, requestedGroups] = await db.batch([
-    db.select({ total: count() }).from(staffGroups).where(whereClause),
+  const selectPage = (offset: number) =>
     db
       .select()
       .from(staffGroups)
       .where(whereClause)
       .orderBy(asc(staffGroups.name))
       .limit(pageSize)
-      .offset(requestedOffset),
+      .offset(offset);
+
+  const [countRows, requestedGroups] = await db.batch([
+    db.select({ total: count() }).from(staffGroups).where(whereClause),
+    selectPage((requestedPage - 1) * pageSize),
   ]);
-  const countRow = countRows[0];
-  const totalCount = Number(countRow?.total ?? 0);
+  const totalCount = Number(countRows[0]?.total ?? 0);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const page = Math.min(requestedPage, totalPages);
-  const groups =
-    page === requestedPage
-      ? requestedGroups
-      : await db
-          .select()
-          .from(staffGroups)
-          .where(whereClause)
-          .orderBy(asc(staffGroups.name))
-          .limit(pageSize)
-          .offset((page - 1) * pageSize);
-  const { memberCountMap, permissionCountMap } = await loadStaffGroupCounts(
-    db,
-    groups.map((group) => group.id),
-  );
+  const groups = page === requestedPage ? requestedGroups : await selectPage((page - 1) * pageSize);
+
   return {
-    items: groups.map((group) => ({
-      ...group,
-      memberCount: memberCountMap.get(group.id) ?? 0,
-      permissionCount: permissionCountMap.get(group.id) ?? 0,
-    })),
+    items: await attachStaffGroupCounts(db, groups),
     totalCount,
     page,
     pageSize,
@@ -226,9 +204,7 @@ export async function getStaffGroupDetail(env: PlatformEnv, groupId: string) {
   ]);
 
   const group = groupRows[0];
-  if (!group) {
-    return null;
-  }
+  if (!group) return null;
 
   return {
     group,
@@ -266,38 +242,33 @@ export async function createStaffGroup(
 
   const id = crypto.randomUUID();
   const now = new Date();
-  const insertGroup = db.insert(staffGroups).values({
-    id,
-    name,
-    description,
-    isSystem: Boolean(input.isSystem),
-    createdAt: now,
-    updatedAt: now,
-  });
-
   const permChunks = chunkArray(validKeys, 25).map((keys) =>
     db
       .insert(staffGroupPermissions)
       .values(keys.map((permissionKey) => ({ groupId: id, permissionKey }))),
   );
 
-  const auditInsert = db.insert(adminAuditLog).values({
-    id: crypto.randomUUID(),
-    actorUserId: actor.id,
-    action: "group.create",
-    targetType: "staff_group",
-    targetId: id,
-    summary: `Created group ${name} with ${validKeys.length} permission(s)`,
-    detailsJson: JSON.stringify({
-      name,
-      description,
-      permissionKeys: validKeys,
-    }),
-    createdAt: now,
-  });
-
   try {
-    await db.batch([insertGroup, ...permChunks, auditInsert]);
+    await db.batch([
+      db.insert(staffGroups).values({
+        id,
+        name,
+        description,
+        isSystem: Boolean(input.isSystem),
+        createdAt: now,
+        updatedAt: now,
+      }),
+      ...permChunks,
+      buildAuditLogInsert(db, {
+        actorUserId: actor.id,
+        action: "group.create",
+        targetType: "staff_group",
+        targetId: id,
+        summary: `Created group ${name} with ${validKeys.length} permission(s)`,
+        details: { name, description, permissionKeys: validKeys },
+        createdAt: now,
+      }),
+    ]);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       throw new PermissionGuardError("duplicate_name", `A group named "${name}" already exists.`);
@@ -311,16 +282,10 @@ export async function updateStaffGroup(
   env: PlatformEnv,
   actor: AuthActor,
   groupId: string,
-  input: {
-    name?: string;
-    description?: string;
-    permissionKeys?: readonly string[];
-  },
+  input: { name?: string; description?: string; permissionKeys?: readonly string[] },
 ) {
   const detail = await getStaffGroupDetail(env, groupId);
-  if (!detail) {
-    throw new PermissionGuardError("not_found", "Staff group not found.");
-  }
+  if (!detail) throw new PermissionGuardError("not_found", "Staff group not found.");
 
   const nextName = input.name !== undefined ? input.name.trim() : detail.group.name;
   const nextDescription =
@@ -351,26 +316,23 @@ export async function updateStaffGroup(
       ? normalizePermissionKeys(input.permissionKeys)
       : detail.permissionKeys;
   const nextKeySet = new Set(nextKeys);
-
   const addedKeys = nextKeys.filter((key) => !currentKeys.has(key));
   const removedKeys = detail.permissionKeys.filter((key) => !nextKeySet.has(key));
 
   assertActorCanGrantKeys(actor, addedKeys);
 
-  if (removedKeys.includes("system.group.manage") && !actor.isSuperuser) {
-    const actorInGroup = detail.members.some((member) => member.userId === actor.id);
-    if (actorInGroup) {
-      const stillHasManage = await actorKeepsGroupManageAfterChange(env, actor, groupId, true);
-      if (!stillHasManage) {
-        throw new PermissionGuardError(
-          "last_group_manager",
-          "Cannot remove your own last system.group.manage permission.",
-        );
-      }
-    }
+  if (
+    removedKeys.includes("system.group.manage") &&
+    detail.members.some((member) => member.userId === actor.id)
+  ) {
+    await assertActorKeepsGroupManage(
+      env,
+      actor,
+      { excludeGroupId: groupId },
+      "Cannot remove your own last system.group.manage permission.",
+    );
   }
-
-  if (!actor.isSuperuser && removedKeys.length > 0) {
+  if (removedKeys.length > 0) {
     assertActorCanGrantKeys(actor, removedKeys);
   }
 
@@ -381,27 +343,20 @@ export async function updateStaffGroup(
     statements.push(
       db
         .update(staffGroups)
-        .set({
-          name: nextName,
-          description: nextDescription,
-          updatedAt: now,
-        })
+        .set({ name: nextName, description: nextDescription, updatedAt: now })
         .where(eq(staffGroups.id, groupId)),
-    );
-    statements.push(
-      db.insert(adminAuditLog).values({
-        id: crypto.randomUUID(),
+      buildAuditLogInsert(db, {
         actorUserId: actor.id,
         action: "group.update",
         targetType: "staff_group",
         targetId: groupId,
         summary: `Updated group ${nextName}`,
-        detailsJson: JSON.stringify({
+        details: {
           oldName: detail.group.name,
           newName: nextName,
           oldDescription: detail.group.description,
           newDescription: nextDescription,
-        }),
+        },
         createdAt: now,
       }),
     );
@@ -421,14 +376,13 @@ export async function updateStaffGroup(
       );
     }
     statements.push(
-      db.insert(adminAuditLog).values({
-        id: crypto.randomUUID(),
+      buildAuditLogInsert(db, {
         actorUserId: actor.id,
         action: "group.permission.remove",
         targetType: "staff_group",
         targetId: groupId,
         summary: `Removed ${removedKeys.length} permission(s) from ${nextName}`,
-        detailsJson: JSON.stringify({ permissionKeys: removedKeys }),
+        details: { permissionKeys: removedKeys },
         createdAt: now,
       }),
     );
@@ -443,14 +397,13 @@ export async function updateStaffGroup(
       );
     }
     statements.push(
-      db.insert(adminAuditLog).values({
-        id: crypto.randomUUID(),
+      buildAuditLogInsert(db, {
         actorUserId: actor.id,
         action: "group.permission.add",
         targetType: "staff_group",
         targetId: groupId,
         summary: `Granted ${addedKeys.length} permission(s) to ${nextName}`,
-        detailsJson: JSON.stringify({ permissionKeys: addedKeys }),
+        details: { permissionKeys: addedKeys },
         createdAt: now,
       }),
     );
@@ -470,12 +423,7 @@ export async function updateStaffGroup(
     }
   }
 
-  return {
-    id: groupId,
-    name: nextName,
-    addedKeys,
-    removedKeys,
-  };
+  return { id: groupId, name: nextName, addedKeys, removedKeys };
 }
 
 export async function deleteStaffGroup(
@@ -485,28 +433,23 @@ export async function deleteStaffGroup(
   options?: { moveMembersToGroupId?: string | null },
 ) {
   const detail = await getStaffGroupDetail(env, groupId);
-  if (!detail) {
-    throw new PermissionGuardError("not_found", "Staff group not found.");
-  }
+  if (!detail) throw new PermissionGuardError("not_found", "Staff group not found.");
   if (detail.group.isSystem) {
     throw new PermissionGuardError("system_group", "System groups cannot be deleted.");
   }
 
   if (
     detail.permissionKeys.includes("system.group.manage") &&
-    !actor.isSuperuser &&
     detail.members.some((member) => member.userId === actor.id)
   ) {
-    const stillHasManage = await actorKeepsGroupManageAfterChange(env, actor, groupId, true);
-    if (!stillHasManage) {
-      throw new PermissionGuardError(
-        "last_group_manager",
-        "Cannot delete the group that grants your last system.group.manage permission.",
-      );
-    }
+    await assertActorKeepsGroupManage(
+      env,
+      actor,
+      { excludeGroupId: groupId },
+      "Cannot delete the group that grants your last system.group.manage permission.",
+    );
   }
-
-  if (!actor.isSuperuser && detail.permissionKeys.length > 0) {
+  if (detail.permissionKeys.length > 0) {
     assertActorCanGrantKeys(actor, detail.permissionKeys);
   }
 
@@ -515,15 +458,16 @@ export async function deleteStaffGroup(
   const statements = [];
 
   if (options?.moveMembersToGroupId && options.moveMembersToGroupId !== groupId) {
+    const destId = options.moveMembersToGroupId;
     const targetGroup = await db
       .select({ id: staffGroups.id })
       .from(staffGroups)
-      .where(eq(staffGroups.id, options.moveMembersToGroupId))
+      .where(eq(staffGroups.id, destId))
       .limit(1);
     if (targetGroup.length === 0) {
       throw new PermissionGuardError("not_found", "Destination group not found.");
     }
-    await assertActorCanAssignGroupIds(env, actor, [options.moveMembersToGroupId]);
+    await assertActorCanAssignGroupIds(env, actor, [destId]);
     for (const chunk of chunkArray(detail.members, 20)) {
       statements.push(
         db
@@ -531,7 +475,7 @@ export async function deleteStaffGroup(
           .values(
             chunk.map((member) => ({
               userId: member.userId,
-              groupId: options.moveMembersToGroupId as string,
+              groupId: destId,
               assignedBy: actor.id,
               assignedAt: now,
             })),
@@ -541,20 +485,19 @@ export async function deleteStaffGroup(
     }
   }
 
-  statements.push(db.delete(staffGroups).where(eq(staffGroups.id, groupId)));
   statements.push(
-    db.insert(adminAuditLog).values({
-      id: crypto.randomUUID(),
+    db.delete(staffGroups).where(eq(staffGroups.id, groupId)),
+    buildAuditLogInsert(db, {
       actorUserId: actor.id,
       action: "group.delete",
       targetType: "staff_group",
       targetId: groupId,
       summary: `Deleted group ${detail.group.name}`,
-      detailsJson: JSON.stringify({
+      details: {
         name: detail.group.name,
         memberCount: detail.members.length,
         movedToGroupId: options?.moveMembersToGroupId ?? null,
-      }),
+      },
       createdAt: now,
     }),
   );
