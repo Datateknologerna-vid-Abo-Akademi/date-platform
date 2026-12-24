@@ -47,8 +47,65 @@ export interface UseLiveAttendeesOptions {
   onResync?: () => Promise<LiveAttendeesResyncResult | null>;
 }
 
-const INITIAL_BACKOFF_MS = 1_000;
-const MAX_BACKOFF_MS = 30_000;
+export const INITIAL_BACKOFF_MS = 1_000;
+export const MIN_RECONNECT_DELAY_MS = 500;
+export const MAX_BACKOFF_MS = 30_000;
+
+/**
+ * Computes a jittered reconnect delay using equal jitter (`[0.5x, 1.0x]` of the
+ * current backoff window, bounded within `[MIN_RECONNECT_DELAY_MS, MAX_BACKOFF_MS]`)
+ * so mass disconnects do not trigger a synchronized reconnect storm.
+ */
+export function computeReconnectDelayMs(backoffMs: number, randomValue = Math.random()): number {
+  const safeBackoff = Number.isFinite(backoffMs)
+    ? Math.min(MAX_BACKOFF_MS, Math.max(MIN_RECONNECT_DELAY_MS, backoffMs))
+    : INITIAL_BACKOFF_MS;
+  const clampedRand = Number.isFinite(randomValue) ? Math.min(1, Math.max(0, randomValue)) : 0.5;
+  const jittered = Math.round(safeBackoff * (0.5 + clampedRand * 0.5));
+  return Math.min(MAX_BACKOFF_MS, Math.max(MIN_RECONNECT_DELAY_MS, jittered));
+}
+
+/**
+ * Inserts a live attendee into a list ordered ascending by `attendeeNr`:
+ * - Suppresses duplicates (returning `prev` unchanged to avoid wasted re-renders)
+ * - O(1) append fast path when empty or strictly greater than the tail
+ * - Binary-search ordered splice for out-of-order arrivals (no full `.sort()`)
+ */
+export function insertLiveAttendeeSorted(
+  prev: PublicAttendeeItem[],
+  incoming: PublicAttendeeItem,
+): PublicAttendeeItem[] {
+  if (prev.length === 0) {
+    return [incoming];
+  }
+  const last = prev[prev.length - 1];
+  if (last) {
+    if (incoming.attendeeNr > last.attendeeNr) {
+      return [...prev, incoming];
+    }
+    if (incoming.attendeeNr === last.attendeeNr) {
+      return prev;
+    }
+  }
+
+  let lo = 0;
+  let hi = prev.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const item = prev[mid];
+    if (!item || item.attendeeNr < incoming.attendeeNr) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  if (prev[lo]?.attendeeNr === incoming.attendeeNr) {
+    return prev;
+  }
+  const next = prev.slice();
+  next.splice(lo, 0, incoming);
+  return next;
+}
 
 /**
  * Subscribes to `/ws/events/:eventId` (backed by `EventRegistrationRoom` DO),
@@ -160,21 +217,17 @@ export function useLiveAttendees(
             const incomingTime = payload.timestamp ?? new Date().toISOString();
 
             setAttendees((prev) => {
-              if (prev.some((item) => item.attendeeNr === incomingNr)) {
-                return prev;
+              const next = insertLiveAttendeeSorted(prev, {
+                id: `live_${incomingNr}`,
+                attendeeNr: incomingNr,
+                displayName: incomingName,
+                anonymous: incomingAnonymous,
+                publicPreferences: payload.publicPreferences ?? {},
+                createdAt: incomingTime,
+              });
+              if (next !== prev) {
+                attendeesRef.current = next;
               }
-              const next = [
-                ...prev,
-                {
-                  id: `live_${incomingNr}`,
-                  attendeeNr: incomingNr,
-                  displayName: incomingName,
-                  anonymous: incomingAnonymous,
-                  publicPreferences: payload.publicPreferences ?? {},
-                  createdAt: incomingTime,
-                },
-              ].sort((a, b) => a.attendeeNr - b.attendeeNr);
-              attendeesRef.current = next;
               return next;
             });
 
@@ -213,10 +266,11 @@ export function useLiveAttendees(
       socket.addEventListener("close", () => {
         setConnected(false);
         if (closed) return;
+        const delayMs = computeReconnectDelayMs(backoffMs);
+        backoffMs = Math.min(MAX_BACKOFF_MS, backoffMs * 2);
         reconnectTimer = setTimeout(() => {
-          backoffMs = Math.min(MAX_BACKOFF_MS, backoffMs * 2);
           connect();
-        }, backoffMs);
+        }, delayMs);
       });
 
       socket.addEventListener("error", () => {
