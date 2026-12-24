@@ -138,11 +138,12 @@ async function main() {
     if (!association) {
       throw new Error("Missing --association <slug> (or associationId in --config).");
     }
-    if (!Number.isFinite(retentionDays) || retentionDays <= 0) {
+    if (!Number.isFinite(retentionDays) || retentionDays < 0) {
       throw new Error(
-        `--retention-days must be a positive number (got ${args["retention-days"]}).`,
+        `--retention-days must be a non-negative number (got ${args["retention-days"]}).`,
       );
     }
+    const effectiveSkipPrune = skipPrune || retentionDays === 0;
     if (!Number.isInteger(keepMinCount) || keepMinCount < 0) {
       throw new Error(
         `--keep-min-count must be a non-negative integer (got ${args["keep-min-count"]}).`,
@@ -182,7 +183,7 @@ async function main() {
               metaKey: keys.metaKey,
               retentionDays,
               keepMinCount,
-              prune: !skipPrune,
+              prune: !effectiveSkipPrune,
             }
           : null,
       };
@@ -261,7 +262,7 @@ async function main() {
         credentials: b2Credentials,
       });
 
-      if (!skipPrune) {
+      if (!effectiveSkipPrune) {
         const listed = await listB2Objects({
           endpoint,
           region,

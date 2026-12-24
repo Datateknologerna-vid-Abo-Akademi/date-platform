@@ -1,6 +1,6 @@
 /**
  * Pure, testable helpers for Cloudflare D1 backups, SQL export sanitization,
- * retention pruning, outbox neutralization, and post-restore DO reconciliation.
+ * retention pruning, outbox neutralization, and non-PII operational alerts.
  */
 
 import { splitSqlStatements } from "./sql-shards.mjs";
@@ -61,8 +61,6 @@ const CREATE_INDEX_RE = new RegExp(
   "i",
 );
 
-const REFERENCES_RE = new RegExp(`\\bREFERENCES\\s+${IDENT_PATTERN}`, "gi");
-
 function extractIdent(match, offset) {
   const doubleQuoted = match[offset];
   if (doubleQuoted !== undefined) return doubleQuoted.replace(/""/g, '"');
@@ -81,640 +79,114 @@ function isInternalSystemName(name) {
 
 function classifyStatement(stmt) {
   if (TRANSACTION_CONTROL_RE.test(stmt)) {
-    return { kind: "strip", reason: "transaction" };
+    return { kind: "strip" };
   }
   if (STRIPPED_PRAGMA_RE.test(stmt)) {
-    return { kind: "strip", reason: "pragma" };
+    return { kind: "strip" };
   }
 
   let match = CREATE_TABLE_RE.exec(stmt);
   if (match) {
-    const table = extractIdent(match, 5);
-    if (isInternalSystemName(table)) {
-      return { kind: "strip", reason: "system_table", table };
-    }
-    return { kind: "create_table", table };
+    return isInternalSystemName(extractIdent(match, 5))
+      ? { kind: "strip" }
+      : { kind: "create_table" };
   }
 
   match = DROP_TABLE_RE.exec(stmt);
   if (match) {
-    const table = extractIdent(match, 5);
-    if (isInternalSystemName(table)) {
-      return { kind: "strip", reason: "system_table", table };
-    }
-    return { kind: "other", table };
+    return isInternalSystemName(extractIdent(match, 5)) ? { kind: "strip" } : { kind: "other" };
   }
 
   match = ALTER_TABLE_RE.exec(stmt);
   if (match) {
-    const table = extractIdent(match, 5);
-    if (isInternalSystemName(table)) {
-      return { kind: "strip", reason: "system_table", table };
-    }
-    return { kind: "create_table", table };
+    return isInternalSystemName(extractIdent(match, 5))
+      ? { kind: "strip" }
+      : { kind: "create_table" };
   }
 
   match = INSERT_INTO_RE.exec(stmt);
   if (match) {
-    const table = extractIdent(match, 5);
-    if (isInternalSystemName(table)) {
-      return { kind: "strip", reason: "system_dml", table };
-    }
-    return { kind: "insert", table };
+    return isInternalSystemName(extractIdent(match, 5)) ? { kind: "strip" } : { kind: "insert" };
   }
 
   match = DELETE_FROM_RE.exec(stmt);
   if (match) {
-    const table = extractIdent(match, 5);
-    if (isInternalSystemName(table)) {
-      return { kind: "strip", reason: "system_dml", table };
-    }
-    return { kind: "other", table };
+    return isInternalSystemName(extractIdent(match, 5)) ? { kind: "strip" } : { kind: "other" };
   }
 
   match = UPDATE_TABLE_RE.exec(stmt);
   if (match) {
-    const table = extractIdent(match, 5);
-    if (isInternalSystemName(table)) {
-      return { kind: "strip", reason: "system_dml", table };
-    }
-    return { kind: "other", table };
+    return isInternalSystemName(extractIdent(match, 5)) ? { kind: "strip" } : { kind: "other" };
   }
 
   match = CREATE_INDEX_RE.exec(stmt);
   if (match) {
     const indexName = extractIdent(match, 5);
-    const table = extractIdent(match, 9);
-    if (isInternalSystemName(indexName) || isInternalSystemName(table)) {
-      return { kind: "strip", reason: "system_index", table };
+    const tableName = extractIdent(match, 9);
+    if (isInternalSystemName(indexName) || isInternalSystemName(tableName)) {
+      return { kind: "strip" };
     }
-    return { kind: "create_index", table };
+    return { kind: "create_index" };
   }
 
-  return { kind: "other", table: null };
+  return { kind: "other" };
 }
 
 /**
- * Splits a comma-separated SQL clause at depth 0, respecting single quotes,
- * double quotes, backticks, nested parentheses, and comments.
+ * Strips transaction wrappers, disallowed PRAGMAs, and internal Cloudflare
+ * (`_cf_*`) / SQLite (`sqlite_*`) system table statements from a D1 SQL export
+ * while preserving `d1_migrations` and all application statements in order.
+ *
+ * Remote restores pass the sanitized SQL straight to Cloudflare's native D1
+ * `/import` REST API with `PRAGMA defer_foreign_keys = TRUE;`, avoiding fragile
+ * client-side FK topological sorting.
  */
-function splitTopLevelCommas(input) {
-  const parts = [];
-  let start = 0;
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inBacktick = false;
-  let inLineComment = false;
-  let inBlockComment = false;
-
-  for (let i = 0; i < input.length; i++) {
-    const ch = input[i];
-    const next = i + 1 < input.length ? input[i + 1] : "";
-
-    if (inLineComment) {
-      if (ch === "\n") inLineComment = false;
-      continue;
-    }
-    if (inBlockComment) {
-      if (ch === "*" && next === "/") {
-        inBlockComment = false;
-        i++;
-      }
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") {
-        if (next === "'") i++;
-        else inSingle = false;
-      }
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"') {
-        if (next === '"') i++;
-        else inDouble = false;
-      }
-      continue;
-    }
-    if (inBacktick) {
-      if (ch === "`") {
-        if (next === "`") i++;
-        else inBacktick = false;
-      }
-      continue;
-    }
-
-    if (ch === "-" && next === "-") {
-      inLineComment = true;
-      i++;
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      inBlockComment = true;
-      i++;
-      continue;
-    }
-    if (ch === "'") {
-      inSingle = true;
-      continue;
-    }
-    if (ch === '"') {
-      inDouble = true;
-      continue;
-    }
-    if (ch === "`") {
-      inBacktick = true;
-      continue;
-    }
-    if (ch === "(") {
-      depth++;
-      continue;
-    }
-    if (ch === ")") {
-      if (depth > 0) depth--;
-      continue;
-    }
-    if (ch === "," && depth === 0) {
-      parts.push(input.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  const tail = input.slice(start).trim();
-  if (tail) parts.push(tail);
-  return parts;
-}
-
-/**
- * Extracts the parenthesized body starting at `openParenIndex`, returning
- * `{ body, endIndex }` or `null` if unbalanced.
- */
-function extractParenthesized(sql, openParenIndex) {
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inBacktick = false;
-  let inLineComment = false;
-  let inBlockComment = false;
-
-  for (let i = openParenIndex; i < sql.length; i++) {
-    const ch = sql[i];
-    const next = i + 1 < sql.length ? sql[i + 1] : "";
-
-    if (inLineComment) {
-      if (ch === "\n") inLineComment = false;
-      continue;
-    }
-    if (inBlockComment) {
-      if (ch === "*" && next === "/") {
-        inBlockComment = false;
-        i++;
-      }
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") {
-        if (next === "'") i++;
-        else inSingle = false;
-      }
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"') {
-        if (next === '"') i++;
-        else inDouble = false;
-      }
-      continue;
-    }
-    if (inBacktick) {
-      if (ch === "`") {
-        if (next === "`") i++;
-        else inBacktick = false;
-      }
-      continue;
-    }
-    if (ch === "-" && next === "-") {
-      inLineComment = true;
-      i++;
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      inBlockComment = true;
-      i++;
-      continue;
-    }
-    if (ch === "'") {
-      inSingle = true;
-      continue;
-    }
-    if (ch === '"') {
-      inDouble = true;
-      continue;
-    }
-    if (ch === "`") {
-      inBacktick = true;
-      continue;
-    }
-    if (ch === "(") {
-      depth++;
-    } else if (ch === ")") {
-      depth--;
-      if (depth === 0) {
-        return { body: sql.slice(openParenIndex + 1, i), endIndex: i };
-      }
-    }
-  }
-  return null;
-}
-
-function unquoteIdentifier(raw) {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1).replace(/""/g, '"');
-  }
-  if (trimmed.startsWith("`") && trimmed.endsWith("`")) {
-    return trimmed.slice(1, -1).replace(/``/g, "`");
-  }
-  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed;
-}
-
-const TABLE_CONSTRAINT_START_RE = /^(?:CONSTRAINT|PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK)\b/i;
-const LEADING_IDENT_RE = new RegExp(`^${IDENT_PATTERN}`);
-const TABLE_FK_RE = new RegExp(
-  `FOREIGN\\s+KEY\\s*\\(\\s*${IDENT_PATTERN}\\s*\\)\\s*REFERENCES\\s+${IDENT_PATTERN}`,
-  "i",
-);
-const TABLE_PK_RE = new RegExp(`PRIMARY\\s+KEY\\s*\\(\\s*${IDENT_PATTERN}\\s*\\)`, "i");
-
-/**
- * Strips single-quoted SQL literals and comments so keyword regexes never match
- * inside default string values or comments.
- */
-function stripSqlStringsAndComments(sql) {
-  let out = "";
-  let inSingle = false;
-  let inLineComment = false;
-  let inBlockComment = false;
-  for (let i = 0; i < sql.length; i++) {
-    const ch = sql[i];
-    const next = i + 1 < sql.length ? sql[i + 1] : "";
-    if (inLineComment) {
-      if (ch === "\n") {
-        inLineComment = false;
-        out += "\n";
-      }
-      continue;
-    }
-    if (inBlockComment) {
-      if (ch === "*" && next === "/") {
-        inBlockComment = false;
-        i++;
-      }
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") {
-        if (next === "'") i++;
-        else inSingle = false;
-      }
-      continue;
-    }
-    if (ch === "-" && next === "-") {
-      inLineComment = true;
-      i++;
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      inBlockComment = true;
-      i++;
-      continue;
-    }
-    if (ch === "'") {
-      inSingle = true;
-      out += "''";
-      continue;
-    }
-    out += ch;
-  }
-  return out;
-}
-
-function parseTableMetadata(tableName, createTableSql) {
-  const lowerTable = tableName.toLowerCase();
-  const openIdx = createTableSql.indexOf("(");
-  if (openIdx === -1) {
-    return { columns: [], pkColumn: null, deps: new Set(), selfFkColumns: new Set() };
-  }
-  const paren = extractParenthesized(createTableSql, openIdx);
-  if (!paren) {
-    return { columns: [], pkColumn: null, deps: new Set(), selfFkColumns: new Set() };
-  }
-
-  const sanitizedBody = stripSqlStringsAndComments(paren.body);
-  const deps = new Set();
-  for (const refMatch of sanitizedBody.matchAll(REFERENCES_RE)) {
-    const refTable = extractIdent(refMatch, 1)?.toLowerCase();
-    if (refTable && refTable !== lowerTable) {
-      deps.add(refTable);
-    }
-  }
-
-  const columns = [];
-  let pkColumn = null;
-  const selfFkColumns = new Set();
-
-  for (const item of splitTopLevelCommas(sanitizedBody)) {
-    if (!item) continue;
-    if (TABLE_CONSTRAINT_START_RE.test(item)) {
-      const fkMatch = TABLE_FK_RE.exec(item);
-      if (fkMatch) {
-        const col = extractIdent(fkMatch, 1)?.toLowerCase();
-        const refTable = extractIdent(fkMatch, 5)?.toLowerCase();
-        if (col && refTable === lowerTable) {
-          selfFkColumns.add(col);
-        }
-      }
-      const pkMatch = TABLE_PK_RE.exec(item);
-      if (pkMatch && !pkColumn) {
-        pkColumn = extractIdent(pkMatch, 1)?.toLowerCase() ?? null;
-      }
-      continue;
-    }
-
-    const colMatch = LEADING_IDENT_RE.exec(item);
-    if (!colMatch) continue;
-    const colName = extractIdent(colMatch, 1)?.toLowerCase();
-    if (!colName) continue;
-    columns.push(colName);
-
-    if (/\bPRIMARY\s+KEY\b/i.test(item) && !pkColumn) {
-      pkColumn = colName;
-    }
-    for (const refMatch of item.matchAll(REFERENCES_RE)) {
-      const refTable = extractIdent(refMatch, 1)?.toLowerCase();
-      if (refTable === lowerTable) {
-        selfFkColumns.add(colName);
-      }
-    }
-  }
-
-  return { columns, pkColumn, deps, selfFkColumns };
-}
-
-/**
- * Topologically orders table keys so referenced parent tables come before child
- * tables, preserving original relative order for independent tables.
- */
-function topoSortTables(tableOrder, tableMetaByLower) {
-  const result = [];
-  const visiting = new Set();
-  const visited = new Set();
-
-  function visit(tableLower) {
-    if (visited.has(tableLower) || visiting.has(tableLower)) return;
-    visiting.add(tableLower);
-    const meta = tableMetaByLower.get(tableLower);
-    if (meta) {
-      for (const dep of meta.deps) {
-        if (tableMetaByLower.has(dep) || tableOrder.includes(dep)) {
-          visit(dep);
-        }
-      }
-    }
-    visiting.delete(tableLower);
-    visited.add(tableLower);
-    result.push(tableLower);
-  }
-
-  for (const tableLower of tableOrder) {
-    visit(tableLower);
-  }
-  return result;
-}
-
-function extractInsertValuesForSelfRef(stmt, meta) {
-  const match = INSERT_INTO_RE.exec(stmt);
-  if (!match) return null;
-  let pos = match.index + match[0].length;
-  while (pos < stmt.length && /\s/.test(stmt[pos])) pos++;
-
-  let colNames = meta.columns;
-  if (stmt[pos] === "(") {
-    const colParen = extractParenthesized(stmt, pos);
-    if (!colParen) return null;
-    colNames = splitTopLevelCommas(colParen.body).map((c) => unquoteIdentifier(c).toLowerCase());
-    pos = colParen.endIndex + 1;
-    while (pos < stmt.length && /\s/.test(stmt[pos])) pos++;
-  }
-
-  if (!/^VALUES\b/i.test(stmt.slice(pos))) {
-    return null;
-  }
-  pos += 6;
-  while (pos < stmt.length && /\s/.test(stmt[pos])) pos++;
-  if (stmt[pos] !== "(") return null;
-
-  const valParen = extractParenthesized(stmt, pos);
-  if (!valParen) return null;
-
-  // Skip multi-row INSERT VALUES (...), (...) so we never reorder partial multi-row statements.
-  const trailing = stmt.slice(valParen.endIndex + 1).trim();
-  if (trailing.startsWith(",")) return null;
-
-  const values = splitTopLevelCommas(valParen.body);
-  if (values.length !== colNames.length) return null;
-
-  const pkIndex = meta.pkColumn ? colNames.indexOf(meta.pkColumn) : -1;
-  const pkVal = pkIndex >= 0 ? normalizeSqlValueToken(values[pkIndex]) : null;
-  const fkVals = [];
-  for (const fkCol of meta.selfFkColumns) {
-    const fkIdx = colNames.indexOf(fkCol);
-    if (fkIdx >= 0) {
-      const normalized = normalizeSqlValueToken(values[fkIdx]);
-      if (normalized !== null) {
-        fkVals.push(normalized);
-      }
-    }
-  }
-  return { pkVal, fkVals };
-}
-
-function normalizeSqlValueToken(expr) {
-  if (expr === undefined) return null;
-  const trimmed = expr.trim();
-  if (!trimmed || /^NULL$/i.test(trimmed)) return null;
-  return trimmed;
-}
-
-/**
- * Orders INSERT statements for a self-referencing table (such as `events` or
- * `event_attendees`) so parent rows are inserted before child rows that point
- * to them.
- */
-function orderSelfReferencingInserts(stmts, meta) {
-  if (stmts.length <= 1 || meta.selfFkColumns.size === 0 || !meta.pkColumn) {
-    return stmts;
-  }
-
-  const parsed = stmts.map((stmt, index) => ({
-    stmt,
-    index,
-    info: extractInsertValuesForSelfRef(stmt, meta),
-  }));
-
-  if (parsed.some((entry) => entry.info === null)) {
-    return stmts;
-  }
-
-  const byPk = new Map();
-  for (const entry of parsed) {
-    if (entry.info.pkVal !== null && !byPk.has(entry.info.pkVal)) {
-      byPk.set(entry.info.pkVal, entry);
-    }
-  }
-
-  // Put rows with zero self-FKs first, then resolve parent-before-child dependencies.
-  const ordered = [];
-  const visited = new Set();
-  const visiting = new Set();
-
-  function visit(entry) {
-    if (visited.has(entry.index) || visiting.has(entry.index)) return;
-    visiting.add(entry.index);
-    for (const fkVal of entry.info.fkVals) {
-      const parent = byPk.get(fkVal);
-      if (parent && parent.index !== entry.index) {
-        visit(parent);
-      }
-    }
-    visiting.delete(entry.index);
-    visited.add(entry.index);
-    ordered.push(entry.stmt);
-  }
-
-  for (const entry of parsed) {
-    if (entry.info.fkVals.length === 0) {
-      visit(entry);
-    }
-  }
-  for (const entry of parsed) {
-    visit(entry);
-  }
-  return ordered;
-}
-
-/**
- * Sanitizes a Cloudflare D1 export SQL dump for safe replay via `d1-exec.mjs`
- * or Cloudflare D1's `/query` HTTP API, returning both sanitized SQL and stats.
- */
-export function sanitizeD1ExportSqlWithStats(rawSql, { orderByForeignKeys = true } = {}) {
-  const inputStatements = splitSqlStatements(rawSql);
+export function sanitizeD1ExportSqlWithStats(rawSql) {
+  const statements = splitSqlStatements(rawSql);
   const createTableStmts = [];
+  const dataAndOtherStmts = [];
   const createIndexStmts = [];
-  const otherStmts = [];
-  const insertsByTable = new Map();
-  const tableOrder = [];
-  const tableMetaByLower = new Map();
-
   let strippedStatements = 0;
+  let insertCount = 0;
+  let otherCount = 0;
 
-  for (const stmt of inputStatements) {
+  for (const stmt of statements) {
     const info = classifyStatement(stmt);
     if (info.kind === "strip") {
       strippedStatements++;
       continue;
     }
-
     if (info.kind === "create_table") {
       createTableStmts.push(stmt);
-      if (info.table) {
-        const lower = info.table.toLowerCase();
-        if (!tableOrder.includes(lower)) {
-          tableOrder.push(lower);
-        }
-        if (/^CREATE\s+/i.test(stmt)) {
-          tableMetaByLower.set(lower, parseTableMetadata(info.table, stmt));
-        }
-      }
-      continue;
-    }
-
-    if (info.kind === "insert") {
-      const lower = (info.table ?? "").toLowerCase();
-      if (!insertsByTable.has(lower)) {
-        insertsByTable.set(lower, []);
-      }
-      insertsByTable.get(lower).push(stmt);
-      if (lower && !tableOrder.includes(lower)) {
-        tableOrder.push(lower);
-      }
-      continue;
-    }
-
-    if (info.kind === "create_index") {
+    } else if (info.kind === "create_index") {
       createIndexStmts.push(stmt);
-      continue;
+    } else {
+      if (info.kind === "insert") insertCount++;
+      else otherCount++;
+      dataAndOtherStmts.push(stmt);
     }
-
-    otherStmts.push(stmt);
   }
 
-  let orderedStatements;
-  if (orderByForeignKeys) {
-    const sortedTables = topoSortTables(tableOrder, tableMetaByLower);
-    const orderedInserts = [];
-    for (const tableLower of sortedTables) {
-      const stmts = insertsByTable.get(tableLower);
-      if (!stmts || stmts.length === 0) continue;
-      const meta = tableMetaByLower.get(tableLower);
-      if (meta && meta.selfFkColumns.size > 0) {
-        orderedInserts.push(...orderSelfReferencingInserts(stmts, meta));
-      } else {
-        orderedInserts.push(...stmts);
-      }
-    }
-    orderedStatements = [
-      ...createTableStmts,
-      ...orderedInserts,
-      ...createIndexStmts,
-      ...otherStmts,
-    ];
-  } else {
-    // Preserve relative statement order of non-stripped statements.
-    orderedStatements = inputStatements.filter((stmt) => classifyStatement(stmt).kind !== "strip");
-  }
-
-  const insertCount = Array.from(insertsByTable.values()).reduce(
-    (sum, list) => sum + list.length,
-    0,
-  );
-  const sql = orderedStatements.length > 0 ? `${orderedStatements.join("\n")}\n` : "";
+  // Emit all CREATE TABLEs before any INSERTs so SQLite never fails with
+  // `no such table: main.<referenced_table>` when a D1 export interleaves
+  // table definitions and row inserts while PRAGMA defer_foreign_keys = TRUE
+  // handles row-level FK ordering natively.
+  const kept = [...createTableStmts, ...dataAndOtherStmts, ...createIndexStmts];
 
   return {
-    sql,
-    totalInputStatements: inputStatements.length,
-    keptStatements: orderedStatements.length,
+    sql: kept.length > 0 ? `${kept.join("\n")}\n` : "",
+    totalInputStatements: statements.length,
+    keptStatements: kept.length,
     strippedStatements,
     tableCount: createTableStmts.length,
     insertCount,
     indexCount: createIndexStmts.length,
-    otherCount: otherStmts.length,
+    otherCount,
   };
 }
 
-/**
- * Transforms a Cloudflare D1 export SQL dump so it can be safely replayed into
- * a target D1 database via `scripts/d1-exec.mjs` / D1's `/query` API:
- *   - Strips transaction wrappers and disallowed PRAGMAs
- *   - Strips internal Cloudflare (`_cf_*`) and SQLite (`sqlite_*`) tables/DML
- *   - Preserves `d1_migrations` and all application tables, rows, and indexes
- *   - Orders `CREATE TABLE`, FK-topological `INSERT`, and `CREATE INDEX` statements
- */
-export function sanitizeD1ExportSql(rawSql, options = {}) {
-  return sanitizeD1ExportSqlWithStats(rawSql, options).sql;
+export function sanitizeD1ExportSql(rawSql) {
+  return sanitizeD1ExportSqlWithStats(rawSql).sql;
 }
 
 /**
@@ -850,7 +322,6 @@ export function selectExpiredBackupKeys(
     sqlBackups.push({ key, timestampMs });
   }
 
-  // Sort newest-first; tie-break lexicographically descending on key.
   sqlBackups.sort((a, b) => {
     if (b.timestampMs !== a.timestampMs) return b.timestampMs - a.timestampMs;
     return b.key.localeCompare(a.key);

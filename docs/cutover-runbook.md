@@ -76,14 +76,14 @@ Keep legacy Django intact in read-only mode for at least 48 hours:
 
 ## 6. Automated D1 Backups to Backblaze B2
 
-Cloudflare D1 includes Time Travel for short-term point-in-time recovery, while off-platform gzipped SQL snapshots in Backblaze B2 provide independent archival retention and verifiable restore drills.
+Cloudflare D1 includes Time Travel for short-term point-in-time recovery, while off-platform gzipped SQL snapshots in a dedicated private Backblaze B2 backup bucket provide independent archival retention and verifiable restore drills.
 
 - `cf` v1.2.0 does not ship a `cf d1 export` subcommand. `scripts/backup-d1-to-b2.mjs` uses Cloudflare's official D1 Export polling REST API (`POST /client/v4/accounts/{accountId}/d1/database/{databaseId}/export`), compresses the SQL dump with gzip, computes SHA-256 checksums for both the compressed archive and raw SQL, and writes `.sql.gz` + `.meta.json` artifacts locally and/or to Backblaze B2.
 - Object keys are deterministic and lexicographically sortable: `d1-backups/<assoc>/YYYY-MM-DDTHH-MM-SSZ.sql.gz` and `.meta.json`.
-- Retention pruning removes backups older than `--retention-days` (default `30`) along with their companion `.meta.json`, while always retaining at least `--keep-min-count` (default `3`) newest backups.
+- **Bucket and key isolation**: Store D1 backups in a dedicated private B2 backup bucket (separate from runtime media buckets), because backups contain member, expense, and harassment PII. Prefer B2 bucket lifecycle rules (or Object Lock) for retention and pass `--retention-days 0` / `--skip-prune` so the backup credential does not need delete permissions. When client-side pruning is enabled (`--retention-days > 0`), the script always keeps at least `--keep-min-count` (default `3`) newest backups.
 - Credentials are read strictly from environment variables (`CLOUDFLARE_API_TOKEN`, with local fallback to `~/.config/cloudflare/config/default.json`; `B2_ACCESS_KEY_ID` / `B2_SECRET_ACCESS_KEY`; optional `ALERT_WEBHOOK_URL`). Never pass secrets in CLI arguments; signed export URLs and database rows are never printed to logs.
 
-Example manual backup to B2 (with optional local copy):
+Example manual backup to B2 (with B2 lifecycle rules handling retention):
 
 ```sh
 pnpm d1:backup -- \
@@ -91,16 +91,16 @@ pnpm d1:backup -- \
   --association <assoc> \
   --bucket <b2-backup-bucket> \
   --prefix d1-backups \
-  --retention-days 30
+  --retention-days 0
 ```
 
-GitHub Actions automation lives in [`.github/workflows/d1-backup-drill.yml`](../.github/workflows/d1-backup-drill.yml). Nightly scheduled runs (`03:15 UTC`) skip cleanly unless repository variable `D1_BACKUP_ENABLED=true` and the required secrets/variables (`CLOUDFLARE_API_TOKEN`, `B2_ACCESS_KEY_ID`, `B2_SECRET_ACCESS_KEY`, `D1_BACKUP_DATABASE_ID`, `D1_BACKUP_BUCKET`, `D1_BACKUP_ASSOCIATION`) are configured.
+**Repository ownership**: `date-platform` stays public-safe and holds only the schema-aware CLI scripts (`scripts/backup-d1-to-b2.mjs`, `scripts/restore-d1-drill.mjs`). The scheduled multi-association GitHub Actions workflow (`backup-date-platform.yml`), per-association target configs (`workers/date-platform/targets.json`, `<target>.json`), and Cloudflare/B2 backup secrets live in the private `infra` repository alongside `deploy-date-platform.yml`.
 
 ## 7. Isolated Restore Drills
 
 Run restore drills regularly against isolated databases so backup integrity is proven without touching production or QA databases.
 
-`scripts/restore-d1-drill.mjs` loads a backup from `--input <file.sql.gz>` or `--from-b2` (automatically selecting the latest `.sql.gz` under the prefix), verifies SHA-256 checksums against `.meta.json` when present, sanitizes the D1 export SQL (stripping `BEGIN TRANSACTION`, `COMMIT`, `PRAGMA defer_foreign_keys`, `_cf_*`, and `sqlite_*` system statements while preserving `d1_migrations` and ordering `CREATE TABLE` -> FK-topological `INSERT` -> `CREATE INDEX`), replays it into the chosen isolated target, neutralizes `job_outbox`, and verifies:
+`scripts/restore-d1-drill.mjs` loads a backup from `--input <file.sql.gz>` or `--from-b2` (automatically selecting the latest `.sql.gz` under the prefix), verifies SHA-256 checksums against `.meta.json` when present, strips transaction wrappers and internal `_cf_*` / `sqlite_*` system statements (preserving `d1_migrations` and all application statements), imports the dump via Cloudflare's native D1 `/import` REST API (up to 5 GiB with `PRAGMA defer_foreign_keys = TRUE;`) for remote targets or sharded SQLite replay for `--local`, neutralizes `job_outbox`, and verifies:
 
 - `PRAGMA foreign_key_check` reports `0` violations
 - All core tables (`user`, `events`, `event_attendees`, `news_posts`, `job_outbox`, `d1_migrations`) exist with reported row counts

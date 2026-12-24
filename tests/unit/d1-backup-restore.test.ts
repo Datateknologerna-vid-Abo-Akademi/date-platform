@@ -7,13 +7,16 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { executeD1Sql } from "../../scripts/d1-exec.mjs";
 import { parseS3ListObjectsXml } from "../../scripts/lib/b2-s3.mjs";
-import { exportRemoteD1Sql, resolveCloudflareToken } from "../../scripts/lib/cf-d1-api.mjs";
+import {
+  exportRemoteD1Sql,
+  importRemoteD1Sql,
+  resolveCloudflareToken,
+} from "../../scripts/lib/cf-d1-api.mjs";
 import {
   buildBackupObjectKeys,
   buildOutboxNeutralizationSql,
   CORE_RESTORE_TABLES,
   parseBackupTimestampFromKey,
-  sanitizeD1ExportSql,
   sanitizeD1ExportSqlWithStats,
   scrubAlertText,
   selectExpiredBackupKeys,
@@ -84,34 +87,13 @@ describe("D1 backup and restore helpers", () => {
       expect(result.sql).not.toContain("sqlite_sequence");
       expect(result.sql).not.toContain("sqlite_stat1");
 
-      // Preserves d1_migrations and multi-line string literal intact
+      // Preserves d1_migrations and multi-line string literal intact in original order
       expect(result.sql).toContain("CREATE TABLE d1_migrations");
       expect(result.sql).toContain(`INSERT INTO "d1_migrations" VALUES(1,'0000_init.sql'`);
       expect(result.sql).toContain(
         "'Line 1; still string\n-- not a comment\nIt''s /* preserved */;'",
       );
-
-      // Orders CREATE TABLE first, then parent_items INSERT before child_items INSERT, then CREATE INDEX
-      const createParentIdx = stmts.findIndex((s) => s.includes('CREATE TABLE "parent_items"'));
-      const insertParentIdx = stmts.findIndex((s) => s.includes('INSERT INTO "parent_items"'));
-      const insertChildIdx = stmts.findIndex((s) => s.includes('INSERT INTO "child_items"'));
-      const createIndexIdx = stmts.findIndex((s) => s.includes("CREATE INDEX idx_child_parent"));
-
-      expect(createParentIdx).toBeGreaterThanOrEqual(0);
-      expect(insertParentIdx).toBeGreaterThan(createParentIdx);
-      expect(insertChildIdx).toBeGreaterThan(insertParentIdx);
-      expect(createIndexIdx).toBeGreaterThan(insertChildIdx);
-    });
-
-    it("orders self-referencing rows so parent rows precede child rows", () => {
-      const dump = [
-        `CREATE TABLE "events" ("id" text PRIMARY KEY NOT NULL, "title" text NOT NULL, "parent_event_id" text, FOREIGN KEY ("parent_event_id") REFERENCES "events"("id") ON DELETE set null);`,
-        `INSERT INTO "events" VALUES('evt-child', 'Child Event', 'evt-parent');`,
-        `INSERT INTO "events" VALUES('evt-parent', 'Parent Event', NULL);`,
-      ].join("\n");
-
-      const sanitized = sanitizeD1ExportSql(dump);
-      expect(sanitized.indexOf("'evt-parent'")).toBeLessThan(sanitized.indexOf("'evt-child'"));
+      expect(stmts).toHaveLength(7);
     });
   });
 
@@ -468,7 +450,7 @@ describe("Local D1 restore drill end-to-end", () => {
     }
   }, 60_000);
 
-  it("supports --dry-run on backup-d1-to-b2.mjs and restore-d1-drill.mjs", () => {
+  it("supports --dry-run (including --retention-days 0) on backup-d1-to-b2.mjs and restore-d1-drill.mjs", () => {
     const backupPlan = JSON.parse(
       execFileSync(
         process.execPath,
@@ -480,6 +462,8 @@ describe("Local D1 restore drill end-to-end", () => {
           "date",
           "--bucket",
           "date-backups",
+          "--retention-days",
+          "0",
           "--dry-run",
         ],
         { cwd: ROOT, encoding: "utf8" },
@@ -487,6 +471,7 @@ describe("Local D1 restore drill end-to-end", () => {
     );
     expect(backupPlan.dryRun).toBe(true);
     expect(backupPlan.association).toBe("date");
+    expect(backupPlan.b2.prune).toBe(false);
     expect(backupPlan.b2.sqlGzKey).toMatch(
       /^d1-backups\/date\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.sql\.gz$/,
     );
@@ -514,32 +499,123 @@ describe("Local D1 restore drill end-to-end", () => {
   });
 });
 
-describe("D1 backup workflow and runbook invariants", () => {
-  it("pins all GitHub Actions in d1-backup-drill.yml to 40-char SHAs and guards scheduled runs", () => {
-    const workflow = fs.readFileSync(
-      path.join(ROOT, ".github/workflows/d1-backup-drill.yml"),
-      "utf8",
-    );
+describe("Cloudflare D1 /import REST API client", () => {
+  it("runs init -> R2 PUT with ETag verification -> ingest -> poll until complete", async () => {
+    const sql = "PRAGMA defer_foreign_keys = TRUE;\nCREATE TABLE t (id TEXT PRIMARY KEY);\n";
+    const expectedEtag = createHash("md5").update(Buffer.from(sql, "utf8")).digest("hex");
+    const calls: Array<{ url: string; method: string; body?: unknown }> = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.startsWith("https://r2-upload.example/")) {
+        calls.push({ url, method });
+        return new Response("", {
+          status: 200,
+          headers: { ETag: `"${expectedEtag}"` },
+        });
+      }
+      const parsed = JSON.parse(String(init?.body ?? "{}"));
+      calls.push({ url, method, body: parsed });
+
+      if (parsed.action === "init") {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            result: {
+              upload_url: "https://r2-upload.example/signed-put?sig=secret",
+              filename: "import-file.sql",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (parsed.action === "ingest") {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            result: {
+              success: true,
+              status: "active",
+              at_bookmark: "bm-1",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (parsed.action === "poll") {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            result: {
+              success: true,
+              status: "complete",
+              at_bookmark: "bm-2",
+              result: { num_queries: 2 },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected action: ${String(parsed.action)}`);
+    };
+
+    const result = await importRemoteD1Sql({
+      accountId: "a".repeat(32),
+      databaseId: "11111111-1111-4111-8111-111111111111",
+      token: "tok-test",
+      sql,
+      pollIntervalMs: 1,
+      fetchImpl: mockFetch,
+    });
+
+    expect(result).toEqual({
+      etag: expectedEtag,
+      sqlBytes: Buffer.byteLength(sql, "utf8"),
+      bookmark: "bm-2",
+      numQueries: 2,
+      pollAttempts: 1,
+    });
+    expect(calls).toHaveLength(4);
+    expect(calls[1]?.method).toBe("PUT");
+  });
+
+  it("rejects R2 upload ETag mismatch", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith("https://r2-upload.example/")) {
+        return new Response("", { status: 200, headers: { ETag: '"deadbeef"' } });
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          result: { upload_url: "https://r2-upload.example/put", filename: "f.sql" },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    await expect(
+      importRemoteD1Sql({
+        accountId: "a".repeat(32),
+        databaseId: "11111111-1111-4111-8111-111111111111",
+        token: "tok-test",
+        sql: "SELECT 1;",
+        fetchImpl: mockFetch,
+      }),
+    ).rejects.toThrow(/ETag mismatch/);
+  });
+});
+
+describe("D1 backup runbook invariants", () => {
+  it("documents backup, restore drill, outbox neutralization, and infra workflow boundary without banned dashes", () => {
     const runbook = fs.readFileSync(path.join(ROOT, "docs/cutover-runbook.md"), "utf8");
-
-    expect(workflow).toContain("D1_BACKUP_ENABLED == 'true'");
-    expect(workflow).toContain("concurrency:");
-    expect(workflow).toContain("cancel-in-progress: false");
-    expect(workflow).not.toContain("\u2014");
-    expect(workflow).not.toContain("\u2013");
-
-    const usesMatches = [...workflow.matchAll(/uses:\s*([^\s#]+)/g)].flatMap((m) =>
-      m[1] ? [m[1]] : [],
-    );
-    expect(usesMatches.length).toBeGreaterThanOrEqual(3);
-    for (const ref of usesMatches) {
-      expect(ref, `Action must be pinned to a 40-char SHA: ${ref}`).toMatch(/^[^@]+@[0-9a-f]{40}$/);
-    }
 
     expect(runbook).toContain("Automated D1 Backups to Backblaze B2");
     expect(runbook).toContain("Isolated Restore Drills");
     expect(runbook).toContain("Outbox Neutralization");
     expect(runbook).toContain("Post-Restore Durable Object State");
+    expect(runbook).toContain("backup-date-platform.yml");
     expect(runbook).not.toContain("\u2014");
     expect(runbook).not.toContain("\u2013");
   });

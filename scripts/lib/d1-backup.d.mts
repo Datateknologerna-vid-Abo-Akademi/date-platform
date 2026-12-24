@@ -11,15 +11,9 @@ export interface SanitizeD1ExportResult {
   otherCount: number;
 }
 
-export function sanitizeD1ExportSqlWithStats(
-  rawSql: string,
-  options?: { orderByForeignKeys?: boolean },
-): SanitizeD1ExportResult;
+export function sanitizeD1ExportSqlWithStats(rawSql: string): SanitizeD1ExportResult;
 
-export function sanitizeD1ExportSql(
-  rawSql: string,
-  options?: { orderByForeignKeys?: boolean },
-): string;
+export function sanitizeD1ExportSql(rawSql: string): string;
 
 export function buildOutboxNeutralizationSql(nowMs?: number): string;
 

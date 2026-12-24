@@ -35,6 +35,11 @@ import {
   resolveB2Credentials,
 } from "./lib/b2-s3.mjs";
 import {
+  importRemoteD1Sql,
+  resolveCloudflareAccountId,
+  resolveCloudflareToken,
+} from "./lib/cf-d1-api.mjs";
+import {
   buildOutboxNeutralizationSql,
   CORE_RESTORE_TABLES,
   formatBackupTimestampSlug,
@@ -72,12 +77,14 @@ function printUsage() {
       "  --ephemeral                  Create a temporary remote EU D1, restore, verify, and delete it",
       "",
       "Additional options:",
+      "  --account-id <hex32>         Cloudflare account ID (or CLOUDFLARE_ACCOUNT_ID env)",
+      "  --profile <name>             Local cf CLI profile name (default: default)",
       "  --persist-to <dir>           Custom persist directory for --local (kept after exit)",
       "  --keep-local                 Do not delete temporary local D1 persist dir after --local drill",
       "  --keep-ephemeral             Do not delete ephemeral remote D1 after --ephemeral drill",
       "  --ephemeral-name <name>      Custom database name for --ephemeral",
       "  --jurisdiction <eu|us|fedramp> Jurisdiction for --ephemeral (default: eu)",
-      "  --shard-kb <n>               Max SQL shard size in KiB (default: 56)",
+      "  --shard-kb <n>               Max SQL shard size in KiB for --local replay (default: 56)",
       "  --skip-outbox-neutralize     Do NOT neutralize pending job_outbox rows (use with caution)",
       "  --alert-webhook-url <url>    Optional HTTPS webhook URL for failure alerts (or ALERT_WEBHOOK_URL env)",
       "  --dry-run                    Print restore drill plan without modifying any database",
@@ -313,6 +320,9 @@ async function main() {
   const isEphemeral = Boolean(args.ephemeral);
   const targetDatabaseId =
     typeof args["target-database-id"] === "string" ? args["target-database-id"].trim() : "";
+  const accountIdArg = typeof args["account-id"] === "string" ? args["account-id"].trim() : "";
+  const profile =
+    typeof args.profile === "string" && args.profile.trim() ? args.profile.trim() : "default";
 
   const persistToArg = typeof args["persist-to"] === "string" ? args["persist-to"].trim() : "";
   const keepLocal = Boolean(args["keep-local"]) || Boolean(persistToArg);
@@ -411,16 +421,11 @@ async function main() {
       metadata: loaded.metadata,
     });
     const rawSql = sqlBuffer.toString("utf8");
-    const sanitized = sanitizeD1ExportSqlWithStats(rawSql, { orderByForeignKeys: true });
+    const sanitized = sanitizeD1ExportSqlWithStats(rawSql);
 
     if (sanitized.keptStatements === 0) {
       throw new Error("Sanitized backup SQL contains 0 executable statements.");
     }
-
-    const { shards } = buildSqlShards(sanitized.sql, {
-      maxBytes: Math.floor(shardKbRaw * 1024),
-      includeForeignKeysPragma: true,
-    });
 
     let databaseId = targetDatabaseId || undefined;
     let persistTo = persistToArg ? path.resolve(persistToArg) : undefined;
@@ -431,24 +436,55 @@ async function main() {
       persistTo = tempPersistDir;
     }
 
-    if (isEphemeral) {
-      log(`Creating ephemeral remote D1 database '${ephemeralName}' (${jurisdiction})...`);
-      ephemeralDatabaseId = createEphemeralRemoteD1({ name: ephemeralName, jurisdiction });
-      databaseId = ephemeralDatabaseId;
-      log(`Created ephemeral D1 database ${ephemeralDatabaseId}.`);
-    }
+    let remoteImport = null;
+    let shardCount = 0;
 
-    log(
-      `Replaying ${sanitized.keptStatements} statements (${shards.length} shard(s), stripped ${sanitized.strippedStatements}) into ${mode} D1...`,
-    );
-    for (const shard of shards) {
-      executeD1Sql({
-        sql: shard.sql,
+    if (isRemote) {
+      const { token } = resolveCloudflareToken({ profile });
+      const accountId = await resolveCloudflareAccountId({ accountId: accountIdArg, token });
+
+      if (isEphemeral) {
+        log(`Creating ephemeral remote D1 database '${ephemeralName}' (${jurisdiction})...`);
+        ephemeralDatabaseId = createEphemeralRemoteD1({ name: ephemeralName, jurisdiction });
+        databaseId = ephemeralDatabaseId;
+        log(`Created ephemeral D1 database ${ephemeralDatabaseId}.`);
+      }
+
+      const importSql = `PRAGMA defer_foreign_keys = TRUE;\n${sanitized.sql}`;
+      log(
+        `Importing ${sanitized.keptStatements} statements (${Buffer.byteLength(importSql, "utf8")} bytes, stripped ${sanitized.strippedStatements}) via Cloudflare D1 /import REST API into ${mode} D1...`,
+      );
+      remoteImport = await importRemoteD1Sql({
+        accountId,
         databaseId,
-        remote: isRemote,
-        persistTo,
-        maxChunkBytes: Math.max(shard.bytes + 1024, Math.floor(shardKbRaw * 1024)),
+        token,
+        sql: importSql,
       });
+    } else {
+      const { shards } = buildSqlShards(sanitized.sql, {
+        maxBytes: Math.floor(shardKbRaw * 1024),
+        includeForeignKeysPragma: false,
+      });
+      shardCount = shards.length;
+      log(
+        `Replaying ${sanitized.keptStatements} statements (${shards.length} shard(s), stripped ${sanitized.strippedStatements}) into local D1...`,
+      );
+      for (const shard of shards) {
+        // Local D1 `/raw` batches execute inside a SQLite transaction where
+        // `PRAGMA foreign_keys = OFF` is ignored, whereas `PRAGMA defer_foreign_keys = TRUE`
+        // defers FK checks until transaction commit (matching remote D1 `/import`).
+        const localShardSql = `PRAGMA defer_foreign_keys = TRUE;\n${shard.sql}`;
+        executeD1Sql({
+          sql: localShardSql,
+          databaseId,
+          remote: false,
+          persistTo,
+          maxChunkBytes: Math.max(
+            Buffer.byteLength(localShardSql, "utf8") + 1024,
+            Math.floor(shardKbRaw * 1024),
+          ),
+        });
+      }
     }
 
     let outboxSummary = {
@@ -563,7 +599,9 @@ async function main() {
         tableCount: sanitized.tableCount,
         insertCount: sanitized.insertCount,
         indexCount: sanitized.indexCount,
-        shardCount: shards.length,
+        ...(isRemote
+          ? { importMethod: "d1-import-api", importResult: remoteImport }
+          : { importMethod: "local-shards", shardCount }),
       },
       checks: {
         foreignKeyViolations: 0,

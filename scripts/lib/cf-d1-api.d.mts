@@ -27,3 +27,21 @@ export function exportRemoteD1Sql(options: {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<RemoteD1ExportResult>;
+
+export interface RemoteD1ImportResult {
+  etag: string;
+  sqlBytes: number;
+  bookmark: string | null;
+  numQueries: number | null;
+  pollAttempts: number;
+}
+
+export function importRemoteD1Sql(options: {
+  accountId: string;
+  databaseId: string;
+  token: string;
+  sql: string | Buffer;
+  pollIntervalMs?: number;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<RemoteD1ImportResult>;
