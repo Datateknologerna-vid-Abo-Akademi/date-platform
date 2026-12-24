@@ -132,19 +132,6 @@ Restoring a D1 backup captures historical rows in `job_outbox`. If any restored 
 - `scripts/restore-d1-drill.mjs` neutralizes all non-terminal (`status NOT IN ('dispatched', 'failed')`) `job_outbox` rows by default, marking them `status = 'failed'`, `last_error = 'neutralized_after_restore'`, and scrubbing `payload_json = '{}'`, `recipient_email = NULL`, and `subject_email = NULL`.
 - Pass `--skip-outbox-neutralize` only when explicitly debugging outbox replay in an offline/isolated environment with no live Queue consumer.
 
-## 9. Post-Restore Durable Object Reconciliation
+## 9. Post-Restore Durable Object State
 
-Each storage event (`events.parent_event_id IS NULL`) uses an `EventRegistrationRoom` Durable Object (`env.EVENT_ROOM.getByName(storageEventId)`) whose local SQLite tables cache `claimed_emails`, `event_counts`, and `attendee_nr_counter`.
-
-- **Isolated restore drills** (local or ephemeral remote D1) do not share Durable Objects with production and do not require DO reconciliation.
-- **In-place restores** (such as Cloudflare D1 Time Travel restore or replaying a snapshot into an active association's D1 database) can leave warm `EventRegistrationRoom` instances holding post-restore registrations or counts that no longer exist in D1.
-
-Immediately after an in-place D1 restore (and after neutralizing stale `job_outbox` rows), run:
-
-```sh
-pnpm d1:reconcile-rooms -- \
-  --remote \
-  --config .cloudflare/output/v1/workers/default/worker.config.json
-```
-
-This queries active and upcoming storage events (`--all` to include historical events, or `--event-id <id>` for a single event) and enqueues idempotent `event.reconcile_room` jobs into `job_outbox`. On the next `*/5 * * * *` scheduled trigger, `drainJobOutbox` dispatches those jobs to Cloudflare Queues, where `handleEventReconcileRoomJob` calls `syncEventRoomWithD1` -> `EventRegistrationRoom.reconcileFromD1(...)` to rebuild each Durable Object's SQLite state from canonical D1 rows. For urgent single-event reconciliation before the 5-minute cron tick, saving the event in `/admin/events` also invokes `syncEventRoomWithD1` inline.
+Event registration state (attendees, counts, and step-10 numbering) is authoritative in D1 (`#57`), and `EventRegistrationRoom` Durable Objects serve strictly as live WebSocket fan-out hubs without persisted registration state. No post-restore Durable Object reconciliation step is required; connected or reconnecting live attendee clients read current state directly from D1.

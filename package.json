@@ -22,7 +22,6 @@
     "d1:exec": "node scripts/d1-exec.mjs",
     "d1:backup": "node scripts/backup-d1-to-b2.mjs",
     "d1:restore-drill": "node scripts/restore-d1-drill.mjs",
-    "d1:reconcile-rooms": "node scripts/reconcile-event-rooms.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",

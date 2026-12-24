@@ -735,46 +735,6 @@ export function buildOutboxNeutralizationSql(nowMs = Date.now()) {
   ].join("\n");
 }
 
-function escapeSqlString(value) {
-  return `'${String(value).replace(/'/g, "''")}'`;
-}
-
-/**
- * Builds idempotent `INSERT OR IGNORE INTO job_outbox` statements to enqueue
- * `event.reconcile_room` jobs for post-restore `EventRegistrationRoom`
- * Durable Object reconciliation.
- */
-export function buildEventRoomReconcileOutboxSql(
-  storageEventIds,
-  { nowMs = Date.now(), idPrefix = "restore-reconcile" } = {},
-) {
-  const safeNowMs = Math.trunc(Number(nowMs));
-  if (!Number.isSafeInteger(safeNowMs) || safeNowMs < 0) {
-    throw new Error(`Invalid nowMs timestamp: ${nowMs}`);
-  }
-  const uniqueIds = Array.from(
-    new Set(
-      storageEventIds
-        .map((id) => (typeof id === "string" ? id.trim() : ""))
-        .filter((id) => id.length > 0),
-    ),
-  );
-  if (uniqueIds.length === 0) {
-    return "";
-  }
-
-  const statements = uniqueIds.map((storageEventId) => {
-    const outboxId = `${idPrefix}:${safeNowMs}:${storageEventId}`;
-    const payload = JSON.stringify({
-      type: "event.reconcile_room",
-      storageEventId,
-      outboxId,
-    });
-    return `INSERT OR IGNORE INTO job_outbox (id, job_type, payload_json, recipient_email, subject_email, status, attempts, next_attempt_at, created_at, updated_at) VALUES (${escapeSqlString(outboxId)}, 'event.reconcile_room', ${escapeSqlString(payload)}, NULL, NULL, 'pending', 0, ${safeNowMs}, ${safeNowMs}, ${safeNowMs});`;
-  });
-  return `${statements.join("\n")}\n`;
-}
-
 export function formatBackupTimestampSlug(timestamp = new Date()) {
   const date = timestamp instanceof Date ? timestamp : new Date(timestamp);
   if (Number.isNaN(date.getTime())) {

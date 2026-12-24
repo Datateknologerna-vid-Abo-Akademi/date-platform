@@ -23,11 +23,6 @@ export function sanitizeD1ExportSql(
 
 export function buildOutboxNeutralizationSql(nowMs?: number): string;
 
-export function buildEventRoomReconcileOutboxSql(
-  storageEventIds: readonly string[],
-  options?: { nowMs?: number; idPrefix?: string },
-): string;
-
 export function formatBackupTimestampSlug(timestamp?: Date | number | string): string;
 
 export interface BackupObjectKeys {

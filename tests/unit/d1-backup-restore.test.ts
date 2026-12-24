@@ -5,13 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { PlatformJobSchema } from "@/platform/jobs/types";
 import { executeD1Sql } from "../../scripts/d1-exec.mjs";
 import { parseS3ListObjectsXml } from "../../scripts/lib/b2-s3.mjs";
 import { exportRemoteD1Sql, resolveCloudflareToken } from "../../scripts/lib/cf-d1-api.mjs";
 import {
   buildBackupObjectKeys,
-  buildEventRoomReconcileOutboxSql,
   buildOutboxNeutralizationSql,
   CORE_RESTORE_TABLES,
   parseBackupTimestampFromKey,
@@ -219,27 +217,6 @@ describe("D1 backup and restore helpers", () => {
       ]);
       expect(selectLatestBackupKey(objects)).toBe("d1-backups/date/2026-12-23T03-00-00Z.sql.gz");
       expect(selectLatestBackupKey([{ key: "d1-backups/date/notes.txt" }])).toBeNull();
-    });
-  });
-
-  describe("event room reconcile outbox SQL", () => {
-    it("produces valid event.reconcile_room payloads accepted by PlatformJobSchema", () => {
-      const sql = buildEventRoomReconcileOutboxSql(["evt-1", "evt-2", "evt-1"], {
-        nowMs: 1766545200000,
-      });
-      const stmts = splitSqlStatements(sql);
-      expect(stmts).toHaveLength(2);
-
-      for (const stmt of stmts) {
-        const payloadMatch = /'event\.reconcile_room',\s*'(\{[^']+\})'/.exec(stmt);
-        expect(payloadMatch?.[1]).toBeTruthy();
-        const parsed = PlatformJobSchema.parse(JSON.parse(payloadMatch?.[1] ?? "{}"));
-        expect(parsed.type).toBe("event.reconcile_room");
-        if (parsed.type === "event.reconcile_room") {
-          expect(["evt-1", "evt-2"]).toContain(parsed.storageEventId);
-          expect(parsed.outboxId).toMatch(/^restore-reconcile:1766545200000:evt-[12]$/);
-        }
-      }
     });
   });
 
@@ -471,38 +448,6 @@ describe("Local D1 restore drill end-to-end", () => {
       });
       expect(outboxRows?.find((r) => r.id === "ob-done")?.status).toBe("dispatched");
 
-      // Run reconcile-event-rooms.mjs against the restored local D1
-      const reconcileOut = execFileSync(
-        process.execPath,
-        [
-          path.join(ROOT, "scripts/reconcile-event-rooms.mjs"),
-          "--local",
-          "--persist-to",
-          persistDir,
-          "--all",
-          "--json",
-        ],
-        { cwd: ROOT, encoding: "utf8" },
-      );
-      const reconcileSummary = JSON.parse(reconcileOut);
-      expect(reconcileSummary.ok).toBe(true);
-      expect(reconcileSummary.queuedCount).toBe(1);
-      expect(reconcileSummary.storageEventIds).toEqual(["evt-parent"]);
-
-      const queuedJobs = executeD1Sql<{ job_type: string; payload_json: string; status: string }>({
-        sql: "SELECT job_type, payload_json, status FROM job_outbox WHERE status = 'pending';",
-        remote: false,
-        persistTo: persistDir,
-      })[0]?.results;
-      expect(queuedJobs).toHaveLength(1);
-      expect(queuedJobs?.[0]?.job_type).toBe("event.reconcile_room");
-      expect(
-        PlatformJobSchema.parse(JSON.parse(queuedJobs?.[0]?.payload_json ?? "{}")),
-      ).toMatchObject({
-        type: "event.reconcile_room",
-        storageEventId: "evt-parent",
-      });
-
       // Tampered checksum must fail with non-zero exit code
       fs.writeFileSync(metaFile, JSON.stringify({ version: 1, sha256: "0".repeat(64) }), "utf8");
       const failed = spawnSync(
@@ -594,7 +539,7 @@ describe("D1 backup workflow and runbook invariants", () => {
     expect(runbook).toContain("Automated D1 Backups to Backblaze B2");
     expect(runbook).toContain("Isolated Restore Drills");
     expect(runbook).toContain("Outbox Neutralization");
-    expect(runbook).toContain("Post-Restore Durable Object Reconciliation");
+    expect(runbook).toContain("Post-Restore Durable Object State");
     expect(runbook).not.toContain("\u2014");
     expect(runbook).not.toContain("\u2013");
   });
