@@ -1,11 +1,13 @@
 import type { AssociationConfig, SupportedLocale } from "@associations/schema";
 import { z } from "zod";
-import { getOrSetKvJson } from "@/platform/cache";
 import type { PlatformEnv } from "@/platform/env";
 
 const LUNCHMENU_ORIGIN = "https://lunchmenu.fi";
-const LUNCH_CACHE_TTL_SECONDS = 300;
-const LUNCH_FETCH_TIMEOUT_MS = 3000;
+export const LUNCH_CACHE_TTL_SECONDS = 300;
+export const LUNCH_ERROR_CACHE_TTL_SECONDS = 60;
+export const LUNCH_KV_RETENTION_TTL_SECONDS = 60 * 60;
+export const LUNCH_COLD_MISS_TIMEOUT_MS = 1200;
+export const LUNCH_BACKGROUND_REFRESH_TIMEOUT_MS = 3000;
 const MAX_UPSTREAM_COUNT = 10;
 const MAX_RESTAURANTS = 12;
 const MAX_ROWS_PER_LIST = 40;
@@ -347,15 +349,130 @@ export function filterLunchWidgetData(
   return { ...data, restaurants };
 }
 
+export interface LoadAssociationLunchMenuOptions {
+  waitUntil?: ((promise: Promise<unknown>) => void) | null;
+}
+
+interface CachedLunchEnvelope {
+  data: LunchWidgetData | null;
+  fetchedAt: number;
+  failed?: boolean;
+}
+
+function isCachedLunchEnvelope(raw: unknown): raw is CachedLunchEnvelope {
+  if (!raw || typeof raw !== "object") return false;
+  const candidate = raw as { data?: unknown; fetchedAt?: unknown; failed?: unknown };
+  if (typeof candidate.fetchedAt !== "number" || !Number.isFinite(candidate.fetchedAt)) {
+    return false;
+  }
+  if (!("data" in candidate)) return false;
+  if (candidate.failed !== undefined && typeof candidate.failed !== "boolean") return false;
+  return true;
+}
+
+async function writeLunchCacheEnvelope(
+  env: Pick<PlatformEnv, "CACHE">,
+  cacheKey: string,
+  envelope: CachedLunchEnvelope,
+  ttlSeconds: number,
+): Promise<void> {
+  try {
+    await env.CACHE.put(cacheKey, JSON.stringify(envelope), {
+      expirationTtl: Math.max(60, ttlSeconds),
+    });
+  } catch {
+    // Cache writes are best-effort so KV errors never break homepage rendering.
+  }
+}
+
+async function fetchAssociationLunchMenuFromUpstream(
+  association: AssociationConfig,
+  locale: SupportedLocale,
+  timeoutMs: number,
+): Promise<LunchWidgetData> {
+  const lunch = association.lunch;
+  if (!lunch) {
+    throw new Error("Lunch configuration missing");
+  }
+  const { lat, lng, count, includeRestaurants, excludeRestaurants } = lunch;
+  const hasFilter =
+    normalizeRestaurantMatchers(includeRestaurants).length > 0 ||
+    normalizeRestaurantMatchers(excludeRestaurants).length > 0;
+  const endpoint = new URL("/api/v1/student-widget/", LUNCHMENU_ORIGIN);
+  endpoint.searchParams.set("lat", String(lat));
+  endpoint.searchParams.set("lng", String(lng));
+  endpoint.searchParams.set("lang", locale);
+  // Fetch up to the upstream max when filtering so allowlists/denylists still
+  // yield up to `count` matching restaurants.
+  const upstreamCount = hasFilter ? MAX_UPSTREAM_COUNT : Math.min(MAX_UPSTREAM_COUNT, count);
+  endpoint.searchParams.set("count", String(upstreamCount));
+  const source = toSafeSourceParam(association.siteUrl);
+  if (source) {
+    endpoint.searchParams.set("source", source);
+  }
+  const response = await fetch(endpoint.toString(), {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    // Cloudflare Workers rejects `redirect: "error"` unless `fetch_redirect_error` is enabled.
+    // Using `redirect: "manual"` plus rejecting any non-2xx status enforces the same
+    // no-redirect SSRF guardrail across all Workers runtimes.
+    redirect: "manual",
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(`lunchmenu.fi returned ${response.status}`);
+  }
+  const json: unknown = await response.json();
+  const normalized = parseLunchWidgetPayload(json);
+  if (!normalized) {
+    throw new Error("lunchmenu.fi returned unexpected payload");
+  }
+  return filterLunchWidgetData(normalized, {
+    includeRestaurants,
+    excludeRestaurants,
+    count,
+  });
+}
+
+async function refreshLunchMenuCache(
+  env: Pick<PlatformEnv, "CACHE">,
+  cacheKey: string,
+  association: AssociationConfig,
+  locale: SupportedLocale,
+  fallbackData: LunchWidgetData | null,
+  timeoutMs: number,
+): Promise<LunchWidgetData | null> {
+  try {
+    const fresh = await fetchAssociationLunchMenuFromUpstream(association, locale, timeoutMs);
+    await writeLunchCacheEnvelope(
+      env,
+      cacheKey,
+      { data: fresh, fetchedAt: Date.now() },
+      LUNCH_KV_RETENTION_TTL_SECONDS,
+    );
+    return fresh;
+  } catch {
+    await writeLunchCacheEnvelope(
+      env,
+      cacheKey,
+      { data: fallbackData, fetchedAt: Date.now(), failed: true },
+      fallbackData !== null ? LUNCH_KV_RETENTION_TTL_SECONDS : LUNCH_ERROR_CACHE_TTL_SECONDS,
+    );
+    return fallbackData;
+  }
+}
+
 /**
- * Loads student lunch menus from `lunchmenu.fi`'s public JSON API server-side,
- * cached in Cloudflare KV for 5 minutes so homepage renders remain fast and
- * free of third-party JavaScript while keeping visible crawlable SSR links on `/`.
+ * Loads student lunch menus from `lunchmenu.fi`'s public JSON API server-side
+ * with stale-while-revalidate KV caching, 60-second negative caching on upstream
+ * errors, and a bounded cold-miss timeout so homepage SSR remains fast and
+ * available while keeping visible crawlable links on `/`.
  */
 export async function loadAssociationLunchMenu(
   env: Pick<PlatformEnv, "CACHE">,
   association: AssociationConfig,
   locale: SupportedLocale,
+  options?: LoadAssociationLunchMenuOptions,
 ): Promise<LunchWidgetData | null> {
   if (!association.features.lunchWidget || !association.lunch) {
     return null;
@@ -371,52 +488,57 @@ export async function loadAssociationLunchMenu(
   const filterKey = hasFilter
     ? `:in=${normalizedInclude.join(",")}:ex=${normalizedExclude.join(",")}`
     : "";
-  const cacheKey = `lunch:student:v2:${association.id}:${locale}:${lat}:${lng}:${count}${filterKey}`;
+  const cacheKey = `lunch:student:v3:${association.id}:${locale}:${lat}:${lng}:${count}${filterKey}`;
+
+  let cached: CachedLunchEnvelope | null = null;
   try {
-    const cached = await getOrSetKvJson<{ ok: boolean; data: LunchWidgetData | null }>(
-      env,
-      cacheKey,
-      LUNCH_CACHE_TTL_SECONDS,
-      async () => {
-        const endpoint = new URL("/api/v1/student-widget/", LUNCHMENU_ORIGIN);
-        endpoint.searchParams.set("lat", String(lat));
-        endpoint.searchParams.set("lng", String(lng));
-        endpoint.searchParams.set("lang", locale);
-        // Fetch up to the upstream max when filtering so allowlists/denylists still
-        // yield up to `count` matching restaurants.
-        const upstreamCount = hasFilter ? MAX_UPSTREAM_COUNT : Math.min(MAX_UPSTREAM_COUNT, count);
-        endpoint.searchParams.set("count", String(upstreamCount));
-        const source = toSafeSourceParam(association.siteUrl);
-        if (source) {
-          endpoint.searchParams.set("source", source);
-        }
-        const response = await fetch(endpoint.toString(), {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          // Cloudflare Workers rejects `redirect: "error"` unless `fetch_redirect_error` is enabled.
-          // Using `redirect: "manual"` plus rejecting any non-2xx status enforces the same
-          // no-redirect SSRF guardrail across all Workers runtimes.
-          redirect: "manual",
-          signal: AbortSignal.timeout(LUNCH_FETCH_TIMEOUT_MS),
-        });
-        if (response.status < 200 || response.status >= 300) {
-          throw new Error(`lunchmenu.fi returned ${response.status}`);
-        }
-        const json: unknown = await response.json();
-        const normalized = parseLunchWidgetPayload(json);
-        if (!normalized) {
-          throw new Error("lunchmenu.fi returned unexpected payload");
-        }
-        const filtered = filterLunchWidgetData(normalized, {
-          includeRestaurants,
-          excludeRestaurants,
-          count,
-        });
-        return { ok: true, data: filtered };
-      },
-    );
-    return cached.data;
+    const raw = await env.CACHE.get<unknown>(cacheKey, "json");
+    if (isCachedLunchEnvelope(raw)) {
+      cached = raw;
+    }
   } catch {
-    return null;
+    cached = null;
   }
+
+  if (cached !== null) {
+    const ageMs = Math.max(0, Date.now() - cached.fetchedAt);
+    if (!cached.failed && cached.data !== null && ageMs < LUNCH_CACHE_TTL_SECONDS * 1000) {
+      return cached.data;
+    }
+    if (cached.failed && ageMs < LUNCH_ERROR_CACHE_TTL_SECONDS * 1000) {
+      return cached.data;
+    }
+    if (cached.data !== null) {
+      if (options?.waitUntil) {
+        options.waitUntil(
+          refreshLunchMenuCache(
+            env,
+            cacheKey,
+            association,
+            locale,
+            cached.data,
+            LUNCH_BACKGROUND_REFRESH_TIMEOUT_MS,
+          ),
+        );
+        return cached.data;
+      }
+      return refreshLunchMenuCache(
+        env,
+        cacheKey,
+        association,
+        locale,
+        cached.data,
+        LUNCH_COLD_MISS_TIMEOUT_MS,
+      );
+    }
+  }
+
+  return refreshLunchMenuCache(
+    env,
+    cacheKey,
+    association,
+    locale,
+    null,
+    LUNCH_COLD_MISS_TIMEOUT_MS,
+  );
 }

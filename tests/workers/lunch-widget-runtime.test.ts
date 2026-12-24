@@ -88,12 +88,29 @@ describe("Lunch widget Workers runtime", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects 3xx redirect responses without following them or caching failure", async () => {
+  it("rejects 3xx redirect responses without following them and negative-caches the failure for 60s", async () => {
+    let nowMs = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+
+    let shouldSucceed = false;
     const fetchMock = vi.fn(async () => {
-      return new Response(null, {
-        status: 302,
-        headers: { location: "https://evil.example/redirect" },
-      });
+      if (!shouldSucceed) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example/redirect" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          day_label: "I dag",
+          date: "Måndag 21.12.",
+          restaurants: [
+            { id: 2900, name: "Aurum", url: "https://lunchmenu.fi/sv/lunchlistor/abo/aurum" },
+          ],
+          messages: { title: "Student lunch" },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     });
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -102,9 +119,77 @@ describe("Lunch widget Workers runtime", () => {
       id: "lunchredir",
     };
 
-    const result = await loadAssociationLunchMenu(testEnv, assoc, "en");
-    expect(result).toBeNull();
+    const first = await loadAssociationLunchMenu(testEnv, assoc, "en");
+    expect(first).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Within the 60-second negative-cache window, do not re-hit the failing upstream.
+    nowMs += 30_000;
+    const second = await loadAssociationLunchMenu(testEnv, assoc, "en");
+    expect(second).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // After the 60-second negative-cache window expires, retry and recover.
+    shouldSucceed = true;
+    nowMs += 35_000;
+    const recovered = await loadAssociationLunchMenu(testEnv, assoc, "en");
+    expect(recovered?.restaurants.map((r) => r.name)).toEqual(["Aurum"]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("serves stale KV data immediately and refreshes asynchronously via waitUntil", async () => {
+    let nowMs = 1_700_100_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+
+    let restaurantName = "Aurum Morning";
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          day_label: "I dag",
+          date: "Tisdag 22.12.",
+          restaurants: [
+            {
+              id: 2900,
+              name: restaurantName,
+              url: "https://lunchmenu.fi/sv/lunchlistor/abo/aurum",
+            },
+          ],
+          messages: { title: "Studentlunch" },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const assoc = {
+      ...ASSOCIATIONS.default,
+      id: "lunchswr",
+    };
+
+    const initial = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+    expect(initial?.restaurants[0]?.name).toBe("Aurum Morning");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Move past the 5-minute fresh TTL while staying within the 1-hour KV retention window.
+    nowMs += 6 * 60 * 1000;
+    restaurantName = "Aurum Refreshed";
+
+    const backgroundTasks: Promise<unknown>[] = [];
+    const staleHit = await loadAssociationLunchMenu(testEnv, assoc, "sv", {
+      waitUntil: (promise) => {
+        backgroundTasks.push(promise);
+      },
+    });
+    expect(staleHit?.restaurants[0]?.name).toBe("Aurum Morning");
+    expect(backgroundTasks).toHaveLength(1);
+
+    await Promise.all(backgroundTasks);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Subsequent call gets the refreshed KV entry with zero upstream fetches.
+    const afterRefresh = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+    expect(afterRefresh?.restaurants[0]?.name).toBe("Aurum Refreshed");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("fetches up to 10 upstream restaurants when per-association filters are configured and caches filtered results", async () => {

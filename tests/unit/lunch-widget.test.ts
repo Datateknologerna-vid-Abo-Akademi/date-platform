@@ -1,10 +1,15 @@
 import { AssociationConfigSchema } from "@associations/schema";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LunchWidget } from "@/components/home/LunchWidget";
+import type { PlatformEnv } from "@/platform/env";
 import {
   extractLunchRestaurantSlug,
   filterLunchWidgetData,
+  LUNCH_CACHE_TTL_SECONDS,
+  LUNCH_ERROR_CACHE_TTL_SECONDS,
+  LUNCH_KV_RETENTION_TTL_SECONDS,
+  loadAssociationLunchMenu,
   parseLunchWidgetPayload,
   toSafeLunchMenuUrl,
 } from "@/platform/lunch";
@@ -266,5 +271,187 @@ describe("lunch widget payload parsing and rendering", () => {
     });
     expect(parsedAssoc.lunch?.includeRestaurants).toEqual(["aurum", 2901]);
     expect(parsedAssoc.lunch?.excludeRestaurants).toEqual(["deli-pharma"]);
+  });
+});
+
+interface MockKvEntry {
+  value: string;
+  expirationTtl?: number;
+}
+
+function createMockKvEnv() {
+  const store = new Map<string, MockKvEntry>();
+  const env = {
+    CACHE: {
+      get: vi.fn(async (key: string, type?: string) => {
+        const entry = store.get(key);
+        if (!entry) return null;
+        return type === "json" ? JSON.parse(entry.value) : entry.value;
+      }),
+      put: vi.fn(async (key: string, value: string, options?: { expirationTtl?: number }) => {
+        store.set(key, { value, expirationTtl: options?.expirationTtl });
+      }),
+    },
+  } as unknown as Pick<PlatformEnv, "CACHE">;
+  return { env, store };
+}
+
+function makeLunchResponse(restaurantName: string): Response {
+  return new Response(
+    JSON.stringify({
+      day_label: "I dag",
+      date: "Måndag 21.12.",
+      restaurants: [
+        {
+          id: 2900,
+          name: restaurantName,
+          url: "https://lunchmenu.fi/sv/lunchlistor/abo/aurum",
+        },
+      ],
+      messages: { title: "Studentlunch", credit: "Lunch i Åbo: lunchmenu.fi" },
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}
+
+describe("loadAssociationLunchMenu SWR and negative caching", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("returns fresh KV cache hits without invoking fetch", async () => {
+    let nowMs = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+    const { env, store } = createMockKvEnv();
+
+    const fetchMock = vi.fn(async () => makeLunchResponse("Aurum"));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const first = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv");
+    expect(first?.restaurants[0]?.name).toBe("Aurum");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const saved = Array.from(store.values())[0];
+    expect(saved?.expirationTtl).toBe(LUNCH_KV_RETENTION_TTL_SECONDS);
+
+    nowMs += (LUNCH_CACHE_TTL_SECONDS - 10) * 1000;
+    const second = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv");
+    expect(second).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns stale KV data immediately and refreshes asynchronously via waitUntil", async () => {
+    let nowMs = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+    const { env } = createMockKvEnv();
+
+    let currentMenu = "Aurum v1";
+    const fetchMock = vi.fn(async () => makeLunchResponse(currentMenu));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const initial = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv");
+    expect(initial?.restaurants[0]?.name).toBe("Aurum v1");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Advance past fresh TTL while staying within 1-hour KV retention window.
+    nowMs += (LUNCH_CACHE_TTL_SECONDS + 30) * 1000;
+    currentMenu = "Aurum v2";
+
+    const background: Promise<unknown>[] = [];
+    const stale = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv", {
+      waitUntil: (promise) => {
+        background.push(promise);
+      },
+    });
+    expect(stale?.restaurants[0]?.name).toBe("Aurum v1");
+    expect(background).toHaveLength(1);
+
+    await Promise.all(background);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const refreshed = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv");
+    expect(refreshed?.restaurants[0]?.name).toBe("Aurum v2");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("writes a 60-second negative cache on upstream failure and recovers after expiry", async () => {
+    let nowMs = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+    const { env, store } = createMockKvEnv();
+
+    let shouldFail = true;
+    const fetchMock = vi.fn(async () => {
+      if (shouldFail) {
+        return new Response("upstream error", { status: 503 });
+      }
+      return makeLunchResponse("Aurum Recovered");
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const first = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv");
+    expect(first).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const saved = Array.from(store.values())[0];
+    expect(saved?.expirationTtl).toBe(LUNCH_ERROR_CACHE_TTL_SECONDS);
+
+    // Second request inside the 60s negative-cache window must skip fetch.
+    nowMs += (LUNCH_ERROR_CACHE_TTL_SECONDS - 15) * 1000;
+    const second = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv");
+    expect(second).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // After negative-cache expiry, fetch is retried and succeeds.
+    shouldFail = false;
+    nowMs += 20_000;
+    const recovered = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv");
+    expect(recovered?.restaurants[0]?.name).toBe("Aurum Recovered");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps serving stale data and suppresses retries for 60s when background refresh fails", async () => {
+    let nowMs = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+    const { env } = createMockKvEnv();
+
+    let shouldFail = false;
+    const fetchMock = vi.fn(async () => {
+      if (shouldFail) {
+        throw new Error("timeout");
+      }
+      return makeLunchResponse("Aurum Cached");
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const initial = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv");
+    expect(initial?.restaurants[0]?.name).toBe("Aurum Cached");
+
+    // Stale hit triggers background refresh which fails.
+    nowMs += (LUNCH_CACHE_TTL_SECONDS + 10) * 1000;
+    shouldFail = true;
+    const background: Promise<unknown>[] = [];
+    const staleHit = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv", {
+      waitUntil: (promise) => {
+        background.push(promise);
+      },
+    });
+    expect(staleHit?.restaurants[0]?.name).toBe("Aurum Cached");
+    await Promise.all(background);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Within 60s backoff window, keep serving stale data with 0 new fetches.
+    nowMs += 20_000;
+    const backedOffBackground: Promise<unknown>[] = [];
+    const duringBackoff = await loadAssociationLunchMenu(env, ASSOCIATIONS.default, "sv", {
+      waitUntil: (promise) => {
+        backedOffBackground.push(promise);
+      },
+    });
+    expect(duringBackoff?.restaurants[0]?.name).toBe("Aurum Cached");
+    expect(backedOffBackground).toHaveLength(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

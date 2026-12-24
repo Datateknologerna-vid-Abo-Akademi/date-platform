@@ -16,8 +16,8 @@ import {
   deleteGalleryPhoto,
   getGalleryAlbumAccessBySlug,
   getGalleryAlbumAdmin,
-  listGalleryAlbums,
   listGalleryAlbumsAdminPage,
+  listGalleryAlbumsPage,
   listGalleryPhotosAdminPage,
   listGalleryYearsAdmin,
   setGalleryAlbumCover,
@@ -25,24 +25,34 @@ import {
   updateGalleryPhoto,
 } from "./service";
 
-export const listGalleryAlbumsFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  const association = getAssociationConfig(env);
-  assertFeatureEnabled(association, "gallery");
-  const headers = getRequestHeaders();
-  const current = await getCurrentActor(env, headers).catch(() => null);
-  const actor = current?.actor ?? null;
-  const albums = await listGalleryAlbums(env, actor);
-  cachePublicServerFnResponse({
-    ttlSeconds: 60,
-    staleWhileRevalidateSeconds: 300,
-    tags: [PUBLIC_CACHE_TAGS.gallery],
-  });
-  return {
-    albums,
-    canUpload: actor ? canUploadGalleryAlbums(actor, association) : false,
-  };
+const PublicGalleryAlbumsListSchema = z.object({
+  year: z.number().int().min(1900).max(3000).optional(),
+  page: z.number().int().min(1).max(10_000).optional(),
 });
+
+export const listGalleryAlbumsFn = createServerFn({ method: "GET" })
+  .validator((input?: unknown) => PublicGalleryAlbumsListSchema.parse(input ?? {}))
+  .handler(async ({ data }) => {
+    const env = getEnv();
+    const association = getAssociationConfig(env);
+    assertFeatureEnabled(association, "gallery");
+    const headers = getRequestHeaders();
+    const current = await getCurrentActor(env, headers).catch(() => null);
+    const actor = current?.actor ?? null;
+    const result = await listGalleryAlbumsPage(env, actor, {
+      year: data.year,
+      page: data.page,
+    });
+    cachePublicServerFnResponse({
+      ttlSeconds: 60,
+      staleWhileRevalidateSeconds: 300,
+      tags: [PUBLIC_CACHE_TAGS.gallery],
+    });
+    return {
+      ...result,
+      canUpload: actor ? canUploadGalleryAlbums(actor, association) : false,
+    };
+  });
 
 export const getGalleryAlbumFn = createServerFn({ method: "GET" })
   .validator((input: unknown) =>
