@@ -141,18 +141,38 @@ function stubGoogleFetch() {
   return fetchMock;
 }
 
-function makeEnv(settings = alumniSettings): { env: PlatformEnv; jobs: unknown[] } {
+interface CapturedEmail {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}
+
+function makeEnv(settings = alumniSettings): {
+  env: PlatformEnv;
+  jobs: unknown[];
+  emails: CapturedEmail[];
+} {
   const jobs: unknown[] = [];
+  const emails: CapturedEmail[] = [];
   const testEnvWithSheets = {
     ...testEnv,
     ALUMNI_SETTINGS: settings,
+    EMAIL_API_KEY: undefined,
+    EMAIL_FROM: "DaTe <no-reply@example.org>",
+    EMAIL: {
+      send: async (mail: CapturedEmail) => {
+        emails.push(mail);
+        return { messageId: `alumni-email-${emails.length}` };
+      },
+    },
     JOBS: {
       send: async (job: unknown) => {
         jobs.push(job);
       },
     },
   } as unknown as PlatformEnv;
-  return { env: testEnvWithSheets, jobs };
+  return { env: testEnvWithSheets, jobs, emails };
 }
 
 async function runQueueMessage(
@@ -164,7 +184,7 @@ async function runQueueMessage(
   await handleQueueBatch(
     {
       queue: "date-platform-date-jobs",
-      messages: [{ id: "message-1", body, ack, retry }],
+      messages: [{ id: `alumni-msg-${crypto.randomUUID()}`, body, ack, retry }],
     } as unknown as MessageBatch<unknown>,
     messageEnv,
     {} as ExecutionContext,
@@ -405,22 +425,23 @@ describe("Alumni Google Sheets delivery and recovery", () => {
     }).map((cell) => (cell === null ? "" : cell));
     resetSheets({ members: [HEADERS, baseRow], audit_log: [] });
     stubGoogleFetch();
-    const { env: syncEnv, jobs } = makeEnv();
+    const { env: syncEnv, jobs, emails } = makeEnv();
 
-    await runQueueMessage(syncEnv, {
+    const known = await runQueueMessage(syncEnv, {
       type: "alumni.send_update_token",
       token: "token-known",
       email: "ada@example.com",
       locale: "sv",
     });
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0]).toMatchObject({
-      type: "email.send",
+    expect(known.ack).toHaveBeenCalledOnce();
+    expect(jobs).toHaveLength(0);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({
       to: "ada@example.com",
     });
-    expect(JSON.stringify(jobs[0])).toContain("/alumni/update/token-known");
+    expect(emails[0]?.text).toContain("/alumni/update/token-known");
 
-    jobs.length = 0;
+    emails.length = 0;
     const unknown = await runQueueMessage(syncEnv, {
       type: "alumni.send_update_token",
       token: "token-unknown",
@@ -429,6 +450,7 @@ describe("Alumni Google Sheets delivery and recovery", () => {
     });
     expect(unknown.ack).toHaveBeenCalledOnce();
     expect(jobs).toHaveLength(0);
+    expect(emails).toHaveLength(0);
   });
 
   it("recovers unsynced submissions through the cron handler", async () => {

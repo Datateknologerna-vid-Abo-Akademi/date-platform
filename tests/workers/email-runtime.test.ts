@@ -1,8 +1,12 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { bookableRooms } from "@/features/booking/schema";
+import { createRoomBooking, rotateRoomCode } from "@/features/booking/service";
+import { createDb } from "@/platform/database";
 import { sendEmail } from "@/platform/email";
 import type { PlatformEnv } from "@/platform/env";
 import { handleQueueBatch } from "@/platform/jobs/consumer";
+import type { SendEmailJob } from "@/platform/jobs/types";
 
 interface TestEnv extends PlatformEnv {
   TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
@@ -61,7 +65,25 @@ describe("Transactional email delivery", () => {
     await applyD1Migrations(baseEnv.DB, baseEnv.TEST_MIGRATIONS);
   });
 
-  it("preserves the UTF-8 booking calendar through both queue hops and providers", async () => {
+  it("preserves the UTF-8 booking calendar through direct email.send outbox and both providers", async () => {
+    const db = createDb(baseEnv.DB);
+    const now = new Date("2027-01-02T10:00:00Z");
+    const roomId = "email_runtime_room_abo";
+    await db
+      .insert(bookableRooms)
+      .values({
+        id: roomId,
+        slug: "email-runtime-abo",
+        nameSv: "Åbo",
+        codeGeneration: 1,
+        bookingCodeHash: "",
+        bookableFromMinutes: 8 * 60,
+        bookableUntilMinutes: 22 * 60,
+        isActive: true,
+        createdAt: now,
+      })
+      .onConflictDoNothing();
+
     const send = vi.fn(async () => ({ messageId: "ok" }));
     const jobs: unknown[] = [];
     const provider = {
@@ -72,48 +94,56 @@ describe("Transactional email delivery", () => {
         },
       },
     } as unknown as PlatformEnv;
-    const run = async (body: unknown, env: PlatformEnv) => {
+
+    const rotated = await rotateRoomCode(provider, roomId, now);
+    expect(rotated?.code).toBeTruthy();
+    const created = await createRoomBooking(provider, {
+      roomId,
+      title: "Kväll",
+      bookerName: "Gäst",
+      bookerEmail: message.to,
+      startsAt: new Date("2027-01-02T16:00:00Z"),
+      endsAt: new Date("2027-01-02T17:00:00Z"),
+      bookingCode: rotated?.code,
+      now,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.cancelCode).toBeTruthy();
+
+    expect(jobs).toHaveLength(1);
+    const emailJob = jobs[0] as SendEmailJob;
+    expect(emailJob.type).toBe("email.send");
+    expect(emailJob.calendar?.bookingId).toBe(created.id);
+    const content = emailJob.calendar?.content ?? "";
+    expect(content).toContain("BEGIN:VCALENDAR");
+    expect(content).toContain("SUMMARY:Kväll");
+
+    const run = async (body: unknown, runtimeEnv: PlatformEnv) => {
       const ack = vi.fn();
       await handleQueueBatch(
         {
           queue: "test",
           messages: [{ id: `email-runtime-${crypto.randomUUID()}`, body, ack, retry: vi.fn() }],
         } as unknown as MessageBatch<unknown>,
-        env,
+        runtimeEnv,
         {} as ExecutionContext,
       );
       expect(ack).toHaveBeenCalledOnce();
     };
-    const content = "BEGIN:VCALENDAR\r\nMETHOD:PUBLISH\r\nSUMMARY:Åbo kväll\r\nEND:VCALENDAR\r\n";
-    await run(
-      {
-        type: "booking.confirmation",
-        bookingId: "test-1",
-        roomName: "Åbo",
-        title: "Kväll",
-        bookerEmail: message.to,
-        startsAtIso: "2027-01-02T18:00:00Z",
-        endsAtIso: "2027-01-02T19:00:00Z",
-        cancelCode: "abcdef123456",
-        icsContent: content,
-      },
-      provider,
-    );
-    expect(jobs).toHaveLength(1);
-    await run(jobs[0], provider);
-    const filename = "booking-test-1.ics";
+
+    await run(emailJob, provider);
+    const filename = `booking-${created.id}.ics`;
     const type = "text/calendar; method=PUBLISH; charset=utf-8";
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
-        text: expect.stringContaining("/booking/cancel?code=abcdef123456"),
+        text: expect.stringContaining(`/booking/cancel?code=${created.cancelCode}`),
         attachments: [{ filename, type, content, disposition: "attachment" }],
       }),
     );
+
     const mock = stubFetch(() => Response.json({ id: "ok" }));
-    const resendJob =
-      typeof jobs[0] === "object" && jobs[0] !== null
-        ? { ...(jobs[0] as Record<string, unknown>), outboxId: undefined }
-        : jobs[0];
+    const resendJob = { ...emailJob, outboxId: undefined };
     await run(resendJob, resendEnv());
     const payload = JSON.parse(String(mock.mock.calls[0]?.[1]?.body));
     expect(payload.attachments).toEqual([

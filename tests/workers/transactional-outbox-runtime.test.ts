@@ -390,7 +390,15 @@ describe("Transactional job outbox and cross-store consistency", () => {
 
     expect(summary.dispatched).toBeGreaterThanOrEqual(9);
     expect(summary.failed).toBe(0);
-    expect(jobs.some((j) => j.type === "booking.confirmation")).toBe(true);
+    expect(
+      jobs.some(
+        (j) =>
+          j.type === "email.send" &&
+          j.to === "grace-booking@example.org" &&
+          typeof j.calendar?.content === "string" &&
+          j.calendar.content.includes("BEGIN:VCALENDAR"),
+      ),
+    ).toBe(true);
     expect(jobs.some((j) => j.type === "expense.notify_board")).toBe(true);
     expect(jobs.some((j) => j.type === "alumni.sync_sheet")).toBe(true);
     expect(jobs.some((j) => j.type === "alumni.send_update_token")).toBe(true);
@@ -550,7 +558,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
     );
     expect(allowedImmediately.ok).toBe(true);
 
-    // 3. Any in-flight legacy event.reconcile_room queue message is safely acked as a no-op.
+    // 3. Any in-flight retired event.reconcile_room queue message is safely acked via invalid-payload handling.
     const legacyReconcileBatch = makeQueueBatch([
       {
         id: "reconcile-msg-legacy-1",
@@ -792,8 +800,11 @@ describe("Transactional job outbox and cross-store consistency", () => {
 
     const failingEntry = prepareOutboxEntry(
       {
-        type: "event.reconcile_room",
-        storageEventId: "evt-max-attempts",
+        type: "email.send",
+        to: "deadletter-max-attempts@example.org",
+        subject: "Max attempts",
+        textBody: "Dead-letter outbox test",
+        locale: "sv",
       },
       { now, initialDelayMs: 0 },
     );
@@ -976,17 +987,14 @@ describe("Transactional job outbox and cross-store consistency", () => {
       },
       { now, subjectEmail: "joann@example.org" },
     );
-    const annBooking = prepareOutboxEntry(
+    const annManagementLink = prepareOutboxEntry(
       {
-        type: "booking.confirmation",
-        bookingId: "bk-ann",
-        roomName: "Klubblokalen",
-        bookerEmail: "ann@example.org",
-        title: "Meeting",
-        startsAtIso: now.toISOString(),
-        endsAtIso: new Date(now.getTime() + 3_600_000).toISOString(),
+        type: "event.send_management_link",
+        eventId: "evt-ann",
+        eventSlug: "evt-ann",
+        email: "ann@example.org",
+        originUrl: "https://example.org",
         locale: "sv",
-        icsContent: "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
       },
       { now },
     );
@@ -1007,7 +1015,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
         aliceDirect,
         adminNotifyForAnn,
         adminNotifyForJoann,
-        annBooking,
+        annManagementLink,
         joannToken,
       ].map((entry) => buildOutboxInsertStmt(db, entry)),
     ]);
@@ -1020,7 +1028,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
     );
     expect(remainingIds).not.toContain(annDirect.id);
     expect(remainingIds).not.toContain(adminNotifyForAnn.id);
-    expect(remainingIds).not.toContain(annBooking.id);
+    expect(remainingIds).not.toContain(annManagementLink.id);
     expect(remainingIds).toContain(joannDirect.id);
     expect(remainingIds).toContain(aliceDirect.id);
     expect(remainingIds).toContain(adminNotifyForJoann.id);

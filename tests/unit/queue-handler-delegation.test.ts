@@ -2,11 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { PlatformEnv } from "@/platform/env";
-import {
-  derivedOutboxId,
-  type QueueJobContext,
-  runIdempotentQueueJob,
-} from "@/platform/jobs/handler-utils";
+import { type QueueJobContext, runIdempotentQueueJob } from "@/platform/jobs/handler-utils";
 import { QUEUE_JOB_RETRY_DELAY_SECONDS } from "@/platform/jobs/idempotency";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -100,12 +96,6 @@ describe("Queue handler delegation architecture", () => {
 });
 
 describe("Queue job handler utilities", () => {
-  it("formats derived outbox IDs deterministically", () => {
-    expect(derivedOutboxId("booking.confirmation", "outbox:abc")).toBe(
-      "derived:booking.confirmation:outbox:abc",
-    );
-  });
-
   it("claims, completes, skips duplicates, and releases claims on retry or error", async () => {
     const fresh = createFakeIdempotencyDb();
     const freshContext: QueueJobContext = {

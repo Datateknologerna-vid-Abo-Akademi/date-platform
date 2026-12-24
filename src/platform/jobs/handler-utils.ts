@@ -33,10 +33,6 @@ export interface IdempotentQueueJobOptions {
   claimReleaseLogMessageId?: string;
 }
 
-export function derivedOutboxId(jobType: string, messageKey: string): string {
-  return `derived:${jobType}:${messageKey}`;
-}
-
 export async function releaseQueueJobClaimSafely(
   env: PlatformEnv,
   jobIdentity: { jobType: string; messageId: string },

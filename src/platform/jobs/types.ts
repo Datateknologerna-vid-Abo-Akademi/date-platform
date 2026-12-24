@@ -48,14 +48,6 @@ export const EventBillingJobSchema = z.object({
   ...OutboxMetaFields,
 });
 
-export const EventReconcileRoomJobSchema = z.object({
-  type: z.literal("event.reconcile_room"),
-  storageEventId: z.string().min(1),
-  dropAttendeeNrs: z.array(z.number().int()).optional(),
-  dropReservationId: z.string().min(1).optional(),
-  ...OutboxMetaFields,
-});
-
 export const AlumniSyncJobSchema = z.object({
   type: z.literal("alumni.sync_sheet"),
   alumniRecordId: z.string(),
@@ -70,6 +62,11 @@ export const AlumniUpdateTokenJobSchema = z.object({
   ...OutboxMetaFields,
 });
 
+/**
+ * Transitional consumer-only schema retained for one release so any in-flight
+ * `booking.confirmation` messages in Cloudflare Queues or `job_outbox` still
+ * validate and deliver cleanly during rollout. New bookings emit `email.send`.
+ */
 export const BookingConfirmationJobSchema = z.object({
   type: z.literal("booking.confirmation"),
   bookingId: z.string(),
@@ -97,7 +94,6 @@ export const PlatformJobSchema = z.discriminatedUnion("type", [
   SendEmailJobSchema,
   EventManagementLinkJobSchema,
   EventBillingJobSchema,
-  EventReconcileRoomJobSchema,
   AlumniSyncJobSchema,
   AlumniUpdateTokenJobSchema,
   BookingConfirmationJobSchema,
@@ -107,7 +103,6 @@ export const PlatformJobSchema = z.discriminatedUnion("type", [
 export type SendEmailJob = z.infer<typeof SendEmailJobSchema>;
 export type EventManagementLinkJob = z.infer<typeof EventManagementLinkJobSchema>;
 export type EventBillingJob = z.infer<typeof EventBillingJobSchema>;
-export type EventReconcileRoomJob = z.infer<typeof EventReconcileRoomJobSchema>;
 export type AlumniSyncJob = z.infer<typeof AlumniSyncJobSchema>;
 export type AlumniUpdateTokenJob = z.infer<typeof AlumniUpdateTokenJobSchema>;
 export type BookingConfirmationJob = z.infer<typeof BookingConfirmationJobSchema>;
