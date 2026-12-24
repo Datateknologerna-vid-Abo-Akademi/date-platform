@@ -23,15 +23,21 @@ function makeBenchEnv(overrides: Partial<TestEnv> = {}): TestEnv {
   } as unknown as TestEnv;
 }
 
-function makeCtx(): ExecutionContext {
+function makeCtx(): { ctx: ExecutionContext; flush: () => Promise<void> } {
   const pending: Promise<unknown>[] = [];
-  return {
+  const ctx = {
     waitUntil(promise: Promise<unknown>) {
       pending.push(promise);
     },
     passThroughOnException() {},
     props: {},
   } as unknown as ExecutionContext;
+  return {
+    ctx,
+    async flush() {
+      await Promise.allSettled(pending);
+    },
+  };
 }
 
 async function callBench(
@@ -51,7 +57,9 @@ async function callBench(
     headers,
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
-  const res = await benchWorker.fetch(req, options.env ?? makeBenchEnv(), makeCtx());
+  const { ctx, flush } = makeCtx();
+  const res = await benchWorker.fetch(req, options.env ?? makeBenchEnv(), ctx);
+  await flush();
   const data = (await res.json()) as Record<string, unknown>;
   return { status: res.status, data };
 }
@@ -384,8 +392,10 @@ describe("Registration benchmark Worker runtime", () => {
       expect(row.currency).toBe("EUR");
     }
 
+    const billingEnv = makeBenchEnv({ ASSOCIATION_ID: "default" });
     const reg = await callBench("POST", "/bench/register-prod", {
       token: TOKEN,
+      env: billingEnv,
       headers: { Cookie: authUser.sessionCookie },
       body: {
         eventSlug: standalone.slug,

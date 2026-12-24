@@ -851,4 +851,22 @@ describe("Events concurrency, crash recovery, idempotency, and live resync runti
       batchSpy.mockRestore();
     }
   });
+
+  it("uses covering index idx_event_attendees_event_original for child registration capacity and aggregate queries", async () => {
+    const capPlan = await testEnv.DB.prepare(
+      "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM event_attendees WHERE event_id = ? AND original_event_id = ?",
+    )
+      .bind("evt_parent_plan", "evt_child_plan")
+      .all<{ detail?: string }>();
+    const capDetails = (capPlan.results ?? []).map((row) => row.detail ?? "").join(" ");
+    expect(capDetails).toContain("COVERING INDEX idx_event_attendees_event_original");
+
+    const aggPlan = await testEnv.DB.prepare(
+      "EXPLAIN QUERY PLAN SELECT COUNT(*), SUM(CASE WHEN original_event_id = ? THEN 1 ELSE 0 END) FROM event_attendees WHERE event_id = ?",
+    )
+      .bind("evt_child_plan", "evt_parent_plan")
+      .all<{ detail?: string }>();
+    const aggDetails = (aggPlan.results ?? []).map((row) => row.detail ?? "").join(" ");
+    expect(aggDetails).toContain("COVERING INDEX idx_event_attendees_event_original");
+  });
 });
