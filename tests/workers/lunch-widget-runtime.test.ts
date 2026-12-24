@@ -1,6 +1,4 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PlatformEnv } from "@/platform/env";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   LUNCH_COLD_MISS_TIMEOUT_MS,
   LUNCH_ERROR_CACHE_TTL_SECONDS,
@@ -8,12 +6,7 @@ import {
   loadAssociationLunchMenu,
 } from "@/platform/lunch";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 async function readStoredLunchRow(cacheKey: string) {
   const row = await testEnv.DB.prepare("SELECT value, expires_at FROM app_cache WHERE key = ?")
@@ -32,10 +25,6 @@ async function readStoredLunchRow(cacheKey: string) {
 
 describe("Lunch widget Workers runtime", () => {
   const originalFetch = globalThis.fetch;
-
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;

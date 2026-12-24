@@ -1,19 +1,8 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { consumeD1RateLimitsBatch, createD1RateLimitStorage } from "@/platform/auth/rate-limit";
-import type { PlatformEnv } from "@/platform/env";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 describe("Worker-safe auth rate limiting", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("counts, blocks, and resets windows atomically in D1", async () => {
     let currentMs = 1_800_000_000_000;
     const storage = createD1RateLimitStorage(testEnv, () => currentMs);

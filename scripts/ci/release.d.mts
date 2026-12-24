@@ -12,28 +12,8 @@ export interface ReleaseCommitRecord {
   sha: string;
   subject: string;
   body?: string;
-  prNumber?: number | null;
-  author?: string | null;
   labels?: string[];
   prBody?: string | null;
-}
-
-export interface CategorizedCommit {
-  skip: boolean;
-  section:
-    | "breaking"
-    | "security"
-    | "added"
-    | "fixed"
-    | "performance"
-    | "documentation"
-    | "dependencies"
-    | "maintenance"
-    | "other";
-  title: string;
-  isBreaking: boolean;
-  item: string;
-  author: string | null;
 }
 
 export interface MigrationFileInput {
@@ -56,13 +36,6 @@ export interface NextVersionPlan {
   baseTag: string;
 }
 
-export interface CiVerificationResult {
-  found: boolean;
-  runId: string | null;
-  runUrl: string | null;
-  hasBundleArtifact: boolean;
-}
-
 export function parseSemverTag(tag: string): ParsedSemver | null;
 export function compareSemver(a: string, b: string): number;
 export function findLatestTags(tagNames: readonly string[]): {
@@ -80,15 +53,5 @@ export function computeNextVersion(input: {
   customVersion?: string;
   inferredBump?: "major" | "minor" | "patch";
 }): NextVersionPlan;
-export function categorizeCommit(input: {
-  repo: string;
-  commit: ReleaseCommitRecord;
-}): CategorizedCommit;
 export function analyzeMigrations(files: readonly MigrationFileInput[]): MigrationAnalysis;
-export function renderReleaseNotes(input: {
-  repo: string;
-  lastTag: string;
-  nextTag: string;
-  commits: readonly ReleaseCommitRecord[];
-  migrations: MigrationAnalysis;
-}): string;
+export function formatMigrationNotice(migrations: MigrationAnalysis): string;

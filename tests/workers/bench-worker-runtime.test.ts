@@ -1,15 +1,8 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { resolveEventRegistrationRateLimits } from "@/features/events/validation";
-import type { PlatformEnv } from "@/platform/env";
 import benchWorker from "../../scripts/bench/registration-bench-worker";
+import { type TestEnv, testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-  BENCH_TOKEN?: string;
-}
-
-const testEnv = env as unknown as TestEnv;
 const TOKEN = "bench-runtime-test-token-123456";
 
 function makeBenchEnv(overrides: Partial<TestEnv> = {}): TestEnv {
@@ -65,10 +58,6 @@ async function callBench(
 }
 
 describe("Registration benchmark Worker runtime", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("enforces constant-time Bearer BENCH_TOKEN auth and reports pure-d1 mode", async () => {
     const unconfigured = await callBench("GET", "/bench/health", {
       token: TOKEN,
@@ -498,133 +487,5 @@ describe("Registration benchmark Worker runtime", () => {
       "SELECT COUNT(*) AS cnt FROM event_billing_configurations WHERE id LIKE 'bench_%'",
     ).first<{ cnt: number }>();
     expect(Number(remainingConfigs?.cnt ?? 0)).toBe(0);
-  });
-
-  it("bulk-populates attendees in D1-safe batches and toggles composite index with EXPLAIN QUERY PLAN inspection", async () => {
-    const seeded = await callBench("POST", "/bench/seed", {
-      token: TOKEN,
-      body: { runId: "pop1", standaloneMax: 200, parentMax: 500, childMax: 120, reset: true },
-    });
-    expect(seeded.status).toBe(200);
-
-    const parent = seeded.data.parent as { id: string; slug: string };
-    const child = seeded.data.child as { id: string; slug: string };
-
-    // Reject out-of-range populate count.
-    const invalidPop = await callBench("POST", "/bench/populate", {
-      token: TOKEN,
-      body: { eventId: child.id, count: 6000 },
-    });
-    expect(invalidPop.status).toBe(400);
-
-    // Bulk-populate 115 rows into child event (spans multiple 50-row batches).
-    const populated = await callBench("POST", "/bench/populate", {
-      token: TOKEN,
-      body: { eventId: child.id, count: 115 },
-    });
-    expect(populated.status).toBe(200);
-    expect(populated.data).toMatchObject({
-      ok: true,
-      eventId: child.id,
-      storageEventId: parent.id,
-      originalEventId: child.id,
-      inserted: 115,
-      finalCounter: 1150,
-      batchesExecuted: 3,
-    });
-
-    // Register one more attendee after populate and confirm monotonic attendee_nr = 1160.
-    const nextSignup = await callBench("POST", "/bench/register", {
-      token: TOKEN,
-      body: {
-        eventSlug: child.slug,
-        firstName: "After",
-        lastName: "Populate",
-        email: "after-populate@example.org",
-        anonymous: false,
-        preferences: {},
-      },
-    });
-    expect(nextSignup.status).toBe(200);
-    expect(nextSignup.data).toMatchObject({ ok: true, attendeeNr: 1160 });
-
-    const verified = await callBench(
-      "GET",
-      `/bench/verify?storageEventId=${encodeURIComponent(parent.id)}&childEventId=${encodeURIComponent(child.id)}&maxChild=120`,
-      { token: TOKEN },
-    );
-    expect(verified.status).toBe(200);
-    expect(verified.data.ok).toBe(true);
-    expect(verified.data.invariants).toMatchObject({
-      totalAttendees: 116,
-      childAttendees: 116,
-      maxAttendeeNr: 1160,
-      persistedCounter: 1160,
-      oversubscribed: false,
-      step10Violations: 0,
-      counterConsistent: true,
-    });
-
-    // Toggle composite index OFF and inspect EXPLAIN QUERY PLAN.
-    const toggledOff = await callBench("POST", "/bench/index-toggle", {
-      token: TOKEN,
-      body: { enabled: false },
-    });
-    expect(toggledOff.status).toBe(200);
-    expect(toggledOff.data).toMatchObject({
-      ok: true,
-      indexName: "idx_event_attendees_event_original",
-      enabled: false,
-    });
-
-    const planOff = await callBench(
-      "GET",
-      `/bench/query-plan?storageEventId=${encodeURIComponent(parent.id)}&childEventId=${encodeURIComponent(child.id)}`,
-      { token: TOKEN },
-    );
-    expect(planOff.status).toBe(200);
-    expect(planOff.data.hasCompositeIndex).toBe(false);
-    const plansOff = planOff.data.plans as {
-      childCapCount: Array<{ detail?: string }>;
-      postInsertChildAggregate: Array<{ detail?: string }>;
-    };
-    expect(plansOff.childCapCount.length).toBeGreaterThan(0);
-    expect(plansOff.postInsertChildAggregate.length).toBeGreaterThan(0);
-
-    // Toggle composite index ON and verify SQLite switches to covering index.
-    const toggledOn = await callBench("POST", "/bench/index-toggle", {
-      token: TOKEN,
-      body: { enabled: true },
-    });
-    expect(toggledOn.status).toBe(200);
-    expect(toggledOn.data).toMatchObject({
-      ok: true,
-      indexName: "idx_event_attendees_event_original",
-      enabled: true,
-    });
-
-    const planOn = await callBench(
-      "GET",
-      `/bench/query-plan?storageEventId=${encodeURIComponent(parent.id)}&childEventId=${encodeURIComponent(child.id)}`,
-      { token: TOKEN },
-    );
-    expect(planOn.status).toBe(200);
-    expect(planOn.data.hasCompositeIndex).toBe(true);
-    const plansOn = planOn.data.plans as {
-      childCapCount: Array<{ detail?: string }>;
-      postInsertChildAggregate: Array<{ detail?: string }>;
-    };
-    const capPlanText = plansOn.childCapCount.map((r) => r.detail ?? "").join(" ");
-    const aggPlanText = plansOn.postInsertChildAggregate.map((r) => r.detail ?? "").join(" ");
-    expect(capPlanText).toContain("idx_event_attendees_event_original");
-    expect(aggPlanText).toContain("idx_event_attendees_event_original");
-
-    // Clean up index state back to disabled.
-    const cleanupToggle = await callBench("POST", "/bench/index-toggle", {
-      token: TOKEN,
-      body: { enabled: false },
-    });
-    expect(cleanupToggle.status).toBe(200);
-    expect(cleanupToggle.data.enabled).toBe(false);
   });
 });

@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   addCtfFlag,
@@ -38,18 +37,12 @@ import {
   updateNewsPost,
 } from "@/features/pages/service";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
+import { type TestEnv, testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const luciaEnv = { ...testEnv, ASSOCIATION_ID: "kk" } as unknown as TestEnv;
 
 describe("Wave 4D runtime parity (scheduled publishing, CTF guesses/order, Lucia, ads, deletes)", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const nowMs = Date.now();
     await testEnv.DB.batch([
       testEnv.DB.prepare(

@@ -11,19 +11,22 @@ import {
   signSignupManagementToken,
 } from "@/features/events/service";
 import { registerEventSignup } from "@/features/events/services/registration";
-import type { EventRegistrationInput } from "@/features/events/validation";
-import * as validationModule from "@/features/events/validation";
+import {
+  type EventRegistrationInput,
+  EventRegistrationInputSchema,
+  isEventPublished,
+  resolveEventRegistrationRateLimits,
+} from "@/features/events/validation";
 import {
   memberProfiles,
   membershipTypes,
   subscriptionPayments,
   subscriptions,
 } from "@/features/members/schema";
-import type {
-  D1RateLimitConsumeOptions,
-  D1RateLimitConsumeResult,
+import {
+  consumeD1RateLimitsBatch,
+  type D1RateLimitConsumeOptions,
 } from "@/platform/auth/rate-limit";
-import * as rateLimitModule from "@/platform/auth/rate-limit";
 import { authRateLimit, session, user } from "@/platform/auth/schema";
 import { getCurrentActor } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
@@ -39,55 +42,8 @@ interface BenchEnv extends PlatformEnv {
   BENCH_TOKEN?: string;
 }
 
-type BatchRateLimitFn = (
-  env: Pick<PlatformEnv, "DB">,
-  optionsList: readonly D1RateLimitConsumeOptions[],
-) => Promise<D1RateLimitConsumeResult[]>;
-
-type ResolveEventRegistrationRateLimitsFn = (options: {
-  isAuthenticated: boolean;
-  isPublished: boolean;
-  captchaRequired: boolean;
-}) => { eventLimit: number; globalLimit: number; windowSeconds: number };
-
-const consumeRateLimitsBatch = (
-  rateLimitModule as unknown as { consumeD1RateLimitsBatch?: BatchRateLimitFn }
-).consumeD1RateLimitsBatch;
-
-const resolveEventRegistrationRateLimitsFn = (
-  validationModule as unknown as {
-    resolveEventRegistrationRateLimits?: ResolveEventRegistrationRateLimitsFn;
-  }
-).resolveEventRegistrationRateLimits;
-
-function resolveBenchRegistrationRateLimits(options: {
-  isAuthenticated: boolean;
-  isPublished: boolean;
-  captchaRequired: boolean;
-}): { eventLimit: number; globalLimit: number; windowSeconds: number } {
-  if (typeof resolveEventRegistrationRateLimitsFn === "function") {
-    return resolveEventRegistrationRateLimitsFn(options);
-  }
-  if (options.isAuthenticated) {
-    return { eventLimit: 30, globalLimit: 60, windowSeconds: 600 };
-  }
-  if (options.isPublished && options.captchaRequired) {
-    return { eventLimit: 120, globalLimit: 240, windowSeconds: 600 };
-  }
-  return { eventLimit: 60, globalLimit: 120, windowSeconds: 600 };
-}
-
-const roomProto = EventRegistrationRoom.prototype as unknown as Record<string, unknown>;
-const BENCH_MODE: "do-d1" | "pure-d1" =
-  typeof roomProto.reserveSlot === "function" ? "do-d1" : "pure-d1";
-
-const COMPOSITE_INDEX_NAME = "idx_event_attendees_event_original";
-const MAX_POPULATE_COUNT = 5000;
+const BENCH_MODE = "pure-d1" as const;
 const MAX_AUTH_USERS_SEED = 500;
-// 9 bound params per row * 5 rows = 45 params per INSERT statement (<= 50 D1 budget).
-const POPULATE_ROWS_PER_STATEMENT = 5;
-// 10 statements * 5 rows = 50 rows per env.DB.batch call.
-const POPULATE_STATEMENTS_PER_BATCH = 10;
 
 const EVENTS_TABLE = getTableName(events);
 const ATTENDEES_TABLE = getTableName(eventAttendees);
@@ -105,24 +61,15 @@ const SUBSCRIPTION_PAYMENTS_TABLE = getTableName(subscriptionPayments);
 const EV = {
   id: events.id.name,
   attendeeNrCounter: events.attendeeNrCounter.name,
-  updatedAt: events.updatedAt.name,
 } as const;
 
 const ATT = {
   id: eventAttendees.id.name,
   eventId: eventAttendees.eventId.name,
   originalEventId: eventAttendees.originalEventId.name,
-  userId: eventAttendees.userId.name,
   email: eventAttendees.email.name,
-  firstName: eventAttendees.firstName.name,
-  lastName: eventAttendees.lastName.name,
-  anonymous: eventAttendees.anonymous.name,
   attendeeNr: eventAttendees.attendeeNr.name,
   avecForId: eventAttendees.avecForId.name,
-  idempotencyKeyHash: eventAttendees.idempotencyKeyHash.name,
-  preferencesJson: eventAttendees.preferencesJson.name,
-  createdAt: eventAttendees.createdAt.name,
-  updatedAt: eventAttendees.updatedAt.name,
 } as const;
 
 const OUTBOX = {
@@ -151,6 +98,16 @@ function isOverloadError(message: string): boolean {
     lower.includes("timed out") ||
     lower.includes("rate limit") ||
     lower.includes("exceeded")
+  );
+}
+
+function errorResponse(error: unknown, startedAt: number): Response {
+  const serverMs = Number((performance.now() - startedAt).toFixed(2));
+  const message = error instanceof Error ? error.message : String(error);
+  const overloaded = isOverloadError(message);
+  return jsonResponse(
+    { ok: false, error: message, overloaded, serverMs, mode: BENCH_MODE },
+    overloaded ? 503 : 500,
   );
 }
 
@@ -294,7 +251,7 @@ async function seedSyntheticAuthUsers(
   const secret = platformEnv.BETTER_AUTH_SECRET ?? "";
   const cookieName = resolveSessionCookieName(platformEnv);
   const seededUsers: SeededAuthUser[] = [];
-  const usersPerBatch = 10; // 4 statements per user = 40 statements per batch.
+  const usersPerBatch = 10;
 
   for (let offset = 0; offset < count; offset += usersPerBatch) {
     const chunkEnd = Math.min(count, offset + usersPerBatch);
@@ -516,12 +473,7 @@ async function handleSeed(request: Request, env: BenchEnv): Promise<Response> {
     child,
     limits: { standaloneMax, parentMax, childMax },
     billingEnabled,
-    ...(authUsers
-      ? {
-          authUser: authUsers[0] ?? null,
-          authUsers,
-        }
-      : {}),
+    ...(authUsers ? { authUser: authUsers[0] ?? null, authUsers } : {}),
   });
 }
 
@@ -540,25 +492,9 @@ async function handleRegister(
       waitUntil: (promise) => ctx.waitUntil(promise),
     });
     const serverMs = Number((performance.now() - startedAt).toFixed(2));
-    return jsonResponse({
-      ...result,
-      serverMs,
-      mode: BENCH_MODE,
-    });
+    return jsonResponse({ ...result, serverMs, mode: BENCH_MODE });
   } catch (error) {
-    const serverMs = Number((performance.now() - startedAt).toFixed(2));
-    const message = error instanceof Error ? error.message : String(error);
-    const overloaded = isOverloadError(message);
-    return jsonResponse(
-      {
-        ok: false,
-        error: message,
-        overloaded,
-        serverMs,
-        mode: BENCH_MODE,
-      },
-      overloaded ? 503 : 500,
-    );
+    return errorResponse(error, startedAt);
   }
 }
 
@@ -577,7 +513,7 @@ async function handleRegisterProd(
   try {
     const rawBody = (await request.json()) as ProdRegisterBody;
     const { simulateQueueMs, sessionCookie, clientKey: explicitClientKey, ...rawInput } = rawBody;
-    const input = validationModule.EventRegistrationInputSchema.parse(rawInput);
+    const input = EventRegistrationInputSchema.parse(rawInput);
 
     const { platformEnv, queueMode } = createBenchPlatformEnv(env, { simulateQueueMs });
     const effectiveHeaders = new Headers(request.headers);
@@ -605,41 +541,29 @@ async function handleRegisterProd(
 
     const prefetchedEvent = eventRow[0] ?? null;
     const isAuthenticated = Boolean(current?.actor.id);
-    const isPublished = Boolean(
-      prefetchedEvent && validationModule.isEventPublished(prefetchedEvent),
-    );
+    const isPublished = Boolean(prefetchedEvent && isEventPublished(prefetchedEvent));
     const rateLimitSubject = current?.actor.id ? `user:${current.actor.id}` : clientKey;
-    const { eventLimit, globalLimit, windowSeconds } = resolveBenchRegistrationRateLimits({
+    const { eventLimit, globalLimit, windowSeconds } = resolveEventRegistrationRateLimits({
       isAuthenticated,
       isPublished,
       captchaRequired: Boolean(prefetchedEvent?.captchaRequired),
     });
 
-    const eventRule: D1RateLimitConsumeOptions = {
-      key: `events:register:${input.eventSlug}:${rateLimitSubject}`,
-      limit: eventLimit,
-      windowSeconds,
-    };
-    const globalRule: D1RateLimitConsumeOptions = {
-      key: `events:register:global:${rateLimitSubject}`,
-      limit: globalLimit,
-      windowSeconds,
-    };
+    const rules: D1RateLimitConsumeOptions[] = [
+      {
+        key: `events:register:${input.eventSlug}:${rateLimitSubject}`,
+        limit: eventLimit,
+        windowSeconds,
+      },
+      {
+        key: `events:register:global:${rateLimitSubject}`,
+        limit: globalLimit,
+        windowSeconds,
+      },
+    ];
 
     const rateLimitStart = performance.now();
-    let eventRate: D1RateLimitConsumeResult | undefined;
-    let globalRate: D1RateLimitConsumeResult | undefined;
-    let rateLimitPath: "batch" | "parallel";
-    if (typeof consumeRateLimitsBatch === "function") {
-      rateLimitPath = "batch";
-      [eventRate, globalRate] = await consumeRateLimitsBatch(platformEnv, [eventRule, globalRule]);
-    } else {
-      rateLimitPath = "parallel";
-      [eventRate, globalRate] = await Promise.all([
-        rateLimitModule.consumeD1RateLimit(platformEnv, eventRule),
-        rateLimitModule.consumeD1RateLimit(platformEnv, globalRule),
-      ]);
-    }
+    const [eventRate, globalRate] = await consumeD1RateLimitsBatch(platformEnv, rules);
     const rateLimitMs = Number((performance.now() - rateLimitStart).toFixed(2));
 
     if (!eventRate?.allowed || !globalRate?.allowed) {
@@ -648,7 +572,7 @@ async function handleRegisterProd(
         ok: false,
         code: "rate_limited",
         authenticated: Boolean(current),
-        rateLimitPath,
+        rateLimitPath: "batch",
         queueMode,
         timingsMs: { preloadMs, rateLimitMs, registerMs: 0 },
         serverMs,
@@ -675,264 +599,15 @@ async function handleRegisterProd(
     return jsonResponse({
       ...result,
       authenticated: Boolean(current),
-      rateLimitPath,
+      rateLimitPath: "batch",
       queueMode,
       timingsMs: { preloadMs, rateLimitMs, registerMs },
       serverMs,
       mode: BENCH_MODE,
     });
   } catch (error) {
-    const serverMs = Number((performance.now() - startedAt).toFixed(2));
-    const message = error instanceof Error ? error.message : String(error);
-    const overloaded = isOverloadError(message);
-    return jsonResponse(
-      {
-        ok: false,
-        error: message,
-        overloaded,
-        serverMs,
-        mode: BENCH_MODE,
-      },
-      overloaded ? 503 : 500,
-    );
+    return errorResponse(error, startedAt);
   }
-}
-
-interface PopulateBody {
-  eventId?: string;
-  eventSlug?: string;
-  count?: number;
-  asParentOnly?: boolean;
-}
-
-async function handlePopulate(request: Request, env: BenchEnv): Promise<Response> {
-  const startedAt = performance.now();
-  try {
-    const body = (await request.json().catch(() => ({}))) as PopulateBody;
-    const count =
-      typeof body.count === "number" && Number.isFinite(body.count) ? Math.floor(body.count) : -1;
-    if (count < 0 || count > MAX_POPULATE_COUNT) {
-      return jsonResponse(
-        { ok: false, error: `count must be an integer between 0 and ${MAX_POPULATE_COUNT}` },
-        400,
-      );
-    }
-    const eventId = body.eventId?.trim();
-    const eventSlug = body.eventSlug?.trim();
-    if (!eventId && !eventSlug) {
-      return jsonResponse({ ok: false, error: "eventId or eventSlug is required" }, 400);
-    }
-
-    const db = createDb(env.DB);
-    const eventRow = eventId
-      ? await db.query.events.findFirst({ where: eq(events.id, eventId) })
-      : await db.query.events.findFirst({ where: eq(events.slug, eventSlug ?? "") });
-    if (!eventRow) {
-      return jsonResponse({ ok: false, error: "Event not found" }, 404);
-    }
-
-    const storageEventId = eventRow.parentEventId ?? eventRow.id;
-    const originalEventId = eventRow.parentEventId && !body.asParentOnly ? eventRow.id : null;
-
-    if (count === 0) {
-      return jsonResponse({
-        ok: true,
-        mode: BENCH_MODE,
-        eventId: eventRow.id,
-        storageEventId,
-        originalEventId,
-        inserted: 0,
-        finalCounter: eventRow.attendeeNrCounter,
-        batchesExecuted: 0,
-        serverMs: Number((performance.now() - startedAt).toFixed(2)),
-      });
-    }
-
-    const [counterRes, maxNrRes] = await env.DB.batch([
-      env.DB.prepare(
-        `SELECT ${EV.attendeeNrCounter} AS counter FROM ${EVENTS_TABLE} WHERE ${EV.id} = ?`,
-      ).bind(storageEventId),
-      env.DB.prepare(
-        `SELECT COALESCE(MAX(${ATT.attendeeNr}), 0) AS max_nr FROM ${ATTENDEES_TABLE} WHERE ${ATT.eventId} = ?`,
-      ).bind(storageEventId),
-    ]);
-    const currentCounter = Number(
-      ((counterRes?.results?.[0] ?? {}) as { counter?: number }).counter ?? 0,
-    );
-    const currentMaxNr = Number(
-      ((maxNrRes?.results?.[0] ?? {}) as { max_nr?: number }).max_nr ?? 0,
-    );
-    const baseCounter = Math.floor(Math.max(0, currentCounter, currentMaxNr) / 10) * 10;
-
-    const nowMs = Date.now();
-    const popTag = crypto.randomUUID().slice(0, 8);
-    const rowsPerBatch = POPULATE_ROWS_PER_STATEMENT * POPULATE_STATEMENTS_PER_BATCH;
-    let batchesExecuted = 0;
-
-    for (let batchStart = 0; batchStart < count; batchStart += rowsPerBatch) {
-      const batchEnd = Math.min(count, batchStart + rowsPerBatch);
-      const statements: D1PreparedStatement[] = [];
-
-      for (
-        let stmtStart = batchStart;
-        stmtStart < batchEnd;
-        stmtStart += POPULATE_ROWS_PER_STATEMENT
-      ) {
-        const stmtEnd = Math.min(batchEnd, stmtStart + POPULATE_ROWS_PER_STATEMENT);
-        const placeholders: string[] = [];
-        const bindings: Array<string | number | null> = [];
-
-        for (let idx = stmtStart; idx < stmtEnd; idx++) {
-          const seq = idx + 1;
-          const attendeeNr = baseCounter + seq * 10;
-          placeholders.push("(?, ?, ?, NULL, ?, ?, ?, 0, ?, NULL, NULL, '{}', ?, ?)");
-          bindings.push(
-            `bench_pop_${popTag}_${seq}`,
-            storageEventId,
-            originalEventId,
-            `pop-${popTag}-${seq}@bench.invalid`,
-            "Populated",
-            `User${seq}`,
-            attendeeNr,
-            nowMs,
-            nowMs,
-          );
-        }
-
-        statements.push(
-          env.DB.prepare(
-            `INSERT INTO ${ATTENDEES_TABLE} (
-               ${ATT.id}, ${ATT.eventId}, ${ATT.originalEventId}, ${ATT.userId},
-               ${ATT.email}, ${ATT.firstName}, ${ATT.lastName}, ${ATT.anonymous},
-               ${ATT.attendeeNr}, ${ATT.avecForId}, ${ATT.idempotencyKeyHash},
-               ${ATT.preferencesJson}, ${ATT.createdAt}, ${ATT.updatedAt}
-             ) VALUES ${placeholders.join(", ")}`,
-          ).bind(...bindings),
-        );
-      }
-
-      await env.DB.batch(statements);
-      batchesExecuted++;
-    }
-
-    const finalCounter = baseCounter + count * 10;
-    await env.DB.prepare(
-      `UPDATE ${EVENTS_TABLE}
-       SET ${EV.attendeeNrCounter} = MAX(${EV.attendeeNrCounter}, ?),
-           ${EV.updatedAt} = ?
-       WHERE ${EV.id} = ?`,
-    )
-      .bind(finalCounter, nowMs, storageEventId)
-      .run();
-
-    return jsonResponse({
-      ok: true,
-      mode: BENCH_MODE,
-      eventId: eventRow.id,
-      storageEventId,
-      originalEventId,
-      inserted: count,
-      finalCounter,
-      batchesExecuted,
-      serverMs: Number((performance.now() - startedAt).toFixed(2)),
-    });
-  } catch (error) {
-    const serverMs = Number((performance.now() - startedAt).toFixed(2));
-    const message = error instanceof Error ? error.message : String(error);
-    const overloaded = isOverloadError(message);
-    return jsonResponse(
-      { ok: false, error: message, overloaded, serverMs, mode: BENCH_MODE },
-      overloaded ? 503 : 500,
-    );
-  }
-}
-
-async function handleQueryPlan(url: URL, env: BenchEnv): Promise<Response> {
-  const storageEventId = url.searchParams.get("storageEventId")?.trim();
-  if (!storageEventId) {
-    return jsonResponse({ ok: false, error: "storageEventId query param is required" }, 400);
-  }
-  const childEventId = url.searchParams.get("childEventId")?.trim() || storageEventId;
-
-  const [childCapPlan, childAggPlan, standaloneCountPlan, indexListRes] = await env.DB.batch([
-    env.DB.prepare(
-      `EXPLAIN QUERY PLAN
-       SELECT COUNT(*)
-       FROM ${ATTENDEES_TABLE}
-       WHERE ${ATT.eventId} = ? AND ${ATT.originalEventId} = ?`,
-    ).bind(storageEventId, childEventId),
-    env.DB.prepare(
-      `EXPLAIN QUERY PLAN
-       SELECT
-         COUNT(*) AS total,
-         COALESCE(SUM(CASE WHEN ${ATT.originalEventId} = ? THEN 1 ELSE 0 END), 0) AS child_total
-       FROM ${ATTENDEES_TABLE}
-       WHERE ${ATT.eventId} = ?`,
-    ).bind(childEventId, storageEventId),
-    env.DB.prepare(
-      `EXPLAIN QUERY PLAN
-       SELECT
-         COUNT(*) AS total,
-         0 AS child_total
-       FROM ${ATTENDEES_TABLE}
-       WHERE ${ATT.eventId} = ?`,
-    ).bind(storageEventId),
-    env.DB.prepare(
-      `SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? ORDER BY name ASC`,
-    ).bind(ATTENDEES_TABLE),
-  ]);
-
-  const indexes = (indexListRes?.results ?? []) as Array<{ name: string; sql: string | null }>;
-  const hasCompositeIndex = indexes.some((idx) => idx.name === COMPOSITE_INDEX_NAME);
-
-  return jsonResponse({
-    ok: true,
-    mode: BENCH_MODE,
-    storageEventId,
-    childEventId,
-    compositeIndexName: COMPOSITE_INDEX_NAME,
-    hasCompositeIndex,
-    indexes,
-    plans: {
-      childCapCount: childCapPlan?.results ?? [],
-      postInsertChildAggregate: childAggPlan?.results ?? [],
-      postInsertStandaloneCount: standaloneCountPlan?.results ?? [],
-    },
-  });
-}
-
-interface IndexToggleBody {
-  enabled?: boolean;
-}
-
-async function handleIndexToggle(request: Request, env: BenchEnv): Promise<Response> {
-  const startedAt = performance.now();
-  const body = (await request.json().catch(() => ({}))) as IndexToggleBody;
-  if (typeof body.enabled !== "boolean") {
-    return jsonResponse({ ok: false, error: "enabled boolean is required" }, 400);
-  }
-
-  if (body.enabled) {
-    await env.DB.prepare(
-      `CREATE INDEX IF NOT EXISTS ${COMPOSITE_INDEX_NAME} ON ${ATTENDEES_TABLE}(${ATT.eventId}, ${ATT.originalEventId})`,
-    ).run();
-  } else {
-    await env.DB.prepare(`DROP INDEX IF EXISTS ${COMPOSITE_INDEX_NAME}`).run();
-  }
-
-  const checkRow = await env.DB.prepare(
-    `SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND name = ?`,
-  )
-    .bind(ATTENDEES_TABLE, COMPOSITE_INDEX_NAME)
-    .first<{ name: string }>();
-
-  return jsonResponse({
-    ok: true,
-    mode: BENCH_MODE,
-    indexName: COMPOSITE_INDEX_NAME,
-    enabled: Boolean(checkRow?.name),
-    serverMs: Number((performance.now() - startedAt).toFixed(2)),
-  });
 }
 
 interface CancelBody {
@@ -971,25 +646,9 @@ async function handleCancel(request: Request, env: BenchEnv): Promise<Response> 
     );
     const result = await cancelManagedRegistration(platformEnv, body.eventSlug, token);
     const serverMs = Number((performance.now() - startedAt).toFixed(2));
-    return jsonResponse({
-      ...result,
-      serverMs,
-      mode: BENCH_MODE,
-    });
+    return jsonResponse({ ...result, serverMs, mode: BENCH_MODE });
   } catch (error) {
-    const serverMs = Number((performance.now() - startedAt).toFixed(2));
-    const message = error instanceof Error ? error.message : String(error);
-    const overloaded = isOverloadError(message);
-    return jsonResponse(
-      {
-        ok: false,
-        error: message,
-        overloaded,
-        serverMs,
-        mode: BENCH_MODE,
-      },
-      overloaded ? 503 : 500,
-    );
+    return errorResponse(error, startedAt);
   }
 }
 
@@ -1084,12 +743,8 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
   for (const row of attendees) {
     const nr = Number(row.attendee_nr);
     nrById.set(row.id, nr);
-    if (nr <= 0 || nr % 10 !== 0) {
-      step10Violations++;
-    }
-    if (nr <= prevNr) {
-      reserveOrderingViolations++;
-    }
+    if (nr <= 0 || nr % 10 !== 0) step10Violations++;
+    if (nr <= prevNr) reserveOrderingViolations++;
     prevNr = nr;
   }
 
@@ -1195,15 +850,12 @@ export default {
         ok: true,
         mode: BENCH_MODE,
         association: env.ASSOCIATION_ID || "default",
-        rateLimitBatchSupported: typeof consumeRateLimitsBatch === "function",
+        rateLimitBatchSupported: true,
         hasRealQueueBinding: Boolean(env.JOBS),
       });
     }
     if (request.method === "POST" && url.pathname === "/bench/seed") {
       return handleSeed(request, env);
-    }
-    if (request.method === "POST" && url.pathname === "/bench/populate") {
-      return handlePopulate(request, env);
     }
     if (request.method === "POST" && url.pathname === "/bench/register") {
       return handleRegister(request, env, ctx);
@@ -1213,12 +865,6 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/bench/cancel") {
       return handleCancel(request, env);
-    }
-    if (request.method === "GET" && url.pathname === "/bench/query-plan") {
-      return handleQueryPlan(url, env);
-    }
-    if (request.method === "POST" && url.pathname === "/bench/index-toggle") {
-      return handleIndexToggle(request, env);
     }
     if (request.method === "GET" && url.pathname === "/bench/verify") {
       return handleVerify(url, env);

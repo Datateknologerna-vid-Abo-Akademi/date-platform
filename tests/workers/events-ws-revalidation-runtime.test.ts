@@ -1,19 +1,13 @@
-import { applyD1Migrations, env, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { events } from "@/features/events/schema";
 import { session as authSessions, user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
 import { sha256Hex } from "@/platform/security/encoding";
 import wsBenchWorker, { wrapD1WithCounter } from "../../scripts/bench/ws-bench-worker";
+import { type TestEnv, testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-  BENCH_TOKEN?: string;
-}
-
-const testEnv = env as unknown as TestEnv;
 const TOKEN = "ws-bench-runtime-test-token-123456";
 
 function makeBenchEnv(overrides: Partial<TestEnv> = {}): TestEnv {
@@ -100,10 +94,6 @@ async function ageAllRoomSockets(storageEventId: string, offsetMs: number) {
 }
 
 describe("WebSocket revalidation and ws-bench-worker runtime", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("enforces Bearer auth, seeds members-only viewers, and fans out concurrent broadcasts", async () => {
     const unauth = await callWsBench("GET", "/bench/health", { token: "wrong" });
     expect(unauth.status).toBe(401);

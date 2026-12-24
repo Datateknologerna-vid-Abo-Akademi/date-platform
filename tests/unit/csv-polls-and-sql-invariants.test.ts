@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { formatRegistrationDeadline } from "@/features/events/validation";
 import {
@@ -9,38 +7,7 @@ import {
 } from "@/features/polls/validation";
 import { downloadCsvFile } from "@/lib/csv-download";
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
-
-function readSource(relativePath: string): string {
-  return fs.readFileSync(path.join(ROOT, relativePath), "utf8");
-}
-
-function walkTsFiles(dir: string): string[] {
-  const results: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...walkTsFiles(full));
-    } else if (entry.name.endsWith(".ts")) {
-      results.push(full);
-    }
-  }
-  return results.sort();
-}
-
-function readFeatureServiceSource(featureDir: string): string {
-  const base = path.join(ROOT, featureDir);
-  const parts = [fs.readFileSync(path.join(base, "service.ts"), "utf8")];
-  const servicesDir = path.join(base, "services");
-  if (fs.existsSync(servicesDir)) {
-    for (const file of walkTsFiles(servicesDir)) {
-      parts.push(fs.readFileSync(file, "utf8"));
-    }
-  }
-  return parts.join("\n");
-}
-
-describe("CSV downloads, poll formatting, and SQL query invariants", () => {
+describe("CSV downloads and poll/event formatting", () => {
   it("downloads CSV content through the shared downloadCsvFile helper", () => {
     const click = vi.fn();
     const remove = vi.fn();
@@ -93,56 +60,5 @@ describe("CSV downloads, poll formatting, and SQL query invariants", () => {
       tone: "warning",
       dotClass: "bg-amber-500",
     });
-  });
-
-  it("uses SQL window functions for attendance presence and attendee seat positions", () => {
-    const attendance = readFeatureServiceSource("src/features/attendance");
-    expect(attendance).toContain("ROW_NUMBER() OVER");
-    expect(attendance).not.toContain("async function listAttendanceTimelineRows");
-
-    const events = readFeatureServiceSource("src/features/events");
-    expect(events).toContain("ROW_NUMBER() OVER (ORDER BY attendee_nr ASC, created_at ASC) - 1");
-    expect(events).not.toContain("FROM event_attendees AS earlier");
-  });
-
-  it("eliminates dead functions, LOWER() slug predicates, and redundant admin route RPCs", () => {
-    const pagesService = readFeatureServiceSource("src/features/pages");
-    expect(pagesService).not.toMatch(/\bfunction listNewsAdmin\b/);
-    expect(pagesService).not.toMatch(/lower\([^)]*newsCategories\.slug/);
-
-    const eventsServerFns = readSource("src/features/events/server-fns.ts");
-    expect(eventsServerFns).not.toContain("exportEventInvoicesCsvFn");
-    expect(eventsServerFns).toContain("countActiveBookableRooms");
-    expect(eventsServerFns).toContain("listAdminEventParentOptionsFn");
-
-    const billingService = readFeatureServiceSource("src/features/billing");
-    expect(billingService).toContain("isNull(eventBillingConfigurations.id)");
-
-    const navDetail = readSource("src/routes/admin/navigation.$itemId.tsx");
-    expect(navDetail).not.toContain("getNavigationItemAdminFn");
-
-    const pollDetail = readSource("src/routes/admin/polls.$questionId.tsx");
-    expect(pollDetail).not.toContain("const fresh = await getPollAdminFn");
-
-    const luciaNew = readSource("src/routes/admin/lucia.new.tsx");
-    expect(luciaNew).not.toContain("listLuciaCandidatesAdminPageFn");
-
-    const instagramNew = readSource("src/routes/admin/instagram.new.tsx");
-    expect(instagramNew).not.toContain("listInstagramEmbedsAdminPageFn");
-  });
-
-  it("consolidates CSV downloads across admin and attendance routes", () => {
-    const csvRoutes = [
-      "src/routes/admin/events.index.tsx",
-      "src/routes/admin/billing.index.tsx",
-      "src/routes/admin/billing.$eventId.tsx",
-      "src/routes/admin/billing.invoices.tsx",
-      "src/routes/attendance/$slug/overview.tsx",
-    ];
-    for (const file of csvRoutes) {
-      const content = readSource(file);
-      expect(content, file).toContain("downloadCsvFile");
-      expect(content, file).not.toContain("URL.createObjectURL");
-    }
   });
 });

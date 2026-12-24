@@ -1,7 +1,7 @@
-import { applyD1Migrations, env, SELF } from "cloudflare:test";
+import { SELF } from "cloudflare:test";
 import { defaultAssociationConfig } from "@associations/default";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eventBillingConfigurations } from "@/features/billing/schema";
 import { eventAttendees, events } from "@/features/events/schema";
 import {
@@ -16,12 +16,7 @@ import {
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { jobOutbox } from "@/platform/jobs/schema";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 async function listAdminEventAttendees(runtimeEnv: PlatformEnv, eventId: string) {
   return (await listAdminEventAttendeesPage(runtimeEnv, eventId, { pageSize: 100 })).items;
@@ -85,10 +80,6 @@ function nextWsMessage(ws: WebSocket, timeoutMs = 3_000): Promise<Record<string,
 }
 
 describe("Events concurrency, crash recovery, idempotency, and live resync runtime", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("lets exactly one concurrent signup claim the last child spot and agrees with the organizer list", async () => {
     const db = createDb(testEnv.DB);
     const runtimeEnv = makeQuietEnv();

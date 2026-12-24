@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -27,12 +26,7 @@ import { todayHelsinkiIsoDate } from "@/features/expenses/validation";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { handleQueueBatch } from "@/platform/jobs/consumer";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 const TINY_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -88,7 +82,6 @@ async function withB2Stub<T>(run: () => Promise<T>): Promise<T> {
 
 describe("Expenses treasurer 5-stage workflow, signatures, archive, and emails", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const now = Date.now();
     await testEnv.DB.batch([
       testEnv.DB.prepare(

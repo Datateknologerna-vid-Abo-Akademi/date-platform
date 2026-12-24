@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { handleAgentAccessRootRequest } from "@/api/routes/agentaccess";
 import {
@@ -25,7 +24,6 @@ import { listPublishedNewsByAuthor, upsertStaticPage } from "@/features/pages/se
 import { twoFactor, user, verification } from "@/platform/auth/schema";
 import { loadActorByUserId } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
 import { type AuthActor, canAccessAdmin } from "@/platform/permissions";
 import {
   memberPermissions,
@@ -43,17 +41,12 @@ import {
 import { sha256Base64Url } from "@/platform/security/encoding";
 import { consumeVerifiedUpload, recordVerifiedUpload } from "@/platform/storage/uploads";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
+import { testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const now = Date.now();
 
 describe("Security hardening Workers runtime regressions", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     await syncPermissionCatalogue(testEnv);
     const db = createDb(testEnv.DB);
 

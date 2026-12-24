@@ -176,32 +176,33 @@ describe("benchmark verdict evaluation", () => {
 
   it("fails expectedAcceptancesOk and persistedCountsOk when a hard-capped child cell accepts 0 requests", () => {
     const verdict = evaluateSuiteVerdict({
-      suite: "populated",
+      suite: "prod",
       controls: { allPassed: true, controls: [] },
       cells: [
+        makeCleanProdCell(),
         {
-          name: "pop-child-withindex-500",
-          kind: "populated_child",
+          name: "prod-child-cap30-100",
+          kind: "prod_child_hard_cap",
           stopReason: "completed",
-          existingCount: 500,
-          initialExisting: 500,
-          compositeIndexEnabled: true,
+          authMode: "authenticated",
+          initialExisting: 0,
           concurrency: 100,
-          maxChild: 530,
+          maxChild: 30,
           totalRequests: 100,
           accepted: 0,
           businessRejected: 100,
           httpOverloadErrors: 0,
           otherErrors: 0,
+          authenticatedCount: 100,
           codeCounts: { rate_limited: 100 },
           clientLatencyMs: makeLatency(100),
           serverLatencyMs: makeLatency(60),
           verify: {
             ok: true,
             invariants: {
-              totalAttendees: 500,
-              childAttendees: 500,
-              maxChild: 530,
+              totalAttendees: 0,
+              childAttendees: 0,
+              maxChild: 30,
               oversubscribed: false,
             },
             failures: [],
@@ -353,62 +354,35 @@ describe("benchmark verdict evaluation", () => {
     expect(duplicateOutbox.checkFailures.some((f) => f.includes("invoiceTotal=101"))).toBe(true);
   });
 
-  it("fails when a non-primary populated no-index child cell has 30 accepted and 70 HTTP 503 overload errors (reviewer regression)", () => {
+  it("fails when a non-primary non-stress child cell has 30 accepted and 70 HTTP 503 overload errors (reviewer regression)", () => {
     const verdict = evaluateSuiteVerdict({
-      suite: "populated",
+      suite: "prod",
       controls: { allPassed: true, controls: [] },
       cells: [
+        makeCleanProdCell(),
         {
-          name: "pop-child-noindex-500",
-          kind: "populated_child",
+          name: "prod-child-cap30-100",
+          kind: "prod_child_hard_cap",
           stopReason: "completed",
-          existingCount: 500,
-          initialExisting: 500,
-          compositeIndexEnabled: false,
+          authMode: "authenticated",
+          initialExisting: 0,
           concurrency: 100,
-          maxChild: 530,
+          maxChild: 30,
           totalRequests: 100,
           accepted: 30,
           businessRejected: 0,
           httpOverloadErrors: 70,
           otherErrors: 0,
+          authenticatedCount: 100,
           codeCounts: {},
           clientLatencyMs: makeLatency(120),
           serverLatencyMs: makeLatency(90),
           verify: {
             ok: true,
             invariants: {
-              totalAttendees: 530,
-              childAttendees: 530,
-              maxChild: 530,
-              oversubscribed: false,
-            },
-            failures: [],
-          },
-        },
-        {
-          name: "pop-child-withindex-500",
-          kind: "populated_child",
-          stopReason: "completed",
-          existingCount: 500,
-          initialExisting: 500,
-          compositeIndexEnabled: true,
-          concurrency: 100,
-          maxChild: 530,
-          totalRequests: 100,
-          accepted: 30,
-          businessRejected: 70,
-          httpOverloadErrors: 0,
-          otherErrors: 0,
-          codeCounts: { child_event_full: 70 },
-          clientLatencyMs: makeLatency(110),
-          serverLatencyMs: makeLatency(80),
-          verify: {
-            ok: true,
-            invariants: {
-              totalAttendees: 530,
-              childAttendees: 530,
-              maxChild: 530,
+              totalAttendees: 30,
+              childAttendees: 30,
+              maxChild: 30,
               oversubscribed: false,
             },
             failures: [],
@@ -476,6 +450,64 @@ describe("benchmark verdict evaluation", () => {
     expect(verdict.nonStressOverloadErrors).toBe(0);
     expect(verdict.checks.zeroOverloadNonStressCells).toBe(true);
     expect(verdict.checks.expectedAcceptancesOk).toBe(true);
+  });
+
+  it("enforces separate latency thresholds for both ordinary and billing registration paths (reviewer regression)", () => {
+    const bothFast = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(80) }),
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          serverLatencyMs: makeLatency(80),
+        }),
+      ],
+    });
+    expect(bothFast.passed).toBe(true);
+    expect(bothFast.serverP95At100Ms).toBe(80);
+    expect(bothFast.billingServerP95At100Ms).toBe(80);
+    expect(bothFast.checks.serverP95At100WithinThreshold).toBe(true);
+    expect(bothFast.checks.billingServerP95At100WithinThreshold).toBe(true);
+
+    const slowBilling = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(80) }),
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          serverLatencyMs: makeLatency(2000),
+        }),
+      ],
+    });
+    expect(slowBilling.passed).toBe(false);
+    expect(slowBilling.serverP95At100Ms).toBe(80);
+    expect(slowBilling.billingServerP95At100Ms).toBe(2000);
+    expect(slowBilling.checks.serverP95At100WithinThreshold).toBe(true);
+    expect(slowBilling.checks.billingServerP95At100WithinThreshold).toBe(false);
+    expect(slowBilling.checkFailures.some((f) => f.includes("billing_latency"))).toBe(true);
+
+    const slowNormal = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(2000) }),
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          serverLatencyMs: makeLatency(80),
+        }),
+      ],
+    });
+    expect(slowNormal.passed).toBe(false);
+    expect(slowNormal.serverP95At100Ms).toBe(2000);
+    expect(slowNormal.billingServerP95At100Ms).toBe(80);
+    expect(slowNormal.checks.serverP95At100WithinThreshold).toBe(false);
+    expect(slowNormal.checks.billingServerP95At100WithinThreshold).toBe(true);
+    expect(slowNormal.checkFailures.some((f) => f.includes("primary_latency"))).toBe(true);
   });
 
   it("passes a clean suite across uncapped, billing-enabled, child hard-cap, mixed cancel, and idempotency cells", () => {

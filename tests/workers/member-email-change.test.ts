@@ -1,7 +1,6 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   confirmOwnEmailChange,
   EMAIL_CHANGE_TTL_MS,
@@ -12,12 +11,7 @@ import {
 import { account, user, verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const baseEnv = env as unknown as TestEnv;
+import { testEnv as baseEnv } from "./setup";
 
 interface SentEmail {
   to: string;
@@ -84,10 +78,6 @@ async function seedMember(params: {
 }
 
 describe("Password-gated verified email change", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(baseEnv.DB, baseEnv.TEST_MIGRATIONS);
-  });
-
   it("rejects wrong current password without storing a token or sending mail", async () => {
     const userId = `ec-wrongpw-${crypto.randomUUID()}`;
     await seedMember({ id: userId, email: `${userId}@abo.fi`, password: "CorrectPassword123!" });

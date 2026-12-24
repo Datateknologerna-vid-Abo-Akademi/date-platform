@@ -1,5 +1,5 @@
-import { applyD1Migrations, env, SELF } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
 import { apiApp } from "@/api/app";
 import {
   addArchiveDocument,
@@ -33,18 +33,9 @@ import {
 import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
 import { mapDjangoDumpToD1Sql } from "../../scripts/migrate-from-django/mappers";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 describe("Stage 4 Workers runtime tests (gallery, exambank lockout, publications, polls, B2 presign)", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("scopes archive search, counts and detail to visible documents", async () => {
     const member: AuthActor = {
       id: "archive-reader",

@@ -1,6 +1,5 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { alumniEmailRecipients, alumniSubmissions } from "@/features/alumni/schema";
 import { retryAlumniSubmissionSyncAdmin, submitAlumniForm } from "@/features/alumni/service";
 import { ctfEvents, ctfFlags, ctfGuesses } from "@/features/ctf/schema";
@@ -31,19 +30,11 @@ import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { staffGroupMembers, staffGroups } from "@/platform/permissions/schema";
+import { testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const DAY_MS = 86_400_000;
 
 describe("Wave 4C workers runtime: members, alumni, and functionaries parity", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("orders active subscriptions with lifetime first, then latest expiry", async () => {
     const db = createDb(testEnv.DB);
     const now = new Date();

@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { AwsClient } from "aws4fetch";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { galleryAlbums, galleryPhotos } from "@/features/gallery/schema";
@@ -9,12 +8,7 @@ import {
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 const memberActor: AuthActor = {
   id: "gallery-page-member",
@@ -51,7 +45,6 @@ const superuserActor: AuthActor = {
 
 describe("Gallery public pagination and server-side year filtering", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const db = createDb(testEnv.DB);
     const baseMs = Date.parse("2026-06-01T12:00:00.000Z");
 

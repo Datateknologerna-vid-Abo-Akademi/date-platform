@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { apiApp } from "@/api/app";
@@ -22,13 +21,8 @@ import {
 import { deletePasskeyAccountForUser } from "@/platform/auth/passkey";
 import { account, passkey, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
+import { testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const redirectUri = "http://127.0.0.1:9999/callback";
 const pkceVerifier = "security-platform-pkce-verifier-with-plenty-of-entropy-1234567890";
 
@@ -62,7 +56,6 @@ async function tokenRequest(
 
 describe("Security platform regressions (OAuth client auth, lockouts, feedback, passkeys)", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const db = createDb(testEnv.DB);
     const now = new Date();
     await db.insert(user).values([

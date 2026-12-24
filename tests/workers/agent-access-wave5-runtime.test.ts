@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { apiApp } from "@/api/app";
@@ -28,12 +27,7 @@ import { publicationCollections } from "@/features/publications/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { syncAssociationPermissions } from "@/platform/permissions/seed";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 async function computePkceChallenge(verifier: string): Promise<string> {
   const digest = new Uint8Array(
@@ -68,7 +62,6 @@ async function callMcp(
 
 describe("Wave 5 Agent Access runtime (OAuth 2.1 refresh/revoke/RFC 8707, /mcp hardening, expanded MCP tools)", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     await syncAssociationPermissions(testEnv, "date");
     const now = new Date();
     const nowMs = now.getTime();

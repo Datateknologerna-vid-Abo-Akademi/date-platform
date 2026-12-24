@@ -1,5 +1,5 @@
-import { applyD1Migrations, env, SELF } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
 import { apiApp } from "@/api/app";
 import { handleAgentAccessRootRequest } from "@/api/routes/agentaccess";
 import { getPublishedEventBySlug, listPublishedEvents } from "@/features/events/service";
@@ -16,18 +16,9 @@ import {
 import type { PlatformEnv } from "@/platform/env";
 import { FeatureDisabledError } from "@/platform/features";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 describe("association feature flags at runtime", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("returns 404 from every feature-owned API route when disabled", async () => {
     const features = ASSOCIATIONS.date.features;
     const previous = {

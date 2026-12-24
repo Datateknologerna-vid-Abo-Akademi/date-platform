@@ -57,13 +57,6 @@ function extractDatabaseIdFromConfig(configPath) {
   if (isD1DatabaseId(parsed?.d1DatabaseId)) {
     return parsed.d1DatabaseId;
   }
-  // Legacy Wrangler config format fallback
-  const legacyId = Array.isArray(parsed?.d1_databases)
-    ? parsed.d1_databases.find((db) => db?.binding === "DB")?.database_id
-    : undefined;
-  if (isD1DatabaseId(legacyId)) {
-    return legacyId;
-  }
   throw new Error(`Could not find a valid D1 database ID in ${resolved}.`);
 }
 

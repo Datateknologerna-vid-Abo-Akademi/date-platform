@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { alumniSubmissions } from "@/features/alumni/schema";
@@ -45,12 +44,7 @@ import {
 import { jobOutbox } from "@/platform/jobs/schema";
 import type { PlatformJob } from "@/platform/jobs/types";
 import { adminAuditLog } from "@/platform/permissions/schema";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 function makeBrokenQueueEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
   return {
@@ -108,7 +102,6 @@ async function clearOutbox(): Promise<void> {
 
 describe("Transactional job outbox and cross-store consistency", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const db = createDb(testEnv.DB);
     const now = new Date();
     await db

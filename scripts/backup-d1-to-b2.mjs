@@ -10,11 +10,11 @@
  *   node scripts/backup-d1-to-b2.mjs --config deploy/target.json --out-file /tmp/date.sql.gz
  */
 
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { deriveMetaPath, sha256Hex } from "./d1-backup-utils.mjs";
 import { resolveD1DatabaseId } from "./d1-exec.mjs";
 import {
   DEFAULT_B2_ENDPOINT,
@@ -63,17 +63,6 @@ function printUsage() {
       "  --json                     Emit only JSON summary to stdout",
     ].join("\n"),
   );
-}
-
-function deriveLocalMetaPath(outFilePath) {
-  if (outFilePath.endsWith(".sql.gz")) {
-    return `${outFilePath.slice(0, -".sql.gz".length)}.meta.json`;
-  }
-  return `${outFilePath}.meta.json`;
-}
-
-function sha256Hex(buffer) {
-  return createHash("sha256").update(buffer).digest("hex");
 }
 
 async function main() {
@@ -164,7 +153,7 @@ async function main() {
     const now = new Date();
     const keys = buildBackupObjectKeys({ prefix, association, timestamp: now });
     const localOutFile = outFileArg ? path.resolve(outFileArg) : null;
-    const localMetaFile = localOutFile ? deriveLocalMetaPath(localOutFile) : null;
+    const localMetaFile = localOutFile ? deriveMetaPath(localOutFile) : null;
 
     if (dryRun) {
       const plan = {

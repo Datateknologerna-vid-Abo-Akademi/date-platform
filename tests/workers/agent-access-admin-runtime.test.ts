@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   agentAccessTokens,
@@ -13,19 +12,13 @@ import {
 } from "@/features/agentaccess/service";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
+import { testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const now = Date.now();
 const day = 86_400_000;
 
 describe("Agent access admin list data", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const db = createDb(testEnv.DB);
     await db.insert(user).values({
       id: "agent_user",

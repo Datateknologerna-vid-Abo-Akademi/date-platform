@@ -1,16 +1,10 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { resolveAssociationConfig } from "@associations/index";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { PlatformEnv } from "@/platform/env";
 import { buildAssociationSitemapXml } from "@/platform/seo/crawl";
-
-const testEnv = env as unknown as PlatformEnv & {
-  TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1];
-};
+import { testEnv } from "./setup";
 
 describe("Dynamic sitemap.xml runtime filtering", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const past = Date.now() - 60_000;
     const future = Date.now() + 86_400_000;
 

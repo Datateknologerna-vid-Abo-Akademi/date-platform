@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildAlumniCreateRow } from "@/features/alumni/mapping";
@@ -11,12 +10,7 @@ import { handleQueueBatch } from "@/platform/jobs/consumer";
 import { buildOutboxInsertStmt, drainJobOutbox, prepareOutboxEntry } from "@/platform/jobs/outbox";
 import { jobIdempotency, jobOutbox } from "@/platform/jobs/schema";
 import type { PlatformJob, SendEmailJob } from "@/platform/jobs/types";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 const ALUMNI_SHEET_ID = "resilience-alumni-sheet";
 const ALUMNI_HEADERS = [
@@ -99,7 +93,6 @@ function makeQueueBatch(messages: Array<{ id: string; body: unknown; attempts?: 
 
 describe("Queue + transactional outbox resilience and single-hop email delivery", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const privateKey = await exportPrivateKeyPem();
     alumniSettingsJson = JSON.stringify({
       auth: {

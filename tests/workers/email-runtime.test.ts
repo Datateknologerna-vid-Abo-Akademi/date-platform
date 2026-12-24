@@ -1,5 +1,4 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bookableRooms } from "@/features/booking/schema";
 import { createRoomBooking, rotateRoomCode } from "@/features/booking/service";
 import { createDb } from "@/platform/database";
@@ -7,12 +6,7 @@ import { sendEmail } from "@/platform/email";
 import type { PlatformEnv } from "@/platform/env";
 import { handleQueueBatch } from "@/platform/jobs/consumer";
 import type { SendEmailJob } from "@/platform/jobs/types";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const baseEnv = env as unknown as TestEnv;
+import { testEnv as baseEnv } from "./setup";
 
 const message = {
   to: "member@example.org",
@@ -61,10 +55,6 @@ afterEach(() => {
 });
 
 describe("Transactional email delivery", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(baseEnv.DB, baseEnv.TEST_MIGRATIONS);
-  });
-
   it("preserves the UTF-8 booking calendar through direct email.send outbox and both providers", async () => {
     const db = createDb(baseEnv.DB);
     const now = new Date("2027-01-02T10:00:00Z");

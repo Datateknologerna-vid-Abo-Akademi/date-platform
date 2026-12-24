@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildAlumniCreateRow, generateAlumniReferenceNumber } from "@/features/alumni/mapping";
 import {
@@ -13,12 +12,8 @@ import {
 } from "@/features/billing/reference";
 import type { PlatformEnv } from "@/platform/env";
 import { handleQueueBatch, handleScheduledEvent } from "@/platform/jobs/consumer";
+import { testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const SHEET_ID = "alumni-test-sheet";
 const HEADERS = [
   "id",
@@ -221,7 +216,6 @@ async function exportPrivateKeyPem(): Promise<string> {
 
 describe("Alumni Google Sheets delivery and recovery", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const privateKey = await exportPrivateKeyPem();
     alumniSettings = JSON.stringify({
       auth: {

@@ -1,4 +1,4 @@
-import { applyD1Migrations, env, SELF } from "cloudflare:test";
+import { SELF } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { eventInvoices } from "@/features/billing/schema";
@@ -21,19 +21,13 @@ import {
 } from "@/features/events/service";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
 import { adminAuditLog } from "@/platform/permissions/schema";
+import { testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const DAY_MS = 86_400_000;
 
 describe("Events Wave 1C parity and security runtime", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const db = createDb(testEnv.DB);
     const now = new Date();
     await db
