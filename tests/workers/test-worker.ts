@@ -7,7 +7,7 @@ export { EventRegistrationRoom } from "@/features/events/room.do";
 
 /**
  * Lightweight Worker entrypoint for `@cloudflare/vitest-plugin` runtime tests
- * exercising real D1, Durable Objects, Queues, and Hono without Vite SSR virtual entries.
+ * exercising real D1, Durable Objects, Queues, and HTTP APIs without Vite SSR virtual entries.
  */
 export default {
   async fetch(request: Request, env: PlatformEnv, ctx: ExecutionContext): Promise<Response> {

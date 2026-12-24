@@ -6,7 +6,6 @@ import {
   resolveAssociationConfig,
 } from "@associations/index";
 import tanstackHandler from "@tanstack/react-start/server-entry";
-import { apiApp } from "@/api/app";
 import { handleAgentAccessRootRequest } from "@/api/routes/agentaccess";
 import { resolveEventLiveSocketAccess } from "@/features/events/service";
 import { paraglideMiddleware } from "@/paraglide/server";
@@ -216,13 +215,10 @@ async function handleRequest(
         } as unknown as PlatformEnv)
       : env;
 
-  // 1. External API & Better Auth routes handled by Hono.
+  // 1. External API & Better Auth routes handled by TanStack Start Server Routes
+  // (bypassing Paraglide i18n middleware so API endpoints avoid locale/SSR overhead).
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
-    const response = await runWithRequestEnv(
-      requestEnv,
-      () => apiApp.fetch(request, requestEnv, ctx),
-      ctx,
-    );
+    const response = await runWithRequestEnv(requestEnv, () => tanstackHandler.fetch(request), ctx);
     const feedPolicy =
       !isLocalRequest &&
       request.method === "GET" &&

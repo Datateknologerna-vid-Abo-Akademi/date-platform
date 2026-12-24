@@ -52,7 +52,7 @@ Only touch what your feature uses:
 - **Caching & sitemap**: Register public GET cache rules/tags in `src/platform/cache/index.ts` (purge after mutations) and add indexable URLs to `src/platform/seo/crawl.ts`.
 - **Uploads**: Add a scope policy in `src/platform/storage/uploads.ts` and validate keys with prefixed `isSafeStorageKey` / `assertSafeStorageKey`.
 - **Async jobs**: Add the job schema in `src/platform/jobs/types.ts`, handle it in `src/features/<name>/jobs.ts`, and dispatch from `src/platform/jobs/consumer.ts`. Enqueue only after D1 commits (or via `job_outbox`).
-- **External API & MCP**: Mount a Hono sub-router in `src/api/app.ts` if needed. For MCP exposure, register the app in `src/features/agentaccess/policy/scopes.ts`, add tool descriptors in `policy/mcp-tools-*.ts` (scope permissions derive automatically from the tool catalog), and add handlers under `services/mcp/`. Add sensitive apps to `FORBIDDEN_MCP_APPS`.
+- **External API & MCP**: Add plain Web-standard handlers in `src/api/routes/`, mount them via TanStack Start Server Routes under `src/routes/api/` and `src/api/app.ts` if needed. For MCP exposure, register the app in `src/features/agentaccess/policy/scopes.ts`, add tool descriptors in `policy/mcp-tools-*.ts` (scope permissions derive automatically from the tool catalog), and add handlers under `services/mcp/`. Add sensitive apps to `FORBIDDEN_MCP_APPS`.
 - **Django migration**: Add `legacyId` columns and mappers in `scripts/migrate-from-django/`.
 
 ## 6. Tests and verification

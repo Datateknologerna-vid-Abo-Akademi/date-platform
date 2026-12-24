@@ -44,6 +44,7 @@ const ALWAYS_REMOUNT_DYNAMIC_ROUTES = new Set([
 
 // Reviewed files where decodeURIComponent is wrapped in try/catch.
 const SAFE_DECODE_URI_COMPONENT_FILES = new Set([
+  "src/api/app.ts",
   "src/api/routes/agentaccess.ts",
   "src/features/events/room.do.ts",
   "src/features/lucia/service.ts",
@@ -142,6 +143,7 @@ describe("Project architecture invariants", () => {
       ({ file, content }) =>
         file.startsWith("src/routes/") &&
         !file.startsWith("src/routes/admin/") &&
+        !file.startsWith("src/routes/api/") &&
         file !== "src/routes/__root.tsx" &&
         content.includes("createFileRoute("),
     );

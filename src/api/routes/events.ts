@@ -1,4 +1,3 @@
-import { Hono } from "hono";
 import { buildEventsIcs } from "@/features/events/feed";
 import {
   eventPasscodeCookieName,
@@ -10,76 +9,98 @@ import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { readCookieValue } from "@/platform/security/cookies";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
 
-export const eventsApiRoutes = new Hono<{ Bindings: PlatformEnv }>()
-  .use("*", async (c, next) => {
-    if (!getAssociationConfig(c.env).features.events) {
-      return c.json({ error: "Not found" }, 404);
-    }
-    await next();
-  })
-  .get("/", async (c) => {
-    const items = await listPublishedEventsForFeed(c.env);
-    return c.json({ events: items });
-  })
-  .get("/feed.ics", async (c) => {
-    const association = getAssociationConfig(c.env);
-    const items = await listPublishedEventsForFeed(c.env);
-    const ics = buildEventsIcs({
-      siteUrl: association.siteUrl,
-      associationName: association.name,
-      events: items.map((event) => ({
-        id: event.id,
-        slug: event.slug,
-        title: event.titleSv,
-        content: event.contentSv,
-        startsAt: event.eventDateStart,
-        endsAt: event.eventDateEnd,
-        createdAt: event.createdAt,
-        updatedAt: event.updatedAt,
-      })),
-    });
-    c.header("Content-Type", "text/calendar; charset=utf-8");
-    return c.body(ics);
-  })
-  .get("/:slug", async (c) => {
-    const slug = c.req.param("slug");
-    const cookieToken = readCookieValue(
-      c.req.header("cookie") ?? null,
-      eventPasscodeCookieName(slug),
-    );
-    const [sessionPasscodeHash, current] = await Promise.all([
-      verifyAccessGrantToken(c.env, cookieToken, {
-        scope: "event_passcode",
-        resource: slug,
-      }),
-      getCurrentActor(c.env, c.req.raw.headers).catch(() => null),
-    ]);
-    const isAuthenticated = Boolean(current);
+function eventsDisabledResponse(env: PlatformEnv): Response | null {
+  if (!getAssociationConfig(env).features.events) {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
+  return null;
+}
 
-    const detail = await getPublishedEventBySlug(c.env, slug, {
-      sessionPasscodeHash,
-      isMember: current?.actor.hasActiveSubscription ?? false,
-      isLoggedIn: isAuthenticated,
-      isAuthenticated,
-      actorGroups: current?.actor.staffGroups ?? [],
-    });
-    if (!detail) {
-      return c.json({ error: "Event not found" }, 404);
-    }
-    if (detail.status === "requires_auth") {
-      return c.json(
-        { error: "Authentication required", requiresAuth: true, slug: detail.slug },
-        { status: 401, headers: { "Cache-Control": "private, no-store" } },
-      );
-    }
-    if (detail.status === "passcode_required") {
-      return c.json(
-        { error: "Passcode required", requiresPasscode: true, event: detail.event },
-        { status: 403, headers: { "Cache-Control": "private, no-store" } },
-      );
-    }
-    if (isAuthenticated || detail.event.requiresPasscode || detail.event.signUpMembersOnly) {
-      c.header("Cache-Control", "private, no-store");
-    }
-    return c.json(detail);
+export async function handleEventsListRequest(
+  _request: Request,
+  env: PlatformEnv,
+): Promise<Response> {
+  const disabled = eventsDisabledResponse(env);
+  if (disabled) return disabled;
+
+  const items = await listPublishedEventsForFeed(env);
+  return Response.json({ events: items });
+}
+
+export async function handleEventsIcsFeedRequest(
+  _request: Request,
+  env: PlatformEnv,
+): Promise<Response> {
+  const disabled = eventsDisabledResponse(env);
+  if (disabled) return disabled;
+
+  const association = getAssociationConfig(env);
+  const items = await listPublishedEventsForFeed(env);
+  const ics = buildEventsIcs({
+    siteUrl: association.siteUrl,
+    associationName: association.name,
+    events: items.map((event) => ({
+      id: event.id,
+      slug: event.slug,
+      title: event.titleSv,
+      content: event.contentSv,
+      startsAt: event.eventDateStart,
+      endsAt: event.eventDateEnd,
+      createdAt: event.createdAt,
+      updatedAt: event.updatedAt,
+    })),
   });
+  return new Response(ics, {
+    status: 200,
+    headers: { "Content-Type": "text/calendar; charset=utf-8" },
+  });
+}
+
+export async function handleEventDetailRequest(
+  request: Request,
+  env: PlatformEnv,
+  slug: string,
+): Promise<Response> {
+  const disabled = eventsDisabledResponse(env);
+  if (disabled) return disabled;
+
+  const cookieToken = readCookieValue(request.headers.get("cookie"), eventPasscodeCookieName(slug));
+  const [sessionPasscodeHash, current] = await Promise.all([
+    verifyAccessGrantToken(env, cookieToken, {
+      scope: "event_passcode",
+      resource: slug,
+    }),
+    getCurrentActor(env, request.headers).catch(() => null),
+  ]);
+  const isAuthenticated = Boolean(current);
+
+  const detail = await getPublishedEventBySlug(env, slug, {
+    sessionPasscodeHash,
+    isMember: current?.actor.hasActiveSubscription ?? false,
+    isLoggedIn: isAuthenticated,
+    isAuthenticated,
+    actorGroups: current?.actor.staffGroups ?? [],
+  });
+  if (!detail) {
+    return Response.json({ error: "Event not found" }, { status: 404 });
+  }
+  if (detail.status === "requires_auth") {
+    return Response.json(
+      { error: "Authentication required", requiresAuth: true, slug: detail.slug },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+  if (detail.status === "passcode_required") {
+    return Response.json(
+      { error: "Passcode required", requiresPasscode: true, event: detail.event },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+  if (isAuthenticated || detail.event.requiresPasscode || detail.event.signUpMembersOnly) {
+    return Response.json(detail, {
+      status: 200,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
+  return Response.json(detail);
+}

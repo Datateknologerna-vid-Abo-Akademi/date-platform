@@ -49,6 +49,8 @@ import { Route as AdminPollsRouteImport } from './routes/admin/polls'
 import { Route as AdminPublicationsRouteImport } from './routes/admin/publications'
 import { Route as AdminSubscriptionsRouteImport } from './routes/admin/subscriptions'
 import { Route as AlumniSignupRouteImport } from './routes/alumni/signup'
+import { Route as ApiIndexRouteImport } from './routes/api/index'
+import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ArchiveIndexRouteImport } from './routes/archive/index'
 import { Route as AttendanceIndexRouteImport } from './routes/attendance/index'
 import { Route as BookingIndexRouteImport } from './routes/booking/index'
@@ -168,6 +170,8 @@ import { Route as AdminSubscriptionsSubscriptionIdRouteImport } from './routes/a
 import { Route as AdminSubscriptionsNewRouteImport } from './routes/admin/subscriptions.new'
 import { Route as AlumniUpdateIndexRouteImport } from './routes/alumni/update/index'
 import { Route as AlumniUpdateTokenRouteImport } from './routes/alumni/update/$token'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiV1HealthRouteImport } from './routes/api/v1/health'
 import { Route as ArchiveDocumentsIndexRouteImport } from './routes/archive/documents/index'
 import { Route as ArchiveDocumentsSlugRouteImport } from './routes/archive/documents/$slug'
 import { Route as ArchiveExamsIndexRouteImport } from './routes/archive/exams/index'
@@ -201,12 +205,24 @@ import { Route as AdminSettingsAgentAccessTokensRouteImport } from './routes/adm
 import { Route as AdminSettingsGroupsIndexRouteImport } from './routes/admin/settings.groups.index'
 import { Route as AdminSettingsGroupsGroupIdRouteImport } from './routes/admin/settings.groups.$groupId'
 import { Route as AdminSettingsGroupsNewRouteImport } from './routes/admin/settings.groups.new'
+import { Route as ApiV1EventsIndexRouteImport } from './routes/api/v1/events/index'
+import { Route as ApiV1EventsSlugRouteImport } from './routes/api/v1/events/$slug'
+import { Route as ApiV1EventsFeedDoticsRouteImport } from './routes/api/v1/events/feed[.]ics'
+import { Route as ApiV1NewsIndexRouteImport } from './routes/api/v1/news/index'
+import { Route as ApiV1NewsFeedDotxmlRouteImport } from './routes/api/v1/news/feed[.]xml'
+import { Route as ApiV1OauthRevokeRouteImport } from './routes/api/v1/oauth/revoke'
+import { Route as ApiV1OauthTokenRouteImport } from './routes/api/v1/oauth/token'
+import { Route as ApiV1UploadsFinalizeRouteImport } from './routes/api/v1/uploads/finalize'
+import { Route as ApiV1UploadsPresignRouteImport } from './routes/api/v1/uploads/presign'
 import { Route as ArchiveExamsUploadSlugRouteImport } from './routes/archive/exams/upload.$slug'
 import { Route as EventsSlugChangeIndexRouteImport } from './routes/events/$slug/change/index'
 import { Route as EventsSlugChangeTokenRouteImport } from './routes/events/$slug/change/$token'
 import { Route as AdminSettingsAgentAccessClientsIndexRouteImport } from './routes/admin/settings.agent-access.clients.index'
 import { Route as AdminSettingsAgentAccessClientsClientIdRouteImport } from './routes/admin/settings.agent-access.clients.$clientId'
 import { Route as AdminSettingsAgentAccessClientsNewRouteImport } from './routes/admin/settings.agent-access.clients.new'
+import { Route as ApiV1OauthRegisterIndexRouteImport } from './routes/api/v1/oauth/register/index'
+import { Route as ApiV1OauthRegisterClientIdRouteImport } from './routes/api/v1/oauth/register/$clientId'
+import { Route as ApiV1PublicationsCollectionSlugIssueSlugFileRouteImport } from './routes/api/v1/publications/$collectionSlug/$issueSlug/file'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -406,6 +422,16 @@ const AdminSubscriptionsRoute = AdminSubscriptionsRouteImport.update({
 const AlumniSignupRoute = AlumniSignupRouteImport.update({
   id: '/alumni/signup',
   path: '/alumni/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIndexRoute = ApiIndexRouteImport.update({
+  id: '/api/',
+  path: '/api/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSplatRoute = ApiSplatRouteImport.update({
+  id: '/api/$',
+  path: '/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArchiveIndexRoute = ArchiveIndexRouteImport.update({
@@ -1016,6 +1042,16 @@ const AlumniUpdateTokenRoute = AlumniUpdateTokenRouteImport.update({
   path: '/alumni/update/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1HealthRoute = ApiV1HealthRouteImport.update({
+  id: '/api/v1/health',
+  path: '/api/v1/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ArchiveDocumentsIndexRoute = ArchiveDocumentsIndexRouteImport.update({
   id: '/archive/documents/',
   path: '/archive/documents/',
@@ -1200,6 +1236,51 @@ const AdminSettingsGroupsNewRoute = AdminSettingsGroupsNewRouteImport.update({
   path: '/new',
   getParentRoute: () => AdminSettingsGroupsRoute,
 } as any)
+const ApiV1EventsIndexRoute = ApiV1EventsIndexRouteImport.update({
+  id: '/api/v1/events/',
+  path: '/api/v1/events/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1EventsSlugRoute = ApiV1EventsSlugRouteImport.update({
+  id: '/api/v1/events/$slug',
+  path: '/api/v1/events/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1EventsFeedDoticsRoute = ApiV1EventsFeedDoticsRouteImport.update({
+  id: '/api/v1/events/feed.ics',
+  path: '/api/v1/events/feed.ics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1NewsIndexRoute = ApiV1NewsIndexRouteImport.update({
+  id: '/api/v1/news/',
+  path: '/api/v1/news/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1NewsFeedDotxmlRoute = ApiV1NewsFeedDotxmlRouteImport.update({
+  id: '/api/v1/news/feed.xml',
+  path: '/api/v1/news/feed.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1OauthRevokeRoute = ApiV1OauthRevokeRouteImport.update({
+  id: '/api/v1/oauth/revoke',
+  path: '/api/v1/oauth/revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1OauthTokenRoute = ApiV1OauthTokenRouteImport.update({
+  id: '/api/v1/oauth/token',
+  path: '/api/v1/oauth/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1UploadsFinalizeRoute = ApiV1UploadsFinalizeRouteImport.update({
+  id: '/api/v1/uploads/finalize',
+  path: '/api/v1/uploads/finalize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1UploadsPresignRoute = ApiV1UploadsPresignRouteImport.update({
+  id: '/api/v1/uploads/presign',
+  path: '/api/v1/uploads/presign',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ArchiveExamsUploadSlugRoute = ArchiveExamsUploadSlugRouteImport.update({
   id: '/archive/exams/upload/$slug',
   path: '/archive/exams/upload/$slug',
@@ -1232,6 +1313,23 @@ const AdminSettingsAgentAccessClientsNewRoute =
     id: '/clients/new',
     path: '/clients/new',
     getParentRoute: () => AdminSettingsAgentAccessRoute,
+  } as any)
+const ApiV1OauthRegisterIndexRoute = ApiV1OauthRegisterIndexRouteImport.update({
+  id: '/api/v1/oauth/register/',
+  path: '/api/v1/oauth/register/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1OauthRegisterClientIdRoute =
+  ApiV1OauthRegisterClientIdRouteImport.update({
+    id: '/api/v1/oauth/register/$clientId',
+    path: '/api/v1/oauth/register/$clientId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PublicationsCollectionSlugIssueSlugFileRoute =
+  ApiV1PublicationsCollectionSlugIssueSlugFileRouteImport.update({
+    id: '/api/v1/publications/$collectionSlug/$issueSlug/file',
+    path: '/api/v1/publications/$collectionSlug/$issueSlug/file',
+    getParentRoute: () => rootRouteImport,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -1274,6 +1372,7 @@ export interface FileRoutesByFullPath {
   '/admin/publications': typeof AdminPublicationsRouteWithChildren
   '/admin/subscriptions': typeof AdminSubscriptionsRouteWithChildren
   '/alumni/signup': typeof AlumniSignupRoute
+  '/api/$': typeof ApiSplatRoute
   '/booking/$roomId': typeof BookingRoomIdRoute
   '/booking/cancel': typeof BookingCancelRoute
   '/booking/mine': typeof BookingMineRoute
@@ -1297,6 +1396,7 @@ export interface FileRoutesByFullPath {
   '/publications/$slug': typeof PublicationsSlugRoute
   '/social/harassment': typeof SocialHarassmentRoute
   '/admin/': typeof AdminIndexRoute
+  '/api/': typeof ApiIndexRoute
   '/archive/': typeof ArchiveIndexRoute
   '/attendance/': typeof AttendanceIndexRoute
   '/booking/': typeof BookingIndexRoute
@@ -1367,6 +1467,8 @@ export interface FileRoutesByFullPath {
   '/admin/subscriptions/$subscriptionId': typeof AdminSubscriptionsSubscriptionIdRoute
   '/admin/subscriptions/new': typeof AdminSubscriptionsNewRoute
   '/alumni/update/$token': typeof AlumniUpdateTokenRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/health': typeof ApiV1HealthRoute
   '/archive/documents/$slug': typeof ArchiveDocumentsSlugRoute
   '/archive/exams/$slug': typeof ArchiveExamsSlugRoute
   '/archive/exams/archive-upload': typeof ArchiveExamsArchiveUploadRoute
@@ -1420,6 +1522,13 @@ export interface FileRoutesByFullPath {
   '/admin/settings/agent-access/tokens': typeof AdminSettingsAgentAccessTokensRoute
   '/admin/settings/groups/$groupId': typeof AdminSettingsGroupsGroupIdRoute
   '/admin/settings/groups/new': typeof AdminSettingsGroupsNewRoute
+  '/api/v1/events/$slug': typeof ApiV1EventsSlugRoute
+  '/api/v1/events/feed.ics': typeof ApiV1EventsFeedDoticsRoute
+  '/api/v1/news/feed.xml': typeof ApiV1NewsFeedDotxmlRoute
+  '/api/v1/oauth/revoke': typeof ApiV1OauthRevokeRoute
+  '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
+  '/api/v1/uploads/finalize': typeof ApiV1UploadsFinalizeRoute
+  '/api/v1/uploads/presign': typeof ApiV1UploadsPresignRoute
   '/archive/exams/upload/$slug': typeof ArchiveExamsUploadSlugRoute
   '/events/$slug/change/$token': typeof EventsSlugChangeTokenRoute
   '/admin/alumni/submissions/': typeof AdminAlumniSubmissionsIndexRoute
@@ -1429,10 +1538,15 @@ export interface FileRoutesByFullPath {
   '/admin/news/categories/': typeof AdminNewsCategoriesIndexRoute
   '/admin/settings/agent-access/': typeof AdminSettingsAgentAccessIndexRoute
   '/admin/settings/groups/': typeof AdminSettingsGroupsIndexRoute
+  '/api/v1/events/': typeof ApiV1EventsIndexRoute
+  '/api/v1/news/': typeof ApiV1NewsIndexRoute
   '/events/$slug/change/': typeof EventsSlugChangeIndexRoute
   '/admin/settings/agent-access/clients/$clientId': typeof AdminSettingsAgentAccessClientsClientIdRoute
   '/admin/settings/agent-access/clients/new': typeof AdminSettingsAgentAccessClientsNewRoute
+  '/api/v1/oauth/register/$clientId': typeof ApiV1OauthRegisterClientIdRoute
   '/admin/settings/agent-access/clients/': typeof AdminSettingsAgentAccessClientsIndexRoute
+  '/api/v1/oauth/register/': typeof ApiV1OauthRegisterIndexRoute
+  '/api/v1/publications/$collectionSlug/$issueSlug/file': typeof ApiV1PublicationsCollectionSlugIssueSlugFileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -1447,6 +1561,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/admin/feature-disabled': typeof AdminFeatureDisabledRoute
   '/alumni/signup': typeof AlumniSignupRoute
+  '/api/$': typeof ApiSplatRoute
   '/booking/$roomId': typeof BookingRoomIdRoute
   '/booking/cancel': typeof BookingCancelRoute
   '/booking/mine': typeof BookingMineRoute
@@ -1470,6 +1585,7 @@ export interface FileRoutesByTo {
   '/publications/$slug': typeof PublicationsSlugRoute
   '/social/harassment': typeof SocialHarassmentRoute
   '/admin': typeof AdminIndexRoute
+  '/api': typeof ApiIndexRoute
   '/archive': typeof ArchiveIndexRoute
   '/attendance': typeof AttendanceIndexRoute
   '/booking': typeof BookingIndexRoute
@@ -1537,6 +1653,8 @@ export interface FileRoutesByTo {
   '/admin/subscriptions/$subscriptionId': typeof AdminSubscriptionsSubscriptionIdRoute
   '/admin/subscriptions/new': typeof AdminSubscriptionsNewRoute
   '/alumni/update/$token': typeof AlumniUpdateTokenRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/health': typeof ApiV1HealthRoute
   '/archive/documents/$slug': typeof ArchiveDocumentsSlugRoute
   '/archive/exams/$slug': typeof ArchiveExamsSlugRoute
   '/archive/exams/archive-upload': typeof ArchiveExamsArchiveUploadRoute
@@ -1590,6 +1708,13 @@ export interface FileRoutesByTo {
   '/admin/settings/agent-access/tokens': typeof AdminSettingsAgentAccessTokensRoute
   '/admin/settings/groups/$groupId': typeof AdminSettingsGroupsGroupIdRoute
   '/admin/settings/groups/new': typeof AdminSettingsGroupsNewRoute
+  '/api/v1/events/$slug': typeof ApiV1EventsSlugRoute
+  '/api/v1/events/feed.ics': typeof ApiV1EventsFeedDoticsRoute
+  '/api/v1/news/feed.xml': typeof ApiV1NewsFeedDotxmlRoute
+  '/api/v1/oauth/revoke': typeof ApiV1OauthRevokeRoute
+  '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
+  '/api/v1/uploads/finalize': typeof ApiV1UploadsFinalizeRoute
+  '/api/v1/uploads/presign': typeof ApiV1UploadsPresignRoute
   '/archive/exams/upload/$slug': typeof ArchiveExamsUploadSlugRoute
   '/events/$slug/change/$token': typeof EventsSlugChangeTokenRoute
   '/admin/alumni/submissions': typeof AdminAlumniSubmissionsIndexRoute
@@ -1599,10 +1724,15 @@ export interface FileRoutesByTo {
   '/admin/news/categories': typeof AdminNewsCategoriesIndexRoute
   '/admin/settings/agent-access': typeof AdminSettingsAgentAccessIndexRoute
   '/admin/settings/groups': typeof AdminSettingsGroupsIndexRoute
+  '/api/v1/events': typeof ApiV1EventsIndexRoute
+  '/api/v1/news': typeof ApiV1NewsIndexRoute
   '/events/$slug/change': typeof EventsSlugChangeIndexRoute
   '/admin/settings/agent-access/clients/$clientId': typeof AdminSettingsAgentAccessClientsClientIdRoute
   '/admin/settings/agent-access/clients/new': typeof AdminSettingsAgentAccessClientsNewRoute
+  '/api/v1/oauth/register/$clientId': typeof ApiV1OauthRegisterClientIdRoute
   '/admin/settings/agent-access/clients': typeof AdminSettingsAgentAccessClientsIndexRoute
+  '/api/v1/oauth/register': typeof ApiV1OauthRegisterIndexRoute
+  '/api/v1/publications/$collectionSlug/$issueSlug/file': typeof ApiV1PublicationsCollectionSlugIssueSlugFileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1645,6 +1775,7 @@ export interface FileRoutesById {
   '/admin/publications': typeof AdminPublicationsRouteWithChildren
   '/admin/subscriptions': typeof AdminSubscriptionsRouteWithChildren
   '/alumni/signup': typeof AlumniSignupRoute
+  '/api/$': typeof ApiSplatRoute
   '/booking/$roomId': typeof BookingRoomIdRoute
   '/booking/cancel': typeof BookingCancelRoute
   '/booking/mine': typeof BookingMineRoute
@@ -1668,6 +1799,7 @@ export interface FileRoutesById {
   '/publications/$slug': typeof PublicationsSlugRoute
   '/social/harassment': typeof SocialHarassmentRoute
   '/admin/': typeof AdminIndexRoute
+  '/api/': typeof ApiIndexRoute
   '/archive/': typeof ArchiveIndexRoute
   '/attendance/': typeof AttendanceIndexRoute
   '/booking/': typeof BookingIndexRoute
@@ -1738,6 +1870,8 @@ export interface FileRoutesById {
   '/admin/subscriptions/$subscriptionId': typeof AdminSubscriptionsSubscriptionIdRoute
   '/admin/subscriptions/new': typeof AdminSubscriptionsNewRoute
   '/alumni/update/$token': typeof AlumniUpdateTokenRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/health': typeof ApiV1HealthRoute
   '/archive/documents/$slug': typeof ArchiveDocumentsSlugRoute
   '/archive/exams/$slug': typeof ArchiveExamsSlugRoute
   '/archive/exams/archive-upload': typeof ArchiveExamsArchiveUploadRoute
@@ -1791,6 +1925,13 @@ export interface FileRoutesById {
   '/admin/settings/agent-access/tokens': typeof AdminSettingsAgentAccessTokensRoute
   '/admin/settings/groups/$groupId': typeof AdminSettingsGroupsGroupIdRoute
   '/admin/settings/groups/new': typeof AdminSettingsGroupsNewRoute
+  '/api/v1/events/$slug': typeof ApiV1EventsSlugRoute
+  '/api/v1/events/feed.ics': typeof ApiV1EventsFeedDoticsRoute
+  '/api/v1/news/feed.xml': typeof ApiV1NewsFeedDotxmlRoute
+  '/api/v1/oauth/revoke': typeof ApiV1OauthRevokeRoute
+  '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
+  '/api/v1/uploads/finalize': typeof ApiV1UploadsFinalizeRoute
+  '/api/v1/uploads/presign': typeof ApiV1UploadsPresignRoute
   '/archive/exams/upload/$slug': typeof ArchiveExamsUploadSlugRoute
   '/events/$slug/change/$token': typeof EventsSlugChangeTokenRoute
   '/admin/alumni/submissions/': typeof AdminAlumniSubmissionsIndexRoute
@@ -1800,10 +1941,15 @@ export interface FileRoutesById {
   '/admin/news/categories/': typeof AdminNewsCategoriesIndexRoute
   '/admin/settings/agent-access/': typeof AdminSettingsAgentAccessIndexRoute
   '/admin/settings/groups/': typeof AdminSettingsGroupsIndexRoute
+  '/api/v1/events/': typeof ApiV1EventsIndexRoute
+  '/api/v1/news/': typeof ApiV1NewsIndexRoute
   '/events/$slug/change/': typeof EventsSlugChangeIndexRoute
   '/admin/settings/agent-access/clients/$clientId': typeof AdminSettingsAgentAccessClientsClientIdRoute
   '/admin/settings/agent-access/clients/new': typeof AdminSettingsAgentAccessClientsNewRoute
+  '/api/v1/oauth/register/$clientId': typeof ApiV1OauthRegisterClientIdRoute
   '/admin/settings/agent-access/clients/': typeof AdminSettingsAgentAccessClientsIndexRoute
+  '/api/v1/oauth/register/': typeof ApiV1OauthRegisterIndexRoute
+  '/api/v1/publications/$collectionSlug/$issueSlug/file': typeof ApiV1PublicationsCollectionSlugIssueSlugFileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1847,6 +1993,7 @@ export interface FileRouteTypes {
     | '/admin/publications'
     | '/admin/subscriptions'
     | '/alumni/signup'
+    | '/api/$'
     | '/booking/$roomId'
     | '/booking/cancel'
     | '/booking/mine'
@@ -1870,6 +2017,7 @@ export interface FileRouteTypes {
     | '/publications/$slug'
     | '/social/harassment'
     | '/admin/'
+    | '/api/'
     | '/archive/'
     | '/attendance/'
     | '/booking/'
@@ -1940,6 +2088,8 @@ export interface FileRouteTypes {
     | '/admin/subscriptions/$subscriptionId'
     | '/admin/subscriptions/new'
     | '/alumni/update/$token'
+    | '/api/auth/$'
+    | '/api/v1/health'
     | '/archive/documents/$slug'
     | '/archive/exams/$slug'
     | '/archive/exams/archive-upload'
@@ -1993,6 +2143,13 @@ export interface FileRouteTypes {
     | '/admin/settings/agent-access/tokens'
     | '/admin/settings/groups/$groupId'
     | '/admin/settings/groups/new'
+    | '/api/v1/events/$slug'
+    | '/api/v1/events/feed.ics'
+    | '/api/v1/news/feed.xml'
+    | '/api/v1/oauth/revoke'
+    | '/api/v1/oauth/token'
+    | '/api/v1/uploads/finalize'
+    | '/api/v1/uploads/presign'
     | '/archive/exams/upload/$slug'
     | '/events/$slug/change/$token'
     | '/admin/alumni/submissions/'
@@ -2002,10 +2159,15 @@ export interface FileRouteTypes {
     | '/admin/news/categories/'
     | '/admin/settings/agent-access/'
     | '/admin/settings/groups/'
+    | '/api/v1/events/'
+    | '/api/v1/news/'
     | '/events/$slug/change/'
     | '/admin/settings/agent-access/clients/$clientId'
     | '/admin/settings/agent-access/clients/new'
+    | '/api/v1/oauth/register/$clientId'
     | '/admin/settings/agent-access/clients/'
+    | '/api/v1/oauth/register/'
+    | '/api/v1/publications/$collectionSlug/$issueSlug/file'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -2020,6 +2182,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/admin/feature-disabled'
     | '/alumni/signup'
+    | '/api/$'
     | '/booking/$roomId'
     | '/booking/cancel'
     | '/booking/mine'
@@ -2043,6 +2206,7 @@ export interface FileRouteTypes {
     | '/publications/$slug'
     | '/social/harassment'
     | '/admin'
+    | '/api'
     | '/archive'
     | '/attendance'
     | '/booking'
@@ -2110,6 +2274,8 @@ export interface FileRouteTypes {
     | '/admin/subscriptions/$subscriptionId'
     | '/admin/subscriptions/new'
     | '/alumni/update/$token'
+    | '/api/auth/$'
+    | '/api/v1/health'
     | '/archive/documents/$slug'
     | '/archive/exams/$slug'
     | '/archive/exams/archive-upload'
@@ -2163,6 +2329,13 @@ export interface FileRouteTypes {
     | '/admin/settings/agent-access/tokens'
     | '/admin/settings/groups/$groupId'
     | '/admin/settings/groups/new'
+    | '/api/v1/events/$slug'
+    | '/api/v1/events/feed.ics'
+    | '/api/v1/news/feed.xml'
+    | '/api/v1/oauth/revoke'
+    | '/api/v1/oauth/token'
+    | '/api/v1/uploads/finalize'
+    | '/api/v1/uploads/presign'
     | '/archive/exams/upload/$slug'
     | '/events/$slug/change/$token'
     | '/admin/alumni/submissions'
@@ -2172,10 +2345,15 @@ export interface FileRouteTypes {
     | '/admin/news/categories'
     | '/admin/settings/agent-access'
     | '/admin/settings/groups'
+    | '/api/v1/events'
+    | '/api/v1/news'
     | '/events/$slug/change'
     | '/admin/settings/agent-access/clients/$clientId'
     | '/admin/settings/agent-access/clients/new'
+    | '/api/v1/oauth/register/$clientId'
     | '/admin/settings/agent-access/clients'
+    | '/api/v1/oauth/register'
+    | '/api/v1/publications/$collectionSlug/$issueSlug/file'
   id:
     | '__root__'
     | '/'
@@ -2217,6 +2395,7 @@ export interface FileRouteTypes {
     | '/admin/publications'
     | '/admin/subscriptions'
     | '/alumni/signup'
+    | '/api/$'
     | '/booking/$roomId'
     | '/booking/cancel'
     | '/booking/mine'
@@ -2240,6 +2419,7 @@ export interface FileRouteTypes {
     | '/publications/$slug'
     | '/social/harassment'
     | '/admin/'
+    | '/api/'
     | '/archive/'
     | '/attendance/'
     | '/booking/'
@@ -2310,6 +2490,8 @@ export interface FileRouteTypes {
     | '/admin/subscriptions/$subscriptionId'
     | '/admin/subscriptions/new'
     | '/alumni/update/$token'
+    | '/api/auth/$'
+    | '/api/v1/health'
     | '/archive/documents/$slug'
     | '/archive/exams/$slug'
     | '/archive/exams/archive-upload'
@@ -2363,6 +2545,13 @@ export interface FileRouteTypes {
     | '/admin/settings/agent-access/tokens'
     | '/admin/settings/groups/$groupId'
     | '/admin/settings/groups/new'
+    | '/api/v1/events/$slug'
+    | '/api/v1/events/feed.ics'
+    | '/api/v1/news/feed.xml'
+    | '/api/v1/oauth/revoke'
+    | '/api/v1/oauth/token'
+    | '/api/v1/uploads/finalize'
+    | '/api/v1/uploads/presign'
     | '/archive/exams/upload/$slug'
     | '/events/$slug/change/$token'
     | '/admin/alumni/submissions/'
@@ -2372,10 +2561,15 @@ export interface FileRouteTypes {
     | '/admin/news/categories/'
     | '/admin/settings/agent-access/'
     | '/admin/settings/groups/'
+    | '/api/v1/events/'
+    | '/api/v1/news/'
     | '/events/$slug/change/'
     | '/admin/settings/agent-access/clients/$clientId'
     | '/admin/settings/agent-access/clients/new'
+    | '/api/v1/oauth/register/$clientId'
     | '/admin/settings/agent-access/clients/'
+    | '/api/v1/oauth/register/'
+    | '/api/v1/publications/$collectionSlug/$issueSlug/file'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -2391,6 +2585,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   AlumniSignupRoute: typeof AlumniSignupRoute
+  ApiSplatRoute: typeof ApiSplatRoute
   BookingRoomIdRoute: typeof BookingRoomIdRoute
   BookingCancelRoute: typeof BookingCancelRoute
   BookingMineRoute: typeof BookingMineRoute
@@ -2413,6 +2608,7 @@ export interface RootRouteChildren {
   PollsPollIdRoute: typeof PollsPollIdRoute
   PublicationsSlugRoute: typeof PublicationsSlugRoute
   SocialHarassmentRoute: typeof SocialHarassmentRoute
+  ApiIndexRoute: typeof ApiIndexRoute
   ArchiveIndexRoute: typeof ArchiveIndexRoute
   AttendanceIndexRoute: typeof AttendanceIndexRoute
   BookingIndexRoute: typeof BookingIndexRoute
@@ -2425,6 +2621,8 @@ export interface RootRouteChildren {
   PollsIndexRoute: typeof PollsIndexRoute
   PublicationsIndexRoute: typeof PublicationsIndexRoute
   AlumniUpdateTokenRoute: typeof AlumniUpdateTokenRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiV1HealthRoute: typeof ApiV1HealthRoute
   ArchiveDocumentsSlugRoute: typeof ArchiveDocumentsSlugRoute
   ArchiveExamsSlugRoute: typeof ArchiveExamsSlugRoute
   ArchiveExamsArchiveUploadRoute: typeof ArchiveExamsArchiveUploadRoute
@@ -2440,9 +2638,21 @@ export interface RootRouteChildren {
   CtfSlugIndexRoute: typeof CtfSlugIndexRoute
   CtfPostMortemIndexRoute: typeof CtfPostMortemIndexRoute
   EventsSlugIndexRoute: typeof EventsSlugIndexRoute
+  ApiV1EventsSlugRoute: typeof ApiV1EventsSlugRoute
+  ApiV1EventsFeedDoticsRoute: typeof ApiV1EventsFeedDoticsRoute
+  ApiV1NewsFeedDotxmlRoute: typeof ApiV1NewsFeedDotxmlRoute
+  ApiV1OauthRevokeRoute: typeof ApiV1OauthRevokeRoute
+  ApiV1OauthTokenRoute: typeof ApiV1OauthTokenRoute
+  ApiV1UploadsFinalizeRoute: typeof ApiV1UploadsFinalizeRoute
+  ApiV1UploadsPresignRoute: typeof ApiV1UploadsPresignRoute
   ArchiveExamsUploadSlugRoute: typeof ArchiveExamsUploadSlugRoute
   EventsSlugChangeTokenRoute: typeof EventsSlugChangeTokenRoute
+  ApiV1EventsIndexRoute: typeof ApiV1EventsIndexRoute
+  ApiV1NewsIndexRoute: typeof ApiV1NewsIndexRoute
   EventsSlugChangeIndexRoute: typeof EventsSlugChangeIndexRoute
+  ApiV1OauthRegisterClientIdRoute: typeof ApiV1OauthRegisterClientIdRoute
+  ApiV1OauthRegisterIndexRoute: typeof ApiV1OauthRegisterIndexRoute
+  ApiV1PublicationsCollectionSlugIssueSlugFileRoute: typeof ApiV1PublicationsCollectionSlugIssueSlugFileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2725,6 +2935,20 @@ declare module '@tanstack/react-router' {
       path: '/alumni/signup'
       fullPath: '/alumni/signup'
       preLoaderRoute: typeof AlumniSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/': {
+      id: '/api/'
+      path: '/api'
+      fullPath: '/api/'
+      preLoaderRoute: typeof ApiIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/$': {
+      id: '/api/$'
+      path: '/api/$'
+      fullPath: '/api/$'
+      preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/archive/': {
@@ -3560,6 +3784,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AlumniUpdateTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/health': {
+      id: '/api/v1/health'
+      path: '/api/v1/health'
+      fullPath: '/api/v1/health'
+      preLoaderRoute: typeof ApiV1HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/archive/documents/': {
       id: '/archive/documents/'
       path: '/archive/documents'
@@ -3791,6 +4029,69 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsGroupsNewRouteImport
       parentRoute: typeof AdminSettingsGroupsRoute
     }
+    '/api/v1/events/': {
+      id: '/api/v1/events/'
+      path: '/api/v1/events'
+      fullPath: '/api/v1/events/'
+      preLoaderRoute: typeof ApiV1EventsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/events/$slug': {
+      id: '/api/v1/events/$slug'
+      path: '/api/v1/events/$slug'
+      fullPath: '/api/v1/events/$slug'
+      preLoaderRoute: typeof ApiV1EventsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/events/feed.ics': {
+      id: '/api/v1/events/feed.ics'
+      path: '/api/v1/events/feed.ics'
+      fullPath: '/api/v1/events/feed.ics'
+      preLoaderRoute: typeof ApiV1EventsFeedDoticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/news/': {
+      id: '/api/v1/news/'
+      path: '/api/v1/news'
+      fullPath: '/api/v1/news/'
+      preLoaderRoute: typeof ApiV1NewsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/news/feed.xml': {
+      id: '/api/v1/news/feed.xml'
+      path: '/api/v1/news/feed.xml'
+      fullPath: '/api/v1/news/feed.xml'
+      preLoaderRoute: typeof ApiV1NewsFeedDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/oauth/revoke': {
+      id: '/api/v1/oauth/revoke'
+      path: '/api/v1/oauth/revoke'
+      fullPath: '/api/v1/oauth/revoke'
+      preLoaderRoute: typeof ApiV1OauthRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/oauth/token': {
+      id: '/api/v1/oauth/token'
+      path: '/api/v1/oauth/token'
+      fullPath: '/api/v1/oauth/token'
+      preLoaderRoute: typeof ApiV1OauthTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/uploads/finalize': {
+      id: '/api/v1/uploads/finalize'
+      path: '/api/v1/uploads/finalize'
+      fullPath: '/api/v1/uploads/finalize'
+      preLoaderRoute: typeof ApiV1UploadsFinalizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/uploads/presign': {
+      id: '/api/v1/uploads/presign'
+      path: '/api/v1/uploads/presign'
+      fullPath: '/api/v1/uploads/presign'
+      preLoaderRoute: typeof ApiV1UploadsPresignRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/archive/exams/upload/$slug': {
       id: '/archive/exams/upload/$slug'
       path: '/archive/exams/upload/$slug'
@@ -3832,6 +4133,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/settings/agent-access/clients/new'
       preLoaderRoute: typeof AdminSettingsAgentAccessClientsNewRouteImport
       parentRoute: typeof AdminSettingsAgentAccessRoute
+    }
+    '/api/v1/oauth/register/': {
+      id: '/api/v1/oauth/register/'
+      path: '/api/v1/oauth/register'
+      fullPath: '/api/v1/oauth/register/'
+      preLoaderRoute: typeof ApiV1OauthRegisterIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/oauth/register/$clientId': {
+      id: '/api/v1/oauth/register/$clientId'
+      path: '/api/v1/oauth/register/$clientId'
+      fullPath: '/api/v1/oauth/register/$clientId'
+      preLoaderRoute: typeof ApiV1OauthRegisterClientIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/publications/$collectionSlug/$issueSlug/file': {
+      id: '/api/v1/publications/$collectionSlug/$issueSlug/file'
+      path: '/api/v1/publications/$collectionSlug/$issueSlug/file'
+      fullPath: '/api/v1/publications/$collectionSlug/$issueSlug/file'
+      preLoaderRoute: typeof ApiV1PublicationsCollectionSlugIssueSlugFileRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -4419,6 +4741,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   AlumniSignupRoute: AlumniSignupRoute,
+  ApiSplatRoute: ApiSplatRoute,
   BookingRoomIdRoute: BookingRoomIdRoute,
   BookingCancelRoute: BookingCancelRoute,
   BookingMineRoute: BookingMineRoute,
@@ -4441,6 +4764,7 @@ const rootRouteChildren: RootRouteChildren = {
   PollsPollIdRoute: PollsPollIdRoute,
   PublicationsSlugRoute: PublicationsSlugRoute,
   SocialHarassmentRoute: SocialHarassmentRoute,
+  ApiIndexRoute: ApiIndexRoute,
   ArchiveIndexRoute: ArchiveIndexRoute,
   AttendanceIndexRoute: AttendanceIndexRoute,
   BookingIndexRoute: BookingIndexRoute,
@@ -4453,6 +4777,8 @@ const rootRouteChildren: RootRouteChildren = {
   PollsIndexRoute: PollsIndexRoute,
   PublicationsIndexRoute: PublicationsIndexRoute,
   AlumniUpdateTokenRoute: AlumniUpdateTokenRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiV1HealthRoute: ApiV1HealthRoute,
   ArchiveDocumentsSlugRoute: ArchiveDocumentsSlugRoute,
   ArchiveExamsSlugRoute: ArchiveExamsSlugRoute,
   ArchiveExamsArchiveUploadRoute: ArchiveExamsArchiveUploadRoute,
@@ -4468,9 +4794,22 @@ const rootRouteChildren: RootRouteChildren = {
   CtfSlugIndexRoute: CtfSlugIndexRoute,
   CtfPostMortemIndexRoute: CtfPostMortemIndexRoute,
   EventsSlugIndexRoute: EventsSlugIndexRoute,
+  ApiV1EventsSlugRoute: ApiV1EventsSlugRoute,
+  ApiV1EventsFeedDoticsRoute: ApiV1EventsFeedDoticsRoute,
+  ApiV1NewsFeedDotxmlRoute: ApiV1NewsFeedDotxmlRoute,
+  ApiV1OauthRevokeRoute: ApiV1OauthRevokeRoute,
+  ApiV1OauthTokenRoute: ApiV1OauthTokenRoute,
+  ApiV1UploadsFinalizeRoute: ApiV1UploadsFinalizeRoute,
+  ApiV1UploadsPresignRoute: ApiV1UploadsPresignRoute,
   ArchiveExamsUploadSlugRoute: ArchiveExamsUploadSlugRoute,
   EventsSlugChangeTokenRoute: EventsSlugChangeTokenRoute,
+  ApiV1EventsIndexRoute: ApiV1EventsIndexRoute,
+  ApiV1NewsIndexRoute: ApiV1NewsIndexRoute,
   EventsSlugChangeIndexRoute: EventsSlugChangeIndexRoute,
+  ApiV1OauthRegisterClientIdRoute: ApiV1OauthRegisterClientIdRoute,
+  ApiV1OauthRegisterIndexRoute: ApiV1OauthRegisterIndexRoute,
+  ApiV1PublicationsCollectionSlugIssueSlugFileRoute:
+    ApiV1PublicationsCollectionSlugIssueSlugFileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

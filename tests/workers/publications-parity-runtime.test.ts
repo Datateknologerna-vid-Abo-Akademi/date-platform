@@ -1,6 +1,6 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { publicationsApiRoutes } from "@/api/routes/publications";
+import { handlePublicationFileRequest } from "@/api/routes/publications";
 import { publicationCollections, publications } from "@/features/publications/schema";
 import {
   addPublicationAdmin,
@@ -279,9 +279,13 @@ describe("Publications Wave 3B parity (Range streaming, visible-issue filtering,
     const decodeBody = async (res: Response) => new TextDecoder().decode(await res.arrayBuffer());
 
     // 1. HEAD probe returns metadata + Accept-Ranges without body
-    const headRes = await publicationsApiRoutes.fetch(
-      new Request("http://localhost/w3b-open/w3b-open-1/file", { method: "HEAD" }),
+    const headRes = await handlePublicationFileRequest(
+      new Request("http://localhost/api/v1/publications/w3b-open/w3b-open-1/file", {
+        method: "HEAD",
+      }),
       storageEnv,
+      "w3b-open",
+      "w3b-open-1",
     );
     expect(headRes.status).toBe(200);
     expect(headRes.headers.get("accept-ranges")).toBe("bytes");
@@ -291,12 +295,14 @@ describe("Publications Wave 3B parity (Range streaming, visible-issue filtering,
     expect(await decodeBody(headRes)).toBe("");
 
     // 2. Direct 206 byte-range pass-through from B2
-    const rangeRes = await publicationsApiRoutes.fetch(
-      new Request("http://localhost/w3b-open/w3b-open-1/file", {
+    const rangeRes = await handlePublicationFileRequest(
+      new Request("http://localhost/api/v1/publications/w3b-open/w3b-open-1/file", {
         method: "GET",
         headers: { Range: "bytes=0-8" },
       }),
       storageEnv,
+      "w3b-open",
+      "w3b-open-1",
     );
     expect(rangeRes.status).toBe(206);
     expect(rangeRes.headers.get("accept-ranges")).toBe("bytes");
@@ -305,12 +311,14 @@ describe("Publications Wave 3B parity (Range streaming, visible-issue filtering,
     expect(await decodeBody(rangeRes)).toBe("%PDF-1.7-");
 
     // 3. Fallback slicing when upstream responds 200 to a Range request
-    const slicedRes = await publicationsApiRoutes.fetch(
-      new Request("http://localhost/w3b-open/w3b-open-1/file", {
+    const slicedRes = await handlePublicationFileRequest(
+      new Request("http://localhost/api/v1/publications/w3b-open/w3b-open-1/file", {
         method: "GET",
         headers: { Range: "bytes=9-14" },
       }),
       storageEnv,
+      "w3b-open",
+      "w3b-open-1",
     );
     expect(slicedRes.status).toBe(206);
     expect(slicedRes.headers.get("content-range")).toBe(`bytes 9-14/${sampleBytes.byteLength}`);
@@ -318,21 +326,27 @@ describe("Publications Wave 3B parity (Range streaming, visible-issue filtering,
     expect(await decodeBody(slicedRes)).toBe("ABCDEF");
 
     // 4. Out-of-bounds Range returns 416 Range Not Satisfiable
-    const oobRes = await publicationsApiRoutes.fetch(
-      new Request("http://localhost/w3b-open/w3b-open-1/file", {
+    const oobRes = await handlePublicationFileRequest(
+      new Request("http://localhost/api/v1/publications/w3b-open/w3b-open-1/file", {
         method: "GET",
         headers: { Range: "bytes=999-1000" },
       }),
       storageEnv,
+      "w3b-open",
+      "w3b-open-1",
     );
     expect(oobRes.status).toBe(416);
     expect(oobRes.headers.get("content-range")).toBe(`bytes */${sampleBytes.byteLength}`);
     expect(oobRes.headers.get("accept-ranges")).toBe("bytes");
 
     // 5. Normal GET without Range returns 200 with Accept-Ranges: bytes
-    const fullRes = await publicationsApiRoutes.fetch(
-      new Request("http://localhost/w3b-open/w3b-open-1/file", { method: "GET" }),
+    const fullRes = await handlePublicationFileRequest(
+      new Request("http://localhost/api/v1/publications/w3b-open/w3b-open-1/file", {
+        method: "GET",
+      }),
       storageEnv,
+      "w3b-open",
+      "w3b-open-1",
     );
     expect(fullRes.status).toBe(200);
     expect(fullRes.headers.get("accept-ranges")).toBe("bytes");

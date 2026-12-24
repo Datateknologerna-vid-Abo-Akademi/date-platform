@@ -208,6 +208,8 @@ describe("Route loader and feature gate invariants", () => {
 
     for (const rel of routeFiles) {
       if (rel === "__root.tsx") continue;
+      // Server API routes enforce feature flags directly inside their handlers and return JSON 404s.
+      if (rel.startsWith("api/")) continue;
       if (rel.startsWith("admin/")) {
         const rest = rel.slice("admin/".length).replace(/\.tsx$/, "");
         const section = rest.split(".")[0] ?? "";

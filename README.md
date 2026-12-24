@@ -22,7 +22,7 @@ The repository itself ships only the schema, reusable homepage/hero presets, and
 | Layer | Technology |
 |---|---|
 | Full-stack framework | React 19 + TanStack Start (`@cloudflare/vite-plugin`) |
-| External HTTP API | Hono (`/api/v1/*`, `/api/auth/*`) |
+| External HTTP API | TanStack Start Server Routes + Web-standard handlers (`/api/v1/*`, `/api/auth/*`) |
 | Database and ORM | Cloudflare D1 (EU jurisdiction, per association) + Drizzle ORM |
 | Authentication | Better Auth (Drizzle adapter, 2FA, passkeys, Django `pbkdf2_sha256` migration) |
 | Burst coordination | Cloudflare Durable Objects (`EventRegistrationRoom` with SQLite and Hibernatable WebSockets) |
@@ -48,7 +48,7 @@ Open:
 
 - `http://localhost:5173` for the public site
 - `http://localhost:5173/admin` for the board dashboard
-- `http://localhost:5173/api/v1/health` for the Hono API health check
+- `http://localhost:5173/api/v1/health` for the API health check
 
 To create a local superuser account for `/admin`:
 
@@ -69,12 +69,12 @@ migrations/     Drizzle-generated Cloudflare D1 SQL migrations
 public/         Shared static headers and public assets (per-association branding is staged at deploy time into /branding/)
 scripts/        Deployment config builder, Django -> D1 migration tools, feature scaffold/check, permission sync, superuser CLI
 src/
-  api/          External Hono HTTP routes (/api/v1/*, /api/auth/*, /mcp)
+  api/          Web-standard external HTTP API handlers (/api/v1/*, /api/auth/*, /mcp)
   components/   Shared UI, public layout, and admin primitives
   features/     Vertical feature slices (schema, validation, service, server-fns, DO, UI)
   platform/     Shared infrastructure (auth, database, permissions, storage, cache, jobs, security, i18n)
   routes/       TanStack Router file-based public and admin routes
-tests/          Unit, parity, Workers runtime (D1 + DO + Hono), and Playwright E2E suites
+tests/          Unit, parity, Workers runtime (D1 + DO + API), and Playwright E2E suites
 ```
 
 ## Verification and testing
@@ -93,7 +93,7 @@ Individual commands:
 pnpm typecheck         # Strict TypeScript check
 pnpm lint              # Biome lint and format check
 pnpm test              # Unit and parity tests (Vitest)
-pnpm test:workers      # Real Workers runtime tests (D1, Durable Objects, Hono)
+pnpm test:workers      # Real Workers runtime tests (D1, Durable Objects, API)
 pnpm test:e2e          # Playwright browser suite
 pnpm build             # Production client + Workers SSR build
 ```

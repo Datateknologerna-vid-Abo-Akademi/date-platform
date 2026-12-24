@@ -1,5 +1,4 @@
 import { waitUntil } from "cloudflare:workers";
-import { Hono } from "hono";
 import {
   getAllScopeDescriptions,
   isValidMcpResourceIndicator,
@@ -208,310 +207,378 @@ function isAllowedMcpOrigin(request: Request, url: URL): boolean {
   }
 }
 
+function mcpDisabledOauthResponse(env: PlatformEnv): Response | null {
+  if (isMcpDisabled(env)) {
+    return Response.json({ error: "not_found" }, { status: 404, headers: NO_STORE_HEADERS });
+  }
+  return null;
+}
+
 /**
- * OAuth 2.1 Protected Resource + Authorization Server metadata & token exchange routes
+ * OAuth 2.1 Protected Resource + Authorization Server metadata & token exchange handlers
  * (parity with `agentaccess/tests/test_oauth.py`).
  */
-export const oauthApiRoutes = new Hono<{ Bindings: PlatformEnv }>()
-  .use("*", async (c, next) => {
-    if (isMcpDisabled(c.env)) {
-      return c.json({ error: "not_found" }, 404, NO_STORE_HEADERS);
-    }
-    await next();
-  })
-  .post("/token", async (c) => {
-    const tokenRate = await consumeD1RateLimit(c.env, {
-      key: `oauth:token:${getClientIp(c.req.raw.headers)}`,
-      limit: OAUTH_TOKEN_RATE_LIMIT_MAX,
-      windowSeconds: OAUTH_TOKEN_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!tokenRate.allowed) {
-      return c.json(
-        {
-          error: "temporarily_unavailable",
-          error_description: "Too many token requests.",
-        },
-        429,
-        {
+export async function handleOauthTokenRequest(
+  request: Request,
+  env: PlatformEnv,
+): Promise<Response> {
+  const disabled = mcpDisabledOauthResponse(env);
+  if (disabled) return disabled;
+
+  const tokenRate = await consumeD1RateLimit(env, {
+    key: `oauth:token:${getClientIp(request.headers)}`,
+    limit: OAUTH_TOKEN_RATE_LIMIT_MAX,
+    windowSeconds: OAUTH_TOKEN_RATE_LIMIT_WINDOW_SECONDS,
+  });
+  if (!tokenRate.allowed) {
+    return Response.json(
+      {
+        error: "temporarily_unavailable",
+        error_description: "Too many token requests.",
+      },
+      {
+        status: 429,
+        headers: {
           ...NO_STORE_HEADERS,
           "Retry-After": String(Math.max(1, tokenRate.retryAfterSeconds)),
         },
-      );
-    }
-
-    const { params, resources } = await parseOauthFormOrJson(c.req.raw);
-    const url = new URL(c.req.url);
-    const canonicalResource = `${url.protocol}//${url.host}/mcp`;
-    if (resources.length > 0 && !isValidMcpResourceIndicator(resources, canonicalResource)) {
-      return c.json(
-        {
-          error: "invalid_target",
-          error_description: "The resource indicator does not match the canonical MCP resource.",
-        },
-        400,
-        NO_STORE_HEADERS,
-      );
-    }
-    const resource = resources.length > 0 ? resources[0] : undefined;
-
-    const grantType = params.grant_type ?? "";
-    if (grantType !== "authorization_code" && grantType !== "refresh_token") {
-      return c.json({ error: "unsupported_grant_type" }, 400, NO_STORE_HEADERS);
-    }
-
-    const clientAuth = extractClientAuth(c.req.header("Authorization"), params);
-    if (!clientAuth.ok) {
-      return c.json({ error: "invalid_client" }, 401, INVALID_CLIENT_HEADERS);
-    }
-
-    const result =
-      grantType === "authorization_code"
-        ? await exchangeOauthAuthorizationCode(c.env, {
-            code: params.code ?? "",
-            clientId: clientAuth.clientId,
-            redirectUri: params.redirect_uri ?? "",
-            codeVerifier: params.code_verifier ?? "",
-            clientSecret: clientAuth.clientSecret,
-            resource,
-            canonicalResource,
-          })
-        : await exchangeOauthRefreshToken(c.env, {
-            refreshToken: params.refresh_token ?? "",
-            clientId: clientAuth.clientId,
-            clientSecret: clientAuth.clientSecret,
-            scope: params.scope,
-            resource,
-            canonicalResource,
-          });
-
-    if (!result.ok) {
-      if (result.error === "invalid_client") {
-        return c.json({ error: "invalid_client" }, 401, INVALID_CLIENT_HEADERS);
-      }
-      return c.json({ error: result.error }, 400, NO_STORE_HEADERS);
-    }
-
-    return c.json(
-      {
-        access_token: result.accessToken,
-        refresh_token: result.refreshToken,
-        token_type: result.tokenType,
-        scope: result.scope,
-        expires_in: result.expiresIn,
       },
-      200,
-      NO_STORE_HEADERS,
     );
-  })
-  .post("/revoke", async (c) => {
-    const revokeRate = await consumeD1RateLimit(c.env, {
-      key: `oauth:revoke:${getClientIp(c.req.raw.headers)}`,
-      limit: OAUTH_TOKEN_RATE_LIMIT_MAX,
-      windowSeconds: OAUTH_TOKEN_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!revokeRate.allowed) {
-      return c.json(
-        {
-          error: "temporarily_unavailable",
-          error_description: "Too many revocation requests.",
-        },
-        429,
-        {
+  }
+
+  const { params, resources } = await parseOauthFormOrJson(request);
+  const url = new URL(request.url);
+  const canonicalResource = `${url.protocol}//${url.host}/mcp`;
+  if (resources.length > 0 && !isValidMcpResourceIndicator(resources, canonicalResource)) {
+    return Response.json(
+      {
+        error: "invalid_target",
+        error_description: "The resource indicator does not match the canonical MCP resource.",
+      },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+  const resource = resources.length > 0 ? resources[0] : undefined;
+
+  const grantType = params.grant_type ?? "";
+  if (grantType !== "authorization_code" && grantType !== "refresh_token") {
+    return Response.json(
+      { error: "unsupported_grant_type" },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const clientAuth = extractClientAuth(request.headers.get("Authorization") ?? undefined, params);
+  if (!clientAuth.ok) {
+    return Response.json(
+      { error: "invalid_client" },
+      { status: 401, headers: INVALID_CLIENT_HEADERS },
+    );
+  }
+
+  const result =
+    grantType === "authorization_code"
+      ? await exchangeOauthAuthorizationCode(env, {
+          code: params.code ?? "",
+          clientId: clientAuth.clientId,
+          redirectUri: params.redirect_uri ?? "",
+          codeVerifier: params.code_verifier ?? "",
+          clientSecret: clientAuth.clientSecret,
+          resource,
+          canonicalResource,
+        })
+      : await exchangeOauthRefreshToken(env, {
+          refreshToken: params.refresh_token ?? "",
+          clientId: clientAuth.clientId,
+          clientSecret: clientAuth.clientSecret,
+          scope: params.scope,
+          resource,
+          canonicalResource,
+        });
+
+  if (!result.ok) {
+    if (result.error === "invalid_client") {
+      return Response.json(
+        { error: "invalid_client" },
+        { status: 401, headers: INVALID_CLIENT_HEADERS },
+      );
+    }
+    return Response.json({ error: result.error }, { status: 400, headers: NO_STORE_HEADERS });
+  }
+
+  return Response.json(
+    {
+      access_token: result.accessToken,
+      refresh_token: result.refreshToken,
+      token_type: result.tokenType,
+      scope: result.scope,
+      expires_in: result.expiresIn,
+    },
+    { status: 200, headers: NO_STORE_HEADERS },
+  );
+}
+
+export async function handleOauthRevokeRequest(
+  request: Request,
+  env: PlatformEnv,
+): Promise<Response> {
+  const disabled = mcpDisabledOauthResponse(env);
+  if (disabled) return disabled;
+
+  const revokeRate = await consumeD1RateLimit(env, {
+    key: `oauth:revoke:${getClientIp(request.headers)}`,
+    limit: OAUTH_TOKEN_RATE_LIMIT_MAX,
+    windowSeconds: OAUTH_TOKEN_RATE_LIMIT_WINDOW_SECONDS,
+  });
+  if (!revokeRate.allowed) {
+    return Response.json(
+      {
+        error: "temporarily_unavailable",
+        error_description: "Too many revocation requests.",
+      },
+      {
+        status: 429,
+        headers: {
           ...NO_STORE_HEADERS,
           "Retry-After": String(Math.max(1, revokeRate.retryAfterSeconds)),
         },
-      );
-    }
+      },
+    );
+  }
 
-    const { params } = await parseOauthFormOrJson(c.req.raw);
-    const token = params.token ?? "";
-    if (!token.trim()) {
-      return c.json({ error: "invalid_request" }, 400, NO_STORE_HEADERS);
-    }
+  const { params } = await parseOauthFormOrJson(request);
+  const token = params.token ?? "";
+  if (!token.trim()) {
+    return Response.json({ error: "invalid_request" }, { status: 400, headers: NO_STORE_HEADERS });
+  }
 
-    const clientAuth = extractClientAuth(c.req.header("Authorization"), params);
-    if (!clientAuth.ok) {
-      return c.json({ error: "invalid_client" }, 401, INVALID_CLIENT_HEADERS);
-    }
+  const clientAuth = extractClientAuth(request.headers.get("Authorization") ?? undefined, params);
+  if (!clientAuth.ok) {
+    return Response.json(
+      { error: "invalid_client" },
+      { status: 401, headers: INVALID_CLIENT_HEADERS },
+    );
+  }
 
-    const revoked = await revokeOauthToken(c.env, {
-      token,
-      tokenTypeHint: params.token_type_hint,
-      clientId: clientAuth.clientId || undefined,
-      clientSecret: clientAuth.clientSecret,
-    });
-    if (!revoked.ok) {
-      return c.json({ error: revoked.error }, 401, INVALID_CLIENT_HEADERS);
-    }
+  const revoked = await revokeOauthToken(env, {
+    token,
+    tokenTypeHint: params.token_type_hint,
+    clientId: clientAuth.clientId || undefined,
+    clientSecret: clientAuth.clientSecret,
+  });
+  if (!revoked.ok) {
+    return Response.json(
+      { error: revoked.error },
+      { status: 401, headers: INVALID_CLIENT_HEADERS },
+    );
+  }
 
-    return c.json({}, 200, NO_STORE_HEADERS);
-  })
-  .post("/register", async (c) => {
-    const dcrRate = await consumeD1RateLimit(c.env, {
-      key: `oauth:dcr:${getClientIp(c.req.raw.headers)}`,
-      limit: DCR_RATE_LIMIT_MAX,
-      windowSeconds: DCR_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!dcrRate.allowed) {
-      return c.json(
-        {
-          error: "too_many_requests",
-          error_description: "Too many dynamic client registration requests.",
-        },
-        429,
-        {
+  return Response.json({}, { status: 200, headers: NO_STORE_HEADERS });
+}
+
+export async function handleOauthRegisterRequest(
+  request: Request,
+  env: PlatformEnv,
+): Promise<Response> {
+  const disabled = mcpDisabledOauthResponse(env);
+  if (disabled) return disabled;
+
+  const dcrRate = await consumeD1RateLimit(env, {
+    key: `oauth:dcr:${getClientIp(request.headers)}`,
+    limit: DCR_RATE_LIMIT_MAX,
+    windowSeconds: DCR_RATE_LIMIT_WINDOW_SECONDS,
+  });
+  if (!dcrRate.allowed) {
+    return Response.json(
+      {
+        error: "too_many_requests",
+        error_description: "Too many dynamic client registration requests.",
+      },
+      {
+        status: 429,
+        headers: {
           ...NO_STORE_HEADERS,
           "Retry-After": String(Math.max(1, dcrRate.retryAfterSeconds)),
         },
-      );
-    }
+      },
+    );
+  }
 
-    const bodyResult = await readBoundedBody(c.req.raw, DCR_MAX_BODY_BYTES);
-    if (!bodyResult.ok) {
-      return c.json(
-        {
-          error: "invalid_client_metadata",
-          error_description: "Registration request body is too large.",
-        },
-        413,
-        NO_STORE_HEADERS,
-      );
-    }
+  const bodyResult = await readBoundedBody(request, DCR_MAX_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return Response.json(
+      {
+        error: "invalid_client_metadata",
+        error_description: "Registration request body is too large.",
+      },
+      { status: 413, headers: NO_STORE_HEADERS },
+    );
+  }
 
-    let parsedBody: unknown;
-    try {
-      parsedBody = JSON.parse(new TextDecoder().decode(bodyResult.bytes));
-    } catch {
-      parsedBody = null;
-    }
-    if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
-      return c.json(
-        { error: "invalid_client_metadata", error_description: "JSON body required." },
-        400,
-        NO_STORE_HEADERS,
-      );
-    }
-    const body = parsedBody as Record<string, unknown>;
-    const clientName = typeof body.client_name === "string" ? body.client_name : "";
-    if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length > DCR_MAX_REDIRECT_URIS) {
-      return c.json(
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(new TextDecoder().decode(bodyResult.bytes));
+  } catch {
+    parsedBody = null;
+  }
+  if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+    return Response.json(
+      { error: "invalid_client_metadata", error_description: "JSON body required." },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+  const body = parsedBody as Record<string, unknown>;
+  const clientName = typeof body.client_name === "string" ? body.client_name : "";
+  if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length > DCR_MAX_REDIRECT_URIS) {
+    return Response.json(
+      {
+        error: "invalid_redirect_uri",
+        error_description: `redirect_uris must be an array of 1 to ${DCR_MAX_REDIRECT_URIS} URIs.`,
+      },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+  const redirectUris: string[] = [];
+  for (const item of body.redirect_uris) {
+    if (typeof item !== "string" || item.trim().length > DCR_MAX_REDIRECT_URI_LENGTH) {
+      return Response.json(
         {
           error: "invalid_redirect_uri",
-          error_description: `redirect_uris must be an array of 1 to ${DCR_MAX_REDIRECT_URIS} URIs.`,
+          error_description: `Each redirect URI must be a string up to ${DCR_MAX_REDIRECT_URI_LENGTH} characters.`,
         },
-        400,
-        NO_STORE_HEADERS,
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
-    const redirectUris: string[] = [];
-    for (const item of body.redirect_uris) {
-      if (typeof item !== "string" || item.trim().length > DCR_MAX_REDIRECT_URI_LENGTH) {
-        return c.json(
-          {
-            error: "invalid_redirect_uri",
-            error_description: `Each redirect URI must be a string up to ${DCR_MAX_REDIRECT_URI_LENGTH} characters.`,
-          },
-          400,
-          NO_STORE_HEADERS,
-        );
-      }
-      redirectUris.push(item);
-    }
-    const scope = typeof body.scope === "string" ? body.scope : undefined;
-    const tokenEndpointAuthMethod =
-      typeof body.token_endpoint_auth_method === "string"
-        ? body.token_endpoint_auth_method
-        : undefined;
+    redirectUris.push(item);
+  }
+  const scope = typeof body.scope === "string" ? body.scope : undefined;
+  const tokenEndpointAuthMethod =
+    typeof body.token_endpoint_auth_method === "string"
+      ? body.token_endpoint_auth_method
+      : undefined;
 
-    const registered = await registerDynamicOauthClient(c.env, {
-      clientName,
-      redirectUris,
-      scope,
-      tokenEndpointAuthMethod,
-    });
-    if (!registered.ok) {
-      const status = registered.error === "registration_not_supported" ? 403 : 400;
-      return c.json(
-        { error: registered.error, error_description: registered.description },
-        status,
-        NO_STORE_HEADERS,
-      );
-    }
-
-    const url = new URL(c.req.url);
-    const origin = `${url.protocol}//${url.host}`;
-    return c.json(
-      {
-        client_id: registered.clientId,
-        client_id_issued_at: registered.createdAtSeconds,
-        client_name: registered.clientName,
-        redirect_uris: registered.redirectUris,
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none",
-        scope: registered.allowedScopes.join(" "),
-        registration_access_token: registered.registrationAccessToken,
-        registration_client_uri: `${origin}/api/v1/oauth/register/${registered.clientId}`,
-      },
-      201,
-      NO_STORE_HEADERS,
-    );
-  })
-  .get("/register/:clientId", async (c) => {
-    const rate = await consumeD1RateLimit(c.env, {
-      key: `oauth:dcr-manage:${getClientIp(c.req.raw.headers)}`,
-      limit: OAUTH_TOKEN_RATE_LIMIT_MAX,
-      windowSeconds: OAUTH_TOKEN_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!rate.allowed) {
-      return c.json({ error: "too_many_requests" }, 429, {
-        ...NO_STORE_HEADERS,
-        "Retry-After": String(Math.max(1, rate.retryAfterSeconds)),
-      });
-    }
-    const authHeader = c.req.header("Authorization") ?? "";
-    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-    if (!match?.[1]) return c.json({ error: "invalid_token" }, 401, NO_STORE_HEADERS);
-    const client = await verifyDynamicRegistrationAccess(c.env, c.req.param("clientId"), match[1]);
-    if (!client) return c.json({ error: "invalid_token" }, 401, NO_STORE_HEADERS);
-    const url = new URL(c.req.url);
-    const origin = `${url.protocol}//${url.host}`;
-    return c.json(
-      {
-        client_id: client.clientId,
-        client_id_issued_at: client.createdAtSeconds,
-        client_name: client.clientName,
-        redirect_uris: client.redirectUris,
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none",
-        scope: client.allowedScopes.join(" "),
-        registration_client_uri: `${origin}/api/v1/oauth/register/${client.clientId}`,
-      },
-      200,
-      NO_STORE_HEADERS,
-    );
-  })
-  .delete("/register/:clientId", async (c) => {
-    const rate = await consumeD1RateLimit(c.env, {
-      key: `oauth:dcr-manage:${getClientIp(c.req.raw.headers)}`,
-      limit: OAUTH_TOKEN_RATE_LIMIT_MAX,
-      windowSeconds: OAUTH_TOKEN_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!rate.allowed) {
-      return c.json({ error: "too_many_requests" }, 429, {
-        ...NO_STORE_HEADERS,
-        "Retry-After": String(Math.max(1, rate.retryAfterSeconds)),
-      });
-    }
-    const authHeader = c.req.header("Authorization") ?? "";
-    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-    if (!match?.[1]) return c.json({ error: "invalid_token" }, 401, NO_STORE_HEADERS);
-    const client = await verifyDynamicRegistrationAccess(c.env, c.req.param("clientId"), match[1]);
-    if (!client) return c.json({ error: "invalid_token" }, 401, NO_STORE_HEADERS);
-    await deleteOauthClientAdmin(c.env, client.id);
-    return c.body(null, 204, NO_STORE_HEADERS);
+  const registered = await registerDynamicOauthClient(env, {
+    clientName,
+    redirectUris,
+    scope,
+    tokenEndpointAuthMethod,
   });
+  if (!registered.ok) {
+    const status = registered.error === "registration_not_supported" ? 403 : 400;
+    return Response.json(
+      { error: registered.error, error_description: registered.description },
+      { status, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const url = new URL(request.url);
+  const origin = `${url.protocol}//${url.host}`;
+  return Response.json(
+    {
+      client_id: registered.clientId,
+      client_id_issued_at: registered.createdAtSeconds,
+      client_name: registered.clientName,
+      redirect_uris: registered.redirectUris,
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      scope: registered.allowedScopes.join(" "),
+      registration_access_token: registered.registrationAccessToken,
+      registration_client_uri: `${origin}/api/v1/oauth/register/${registered.clientId}`,
+    },
+    { status: 201, headers: NO_STORE_HEADERS },
+  );
+}
+
+export async function handleOauthRegisterClientGetRequest(
+  request: Request,
+  env: PlatformEnv,
+  clientId: string,
+): Promise<Response> {
+  const disabled = mcpDisabledOauthResponse(env);
+  if (disabled) return disabled;
+
+  const rate = await consumeD1RateLimit(env, {
+    key: `oauth:dcr-manage:${getClientIp(request.headers)}`,
+    limit: OAUTH_TOKEN_RATE_LIMIT_MAX,
+    windowSeconds: OAUTH_TOKEN_RATE_LIMIT_WINDOW_SECONDS,
+  });
+  if (!rate.allowed) {
+    return Response.json(
+      { error: "too_many_requests" },
+      {
+        status: 429,
+        headers: {
+          ...NO_STORE_HEADERS,
+          "Retry-After": String(Math.max(1, rate.retryAfterSeconds)),
+        },
+      },
+    );
+  }
+  const authHeader = request.headers.get("Authorization") ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  if (!match?.[1]) {
+    return Response.json({ error: "invalid_token" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
+  const client = await verifyDynamicRegistrationAccess(env, clientId, match[1]);
+  if (!client) {
+    return Response.json({ error: "invalid_token" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
+  const url = new URL(request.url);
+  const origin = `${url.protocol}//${url.host}`;
+  return Response.json(
+    {
+      client_id: client.clientId,
+      client_id_issued_at: client.createdAtSeconds,
+      client_name: client.clientName,
+      redirect_uris: client.redirectUris,
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      scope: client.allowedScopes.join(" "),
+      registration_client_uri: `${origin}/api/v1/oauth/register/${client.clientId}`,
+    },
+    { status: 200, headers: NO_STORE_HEADERS },
+  );
+}
+
+export async function handleOauthRegisterClientDeleteRequest(
+  request: Request,
+  env: PlatformEnv,
+  clientId: string,
+): Promise<Response> {
+  const disabled = mcpDisabledOauthResponse(env);
+  if (disabled) return disabled;
+
+  const rate = await consumeD1RateLimit(env, {
+    key: `oauth:dcr-manage:${getClientIp(request.headers)}`,
+    limit: OAUTH_TOKEN_RATE_LIMIT_MAX,
+    windowSeconds: OAUTH_TOKEN_RATE_LIMIT_WINDOW_SECONDS,
+  });
+  if (!rate.allowed) {
+    return Response.json(
+      { error: "too_many_requests" },
+      {
+        status: 429,
+        headers: {
+          ...NO_STORE_HEADERS,
+          "Retry-After": String(Math.max(1, rate.retryAfterSeconds)),
+        },
+      },
+    );
+  }
+  const authHeader = request.headers.get("Authorization") ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  if (!match?.[1]) {
+    return Response.json({ error: "invalid_token" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
+  const client = await verifyDynamicRegistrationAccess(env, clientId, match[1]);
+  if (!client) {
+    return Response.json({ error: "invalid_token" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
+  await deleteOauthClientAdmin(env, client.id);
+  return new Response(null, { status: 204, headers: NO_STORE_HEADERS });
+}
 
 /**
  * Handles `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`,

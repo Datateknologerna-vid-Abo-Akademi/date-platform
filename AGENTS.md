@@ -1,13 +1,13 @@
 # Agent Guide: DaTe Platform 3.0
 
-Guidance for AI coding agents building **DaTe Platform 3.0** (`date-platform`), an edge-native rewrite of `date-website` on Cloudflare Workers, D1, Durable Objects, Queues, Backblaze B2 (S3-compatible storage), Drizzle ORM, Better Auth, Hono, Paraglide JS, and TanStack Start.
+Guidance for AI coding agents building **DaTe Platform 3.0** (`date-platform`), an edge-native rewrite of `date-website` on Cloudflare Workers, D1, Durable Objects, Queues, Backblaze B2 (S3-compatible storage), Drizzle ORM, Better Auth, Paraglide JS, and TanStack Start.
 
 ## Architecture Principles
 
 1. **Modular Monolith with Vertical Feature Slices**:
    - `src/features/<domain>/` owns its Drizzle schema (`schema.ts`), Zod validation (`validation.ts`), business logic (`service.ts`, or cohesive modules under `services/*.ts` re-exported from `service.ts` for larger slices), server functions (`server-fns.ts`), Durable Objects (`*.do.ts`), and domain UI components.
    - `src/platform/` owns shared infrastructure (`env`, `database`, `auth`, `permissions`, `storage`, `cache`, `jobs`, `i18n`).
-   - `src/api/` owns explicit external HTTP API routes powered by Hono (`/api/v1/*` and `/api/auth/*`).
+   - `src/api/` owns plain Web-standard external HTTP API handlers mounted via TanStack Start Server Routes under `src/routes/api/` (`/api/v1/*` and `/api/auth/*`).
    - `associations/` holds the typed `AssociationConfigSchema`, homepage templates, external config loader, and built-in `default` demo config. Real per-association `config.json` files and branding assets live externally (staged at deploy time by `scripts/build-deploy-config.mjs` into `.cloudflare/output/v1/workers/default/assets/branding/` and `.cloudflare/output/v1/workers/default/bundle/association-bundle.mjs`).
    - Cross-feature mutations MUST go through exported feature services (never call `.insert`/`.update`/`.delete` on another feature's tables outside the reviewed D1 atomic cascade allowlist). Read-only cross-feature schema imports are permitted for Drizzle FK references, sanctioned cross-cutting read models (`admin-overview`, `agentaccess/services/mcp`, `platform/seo/crawl`), and reviewed domain pairs enforced by `tests/unit/architecture-boundaries.test.ts`.
 2. **Per-Association Isolation**:
@@ -61,7 +61,7 @@ pnpm build                    # Production client + Workers SSR build
 pnpm typecheck                # Strict TypeScript check
 pnpm lint                     # Biome lint & format check
 pnpm test                     # Run unit + parity test suites
-pnpm test:workers             # Run real Workers runtime tests (D1 + DO + Hono)
+pnpm test:workers             # Run real Workers runtime tests (D1 + DO + API)
 pnpm check:feature --all      # Fast feature wiring diagnostic check
 pnpm verify                   # Run full CI-equivalent verification suite
 pnpm migrate:django -- --input <dump.json> --association date --dry-run

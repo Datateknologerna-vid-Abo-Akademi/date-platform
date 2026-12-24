@@ -227,12 +227,12 @@ async function withB2UploadStub<T>(
   }
 }
 
-describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", () => {
+describe("Cloudflare Workers runtime integration (D1 + Durable Object + HTTP API)", () => {
   beforeAll(async () => {
     await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
   });
 
-  it("serves Hono /api/v1/health with active association metadata", async () => {
+  it("serves /api/v1/health with active association metadata", async () => {
     const response = await SELF.fetch("http://localhost/api/v1/health");
     expect(response.status).toBe(200);
     const body = (await response.json()) as { status: string; association: string; name: string };

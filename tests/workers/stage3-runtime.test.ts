@@ -32,7 +32,7 @@ describe("Stage 3 Workers runtime tests (pages, news Atom feed, functionaries, f
     await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
   });
 
-  it("persists static pages, publishes news posts, and serves Atom feed via Hono", async () => {
+  it("persists static pages, publishes news posts, and serves Atom feed via HTTP API", async () => {
     await upsertStaticPage(testEnv, {
       slug: "om-date",
       titleSv: "Om DaTe",

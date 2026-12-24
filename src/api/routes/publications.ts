@@ -1,4 +1,3 @@
-import { Hono } from "hono";
 import {
   type ParsedByteRange,
   parseSingleByteRange,
@@ -183,197 +182,196 @@ async function sliceResponseForByteRange(params: {
  * byte ranges without downloading an entire magazine upfront.
  * Never exposes underlying B2 object URLs for restricted publications.
  */
-export const publicationsApiRoutes = new Hono<{ Bindings: PlatformEnv }>().on(
-  ["GET", "HEAD"],
-  "/:collectionSlug/:issueSlug/file",
-  async (c) => {
-    if (!getAssociationConfig(c.env).features.publications) {
-      return c.json({ error: "Not found" }, 404);
-    }
-    const collectionSlug = c.req.param("collectionSlug");
-    const issueSlug = c.req.param("issueSlug");
+export async function handlePublicationFileRequest(
+  request: Request,
+  env: PlatformEnv,
+  collectionSlug: string,
+  issueSlug: string,
+): Promise<Response> {
+  if (!getAssociationConfig(env).features.publications) {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
 
-    const current = await getCurrentActor(c.env, c.req.raw.headers).catch(() => null);
-    const cookieToken = readCookieValue(
-      c.req.header("cookie") ?? null,
-      publicationCookieNameForSlug(collectionSlug),
-    );
-    const sessionPasswordHash = await verifyAccessGrantToken(c.env, cookieToken, {
-      scope: "publication",
-      resource: collectionSlug,
-    });
+  const current = await getCurrentActor(env, request.headers).catch(() => null);
+  const cookieToken = readCookieValue(
+    request.headers.get("cookie"),
+    publicationCookieNameForSlug(collectionSlug),
+  );
+  const sessionPasswordHash = await verifyAccessGrantToken(env, cookieToken, {
+    scope: "publication",
+    resource: collectionSlug,
+  });
 
-    const access = await resolvePublicationIssueFileAccess(
-      c.env,
-      collectionSlug,
-      issueSlug,
-      current?.actor ?? null,
-      sessionPasswordHash,
-    );
+  const access = await resolvePublicationIssueFileAccess(
+    env,
+    collectionSlug,
+    issueSlug,
+    current?.actor ?? null,
+    sessionPasswordHash,
+  );
 
-    if (access.status !== "ok") {
-      if (access.status === "not_found") {
-        return c.json(
-          { error: "Not found" },
-          { status: 404, headers: { "Cache-Control": "private, no-store" } },
-        );
-      }
-      if (access.status === "login_required") {
-        return c.json(
-          { error: "Authentication required" },
-          { status: 401, headers: { "Cache-Control": "private, no-store" } },
-        );
-      }
-      return c.json(
-        { error: "Forbidden" },
-        { status: 403, headers: { "Cache-Control": "private, no-store" } },
-      );
-    }
-
-    if (access.redirectUrl) {
-      if (!/^https?:\/\//i.test(access.redirectUrl)) {
-        return c.json(
-          { error: "Invalid publication redirect URL" },
-          { status: 400, headers: { "Cache-Control": "private, no-store" } },
-        );
-      }
-      const headers = new Headers({ Location: access.redirectUrl });
-      if (access.isRestricted) {
-        headers.set("Cache-Control", "private, no-store");
-      } else {
-        applyPublicCacheHeaders(headers, { ttlSeconds: 300, staleWhileRevalidateSeconds: 600 }, [
-          PUBLIC_CACHE_TAGS.publications,
-        ]);
-      }
-      return new Response(null, { status: 302, headers });
-    }
-
-    if (!access.storageKey || !isSafePublicationFileKey(access.storageKey)) {
-      return c.json(
-        { error: "File not attached" },
+  if (access.status !== "ok") {
+    if (access.status === "not_found") {
+      return Response.json(
+        { error: "Not found" },
         { status: 404, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-
-    if (!c.env.B2_ACCESS_KEY_ID || !c.env.B2_SECRET_ACCESS_KEY) {
-      return c.json(
-        { error: "Storage backend not configured" },
-        { status: 503, headers: { "Cache-Control": "private, no-store" } },
+    if (access.status === "login_required") {
+      return Response.json(
+        { error: "Authentication required" },
+        { status: 401, headers: { "Cache-Control": "private, no-store" } },
       );
     }
+    return Response.json(
+      { error: "Forbidden" },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
 
-    if (c.req.method === "HEAD") {
-      const meta =
-        (await headMediaObject(c.env, "private", access.storageKey)) ??
-        (await headMediaObject(c.env, "public", access.storageKey));
-      if (!meta) {
+  if (access.redirectUrl) {
+    if (!/^https?:\/\//i.test(access.redirectUrl)) {
+      return Response.json(
+        { error: "Invalid publication redirect URL" },
+        { status: 400, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+    const headers = new Headers({ Location: access.redirectUrl });
+    if (access.isRestricted) {
+      headers.set("Cache-Control", "private, no-store");
+    } else {
+      applyPublicCacheHeaders(headers, { ttlSeconds: 300, staleWhileRevalidateSeconds: 600 }, [
+        PUBLIC_CACHE_TAGS.publications,
+      ]);
+    }
+    return new Response(null, { status: 302, headers });
+  }
+
+  if (!access.storageKey || !isSafePublicationFileKey(access.storageKey)) {
+    return Response.json(
+      { error: "File not attached" },
+      { status: 404, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
+  if (!env.B2_ACCESS_KEY_ID || !env.B2_SECRET_ACCESS_KEY) {
+    return Response.json(
+      { error: "Storage backend not configured" },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
+  if (request.method.toUpperCase() === "HEAD") {
+    const meta =
+      (await headMediaObject(env, "private", access.storageKey)) ??
+      (await headMediaObject(env, "public", access.storageKey));
+    if (!meta) {
+      return new Response(null, {
+        status: 404,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+    const headers = buildPublicationFileHeaders({
+      upstreamContentType: meta.contentType,
+      storageKey: access.storageKey,
+      issueSlug: access.issueSlug,
+      isRestricted: access.isRestricted,
+      contentLength: meta.contentLength !== null ? String(meta.contentLength) : null,
+      etag: meta.etag,
+    });
+    return new Response(null, { status: 200, headers });
+  }
+
+  const parsedRange = parseSingleByteRange(request.headers.get("range") ?? undefined);
+  if (parsedRange.kind === "range" || parsedRange.kind === "suffix") {
+    const rangedUpstream = await fetchStorageRangeUpstream(
+      env,
+      access.storageKey,
+      parsedRange.header,
+    );
+    if (rangedUpstream) {
+      if (rangedUpstream.status === 416) {
+        const contentRange = rangedUpstream.headers.get("content-range") ?? "bytes */*";
+        await rangedUpstream.body?.cancel().catch(() => undefined);
         return new Response(null, {
-          status: 404,
-          headers: { "Cache-Control": "private, no-store" },
+          status: 416,
+          headers: {
+            "Content-Range": contentRange,
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "private, no-store",
+          },
         });
       }
-      const headers = buildPublicationFileHeaders({
-        upstreamContentType: meta.contentType,
-        storageKey: access.storageKey,
-        issueSlug: access.issueSlug,
-        isRestricted: access.isRestricted,
-        contentLength: meta.contentLength !== null ? String(meta.contentLength) : null,
-        etag: meta.etag,
-      });
-      return new Response(null, { status: 200, headers });
+      if (rangedUpstream.status === 206 && rangedUpstream.headers.get("content-range")) {
+        const headers = buildPublicationFileHeaders({
+          upstreamContentType: rangedUpstream.headers.get("content-type"),
+          storageKey: access.storageKey,
+          issueSlug: access.issueSlug,
+          isRestricted: access.isRestricted,
+          contentLength: rangedUpstream.headers.get("content-length"),
+          contentRange: rangedUpstream.headers.get("content-range"),
+          etag: rangedUpstream.headers.get("etag"),
+        });
+        return new Response(rangedUpstream.body, {
+          status: 206,
+          headers,
+        });
+      }
+      if (rangedUpstream.status === 200) {
+        return sliceResponseForByteRange({
+          upstream: rangedUpstream,
+          parsedRange,
+          storageKey: access.storageKey,
+          issueSlug: access.issueSlug,
+          isRestricted: access.isRestricted,
+        });
+      }
+      await rangedUpstream.body?.cancel().catch(() => undefined);
     }
 
-    const parsedRange = parseSingleByteRange(c.req.header("range"));
-    if (parsedRange.kind === "range" || parsedRange.kind === "suffix") {
-      const rangedUpstream = await fetchStorageRangeUpstream(
-        c.env,
-        access.storageKey,
-        parsedRange.header,
-      );
-      if (rangedUpstream) {
-        if (rangedUpstream.status === 416) {
-          const contentRange = rangedUpstream.headers.get("content-range") ?? "bytes */*";
-          await rangedUpstream.body?.cancel().catch(() => undefined);
-          return new Response(null, {
-            status: 416,
-            headers: {
-              "Content-Range": contentRange,
-              "Accept-Ranges": "bytes",
-              "Cache-Control": "private, no-store",
-            },
-          });
-        }
-        if (rangedUpstream.status === 206 && rangedUpstream.headers.get("content-range")) {
-          const headers = buildPublicationFileHeaders({
-            upstreamContentType: rangedUpstream.headers.get("content-type"),
-            storageKey: access.storageKey,
-            issueSlug: access.issueSlug,
-            isRestricted: access.isRestricted,
-            contentLength: rangedUpstream.headers.get("content-length"),
-            contentRange: rangedUpstream.headers.get("content-range"),
-            etag: rangedUpstream.headers.get("etag"),
-          });
-          return new Response(rangedUpstream.body, {
-            status: 206,
-            headers,
-          });
-        }
-        if (rangedUpstream.status === 200) {
-          return sliceResponseForByteRange({
-            upstream: rangedUpstream,
-            parsedRange,
-            storageKey: access.storageKey,
-            issueSlug: access.issueSlug,
-            isRestricted: access.isRestricted,
-          });
-        }
-        await rangedUpstream.body?.cancel().catch(() => undefined);
-      }
-
-      // Clean fallback if direct presigned range streaming was unavailable.
-      const fallbackUpstream =
-        (await getMediaObject(c.env, "private", access.storageKey)) ??
-        (await getMediaObject(c.env, "public", access.storageKey));
-      if (!fallbackUpstream) {
-        return c.json(
-          { error: "File not found in storage" },
-          { status: 404, headers: { "Cache-Control": "private, no-store" } },
-        );
-      }
-      return sliceResponseForByteRange({
-        upstream: fallbackUpstream,
-        parsedRange,
-        storageKey: access.storageKey,
-        issueSlug: access.issueSlug,
-        isRestricted: access.isRestricted,
-      });
-    }
-
-    // Prefer private bucket; fall back to public bucket only for legacy Django objects
-    // without revealing the upstream B2 URL.
-    const upstream =
-      (await getMediaObject(c.env, "private", access.storageKey)) ??
-      (await getMediaObject(c.env, "public", access.storageKey));
-
-    if (!upstream) {
-      return c.json(
+    // Clean fallback if direct presigned range streaming was unavailable.
+    const fallbackUpstream =
+      (await getMediaObject(env, "private", access.storageKey)) ??
+      (await getMediaObject(env, "public", access.storageKey));
+    if (!fallbackUpstream) {
+      return Response.json(
         { error: "File not found in storage" },
         { status: 404, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-
-    const headers = buildPublicationFileHeaders({
-      upstreamContentType: upstream.headers.get("content-type"),
+    return sliceResponseForByteRange({
+      upstream: fallbackUpstream,
+      parsedRange,
       storageKey: access.storageKey,
       issueSlug: access.issueSlug,
       isRestricted: access.isRestricted,
-      contentLength: upstream.headers.get("content-length"),
-      etag: upstream.headers.get("etag"),
     });
+  }
 
-    return new Response(upstream.body, {
-      status: 200,
-      headers,
-    });
-  },
-);
+  // Prefer private bucket; fall back to public bucket only for legacy Django objects
+  // without revealing the upstream B2 URL.
+  const upstream =
+    (await getMediaObject(env, "private", access.storageKey)) ??
+    (await getMediaObject(env, "public", access.storageKey));
+
+  if (!upstream) {
+    return Response.json(
+      { error: "File not found in storage" },
+      { status: 404, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
+  const headers = buildPublicationFileHeaders({
+    upstreamContentType: upstream.headers.get("content-type"),
+    storageKey: access.storageKey,
+    issueSlug: access.issueSlug,
+    isRestricted: access.isRestricted,
+    contentLength: upstream.headers.get("content-length"),
+    etag: upstream.headers.get("etag"),
+  });
+
+  return new Response(upstream.body, {
+    status: 200,
+    headers,
+  });
+}
