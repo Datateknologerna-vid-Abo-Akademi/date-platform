@@ -54,6 +54,8 @@ export interface BenchCellResult {
   error?: string;
   authMode?: string;
   billingEnabled?: boolean;
+  billingDispatchDrainMs?: number;
+  isStress?: boolean;
   initialExisting?: number;
   existingCount?: number;
   initialSeeded?: number;
@@ -116,16 +118,19 @@ export interface SuiteVerdict {
   serverP95At100Summary: LatencySummary | null;
   clientP95At100Summary: LatencySummary | null;
   overloadAt100: number;
+  nonStressOverloadErrors: number;
   totalOtherErrors: number;
   oversubscriptions: number;
   invariantFailures: number;
   checks: {
     controlsPassed: boolean;
+    serverLatencyMeasuredOk: boolean;
     serverP95At100WithinThreshold: boolean;
     clientP95At100WithinThreshold: boolean;
     zeroOversubscriptions: boolean;
     zeroInvariantFailures: boolean;
     zeroOverloadAt100: boolean;
+    zeroOverloadNonStressCells: boolean;
     zeroOtherErrorsAt100: boolean;
     zeroOtherErrorsAllCells: boolean;
     idempotencyOk: boolean;

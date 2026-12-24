@@ -248,6 +248,236 @@ describe("benchmark verdict evaluation", () => {
     expect(verdict.checks.persistedCountsOk).toBe(false);
   });
 
+  it("fails when serverLatencyMs is missing or zero on primary cells (reviewer regression)", () => {
+    const missingServerLatency = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({
+          serverLatencyMs: { count: 0, min: 0, p50: 0, p95: 0, p99: 0, max: 0, mean: 0 },
+        }),
+      ],
+    });
+
+    expect(missingServerLatency.passed).toBe(false);
+    expect(missingServerLatency.serverP95At100Ms).toBeNull();
+    expect(missingServerLatency.checks.serverLatencyMeasuredOk).toBe(false);
+    expect(missingServerLatency.checks.serverP95At100WithinThreshold).toBe(false);
+    expect(missingServerLatency.checkFailures.length).toBeGreaterThan(0);
+
+    const noPrimaryCell = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({
+          name: "prod-10",
+          concurrency: 10,
+          totalRequests: 10,
+          accepted: 10,
+          authenticatedCount: 10,
+          verify: {
+            ok: true,
+            invariants: { totalAttendees: 10, childAttendees: 0, oversubscribed: false },
+            failures: [],
+          },
+        }),
+      ],
+    });
+
+    expect(noPrimaryCell.passed).toBe(false);
+    expect(noPrimaryCell.checks.serverLatencyMeasuredOk).toBe(false);
+    expect(noPrimaryCell.checks.serverP95At100WithinThreshold).toBe(false);
+  });
+
+  it("fails persistedCountsOk when billing jobs remain pending or have duplicate outbox rows (reviewer regression)", () => {
+    const allPending = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          verify: {
+            ok: true,
+            invariants: {
+              totalAttendees: 100,
+              childAttendees: 0,
+              oversubscribed: false,
+              invoiceOutbox: { total: 100, dispatched: 0, pending: 100, failed: 0 },
+            },
+            outbox: {
+              invoiceTotal: 100,
+              invoiceDispatched: 0,
+              invoicePending: 100,
+              invoiceFailed: 0,
+            },
+            failures: [],
+          },
+        }),
+      ],
+    });
+
+    expect(allPending.passed).toBe(false);
+    expect(allPending.checks.persistedCountsOk).toBe(false);
+    expect(allPending.checkFailures.some((f) => f.includes("not fully dispatched"))).toBe(true);
+
+    const duplicateOutbox = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          verify: {
+            ok: true,
+            invariants: {
+              totalAttendees: 100,
+              childAttendees: 0,
+              oversubscribed: false,
+              invoiceOutbox: { total: 101, dispatched: 101, pending: 0, failed: 0 },
+            },
+            outbox: {
+              invoiceTotal: 101,
+              invoiceDispatched: 101,
+              invoicePending: 0,
+              invoiceFailed: 0,
+            },
+            failures: [],
+          },
+        }),
+      ],
+    });
+
+    expect(duplicateOutbox.passed).toBe(false);
+    expect(duplicateOutbox.checks.persistedCountsOk).toBe(false);
+    expect(duplicateOutbox.checkFailures.some((f) => f.includes("invoiceTotal=101"))).toBe(true);
+  });
+
+  it("fails when a non-primary populated no-index child cell has 30 accepted and 70 HTTP 503 overload errors (reviewer regression)", () => {
+    const verdict = evaluateSuiteVerdict({
+      suite: "populated",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        {
+          name: "pop-child-noindex-500",
+          kind: "populated_child",
+          stopReason: "completed",
+          existingCount: 500,
+          initialExisting: 500,
+          compositeIndexEnabled: false,
+          concurrency: 100,
+          maxChild: 530,
+          totalRequests: 100,
+          accepted: 30,
+          businessRejected: 0,
+          httpOverloadErrors: 70,
+          otherErrors: 0,
+          codeCounts: {},
+          clientLatencyMs: makeLatency(120),
+          serverLatencyMs: makeLatency(90),
+          verify: {
+            ok: true,
+            invariants: {
+              totalAttendees: 530,
+              childAttendees: 530,
+              maxChild: 530,
+              oversubscribed: false,
+            },
+            failures: [],
+          },
+        },
+        {
+          name: "pop-child-withindex-500",
+          kind: "populated_child",
+          stopReason: "completed",
+          existingCount: 500,
+          initialExisting: 500,
+          compositeIndexEnabled: true,
+          concurrency: 100,
+          maxChild: 530,
+          totalRequests: 100,
+          accepted: 30,
+          businessRejected: 70,
+          httpOverloadErrors: 0,
+          otherErrors: 0,
+          codeCounts: { child_event_full: 70 },
+          clientLatencyMs: makeLatency(110),
+          serverLatencyMs: makeLatency(80),
+          verify: {
+            ok: true,
+            invariants: {
+              totalAttendees: 530,
+              childAttendees: 530,
+              maxChild: 530,
+              oversubscribed: false,
+            },
+            failures: [],
+          },
+        },
+      ],
+    });
+
+    expect(verdict.passed).toBe(false);
+    expect(verdict.nonStressOverloadErrors).toBe(70);
+    expect(verdict.checks.zeroOverloadNonStressCells).toBe(false);
+    expect(verdict.checks.rejectionReasonsOk).toBe(false);
+    expect(verdict.checkFailures.length).toBeGreaterThan(0);
+  });
+
+  it("allows expected HTTP 503 overload errors on stress cells (N > 100) while keeping non-stress checks strict", () => {
+    const verdict = evaluateSuiteVerdict({
+      suite: "default",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        {
+          name: "standalone-100",
+          kind: "standalone_concurrency",
+          stopReason: "completed",
+          initialExisting: 0,
+          concurrency: 100,
+          totalRequests: 100,
+          accepted: 100,
+          businessRejected: 0,
+          httpOverloadErrors: 0,
+          otherErrors: 0,
+          codeCounts: {},
+          clientLatencyMs: makeLatency(110),
+          serverLatencyMs: makeLatency(80),
+          verify: {
+            ok: true,
+            invariants: { totalAttendees: 100, childAttendees: 0, oversubscribed: false },
+            failures: [],
+          },
+        },
+        {
+          name: "standalone-1000",
+          kind: "standalone_concurrency",
+          stopReason: "completed",
+          initialExisting: 0,
+          concurrency: 1000,
+          totalRequests: 1000,
+          accepted: 935,
+          businessRejected: 0,
+          httpOverloadErrors: 65,
+          otherErrors: 0,
+          codeCounts: {},
+          clientLatencyMs: makeLatency(4000),
+          serverLatencyMs: makeLatency(3700),
+          verify: {
+            ok: true,
+            invariants: { totalAttendees: 935, childAttendees: 0, oversubscribed: false },
+            failures: [],
+          },
+        },
+      ],
+    });
+
+    expect(verdict.passed).toBe(true);
+    expect(verdict.nonStressOverloadErrors).toBe(0);
+    expect(verdict.checks.zeroOverloadNonStressCells).toBe(true);
+    expect(verdict.checks.expectedAcceptancesOk).toBe(true);
+  });
+
   it("passes a clean suite across uncapped, billing-enabled, child hard-cap, mixed cancel, and idempotency cells", () => {
     const prodVerdict = evaluateSuiteVerdict({
       suite: "prod",

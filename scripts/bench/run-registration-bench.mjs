@@ -261,15 +261,25 @@ async function fetchQueryPlan(baseUrl, token, { storageEventId, childEventId }) 
   return res.data;
 }
 
+const BILLING_DISPATCH_POLL_TIMEOUT_MS = 15_000;
+const BILLING_DISPATCH_POLL_INTERVAL_MS = 250;
+
 async function verifyCell(
   baseUrl,
   token,
-  { storageEventId, childEventId, maxChild, expectBillingOutbox = false },
+  {
+    storageEventId,
+    childEventId,
+    maxChild,
+    expectBillingOutbox = false,
+    expectBillingDispatched = false,
+  },
 ) {
   const params = new URLSearchParams({ storageEventId });
   if (childEventId) params.set("childEventId", childEventId);
   if (typeof maxChild === "number" && maxChild > 0) params.set("maxChild", String(maxChild));
   if (expectBillingOutbox) params.set("expectBillingOutbox", "1");
+  if (expectBillingDispatched) params.set("expectBillingDispatched", "1");
   let lastRes = null;
   for (let attempt = 0; attempt < 5; attempt++) {
     const res = await benchRequest(baseUrl, token, "GET", `/bench/verify?${params.toString()}`);
@@ -284,6 +294,63 @@ async function verifyCell(
     break;
   }
   throw new Error(`Verify failed (HTTP ${lastRes?.status}): ${JSON.stringify(lastRes?.data)}`);
+}
+
+async function verifyCellWithBillingDrain(
+  baseUrl,
+  token,
+  {
+    storageEventId,
+    childEventId,
+    maxChild,
+    expectBillingOutbox = false,
+    expectBillingDispatched = false,
+    maxWaitMs = BILLING_DISPATCH_POLL_TIMEOUT_MS,
+    pollIntervalMs = BILLING_DISPATCH_POLL_INTERVAL_MS,
+  },
+) {
+  const startedAt = performance.now();
+  let verify = await verifyCell(baseUrl, token, {
+    storageEventId,
+    childEventId,
+    maxChild,
+    expectBillingOutbox,
+    expectBillingDispatched,
+  });
+  if (!expectBillingOutbox || !expectBillingDispatched) {
+    return { verify, billingDispatchDrainMs: null };
+  }
+
+  const deadline = startedAt + maxWaitMs;
+  while (!verify.ok) {
+    const totalAttendees = verify.invariants?.totalAttendees;
+    const invoiceTotal = verify.outbox?.invoiceTotal ?? verify.invariants?.invoiceOutbox?.total;
+    const invoicePending =
+      verify.outbox?.invoicePending ?? verify.invariants?.invoiceOutbox?.pending ?? 0;
+    const invoiceFailed =
+      verify.outbox?.invoiceFailed ?? verify.invariants?.invoiceOutbox?.failed ?? 0;
+    const stillDraining =
+      typeof totalAttendees === "number" &&
+      invoiceTotal === totalAttendees &&
+      invoiceFailed === 0 &&
+      invoicePending > 0;
+    if (!stillDraining || performance.now() >= deadline) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    verify = await verifyCell(baseUrl, token, {
+      storageEventId,
+      childEventId,
+      maxChild,
+      expectBillingOutbox,
+      expectBillingDispatched,
+    });
+  }
+
+  return {
+    verify,
+    billingDispatchDrainMs: Number((performance.now() - startedAt).toFixed(2)),
+  };
 }
 
 export function summarizeOutcomes(responses, wallMs) {
@@ -854,17 +921,19 @@ async function runProdConcurrencyCell(
   );
   const wallMs = performance.now() - startedAt;
   const summary = summarizeOutcomes(responses, wallMs);
-  const verify =
+  const { verify, billingDispatchDrainMs } =
     target === "child"
-      ? await verifyCell(baseUrl, token, {
+      ? await verifyCellWithBillingDrain(baseUrl, token, {
           storageEventId: seed.parent.id,
           childEventId: seed.child.id,
           maxChild: childCap,
           expectBillingOutbox: enableBilling,
+          expectBillingDispatched: enableBilling,
         })
-      : await verifyCell(baseUrl, token, {
+      : await verifyCellWithBillingDrain(baseUrl, token, {
           storageEventId: seed.standalone.id,
           expectBillingOutbox: enableBilling,
+          expectBillingDispatched: enableBilling,
         });
 
   return {
@@ -873,6 +942,7 @@ async function runProdConcurrencyCell(
     authMode,
     authUsersSeeded: authUsers.length,
     billingEnabled: enableBilling,
+    ...(billingDispatchDrainMs !== null ? { billingDispatchDrainMs } : {}),
     initialExisting: 0,
     concurrency,
     ...(target === "child" ? { maxChild: childCap } : {}),
@@ -1155,18 +1225,58 @@ const HARD_CAPPED_CHILD_KINDS = new Set([
   "prod_child_hard_cap",
 ]);
 
+function isStressCell(cell) {
+  return cell.isStress === true || (typeof cell.concurrency === "number" && cell.concurrency > 100);
+}
+
+function hasValidLatencySample(latency) {
+  return (
+    typeof latency?.p95 === "number" &&
+    Number.isFinite(latency.p95) &&
+    latency.p95 > 0 &&
+    (typeof latency.count !== "number" || latency.count > 0)
+  );
+}
+
 function checkBillingOutbox(cell, invariants) {
-  if (cell.billingEnabled !== true) return true;
+  if (cell.billingEnabled !== true) return { ok: true, reason: null };
   const totalAttendees = invariants?.totalAttendees;
   const invoiceTotal = cell.verify?.outbox?.invoiceTotal ?? invariants?.invoiceOutbox?.total;
+  const invoiceDispatched =
+    cell.verify?.outbox?.invoiceDispatched ?? invariants?.invoiceOutbox?.dispatched;
+  const invoicePending = cell.verify?.outbox?.invoicePending ?? invariants?.invoiceOutbox?.pending;
   const invoiceFailed =
     cell.verify?.outbox?.invoiceFailed ?? invariants?.invoiceOutbox?.failed ?? 0;
-  return (
-    typeof totalAttendees === "number" &&
-    typeof invoiceTotal === "number" &&
-    invoiceTotal >= totalAttendees &&
-    invoiceFailed === 0
-  );
+
+  if (typeof totalAttendees !== "number" || typeof invoiceTotal !== "number") {
+    return {
+      ok: false,
+      reason: `missing billing outbox counts (invoiceTotal=${invoiceTotal ?? "missing"}, totalAttendees=${totalAttendees ?? "missing"})`,
+    };
+  }
+  if (invoiceTotal !== totalAttendees) {
+    return {
+      ok: false,
+      reason: `invoiceTotal=${invoiceTotal} !== totalAttendees=${totalAttendees}`,
+    };
+  }
+  if (invoiceFailed !== 0) {
+    return {
+      ok: false,
+      reason: `invoiceFailed=${invoiceFailed} !== 0`,
+    };
+  }
+  if (
+    typeof invoiceDispatched !== "number" ||
+    invoiceDispatched !== totalAttendees ||
+    (typeof invoicePending === "number" && invoicePending !== 0)
+  ) {
+    return {
+      ok: false,
+      reason: `billing jobs not fully dispatched (dispatched=${invoiceDispatched ?? "missing"}, pending=${invoicePending ?? "missing"}, expected=${totalAttendees})`,
+    };
+  }
+  return { ok: true, reason: null };
 }
 
 export function evaluateSuiteVerdict(armResult) {
@@ -1212,7 +1322,14 @@ export function evaluateSuiteVerdict(armResult) {
   let rejectionReasonsOk = true;
   let persistedCountsOk = cells.length > 0;
   let authenticatedResolutionOk = true;
+  let serverLatencyMeasuredOk = primaryCells100.length > 0;
   const checkFailures = [];
+
+  if (primaryCells100.length === 0) {
+    checkFailures.push(
+      `primary_latency: no completed primary N=100 cell present for suite=${suite}`,
+    );
+  }
 
   for (const c of cells) {
     const cellLabel = c.name ?? c.kind ?? "unknown_cell";
@@ -1223,9 +1340,15 @@ export function evaluateSuiteVerdict(armResult) {
       continue;
     }
 
+    const stressCell = isStressCell(c);
     const totalRequests = typeof c.totalRequests === "number" ? c.totalRequests : 0;
     const accepted = typeof c.accepted === "number" ? c.accepted : 0;
     const businessRejected = typeof c.businessRejected === "number" ? c.businessRejected : 0;
+    const httpOverloadErrors = typeof c.httpOverloadErrors === "number" ? c.httpOverloadErrors : 0;
+    const cancelOverloadErrors =
+      typeof c.cancellations?.httpOverloadErrors === "number"
+        ? c.cancellations.httpOverloadErrors
+        : 0;
     const initialExisting =
       typeof c.initialExisting === "number"
         ? c.initialExisting
@@ -1234,7 +1357,22 @@ export function evaluateSuiteVerdict(armResult) {
           : 0;
     const codeCounts = c.codeCounts && typeof c.codeCounts === "object" ? c.codeCounts : {};
     const rejectedCodes = Object.keys(codeCounts).filter((code) => (codeCounts[code] ?? 0) > 0);
+    const totalCodedRejections = rejectedCodes.reduce(
+      (acc, code) => acc + Number(codeCounts[code] ?? 0),
+      0,
+    );
     const invariants = c.verify?.invariants ?? null;
+
+    if (totalRequests > 0 && !hasValidLatencySample(c.serverLatencyMs)) {
+      serverLatencyMeasuredOk = false;
+      checkFailures.push(`${cellLabel}: missing or zero serverLatencyMs.p95 measurement`);
+    }
+
+    if (!stressCell && (httpOverloadErrors > 0 || cancelOverloadErrors > 0)) {
+      checkFailures.push(
+        `${cellLabel}: non-stress cell had overload errors (httpOverloadErrors=${httpOverloadErrors}, cancelOverloadErrors=${cancelOverloadErrors})`,
+      );
+    }
 
     if (c.authMode === "authenticated") {
       if (typeof c.authenticatedCount !== "number" || c.authenticatedCount !== totalRequests) {
@@ -1246,7 +1384,18 @@ export function evaluateSuiteVerdict(armResult) {
     }
 
     if (UNCAPPED_REGISTRATION_KINDS.has(c.kind)) {
-      if (totalRequests <= 0 || accepted !== totalRequests || businessRejected !== 0) {
+      if (stressCell) {
+        if (
+          totalRequests <= 0 ||
+          accepted + httpOverloadErrors !== totalRequests ||
+          businessRejected !== 0
+        ) {
+          expectedAcceptancesOk = false;
+          checkFailures.push(
+            `${cellLabel}: stress uncapped cell mismatch (accepted=${accepted}, overload=${httpOverloadErrors}, businessRejected=${businessRejected}, totalRequests=${totalRequests})`,
+          );
+        }
+      } else if (totalRequests <= 0 || accepted !== totalRequests || businessRejected !== 0) {
         expectedAcceptancesOk = false;
         checkFailures.push(
           `${cellLabel}: expected accepted=${totalRequests} and businessRejected=0, got accepted=${accepted} businessRejected=${businessRejected}`,
@@ -1260,16 +1409,19 @@ export function evaluateSuiteVerdict(armResult) {
       }
       const persistedTotal = invariants?.totalAttendees;
       const expectedPersistedFromAccepted = initialExisting + accepted;
-      const expectedPersistedFromRequests = initialExisting + totalRequests;
+      const expectedPersistedFromRequests = stressCell
+        ? initialExisting + accepted
+        : initialExisting + totalRequests;
+      const billingCheck = checkBillingOutbox(c, invariants);
       if (
         typeof persistedTotal !== "number" ||
         persistedTotal !== expectedPersistedFromAccepted ||
         persistedTotal !== expectedPersistedFromRequests ||
-        !checkBillingOutbox(c, invariants)
+        !billingCheck.ok
       ) {
         persistedCountsOk = false;
         checkFailures.push(
-          `${cellLabel}: persisted totalAttendees=${persistedTotal ?? "missing"} expected=${expectedPersistedFromRequests} (accepted=${accepted}, initialExisting=${initialExisting})`,
+          `${cellLabel}: persisted totalAttendees=${persistedTotal ?? "missing"} expected=${expectedPersistedFromRequests} (accepted=${accepted}, initialExisting=${initialExisting})${billingCheck.reason ? `; ${billingCheck.reason}` : ""}`,
         );
       }
     } else if (HARD_CAPPED_CHILD_KINDS.has(c.kind)) {
@@ -1307,18 +1459,31 @@ export function evaluateSuiteVerdict(armResult) {
       }
 
       const unexpectedCodes = rejectedCodes.filter((code) => code !== "child_event_full");
-      if (unexpectedCodes.length > 0 || (businessRejected > 0 && rejectedCodes.length === 0)) {
+      const expectedRejected = isMixedAvec
+        ? Math.max(0, totalRequests - accepted)
+        : Math.max(0, totalRequests - Math.min(totalRequests, openSeats));
+      const nonStressRejectionCountMismatch =
+        !stressCell &&
+        (accepted + businessRejected !== totalRequests ||
+          businessRejected !== expectedRejected ||
+          totalCodedRejections !== businessRejected);
+      if (
+        unexpectedCodes.length > 0 ||
+        (businessRejected > 0 && rejectedCodes.length === 0) ||
+        nonStressRejectionCountMismatch
+      ) {
         rejectionReasonsOk = false;
         checkFailures.push(
-          `${cellLabel}: unexpected rejection codes on hard-capped child cell (${JSON.stringify(codeCounts)})`,
+          `${cellLabel}: rejection count/code mismatch on hard-capped child cell (businessRejected=${businessRejected}, expectedRejected=${expectedRejected}, codeCounts=${JSON.stringify(codeCounts)}, httpOverloadErrors=${httpOverloadErrors})`,
         );
       }
 
+      const billingCheck = checkBillingOutbox(c, invariants);
       let cellPersistOk =
         typeof childAttendees === "number" &&
         childAttendees >= initialExisting + accepted &&
         childAttendees <= maxChild &&
-        checkBillingOutbox(c, invariants);
+        billingCheck.ok;
       if (cellPersistOk && openSeats > 0 && totalRequests > 0) {
         if (isMixedAvec && totalRequests >= openSeats) {
           cellPersistOk = childAttendees >= Math.max(initialExisting + 1, maxChild - 1);
@@ -1331,7 +1496,7 @@ export function evaluateSuiteVerdict(armResult) {
       if (!cellPersistOk) {
         persistedCountsOk = false;
         checkFailures.push(
-          `${cellLabel}: persisted childAttendees=${childAttendees ?? "missing"} invalid for initialExisting=${initialExisting}, accepted=${accepted}, maxChild=${maxChild}`,
+          `${cellLabel}: persisted childAttendees=${childAttendees ?? "missing"} invalid for initialExisting=${initialExisting}, accepted=${accepted}, maxChild=${maxChild}${billingCheck.reason ? `; ${billingCheck.reason}` : ""}`,
         );
       }
     } else if (c.kind === "mixed_register_cancel") {
@@ -1351,10 +1516,18 @@ export function evaluateSuiteVerdict(armResult) {
         );
       }
       const unexpectedCodes = rejectedCodes.filter((code) => code !== "child_event_full");
-      if (unexpectedCodes.length > 0 || (businessRejected > 0 && rejectedCodes.length === 0)) {
+      const mixedCountMismatch =
+        !stressCell &&
+        (accepted + businessRejected !== totalRequests ||
+          totalCodedRejections !== businessRejected);
+      if (
+        unexpectedCodes.length > 0 ||
+        (businessRejected > 0 && rejectedCodes.length === 0) ||
+        mixedCountMismatch
+      ) {
         rejectionReasonsOk = false;
         checkFailures.push(
-          `${cellLabel}: unexpected rejection codes on mixed_register_cancel (${JSON.stringify(codeCounts)})`,
+          `${cellLabel}: rejection count/code mismatch on mixed_register_cancel (accepted=${accepted}, businessRejected=${businessRejected}, totalRequests=${totalRequests}, codeCounts=${JSON.stringify(codeCounts)})`,
         );
       }
       const expectedMixedCount =
@@ -1394,26 +1567,41 @@ export function evaluateSuiteVerdict(armResult) {
   }
 
   const serverP95Values = primaryCells100
-    .map((c) => c.serverLatencyMs?.p95)
-    .filter((v) => typeof v === "number" && v > 0);
+    .filter((c) => hasValidLatencySample(c.serverLatencyMs))
+    .map((c) => c.serverLatencyMs.p95);
   const clientP95Values = primaryCells100
-    .map((c) => c.clientLatencyMs?.p95)
-    .filter((v) => typeof v === "number" && v > 0);
-  const serverP95At100 = serverP95Values.length > 0 ? summarizeLatency(serverP95Values).p50 : null;
-  const clientP95At100 = clientP95Values.length > 0 ? summarizeLatency(clientP95Values).p50 : null;
+    .filter((c) => hasValidLatencySample(c.clientLatencyMs))
+    .map((c) => c.clientLatencyMs.p95);
+  const primaryServerLatencyPresent =
+    primaryCells100.length > 0 && serverP95Values.length === primaryCells100.length;
+  const primaryClientLatencyPresent =
+    primaryCells100.length > 0 && clientP95Values.length === primaryCells100.length;
+  const serverP95At100 = primaryServerLatencyPresent ? summarizeLatency(serverP95Values).p50 : null;
+  const clientP95At100 = primaryClientLatencyPresent ? summarizeLatency(clientP95Values).p50 : null;
   const overloadAt100 = primaryCells100.reduce((acc, c) => acc + (c.httpOverloadErrors ?? 0), 0);
+  const nonStressCells = cells.filter((c) => c.stopReason !== "errored" && !isStressCell(c));
+  const nonStressOverloadErrors = nonStressCells.reduce(
+    (acc, c) => acc + (c.httpOverloadErrors ?? 0) + (c.cancellations?.httpOverloadErrors ?? 0),
+    0,
+  );
   const otherErrorsAt100 = primaryCells100.reduce((acc, c) => acc + (c.otherErrors ?? 0), 0);
   const totalOtherErrors = cells.reduce((acc, c) => acc + (c.otherErrors ?? 0), 0);
 
   const checks = {
     controlsPassed: Boolean(armResult.controls?.allPassed),
+    serverLatencyMeasuredOk: serverLatencyMeasuredOk && primaryServerLatencyPresent,
     serverP95At100WithinThreshold:
-      serverP95At100 === null ? true : serverP95At100 <= BENCH_THRESHOLDS.maxP95MsAt100Concurrent,
+      primaryServerLatencyPresent &&
+      serverP95At100 !== null &&
+      serverP95At100 <= BENCH_THRESHOLDS.maxP95MsAt100Concurrent,
     clientP95At100WithinThreshold:
-      clientP95At100 === null ? true : clientP95At100 <= BENCH_THRESHOLDS.maxP95MsAt100Concurrent,
+      primaryClientLatencyPresent &&
+      clientP95At100 !== null &&
+      clientP95At100 <= BENCH_THRESHOLDS.maxP95MsAt100Concurrent,
     zeroOversubscriptions: oversubscriptions <= BENCH_THRESHOLDS.maxOversubscriptions,
     zeroInvariantFailures: invariantFailures <= BENCH_THRESHOLDS.maxInvariantFailures,
     zeroOverloadAt100: overloadAt100 <= BENCH_THRESHOLDS.maxOverloadErrorsAt100,
+    zeroOverloadNonStressCells: nonStressOverloadErrors === 0,
     zeroOtherErrorsAt100: otherErrorsAt100 === 0,
     zeroOtherErrorsAllCells: totalOtherErrors === 0,
     idempotencyOk,
@@ -1426,10 +1614,12 @@ export function evaluateSuiteVerdict(armResult) {
   return {
     passed:
       checks.controlsPassed &&
+      checks.serverLatencyMeasuredOk &&
       checks.serverP95At100WithinThreshold &&
       checks.zeroOversubscriptions &&
       checks.zeroInvariantFailures &&
       checks.zeroOverloadAt100 &&
+      checks.zeroOverloadNonStressCells &&
       checks.zeroOtherErrorsAt100 &&
       checks.zeroOtherErrorsAllCells &&
       checks.idempotencyOk &&
@@ -1442,6 +1632,7 @@ export function evaluateSuiteVerdict(armResult) {
     serverP95At100Summary: serverP95Values.length > 0 ? summarizeLatency(serverP95Values) : null,
     clientP95At100Summary: clientP95Values.length > 0 ? summarizeLatency(clientP95Values) : null,
     overloadAt100,
+    nonStressOverloadErrors,
     totalOtherErrors,
     oversubscriptions,
     invariantFailures,
@@ -1778,8 +1969,12 @@ function logCellSummary(cell) {
     ? ` | stages p95 preload=${cell.stageLatencyMs.preload.p95} rl=${cell.stageLatencyMs.rateLimit.p95} reg=${cell.stageLatencyMs.register.p95}ms`
     : "";
   const popNote = typeof cell.populateMs === "number" ? ` | pop=${cell.populateMs}ms` : "";
+  const drainNote =
+    typeof cell.billingDispatchDrainMs === "number"
+      ? ` | billingDrain=${cell.billingDispatchDrainMs}ms (${cell.verify?.outbox?.invoiceDispatched ?? "?"}/${cell.verify?.outbox?.invoiceTotal ?? "?"})`
+      : "";
   console.log(
-    `  -> ${cell.name}: ok=${cell.accepted}/${cell.totalRequests} rej=${cell.businessRejected} 503=${cell.httpOverloadErrors} err=${cell.otherErrors} | client p50/p95/p99=${cell.clientLatencyMs.p50}/${cell.clientLatencyMs.p95}/${cell.clientLatencyMs.p99}ms | server p50/p95=${cell.serverLatencyMs.p50}/${cell.serverLatencyMs.p95}ms${stageNote}${popNote} | ${cell.successfulReqPerSec} ok/s | verify=${cell.verify?.ok ? "OK" : `FAIL(${cell.verify?.failures?.join(", ")})`}`,
+    `  -> ${cell.name}: ok=${cell.accepted}/${cell.totalRequests} rej=${cell.businessRejected} 503=${cell.httpOverloadErrors} err=${cell.otherErrors} | client p50/p95/p99=${cell.clientLatencyMs.p50}/${cell.clientLatencyMs.p95}/${cell.clientLatencyMs.p99}ms | server p50/p95=${cell.serverLatencyMs.p50}/${cell.serverLatencyMs.p95}ms${stageNote}${popNote}${drainNote} | ${cell.successfulReqPerSec} ok/s | verify=${cell.verify?.ok ? "OK" : `FAIL(${cell.verify?.failures?.join(", ")})`}`,
   );
 }
 

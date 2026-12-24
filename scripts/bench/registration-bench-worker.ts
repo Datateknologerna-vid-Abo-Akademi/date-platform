@@ -1001,6 +1001,9 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
   const expectBillingOutboxParam = url.searchParams.get("expectBillingOutbox");
   const expectBillingOutbox =
     expectBillingOutboxParam === "1" || expectBillingOutboxParam === "true";
+  const expectBillingDispatchedParam = url.searchParams.get("expectBillingDispatched");
+  const expectBillingDispatched =
+    expectBillingDispatchedParam === "1" || expectBillingDispatchedParam === "true";
 
   if (!storageEventId) {
     return jsonResponse({ ok: false, error: "storageEventId query param is required" }, 400);
@@ -1105,8 +1108,12 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
   const invoiceOutboxDispatched = Number(outboxStats.dispatched_outbox ?? 0);
   const invoiceOutboxPending = Number(outboxStats.pending_outbox ?? 0);
   const invoiceOutboxFailed = Number(outboxStats.failed_outbox ?? 0);
-  const billingOutboxInsufficient = expectBillingOutbox && invoiceOutboxTotal < totalAttendees;
+  const billingOutboxCountMismatch = expectBillingOutbox && invoiceOutboxTotal !== totalAttendees;
   const billingOutboxFailed = expectBillingOutbox && invoiceOutboxFailed > 0;
+  const billingOutboxUndispatched =
+    expectBillingOutbox &&
+    expectBillingDispatched &&
+    (invoiceOutboxDispatched !== totalAttendees || invoiceOutboxPending !== 0);
 
   const failures: string[] = [];
   if (fkErrors.length > 0) failures.push(`foreign_key_check returned ${fkErrors.length} errors`);
@@ -1123,13 +1130,18 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
   if (oversubscribed) {
     failures.push(`child event oversubscribed: ${childAttendees} > ${maxChild}`);
   }
-  if (billingOutboxInsufficient) {
+  if (billingOutboxCountMismatch) {
     failures.push(
-      `billing invoice outbox count (${invoiceOutboxTotal}) < totalAttendees (${totalAttendees})`,
+      `billing invoice outbox count (${invoiceOutboxTotal}) !== totalAttendees (${totalAttendees})`,
     );
   }
   if (billingOutboxFailed) {
     failures.push(`billing invoice outbox failed count: ${invoiceOutboxFailed}`);
+  }
+  if (billingOutboxUndispatched) {
+    failures.push(
+      `billing invoice outbox not fully dispatched: dispatched=${invoiceOutboxDispatched}, pending=${invoiceOutboxPending}, expected=${totalAttendees}`,
+    );
   }
 
   return jsonResponse({
@@ -1150,7 +1162,9 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
       maxAttendeeNr,
       counterConsistent,
       expectBillingOutbox,
-      billingOutboxOk: !billingOutboxInsufficient && !billingOutboxFailed,
+      expectBillingDispatched,
+      billingOutboxOk:
+        !billingOutboxCountMismatch && !billingOutboxFailed && !billingOutboxUndispatched,
       invoiceOutbox: {
         total: invoiceOutboxTotal,
         dispatched: invoiceOutboxDispatched,

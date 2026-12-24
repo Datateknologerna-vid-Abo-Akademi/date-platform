@@ -405,7 +405,7 @@ describe("Registration benchmark Worker runtime", () => {
 
     const verified = await callBench(
       "GET",
-      `/bench/verify?storageEventId=${encodeURIComponent(standalone.id)}&expectBillingOutbox=1`,
+      `/bench/verify?storageEventId=${encodeURIComponent(standalone.id)}&expectBillingOutbox=1&expectBillingDispatched=1`,
       { token: TOKEN },
     );
     expect(verified.status).toBe(200);
@@ -413,6 +413,7 @@ describe("Registration benchmark Worker runtime", () => {
     expect(verified.data.invariants).toMatchObject({
       totalAttendees: 1,
       expectBillingOutbox: true,
+      expectBillingDispatched: true,
       billingOutboxOk: true,
       invoiceOutbox: {
         total: 1,
@@ -426,6 +427,41 @@ describe("Registration benchmark Worker runtime", () => {
       invoiceDispatched: 1,
       invoicePending: 0,
       invoiceFailed: 0,
+    });
+
+    // Negative check: pending outbox row fails expectBillingDispatched=1 verification.
+    await testEnv.DB.prepare(
+      "UPDATE job_outbox SET status = 'pending' WHERE job_type = 'billing.create_event_invoice'",
+    ).run();
+    const pendingOutbox = await callBench(
+      "GET",
+      `/bench/verify?storageEventId=${encodeURIComponent(standalone.id)}&expectBillingOutbox=1&expectBillingDispatched=1`,
+      { token: TOKEN },
+    );
+    expect(pendingOutbox.status).toBe(200);
+    expect(pendingOutbox.data.ok).toBe(false);
+    expect(pendingOutbox.data.invariants).toMatchObject({
+      billingOutboxOk: false,
+      invoiceOutbox: { total: 1, dispatched: 0, pending: 1, failed: 0 },
+    });
+
+    // Negative check: extra duplicate outbox row fails exact count verification.
+    await testEnv.DB.prepare(
+      "UPDATE job_outbox SET status = 'dispatched' WHERE job_type = 'billing.create_event_invoice'",
+    ).run();
+    await testEnv.DB.prepare(
+      "INSERT INTO job_outbox (id, job_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at) VALUES ('bench_extra_outbox', 'billing.create_event_invoice', '{}', 'dispatched', 1, 1, 1, 1)",
+    ).run();
+    const extraOutbox = await callBench(
+      "GET",
+      `/bench/verify?storageEventId=${encodeURIComponent(standalone.id)}&expectBillingOutbox=1&expectBillingDispatched=1`,
+      { token: TOKEN },
+    );
+    expect(extraOutbox.status).toBe(200);
+    expect(extraOutbox.data.ok).toBe(false);
+    expect(extraOutbox.data.invariants).toMatchObject({
+      billingOutboxOk: false,
+      invoiceOutbox: { total: 2, dispatched: 2, pending: 0, failed: 0 },
     });
 
     // Negative check: deleting outbox rows causes expectBillingOutbox=1 verification to fail.
