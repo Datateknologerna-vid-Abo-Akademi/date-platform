@@ -1,0 +1,1 @@
+CREATE INDEX `idx_event_attendees_event_original` ON `event_attendees` (`event_id`,`original_event_id`);

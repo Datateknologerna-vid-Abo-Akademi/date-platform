@@ -126,6 +126,7 @@ export const eventAttendees = sqliteTable(
     ),
     index("idx_event_attendees_email").on(table.email),
     index("idx_event_attendees_original_event").on(table.originalEventId),
+    index("idx_event_attendees_event_original").on(table.eventId, table.originalEventId),
     index("idx_event_attendees_avec_for").on(table.avecForId),
     index("idx_event_attendees_user").on(table.userId),
   ],
