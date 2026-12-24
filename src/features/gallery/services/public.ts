@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNotNull, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, lte, type SQL } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
@@ -97,24 +97,47 @@ export async function getGalleryAlbumAccessBySlug(
   };
 }
 
-export async function listGalleryAlbums(
-  env: PlatformEnv,
+export const DEFAULT_GALLERY_ALBUMS_PAGE_SIZE = 24;
+const MAX_GALLERY_ALBUMS_PAGE_SIZE = 100;
+
+export type PublicGalleryAlbumItem = typeof galleryAlbums.$inferSelect & {
+  coverUrl: string | null;
+  photoCount: number;
+};
+
+export interface GalleryAlbumsPageOptions {
+  year?: number;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface GalleryAlbumsPageResult {
+  albums: PublicGalleryAlbumItem[];
+  years: number[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+  selectedYear: number | null;
+}
+
+function buildVisibleGalleryAlbumConditions(
   actor: AuthActor | null,
-  options?: { year?: number; limit?: number },
-) {
-  const association = getAssociationConfig(env);
+  association: ReturnType<typeof getAssociationConfig>,
+  now: Date,
+): { allowed: false } | { allowed: true; conditions: SQL[] } {
   if (!association.features.gallery) {
-    return [];
+    return { allowed: false };
   }
-  const now = new Date();
   const isSuperuser = Boolean(actor?.isSuperuser);
   const memberAccess = hasGalleryMemberAccess(actor, association);
-
   if (!isSuperuser && association.features.archiveRequiresEligibility && !memberAccess) {
-    return [];
+    return { allowed: false };
   }
 
-  const conditions = [];
+  const conditions: SQL[] = [];
   if (!isSuperuser) {
     conditions.push(isNotNull(galleryAlbums.publishedAt), lte(galleryAlbums.publishedAt, now));
     if (!memberAccess) {
@@ -123,20 +146,13 @@ export async function listGalleryAlbums(
       conditions.push(eq(galleryAlbums.hideForGulis, false));
     }
   }
-  if (options?.year !== undefined && Number.isInteger(options.year)) {
-    conditions.push(eq(galleryAlbums.year, options.year));
-  }
+  return { allowed: true, conditions };
+}
 
-  const limit = Math.min(Math.max(options?.limit ?? 500, 1), 500);
-  const db = createDb(env.DB);
-  const rows = await db
-    .select()
-    .from(galleryAlbums)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.publishedAt))
-    .limit(limit);
-
-  const visible = rows.filter((album) => canViewGalleryAlbum(actor, album, association, now));
+async function hydrateGalleryAlbums(
+  env: PlatformEnv,
+  visible: Array<typeof galleryAlbums.$inferSelect>,
+): Promise<PublicGalleryAlbumItem[]> {
   if (visible.length === 0) {
     return [];
   }
@@ -213,6 +229,127 @@ export async function listGalleryAlbums(
       };
     }),
   );
+}
+
+export async function listGalleryAlbumsPage(
+  env: PlatformEnv,
+  actor: AuthActor | null,
+  options?: GalleryAlbumsPageOptions,
+): Promise<GalleryAlbumsPageResult> {
+  const pageSize = Math.min(
+    Math.max(Math.floor(options?.pageSize ?? DEFAULT_GALLERY_ALBUMS_PAGE_SIZE), 1),
+    MAX_GALLERY_ALBUMS_PAGE_SIZE,
+  );
+  const requestedPage = Math.max(Math.floor(options?.page ?? 1), 1);
+  const selectedYear =
+    options?.year !== undefined && Number.isInteger(options.year) ? options.year : null;
+
+  const association = getAssociationConfig(env);
+  const now = new Date();
+  const visibility = buildVisibleGalleryAlbumConditions(actor, association, now);
+  if (!visibility.allowed) {
+    return {
+      albums: [],
+      years: [],
+      totalCount: 0,
+      page: 1,
+      pageSize,
+      totalPages: 1,
+      hasPrev: false,
+      hasNext: false,
+      selectedYear: null,
+    };
+  }
+
+  const visibilityWhere =
+    visibility.conditions.length > 0 ? and(...visibility.conditions) : undefined;
+  const filteredConditions =
+    selectedYear !== null
+      ? [...visibility.conditions, eq(galleryAlbums.year, selectedYear)]
+      : visibility.conditions;
+  const filteredWhere = filteredConditions.length > 0 ? and(...filteredConditions) : undefined;
+
+  const db = createDb(env.DB);
+  const [yearRows, countRows] = await db.batch([
+    db
+      .selectDistinct({ year: galleryAlbums.year })
+      .from(galleryAlbums)
+      .where(visibilityWhere)
+      .orderBy(desc(galleryAlbums.year)),
+    db.select({ total: count() }).from(galleryAlbums).where(filteredWhere),
+  ]);
+
+  const years = yearRows.map((row) => row.year);
+  const totalCount = Number(countRows[0]?.total ?? 0);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+
+  if (totalCount === 0) {
+    return {
+      albums: [],
+      years,
+      totalCount: 0,
+      page: 1,
+      pageSize,
+      totalPages: 1,
+      hasPrev: false,
+      hasNext: false,
+      selectedYear,
+    };
+  }
+
+  const rows = await db
+    .select()
+    .from(galleryAlbums)
+    .where(filteredWhere)
+    .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.publishedAt), desc(galleryAlbums.id))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+
+  const visible = rows.filter((album) => canViewGalleryAlbum(actor, album, association, now));
+  const albums = await hydrateGalleryAlbums(env, visible);
+
+  return {
+    albums,
+    years,
+    totalCount,
+    page,
+    pageSize,
+    totalPages,
+    hasPrev: page > 1,
+    hasNext: page < totalPages,
+    selectedYear,
+  };
+}
+
+export async function listGalleryAlbums(
+  env: PlatformEnv,
+  actor: AuthActor | null,
+  options?: { year?: number; limit?: number },
+): Promise<PublicGalleryAlbumItem[]> {
+  const association = getAssociationConfig(env);
+  const now = new Date();
+  const visibility = buildVisibleGalleryAlbumConditions(actor, association, now);
+  if (!visibility.allowed) {
+    return [];
+  }
+
+  const conditions = [...visibility.conditions];
+  if (options?.year !== undefined && Number.isInteger(options.year)) {
+    conditions.push(eq(galleryAlbums.year, options.year));
+  }
+
+  const limit = Math.min(Math.max(options?.limit ?? 500, 1), 500);
+  const db = createDb(env.DB);
+  const rows = await db
+    .select()
+    .from(galleryAlbums)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.publishedAt), desc(galleryAlbums.id))
+    .limit(limit);
+
+  const visible = rows.filter((album) => canViewGalleryAlbum(actor, album, association, now));
+  return hydrateGalleryAlbums(env, visible);
 }
 
 export interface PublicGalleryPhotoInput {

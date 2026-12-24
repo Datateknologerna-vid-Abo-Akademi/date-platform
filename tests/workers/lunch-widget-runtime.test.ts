@@ -1,7 +1,11 @@
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlatformEnv } from "@/platform/env";
-import { loadAssociationLunchMenu } from "@/platform/lunch";
+import {
+  LUNCH_ERROR_CACHE_TTL_SECONDS,
+  LUNCH_KV_RETENTION_TTL_SECONDS,
+  loadAssociationLunchMenu,
+} from "@/platform/lunch";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
 
 const testEnv = env as unknown as PlatformEnv;
@@ -88,12 +92,29 @@ describe("Lunch widget Workers runtime", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects 3xx redirect responses without following them or caching failure", async () => {
+  it("rejects 3xx redirect responses without following them and negative-caches the failure for 60s", async () => {
+    let nowMs = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+
+    let shouldSucceed = false;
     const fetchMock = vi.fn(async () => {
-      return new Response(null, {
-        status: 302,
-        headers: { location: "https://evil.example/redirect" },
-      });
+      if (!shouldSucceed) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example/redirect" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          day_label: "I dag",
+          date: "Måndag 21.12.",
+          restaurants: [
+            { id: 2900, name: "Aurum", url: "https://lunchmenu.fi/sv/lunchlistor/abo/aurum" },
+          ],
+          messages: { title: "Student lunch" },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     });
     globalThis.fetch = fetchMock as typeof fetch;
 
@@ -102,9 +123,77 @@ describe("Lunch widget Workers runtime", () => {
       id: "lunchredir",
     };
 
-    const result = await loadAssociationLunchMenu(testEnv, assoc, "en");
-    expect(result).toBeNull();
+    const first = await loadAssociationLunchMenu(testEnv, assoc, "en");
+    expect(first).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Within the 60-second negative-cache window, do not re-hit the failing upstream.
+    nowMs += 30_000;
+    const second = await loadAssociationLunchMenu(testEnv, assoc, "en");
+    expect(second).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // After the 60-second negative-cache window expires, retry and recover.
+    shouldSucceed = true;
+    nowMs += 35_000;
+    const recovered = await loadAssociationLunchMenu(testEnv, assoc, "en");
+    expect(recovered?.restaurants.map((r) => r.name)).toEqual(["Aurum"]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("serves stale KV data immediately and refreshes asynchronously via waitUntil", async () => {
+    let nowMs = 1_700_100_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+
+    let restaurantName = "Aurum Morning";
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          day_label: "I dag",
+          date: "Tisdag 22.12.",
+          restaurants: [
+            {
+              id: 2900,
+              name: restaurantName,
+              url: "https://lunchmenu.fi/sv/lunchlistor/abo/aurum",
+            },
+          ],
+          messages: { title: "Studentlunch" },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const assoc = {
+      ...ASSOCIATIONS.default,
+      id: "lunchswr",
+    };
+
+    const initial = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+    expect(initial?.restaurants[0]?.name).toBe("Aurum Morning");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Move past the 5-minute fresh TTL while staying within the 1-hour KV retention window.
+    nowMs += 6 * 60 * 1000;
+    restaurantName = "Aurum Refreshed";
+
+    const backgroundTasks: Promise<unknown>[] = [];
+    const staleHit = await loadAssociationLunchMenu(testEnv, assoc, "sv", {
+      waitUntil: (promise) => {
+        backgroundTasks.push(promise);
+      },
+    });
+    expect(staleHit?.restaurants[0]?.name).toBe("Aurum Morning");
+    expect(backgroundTasks).toHaveLength(1);
+
+    await Promise.all(backgroundTasks);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Subsequent call gets the refreshed KV entry with zero upstream fetches.
+    const afterRefresh = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+    expect(afterRefresh?.restaurants[0]?.name).toBe("Aurum Refreshed");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("fetches up to 10 upstream restaurants when per-association filters are configured and caches filtered results", async () => {
@@ -164,5 +253,170 @@ describe("Lunch widget Workers runtime", () => {
     );
     expect(narrower?.restaurants.map((r) => r.name)).toEqual(["Kåren"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("caps stale serving at 1 hour across a prolonged 13-hour outage in Workers KV and recovers on 200", async () => {
+    const t0 = 1_700_200_000_000;
+    let nowMs = t0;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+
+    const putSpy = vi.spyOn(testEnv.CACHE, "put");
+
+    let upstreamOnline = true;
+    let restaurantName = "Aurum Runtime Initial";
+    const fetchMock = vi.fn(async () => {
+      if (!upstreamOnline) {
+        return new Response("upstream outage", { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          day_label: "I dag",
+          date: "Onsdag 23.12.",
+          restaurants: [
+            {
+              id: 2900,
+              name: restaurantName,
+              url: "https://lunchmenu.fi/sv/lunchlistor/abo/aurum",
+            },
+          ],
+          messages: { title: "Studentlunch" },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const assoc = {
+      ...ASSOCIATIONS.default,
+      id: "lunchoutage13h",
+    };
+    const cacheKey = `lunch:student:v4:${assoc.id}:sv:${assoc.lunch?.lat}:${assoc.lunch?.lng}:${assoc.lunch?.count}`;
+
+    const initial = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+    expect(initial?.restaurants[0]?.name).toBe("Aurum Runtime Initial");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(putSpy).toHaveBeenLastCalledWith(cacheKey, expect.any(String), {
+      expirationTtl: LUNCH_KV_RETENTION_TTL_SECONDS,
+    });
+
+    upstreamOnline = false;
+
+    // 10 min: serves stale data, background refresh fails, dataFetchedAt unchanged, TTL shrinks to 3000s.
+    nowMs = t0 + 10 * 60 * 1000;
+    const bg10: Promise<unknown>[] = [];
+    const at10m = await loadAssociationLunchMenu(testEnv, assoc, "sv", {
+      waitUntil: (promise) => {
+        bg10.push(promise);
+      },
+    });
+    expect(at10m?.restaurants[0]?.name).toBe("Aurum Runtime Initial");
+    await Promise.all(bg10);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(putSpy).toHaveBeenLastCalledWith(cacheKey, expect.any(String), {
+      expirationTtl: 50 * 60,
+    });
+    const storedAt10m = await testEnv.CACHE.get<{
+      data: unknown;
+      dataFetchedAt: number | null;
+      failedAt: number | null;
+    }>(cacheKey, "json");
+    expect(storedAt10m?.dataFetchedAt).toBe(t0);
+    expect(storedAt10m?.failedAt).toBe(nowMs);
+
+    // 10m + 20s: error backoff prevents another upstream call while serving stale data.
+    nowMs = t0 + 10 * 60 * 1000 + 20_000;
+    const at10mBackoff = await loadAssociationLunchMenu(testEnv, assoc, "sv", {
+      waitUntil: () => {
+        throw new Error("should not refresh during 60s error backoff");
+      },
+    });
+    expect(at10mBackoff?.restaurants[0]?.name).toBe("Aurum Runtime Initial");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // 30 min: serves stale data, background refresh fails, dataFetchedAt still t0, TTL shrinks to 1800s.
+    nowMs = t0 + 30 * 60 * 1000;
+    const bg30: Promise<unknown>[] = [];
+    const at30m = await loadAssociationLunchMenu(testEnv, assoc, "sv", {
+      waitUntil: (promise) => {
+        bg30.push(promise);
+      },
+    });
+    expect(at30m?.restaurants[0]?.name).toBe("Aurum Runtime Initial");
+    await Promise.all(bg30);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(putSpy).toHaveBeenLastCalledWith(cacheKey, expect.any(String), {
+      expirationTtl: 30 * 60,
+    });
+    const storedAt30m = await testEnv.CACHE.get<{
+      data: unknown;
+      dataFetchedAt: number | null;
+      failedAt: number | null;
+    }>(cacheKey, "json");
+    expect(storedAt30m?.dataFetchedAt).toBe(t0);
+    expect(storedAt30m?.failedAt).toBe(nowMs);
+
+    // 61 min: past 1-hour hard stale limit -> must return null and scrub stale payload.
+    nowMs = t0 + 61 * 60 * 1000;
+    const at61m = await loadAssociationLunchMenu(testEnv, assoc, "sv", {
+      waitUntil: () => {
+        throw new Error("should not use waitUntil once stale data is expired");
+      },
+    });
+    expect(at61m).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(putSpy).toHaveBeenLastCalledWith(cacheKey, expect.any(String), {
+      expirationTtl: LUNCH_ERROR_CACHE_TTL_SECONDS,
+    });
+    const storedAt61m = await testEnv.CACHE.get<{
+      data: unknown;
+      dataFetchedAt: number | null;
+      failedAt: number | null;
+    }>(cacheKey, "json");
+    expect(storedAt61m).toEqual({
+      data: null,
+      dataFetchedAt: null,
+      failedAt: nowMs,
+    });
+
+    // 61m + 20s: 60s negative backoff suppresses upstream call.
+    nowMs += 20_000;
+    expect(await loadAssociationLunchMenu(testEnv, assoc, "sv")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    // Simulate repeated outage probes across 13 hours (every 60 minutes).
+    let expectedFetches = 4;
+    for (let hour = 2; hour <= 13; hour++) {
+      nowMs = t0 + hour * 60 * 60 * 1000;
+      const result = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+      expectedFetches += 1;
+      expect(result).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(expectedFetches);
+      expect(putSpy).toHaveBeenLastCalledWith(cacheKey, expect.any(String), {
+        expirationTtl: LUNCH_ERROR_CACHE_TTL_SECONDS,
+      });
+
+      // Confirm 60s backoff holds after each failed probe.
+      nowMs += 30_000;
+      expect(await loadAssociationLunchMenu(testEnv, assoc, "sv")).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(expectedFetches);
+    }
+
+    // Recovery after 13 hours once upstream returns 200 again.
+    upstreamOnline = true;
+    restaurantName = "Aurum Runtime Recovered";
+    nowMs = t0 + 13 * 60 * 60 * 1000 + 2 * 60 * 1000;
+    const recovered = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+    expectedFetches += 1;
+    expect(recovered?.restaurants[0]?.name).toBe("Aurum Runtime Recovered");
+    expect(fetchMock).toHaveBeenCalledTimes(expectedFetches);
+    expect(putSpy).toHaveBeenLastCalledWith(cacheKey, expect.any(String), {
+      expirationTtl: LUNCH_KV_RETENTION_TTL_SECONDS,
+    });
+
+    // Fresh cache hit after recovery skips upstream fetch.
+    nowMs += 60_000;
+    const cachedAfterRecovery = await loadAssociationLunchMenu(testEnv, assoc, "sv");
+    expect(cachedAfterRecovery?.restaurants[0]?.name).toBe("Aurum Runtime Recovered");
+    expect(fetchMock).toHaveBeenCalledTimes(expectedFetches);
   });
 });

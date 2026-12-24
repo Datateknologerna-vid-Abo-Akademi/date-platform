@@ -176,7 +176,9 @@ export const getHomepageDataFn = createServerFn({ method: "GET" }).handler(async
       : Promise.resolve([]),
     visibility.showBookings ? countActiveBookableRooms(env).catch(() => 0) : Promise.resolve(0),
     visibility.lunchPlacement !== "none"
-      ? loadAssociationLunchMenu(env, association, locale).catch(() => null)
+      ? loadAssociationLunchMenu(env, association, locale, {
+          waitUntil: getRequestWaitUntil(),
+        }).catch(() => null)
       : Promise.resolve(null),
   ]);
   const rooms = Array.from({ length: roomCount }, (_, idx) => ({ id: String(idx) }));
