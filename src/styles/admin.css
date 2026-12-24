@@ -15,7 +15,6 @@
   --border: #e4e0d7;
   --ring: var(--assoc-admin-accent-hover, #e5b94e);
   --input-bg: #ffffff;
-  --radius: 0.75rem;
   min-height: 100vh;
   background: var(--background);
   color: var(--foreground);

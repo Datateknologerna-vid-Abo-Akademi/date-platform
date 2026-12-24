@@ -92,8 +92,6 @@ export const AssociationFeaturesSchema = z.object({
   titleShine: z.boolean().default(false),
   /** Enable April Fools homepage takeover & `/april` route. */
   aprilFools: z.boolean().default(false),
-  /** Apply static page background images to `document.body` instead of only the page card. */
-  staticPageBodyBackground: z.boolean().default(false),
   archiveRequiresEligibility: z.boolean().default(false),
   functionariesAnonymousFilters: z.boolean().default(false),
 });
@@ -106,7 +104,6 @@ export const AssociationPaletteSchema = z.object({
   primaryMid: z.string().optional(),
   primaryLighter: z.string().optional(),
   primaryTransparent: z.string().optional(),
-  primaryTransparenter: z.string().optional(),
   primaryForeground: z.string(),
   canvasBg: z.string().optional(),
   canvasForeground: z.string().optional(),
@@ -305,8 +302,6 @@ export const ExpensePdfTextSchema = z.object({
 export type ExpensePdfTextOverrides = z.infer<typeof ExpensePdfTextSchema>;
 
 export const ExpensePdfConfigSchema = z.object({
-  /** Association-specific mark drawn in the reimbursement PDF header. */
-  formLogoUrl: z.string().optional(),
   /** Filename inside the association's external assets directory, embedded as base64 at deploy/dev load time. */
   formLogoFile: z.string().optional(),
   /** Base64-encoded PNG/JPEG mark embedded at deploy/dev load time so PDF generation works with zero network fetches. */

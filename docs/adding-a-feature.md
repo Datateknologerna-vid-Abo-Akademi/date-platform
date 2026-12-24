@@ -2,13 +2,7 @@
 
 End-to-end checklist for adding a vertical feature slice and wiring it into D1, permissions, feature flags, and `/admin`. Review [`AGENTS.md`](../AGENTS.md) and `.agents/skills/date-platform-{guardrails,modularity}/SKILL.md` for Workers, D1, and security rules.
 
-## 1. Scaffold the slice
-
-```bash
-pnpm scaffold:feature -- --name <slug> --title "<Title>" --group Content --dry-run
-```
-
-Valid `--group` values (admin sidebar groups, default `Content`): `Workspace`, `Content`, `Community`, `Finance`, `Settings`. Optional `--resource <name>` sets the singular permission resource name.
+## 1. Create the feature slice
 
 Standard layout under `src/features/<name>/`:
 
@@ -35,10 +29,9 @@ Standard layout under `src/features/<name>/`:
 
 1. **App registration**: Add one entry to `ADMIN_APP_GROUPS` in `src/features/admin/apps.ts` (route, icon name, permissions, feature flag, and trilingual `{ en, sv, fi }` label). Sidebar navigation (`nav.ts`), nav labels, and top-level breadcrumb segments (`copy/shell.ts`) derive from it automatically.
 2. **Contextual help & translations**:
-   - Add the app's contextual help entry under `src/features/admin/help/` (which drives `PAGE_GUIDES`).
-   - Register the generated `src/features/admin/lexicon/<name>.ts` (`defineAdminPhrases` / `splitAdminPhrases`) in `src/features/admin/lexicon/index.ts`.
+   - Add the app's contextual help entry under `src/features/admin/help/`.
+   - Register the feature's `src/features/admin/lexicon/<name>.ts` (`defineAdminPhrases` / `splitAdminPhrases`) in `src/features/admin/lexicon/index.ts`.
 3. **Admin routes**: Add flat TanStack routes under `src/routes/admin/`:
-   - `<name>.tsx` (layout returning `<Outlet />`)
    - `<name>.index.tsx` (list using `admin-ui.tsx` + `useAdminListSearch`)
    - `<name>.new.tsx` (create using `useAdminFormAction`)
    - `<name>.$<id>.tsx` (detail/edit using `useAdminFormAction` and **`remountDeps: ({ params }) => params`**)
@@ -58,10 +51,9 @@ Only touch what your feature uses:
 ## 6. Tests and verification
 
 1. Document any non-obvious domain invariants in short comments in `src/features/<name>/service.ts` (or `policy.ts`) and lock them in with unit/parity tests under `tests/unit/` or `tests/parity/` plus Workers runtime tests under `tests/workers/`.
-2. Check wiring quickly, then run full verification:
+2. Run full verification:
 
 ```bash
-pnpm check:feature <name>
 pnpm verify
 ```
 

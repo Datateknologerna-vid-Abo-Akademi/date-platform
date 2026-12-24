@@ -1,9 +1,7 @@
 export {
-  checkBookingCodeLockout,
   clearBookingCodeAttempts,
   hasRoomAccess,
   hasRoomAccessById,
-  recordFailedBookingCodeAttempt,
   rotateRoomCode,
   unlockRoom,
 } from "./services/access";
@@ -19,15 +17,12 @@ export {
   getBookableRoomAdmin,
   getBookingSettingsAdmin,
   getRoomBookingAdmin,
-  listBookableRoomsAdmin,
   listBookableRoomsAdminPage,
   listBookingRoomOptionsAdmin,
-  listRoomBookingsAdmin,
   listRoomBookingsAdminPage,
   type RoomBookingAdminListParams,
   type RoomClosureCreateResult,
   rotateRoomBookingCodeAdmin,
-  updateBookableRoom,
   updateBookableRoomChecked,
   updateBookingSettingsAdmin,
 } from "./services/administration";

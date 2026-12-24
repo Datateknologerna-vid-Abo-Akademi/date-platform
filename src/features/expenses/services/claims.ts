@@ -12,7 +12,6 @@ import { headMediaObject, isSafeStorageKey } from "@/platform/storage";
 import { normalizeMimeType, UPLOAD_SCOPE_POLICIES } from "@/platform/storage/uploads";
 import { expenseClaims, expenseReceipts } from "../schema";
 import {
-  canTransitionExpenseStatus,
   type ExpenseAdminUpdateInput,
   ExpenseAdminUpdateSchema,
   type ExpenseClaimInput,
@@ -252,74 +251,6 @@ async function executeExpenseStatusTransition(
     await dispatchOutboxEntriesFastPath(env, [decisionEmailEntry], { now });
   }
   return true;
-}
-
-export async function reviewExpenseClaim(
-  env: PlatformEnv,
-  claimId: string,
-  reviewerId: string,
-  nextStatus: "pending" | "approved" | "rejected",
-  options?: { decisionDate?: Date; decisionNote?: string; originUrl?: string },
-): Promise<
-  | { ok: true }
-  | {
-      ok: false;
-      code:
-        | "expenses_disabled"
-        | "not_found"
-        | "signed_claim_locked"
-        | "paid_claim_locked"
-        | "self_approval_forbidden";
-    }
-> {
-  if (!getAssociationConfig(env).features.expenses) {
-    return { ok: false as const, code: "expenses_disabled" as const };
-  }
-  const db = createDb(env.DB);
-  const existing = await db.query.expenseClaims.findFirst({
-    where: eq(expenseClaims.id, claimId),
-  });
-  if (!existing) {
-    return { ok: false as const, code: "not_found" as const };
-  }
-  if (existing.paidAt !== null) {
-    return { ok: false as const, code: "paid_claim_locked" as const };
-  }
-  if (
-    !canTransitionExpenseStatus({ isSigned: existing.treasurerSignatureDate !== null, nextStatus })
-  ) {
-    return { ok: false as const, code: "signed_claim_locked" as const };
-  }
-  if (
-    nextStatus === "approved" &&
-    existing.submittedById !== null &&
-    existing.submittedById === reviewerId
-  ) {
-    return { ok: false as const, code: "self_approval_forbidden" as const };
-  }
-
-  const now = new Date();
-  const reviewedAt = nextStatus === "pending" ? null : (options?.decisionDate ?? now);
-  const decisionNote = nextStatus === "pending" ? "" : (options?.decisionNote?.trim() ?? "");
-
-  const applied = await executeExpenseStatusTransition(env, {
-    existing,
-    reviewerId,
-    nextStatus,
-    reviewedAt,
-    decisionNote,
-    requirePending: false,
-    auditSummary: `Expense claim set to ${nextStatus}`,
-    auditDetails: {
-      decisionNote: decisionNote || undefined,
-      reviewedAt: reviewedAt ? reviewedAt.toISOString().slice(0, 10) : null,
-    },
-    originUrl: options?.originUrl,
-    now,
-  });
-  return applied
-    ? { ok: true as const }
-    : { ok: false as const, code: "signed_claim_locked" as const };
 }
 
 export type ExpenseDecisionErrorCode =

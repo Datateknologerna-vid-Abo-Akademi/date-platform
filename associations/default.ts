@@ -43,7 +43,6 @@ export const defaultAssociationConfig = AssociationConfigSchema.parse({
     primaryMid: "#374151",
     primaryLighter: "#4b5563",
     primaryTransparent: "rgba(17, 24, 39, 0.9)",
-    primaryTransparenter: "rgba(17, 24, 39, 0.8)",
     primaryForeground: "#ffffff",
     canvasBg: "#111827",
     canvasForeground: "#ffffff",

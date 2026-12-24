@@ -15,6 +15,8 @@ type Props = {
   min?: string;
   max?: string;
   step?: number;
+  variant?: "default" | "admin";
+  placeholder?: string;
   className?: string;
   "aria-label"?: string;
 };
@@ -51,6 +53,7 @@ export function DateTimePicker({
   min,
   max,
   step,
+  variant = "default",
   className,
   "aria-label": ariaLabel,
 }: Props) {
@@ -97,7 +100,7 @@ export function DateTimePicker({
         setCurrent(next);
         onChangeRef.current?.(next);
       }}
-      className={cn(className)}
+      className={cn(variant === "admin" && "admin-input", className)}
     />
   );
 }

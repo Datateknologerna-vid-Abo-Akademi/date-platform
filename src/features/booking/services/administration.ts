@@ -65,46 +65,6 @@ export async function updateBookingSettingsAdmin(env: PlatformEnv, codeInstructi
     });
 }
 
-export async function listBookableRoomsAdmin(
-  env: PlatformEnv,
-  options: { includeClosures?: boolean } = {},
-) {
-  const includeClosures = options.includeClosures ?? true;
-  const db = createDb(env.DB);
-  const [rooms, closures] = await Promise.all([
-    db
-      .select({
-        id: bookableRooms.id,
-        legacyId: bookableRooms.legacyId,
-        slug: bookableRooms.slug,
-        nameSv: bookableRooms.nameSv,
-        nameEn: bookableRooms.nameEn,
-        nameFi: bookableRooms.nameFi,
-        descriptionSv: bookableRooms.descriptionSv,
-        descriptionEn: bookableRooms.descriptionEn,
-        descriptionFi: bookableRooms.descriptionFi,
-        codeGeneration: bookableRooms.codeGeneration,
-        rotatedAt: bookableRooms.rotatedAt,
-        bookableFromMinutes: bookableRooms.bookableFromMinutes,
-        bookableUntilMinutes: bookableRooms.bookableUntilMinutes,
-        isActive: bookableRooms.isActive,
-        createdAt: bookableRooms.createdAt,
-      })
-      .from(bookableRooms)
-      .orderBy(asc(bookableRooms.nameSv)),
-    includeClosures
-      ? db.select().from(roomClosures).orderBy(asc(roomClosures.startsAt)).limit(200)
-      : Promise.resolve([]),
-  ]);
-  const byRoom = new Map<string, typeof closures>();
-  for (const closure of closures) {
-    const list = byRoom.get(closure.roomId) ?? [];
-    list.push(closure);
-    byRoom.set(closure.roomId, list);
-  }
-  return rooms.map((room) => ({ room, closures: byRoom.get(room.id) ?? [] }));
-}
-
 export type BookableRoomAdminListParams = {
   query?: string;
   active?: "all" | "active" | "inactive";
@@ -399,24 +359,6 @@ export async function updateBookableRoomChecked(
   return updated.length > 0 ? { ok: true } : { ok: false, code: "not_found" };
 }
 
-export async function updateBookableRoom(
-  env: PlatformEnv,
-  roomId: string,
-  patch: {
-    isActive?: boolean;
-    nameSv?: string;
-    nameEn?: string;
-    nameFi?: string;
-    descriptionSv?: string;
-    descriptionEn?: string;
-    descriptionFi?: string;
-    bookableFromMinutes?: number | null;
-    bookableUntilMinutes?: number | null;
-  },
-): Promise<boolean> {
-  return (await updateBookableRoomChecked(env, roomId, patch)).ok;
-}
-
 export type RoomClosureCreateResult =
   { ok: true } | { ok: false; code: "room_not_found" | "invalid_window" };
 
@@ -456,28 +398,6 @@ export async function deleteRoomClosure(env: PlatformEnv, closureId: string) {
     .where(eq(roomClosures.id, closureId))
     .returning({ id: roomClosures.id });
   return deleted.length > 0;
-}
-
-export async function listRoomBookingsAdmin(env: PlatformEnv, limit = 150) {
-  const db = createDb(env.DB);
-  return db
-    .select({
-      id: roomBookings.id,
-      roomId: roomBookings.roomId,
-      roomName: bookableRooms.nameSv,
-      title: roomBookings.title,
-      bookerName: roomBookings.bookerName,
-      bookerEmail: roomBookings.bookerEmail,
-      purpose: roomBookings.purpose,
-      startsAt: roomBookings.startsAt,
-      endsAt: roomBookings.endsAt,
-      status: roomBookings.status,
-      createdAt: roomBookings.createdAt,
-    })
-    .from(roomBookings)
-    .innerJoin(bookableRooms, eq(bookableRooms.id, roomBookings.roomId))
-    .orderBy(desc(roomBookings.startsAt))
-    .limit(limit);
 }
 
 export async function adminSetBookingStatus(

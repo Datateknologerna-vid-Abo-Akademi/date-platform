@@ -38,12 +38,6 @@ function normalizePath(pathname: string): string {
   return normalized || "/";
 }
 
-export function matchesRoutePrefix(pathname: string, prefix: string): boolean {
-  const path = normalizePath(pathname);
-  const base = normalizePath(prefix);
-  return path === base || path.startsWith(`${base}/`);
-}
-
 export const ADMIN_FEATURE_ROUTES: ReadonlyArray<PublicFeatureRoute> =
   FEATURE_REGISTRY_ENTRIES.flatMap(([feature, entry]) =>
     entry.adminRoutes.map((prefix) => ({ prefix, feature })),
@@ -99,13 +93,6 @@ export function assertFeatureFlag(
   if (!getFeatureFlags(env)[feature]) {
     throw new FeatureDisabledError(feature);
   }
-}
-
-export function isFeatureEnabled(
-  association: Pick<AssociationConfig, "features">,
-  feature: FeatureKey,
-): boolean {
-  return association.features[feature];
 }
 
 export function assertFeatureEnabled(

@@ -1,14 +1,6 @@
 import { hashPassword, symmetricDecrypt } from "better-auth/crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import {
-  account,
-  authBackupCodes,
-  passkey,
-  passkeyCredentials,
-  session,
-  twoFactor,
-  user,
-} from "@/platform/auth/schema";
+import { and, eq, inArray } from "drizzle-orm";
+import { account, passkey, session, twoFactor, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { adminAuditLog } from "@/platform/permissions/schema";
@@ -33,7 +25,7 @@ async function countEncryptedBackupCodes(
 
 export async function getMemberTwoFactorSummaryAdmin(env: PlatformEnv, memberUserId: string) {
   const db = createDb(env.DB);
-  const [totpRows, backupRows, passkeyRows, legacyPasskeyRows] = await db.batch([
+  const [totpRows, passkeyRows] = await db.batch([
     db
       .select({
         id: twoFactor.id,
@@ -45,10 +37,6 @@ export async function getMemberTwoFactorSummaryAdmin(env: PlatformEnv, memberUse
       .from(twoFactor)
       .where(eq(twoFactor.userId, memberUserId)),
     db
-      .select({ id: authBackupCodes.id })
-      .from(authBackupCodes)
-      .where(and(eq(authBackupCodes.userId, memberUserId), sql`${authBackupCodes.usedAt} IS NULL`)),
-    db
       .select({
         id: passkey.id,
         name: passkey.name,
@@ -57,10 +45,6 @@ export async function getMemberTwoFactorSummaryAdmin(env: PlatformEnv, memberUse
       })
       .from(passkey)
       .where(eq(passkey.userId, memberUserId)),
-    db
-      .select({ id: passkeyCredentials.id })
-      .from(passkeyCredentials)
-      .where(eq(passkeyCredentials.userId, memberUserId)),
   ]);
   const encryptedCounts = await Promise.all(
     totpRows.map((row) => countEncryptedBackupCodes(env, row.backupCodes)),
@@ -68,9 +52,8 @@ export async function getMemberTwoFactorSummaryAdmin(env: PlatformEnv, memberUse
   const betterAuthBackupCount = encryptedCounts.reduce((sum, value) => sum + value, 0);
   return {
     totpDevices: totpRows.map(({ backupCodes: _hidden, ...rest }) => rest),
-    activeBackupCodeCount: Math.max(backupRows.length, betterAuthBackupCount),
+    activeBackupCodeCount: betterAuthBackupCount,
     passkeys: passkeyRows,
-    legacyPasskeyCount: legacyPasskeyRows.length,
   };
 }
 
@@ -101,9 +84,7 @@ export async function disableMemberTwoFactorAdmin(
   const now = new Date();
   await db.batch([
     db.delete(twoFactor).where(eq(twoFactor.userId, memberUserId)),
-    db.delete(authBackupCodes).where(eq(authBackupCodes.userId, memberUserId)),
     db.delete(passkey).where(eq(passkey.userId, memberUserId)),
-    db.delete(passkeyCredentials).where(eq(passkeyCredentials.userId, memberUserId)),
     db
       .update(user)
       .set({ twoFactorEnabled: false, updatedAt: now })
@@ -174,9 +155,7 @@ export async function bulkDisableMembersTwoFactorAdmin(
     if (isLastChunk) {
       await db.batch([
         db.delete(twoFactor).where(inArray(twoFactor.userId, chunk)),
-        db.delete(authBackupCodes).where(inArray(authBackupCodes.userId, chunk)),
         db.delete(passkey).where(inArray(passkey.userId, chunk)),
-        db.delete(passkeyCredentials).where(inArray(passkeyCredentials.userId, chunk)),
         db
           .update(user)
           .set({ twoFactorEnabled: false, updatedAt: now })
@@ -200,9 +179,7 @@ export async function bulkDisableMembersTwoFactorAdmin(
     } else {
       await db.batch([
         db.delete(twoFactor).where(inArray(twoFactor.userId, chunk)),
-        db.delete(authBackupCodes).where(inArray(authBackupCodes.userId, chunk)),
         db.delete(passkey).where(inArray(passkey.userId, chunk)),
-        db.delete(passkeyCredentials).where(inArray(passkeyCredentials.userId, chunk)),
         db
           .update(user)
           .set({ twoFactorEnabled: false, updatedAt: now })

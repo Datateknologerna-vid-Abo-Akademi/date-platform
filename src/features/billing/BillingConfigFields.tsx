@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type BillingConfigDraft, formatBillingDateInput } from "./validation";
@@ -121,6 +121,7 @@ export function BillingConfigFields({
         <label className="admin-label" htmlFor={`${idPrefix}-due`}>
           Due date
           <DateTimePicker
+            variant="admin"
             id={`${idPrefix}-due`}
             mode="date"
             required

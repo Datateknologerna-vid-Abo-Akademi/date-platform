@@ -19,7 +19,8 @@ import {
   createAttendanceEventAdmin,
   deleteAttendanceEventAdmin,
   linkAttendancePollAdmin,
-  listAttendancePollsAdmin,
+  listAttendancePollLinksAdminPage,
+  listAvailableAttendancePollsAdmin,
   unlinkAttendancePollAdmin,
 } from "@/features/attendance/service";
 import { eventBillingConfigurations } from "@/features/billing/schema";
@@ -34,9 +35,9 @@ import {
   createRoomBooking,
   createRoomClosure,
   deleteRoomClosure,
-  listBookableRoomsAdmin,
-  listRoomBookingsAdmin,
-  updateBookableRoom,
+  getBookableRoomAdmin,
+  listRoomBookingsAdminPage,
+  updateBookableRoomChecked,
 } from "@/features/booking/service";
 import {
   addCtfFlag,
@@ -44,8 +45,7 @@ import {
   deleteCtfEvent,
   deleteCtfFlag,
   deleteCtfPostMortem,
-  listCtfEventsAdmin,
-  listCtfFlagsAdmin,
+  getCtfEventAdmin,
   updateCtfFlag,
   upsertCtfPostMortem,
 } from "@/features/ctf/service";
@@ -63,7 +63,7 @@ import {
   getAdminEventById,
   getManagedRegistration,
   getPublishedEventBySlug,
-  listAdminEventAttendees,
+  listAdminEventAttendeesPage,
   listEventRegistrationFieldsAdmin,
   listPublishedEvents,
   registerEventSignup,
@@ -86,8 +86,8 @@ import {
 } from "@/features/exambank/service";
 import { expenseSignatures } from "@/features/expenses/schema";
 import {
-  listExpenseClaimsForReview,
-  reviewExpenseClaim,
+  decideExpenseClaim,
+  listExpenseClaimsForReviewAdminPage,
   signExpenseClaim,
   submitExpenseClaim,
   unsignExpenseClaim,
@@ -108,9 +108,9 @@ import {
   createGalleryAlbum,
   deleteGalleryAlbum,
   deleteGalleryPhoto,
-  listGalleryAlbums,
-  listGalleryAlbumsAdmin,
-  listGalleryPhotosAdmin,
+  listGalleryAlbumsAdminPage,
+  listGalleryAlbumsPage,
+  listGalleryPhotosAdminPage,
   setGalleryAlbumCover,
 } from "@/features/gallery/service";
 import {
@@ -157,8 +157,8 @@ import {
   deleteStaticPage,
   getEqualityPlanDocument,
   getStaticPageBySlug,
-  listAdBannersAdmin,
-  listInstagramEmbedsAdmin,
+  listAdBannersAdminPage,
+  listInstagramEmbedsAdminPage,
   listNavigationAdmin,
   listNewsCategoriesAdmin,
   listPublishedNewsByAuthor,
@@ -176,14 +176,14 @@ import {
   castPollVote,
   createPollQuestion,
   getPollDetail,
-  listPollsAdmin,
+  listPollsAdminPage,
   updatePollStatus,
 } from "@/features/polls/service";
 import {
   addPublicationAdmin,
   createPublicationCollectionAdmin,
-  listPublicationCollectionsAdmin,
-  listPublicationsInCollectionAdmin,
+  listPublicationCollectionsAdminPage,
+  listPublicationsInCollectionAdminPage,
   updatePublicationAdmin,
   updatePublicationCollectionAdmin,
 } from "@/features/publications/service";
@@ -287,13 +287,14 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
       endsAt: new Date("2026-12-26T00:00:00Z"),
       description: "Christmas",
     });
-    let rooms = await listBookableRoomsAdmin(testEnv);
-    const entry = rooms.find((row) => row.room.id === room.id);
+    let entry = await getBookableRoomAdmin(testEnv, room.id);
     expect(entry?.closures).toHaveLength(1);
     expect(await deleteRoomClosure(testEnv, entry?.closures[0]?.id ?? "")).toBe(true);
-    expect(await updateBookableRoom(testEnv, room.id, { isActive: false })).toBe(true);
-    rooms = await listBookableRoomsAdmin(testEnv);
-    expect(rooms.find((row) => row.room.id === room.id)?.room.isActive).toBe(false);
+    expect(await updateBookableRoomChecked(testEnv, room.id, { isActive: false })).toEqual({
+      ok: true,
+    });
+    entry = await getBookableRoomAdmin(testEnv, room.id);
+    expect(entry?.room.isActive).toBe(false);
   });
 
   it("adds and removes an alumni mailing-list address", async () => {
@@ -326,12 +327,13 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
       published: true,
     });
 
-    const events = await listCtfEventsAdmin(testEnv);
-    const saved = events.find((row) => row.event.id === event.id);
-    expect(saved?.flagCount).toBe(1);
+    const saved = await getCtfEventAdmin(testEnv, event.id, {
+      includeFlags: true,
+      includePostMortem: true,
+    });
+    expect(saved?.flags).toHaveLength(1);
     expect(saved?.postMortem?.overview).toBe("Post-mortem text");
-    const flags = await listCtfFlagsAdmin(testEnv, event.id);
-    expect(await deleteCtfFlag(testEnv, flags[0]?.id ?? "")).toBe(true);
+    expect(await deleteCtfFlag(testEnv, saved?.flags[0]?.id ?? "")).toBe(true);
   });
 
   it("updates and clears the exam bank access policy", async () => {
@@ -402,18 +404,21 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
       albumId: album.id,
       storageKey: "gallery/2026/hostsitz-2026/photo.jpg",
     });
-    const albums = await listGalleryAlbumsAdmin(testEnv);
+    const albums = (await listGalleryAlbumsAdminPage(testEnv, { pageSize: 100 })).items;
     const saved = albums.find((entry) => entry.id === album.id);
     expect(saved?.photoCount).toBe(1);
 
-    const photos = await listGalleryPhotosAdmin(testEnv, album.id);
+    const photos =
+      (await listGalleryPhotosAdminPage(testEnv, album.id, { pageSize: 100 }))?.items ?? [];
     expect(photos).toHaveLength(1);
     expect(await setGalleryAlbumCover(testEnv, album.id, photos[0]?.id ?? "")).toBe(true);
     expect(
-      (await listGalleryAlbumsAdmin(testEnv)).find((row) => row.id === album.id)?.coverPhotoKey,
+      (await listGalleryAlbumsAdminPage(testEnv, { pageSize: 100 })).items.find(
+        (row) => row.id === album.id,
+      )?.coverPhotoKey,
     ).toBe("gallery/2026/hostsitz-2026/photo.jpg");
     expect(await deleteGalleryPhoto(testEnv, album.id, photos[0]?.id ?? "")).toBe(true);
-    expect(await listGalleryPhotosAdmin(testEnv, album.id)).toEqual([]);
+    expect((await listGalleryPhotosAdminPage(testEnv, album.id))?.items ?? []).toEqual([]);
   });
 
   it("creates and closes an admin poll with persisted choices", async () => {
@@ -428,13 +433,14 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const polls = await listPollsAdmin(testEnv);
+    const polls = (await listPollsAdminPage(testEnv, { pageSize: 100 })).items;
     const poll = polls.find((entry) => entry.question.id === created.questionId);
     expect(poll?.choices.map((choice) => choice.labelSv)).toEqual(["Vårsitz", "Höstsitz"]);
     expect(await updatePollStatus(testEnv, created.questionId, { ended: true })).toBe(true);
     expect(
-      (await listPollsAdmin(testEnv)).find((entry) => entry.question.id === created.questionId)
-        ?.question.ended,
+      (await listPollsAdminPage(testEnv, { pageSize: 100 })).items.find(
+        (entry) => entry.question.id === created.questionId,
+      )?.question.ended,
     ).toBe(true);
   });
 
@@ -1206,7 +1212,8 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
     expect(added.ok).toBe(true);
     if (!added.ok) return;
 
-    const listed = await listAdminEventAttendees(testEnv, created.id);
+    const listed = (await listAdminEventAttendeesPage(testEnv, created.id, { pageSize: 100 }))
+      .items;
     expect(listed.length).toBe(2);
 
     const updated = await adminUpdateEventAttendee(
@@ -1462,7 +1469,11 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
     });
     expect(banner.ok).toBe(true);
     if (!banner.ok) return;
-    expect((await listAdBannersAdmin(testEnv)).some((b) => b.id === banner.id)).toBe(true);
+    expect(
+      (await listAdBannersAdminPage(testEnv, { pageSize: 100 })).items.some(
+        (b) => b.id === banner.id,
+      ),
+    ).toBe(true);
     expect(await deleteAdBanner(testEnv, banner.id)).toBe(true);
 
     const ig = await saveInstagramEmbed(testEnv, {
@@ -1471,7 +1482,11 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
     });
     expect(ig.ok).toBe(true);
     if (!ig.ok) return;
-    expect((await listInstagramEmbedsAdmin(testEnv)).some((item) => item.id === ig.id)).toBe(true);
+    expect(
+      (await listInstagramEmbedsAdminPage(testEnv, { pageSize: 100 })).items.some(
+        (item) => item.id === ig.id,
+      ),
+    ).toBe(true);
     expect(await deleteInstagramEmbed(testEnv, ig.id)).toBe(true);
 
     // 2. News categories CRUD + news/static page delete
@@ -1618,16 +1633,22 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
     });
     expect(draftAlbum.ok).toBe(true);
     if (!draftAlbum.ok) throw new Error("gallery album create failed");
-    expect((await listGalleryAlbums(testEnv, null)).some((a) => a.id === draftAlbum.id)).toBe(
-      false,
-    );
+    expect(
+      (await listGalleryAlbumsPage(testEnv, null, { pageSize: 100 })).albums.some(
+        (a) => a.id === draftAlbum.id,
+      ),
+    ).toBe(false);
     await addGalleryPhoto(testEnv, {
       albumId: draftAlbum.id,
       storageKey: "gallery/2026/draft-album-del/p1.jpg",
     });
     expect(await deleteGalleryAlbum(testEnv, draftAlbum.id)).toBe(true);
-    expect((await listGalleryAlbumsAdmin(testEnv)).some((a) => a.id === draftAlbum.id)).toBe(false);
-    expect(await listGalleryPhotosAdmin(testEnv, draftAlbum.id)).toEqual([]);
+    expect(
+      (await listGalleryAlbumsAdminPage(testEnv, { pageSize: 100 })).items.some(
+        (a) => a.id === draftAlbum.id,
+      ),
+    ).toBe(false);
+    expect((await listGalleryPhotosAdminPage(testEnv, draftAlbum.id))?.items ?? []).toEqual([]);
 
     // 3. Archive collection edit + delete
     const arch = await createArchiveCollection(testEnv, {
@@ -1718,7 +1739,7 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
       clues: "",
       solution: "",
     });
-    const flags = await listCtfFlagsAdmin(testEnv, ctf.id);
+    const flags = (await getCtfEventAdmin(testEnv, ctf.id, { includeFlags: true }))?.flags ?? [];
     expect(flags.length).toBe(1);
     const flagId = flags[0]?.id ?? "";
     const solvedAt = new Date("2026-06-01T12:34:00Z");
@@ -1733,7 +1754,7 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
         solvedAt,
       }),
     ).toEqual({ ok: true });
-    const updatedFlag = (await listCtfFlagsAdmin(testEnv, ctf.id))[0];
+    const updatedFlag = (await getCtfEventAdmin(testEnv, ctf.id, { includeFlags: true }))?.flags[0];
     expect(updatedFlag?.solverId).toBe(solverId);
     expect(updatedFlag?.solverUsername).toBe("ctfsolver");
     expect(updatedFlag?.solvedAt?.toISOString()).toBe(solvedAt.toISOString());
@@ -1752,11 +1773,11 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
 
     await upsertCtfPostMortem(testEnv, ctf.id, { overview: "<p>Writeup</p>", published: true });
     expect(
-      (await listCtfEventsAdmin(testEnv)).find((e) => e.event.id === ctf.id)?.postMortem,
+      (await getCtfEventAdmin(testEnv, ctf.id, { includePostMortem: true }))?.postMortem,
     ).not.toBeNull();
     expect(await deleteCtfPostMortem(testEnv, ctf.id)).toBe(true);
     expect(
-      (await listCtfEventsAdmin(testEnv)).find((e) => e.event.id === ctf.id)?.postMortem,
+      (await getCtfEventAdmin(testEnv, ctf.id, { includePostMortem: true }))?.postMortem,
     ).toBeNull();
     expect(await deleteCtfEvent(testEnv, ctf.id)).toBe(true);
 
@@ -1818,7 +1839,9 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
         status: "confirmed",
       }),
     ).toEqual({ ok: true });
-    const editedBooking = (await listRoomBookingsAdmin(testEnv)).find((b) => b.id === b1.id);
+    const editedBooking = (await listRoomBookingsAdminPage(testEnv, { pageSize: 100 })).items.find(
+      (b) => b.id === b1.id,
+    );
     expect(editedBooking?.title).toBe("Booking One Updated");
     expect(editedBooking?.bookerEmail).toBe("alice2@example.org");
 
@@ -1845,15 +1868,18 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
     });
     expect(linked.ok).toBe(true);
     if (!linked.ok) return;
-    const pollList = await listAttendancePollsAdmin(testEnv);
-    expect(pollList.links.some((l) => l.id === linked.id && l.questionId === poll.questionId)).toBe(
+    const pollLinks = (await listAttendancePollLinksAdminPage(testEnv, { pageSize: 100 })).items;
+    expect(pollLinks.some((l) => l.id === linked.id && l.questionId === poll.questionId)).toBe(
       true,
     );
-    expect(pollList.availablePolls.some((p) => p.id === poll.questionId)).toBe(false);
+    const availablePolls = await listAvailableAttendancePollsAdmin(testEnv);
+    expect(availablePolls.some((p) => p.id === poll.questionId)).toBe(false);
     expect(await unlinkAttendancePollAdmin(testEnv, linked.id)).toEqual({ ok: true });
-    expect((await listAttendancePollsAdmin(testEnv)).links.some((l) => l.id === linked.id)).toBe(
-      false,
-    );
+    expect(
+      (await listAttendancePollLinksAdminPage(testEnv, { pageSize: 100 })).items.some(
+        (l) => l.id === linked.id,
+      ),
+    ).toBe(false);
     expect(await deleteAttendanceEventAdmin(testEnv, att.id)).toEqual({ ok: true });
   });
 
@@ -2123,9 +2149,13 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
       }),
     ).toEqual({ ok: true });
 
-    expect(await reviewExpenseClaim(testEnv, submitted.claimId, reviewer.id, "approved")).toEqual({
-      ok: true,
-    });
+    expect(
+      await decideExpenseClaim(testEnv, submitted.claimId, reviewer.id, {
+        decision: "approved",
+        decisionDate: new Date().toISOString().slice(0, 10),
+        decisionNote: "",
+      }),
+    ).toEqual({ ok: true });
     const b2Env: PlatformEnv = {
       ...testEnv,
       B2_ACCESS_KEY_ID: "test-key-id",
@@ -2183,7 +2213,9 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
         bankAccount: "",
       }),
     ).toEqual({ ok: true });
-    const claims = await listExpenseClaimsForReview(testEnv);
+    const claims = (
+      await listExpenseClaimsForReviewAdminPage(testEnv, { archive: "all", pageSize: 100 })
+    ).items;
     const claimRow = claims.find((c) => c.id === submitted.claimId);
     expect(claimRow?.recipientName).toBe("Unlocked After Unsign");
     expect(claimRow?.amountCents).toBe(1990);
@@ -2203,10 +2235,8 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
         coverImageKey: "editor/pub-cover-2.jpg",
       }),
     ).toEqual({ ok: true });
-    const cols = await listPublicationCollectionsAdmin(testEnv);
-    expect(cols.collections.find((c) => c.id === col.id)?.coverImageKey).toBe(
-      "editor/pub-cover-2.jpg",
-    );
+    const cols = await listPublicationCollectionsAdminPage(testEnv, { pageSize: 100 });
+    expect(cols.items.find((c) => c.id === col.id)?.coverImageKey).toBe("editor/pub-cover-2.jpg");
 
     const issue = await addPublicationAdmin(testEnv, {
       collectionId: col.id,
@@ -2226,7 +2256,8 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
         requiresLogin: false,
       }),
     ).toEqual({ ok: true });
-    const issues = await listPublicationsInCollectionAdmin(testEnv, col.id);
+    const issues = (await listPublicationsInCollectionAdminPage(testEnv, col.id, { pageSize: 100 }))
+      .items;
     expect(issues.find((i) => i.id === issue.id)?.coverImageKey).toBe(
       "editor/pub-cover-issue-2.jpg",
     );
@@ -2277,7 +2308,7 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
         choiceId: null,
         createdAt: new Date(),
       });
-      const adminPolls = await listPollsAdmin(testEnv);
+      const adminPolls = (await listPollsAdminPage(testEnv, { pageSize: 100 })).items;
       const pRow = adminPolls.find((p) => p.question.id === poll.questionId);
       expect(pRow?.recordedVoters).toBe(1);
       expect(pRow?.legacyVoterLocks).toBe(1);

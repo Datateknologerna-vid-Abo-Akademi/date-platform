@@ -1,10 +1,9 @@
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { events } from "@/features/events/schema";
 import { createDb } from "@/platform/database";
-import { isUniqueConstraintError } from "@/platform/database/errors";
+import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
 import { eventBillingConfigurations, eventInvoices } from "../schema";
-import { isForeignKeyConstraintError } from "./shared";
 
 export async function hasEventBillingConfig(env: PlatformEnv, eventId: string): Promise<boolean> {
   const db = createDb(env.DB);

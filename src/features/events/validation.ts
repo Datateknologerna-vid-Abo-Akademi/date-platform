@@ -296,72 +296,6 @@ export function formatRelativeDuration(diffMs: number, locale: "sv" | "en" | "fi
   return parts.join(", ");
 }
 
-export type CapacityEvaluation =
-  | { allowed: true; isReserveOverflow: false; remainingSpots: number | null }
-  | { allowed: true; isReserveOverflow: true; remainingSpots: 0 }
-  | { allowed: false; reason: "child_event_full"; remainingSpots: 0 };
-
-/**
- * Parity rule (`docs/dev/events.md`, restored 2026-08):
- * - `signUpMaxParticipants === 0` means unlimited.
- * - Only **child** events (`parentEventId !== null`) hard-block signups when full.
- * - Full **parent/standalone** events remain open and place overflow registrations
- *   onto the reserve list (`isReserveOverflow: true`).
- */
-export function evaluateEventCapacity(
-  event: Pick<EventRow, "signUpMaxParticipants" | "parentEventId">,
-  currentAttendeeCount: number,
-  requestedSeats: number,
-): CapacityEvaluation {
-  const max = event.signUpMaxParticipants;
-  if (max <= 0) {
-    return { allowed: true, isReserveOverflow: false, remainingSpots: null };
-  }
-
-  const wouldExceed = currentAttendeeCount + requestedSeats > max;
-
-  if (!wouldExceed) {
-    return {
-      allowed: true,
-      isReserveOverflow: false,
-      remainingSpots: max - (currentAttendeeCount + requestedSeats),
-    };
-  }
-
-  if (event.parentEventId !== null) {
-    return { allowed: false, reason: "child_event_full", remainingSpots: 0 };
-  }
-
-  return {
-    allowed: true,
-    isReserveOverflow: true,
-    remainingSpots: 0,
-  };
-}
-
-/**
- * Advances a monotonic step-10 attendee counter cleanly without colliding with
- * legacy/manual non-step-10 numbers (parity with `events/registration.py`).
- */
-export function allocateStep10AttendeeNumbers(
-  persistedCounter: number,
-  currentMaxAttendeeNr: number,
-  seats: 1 | 2,
-): { nextCounter: number; assignedNumbers: number[] } {
-  const baseMax = Math.max(persistedCounter, currentMaxAttendeeNr);
-  const roundedBase = Math.floor(baseMax / 10) * 10;
-  const assignedNumbers: number[] = [];
-
-  for (let i = 1; i <= seats; i++) {
-    assignedNumbers.push(roundedBase + i * 10);
-  }
-
-  return {
-    nextCounter: roundedBase + seats * 10,
-    assignedNumbers,
-  };
-}
-
 export interface DynamicRegistrationFieldSpec {
   name: string;
   fieldType: "text" | "select" | "checkbox" | "number" | string;
@@ -458,22 +392,6 @@ export function parseStoredPreferenceRecord(
   } catch {
     return {};
   }
-}
-
-/**
- * Validates a merged view of stored and newly submitted answers against the
- * configured fields. Returns only configured field names in `cleaned`, so
- * extra keys from either source are dropped before persistence.
- */
-export function sanitizeDynamicRegistrationPreferences(
-  fields: DynamicRegistrationFieldSpec[],
-  storedPreferencesJson: string,
-  updates?: Record<string, string | boolean | number>,
-): DynamicAnswersValidationResult {
-  return validateDynamicRegistrationAnswers(fields, {
-    ...parseStoredPreferenceRecord(storedPreferencesJson),
-    ...(updates ?? {}),
-  });
 }
 
 /**
@@ -580,25 +498,6 @@ export function validateRegistrationFieldDefinition(
     return { ok: true, normalizedName, normalizedChoiceList: choices.join(",") };
   }
   return { ok: true, normalizedName, normalizedChoiceList: null };
-}
-
-/**
- * Drops stored preference keys that are not configured registration fields,
- * without re-validating required answers when unrelated attendee fields change.
- */
-export function filterStoredPreferenceAnswers(
-  fields: DynamicRegistrationFieldSpec[],
-  storedPreferencesJson: string,
-): Record<string, string | boolean | number> {
-  const stored = parseStoredPreferenceRecord(storedPreferencesJson);
-  const allowedNames = new Set(fields.map((field) => field.name));
-  const cleaned: Record<string, string | boolean | number> = {};
-  for (const [name, value] of Object.entries(stored)) {
-    if (allowedNames.has(name)) {
-      cleaned[name] = value;
-    }
-  }
-  return cleaned;
 }
 
 const HTML_ENTITY_MAP: Record<string, string> = {

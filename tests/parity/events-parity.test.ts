@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { signSignupManagementToken, verifySignupManagementToken } from "@/features/events/service";
 import {
-  allocateStep10AttendeeNumbers,
-  evaluateEventCapacity,
   evaluateRegistrationState,
   formatRelativeDuration,
   getRegistrationCancelDeadline,
@@ -11,52 +9,6 @@ import {
 } from "@/features/events/validation";
 
 describe("Events parity contract (DaTe 2.0 -> 3.0)", () => {
-  it("allows reserve overflow on standalone/parent events but hard-blocks full child events", () => {
-    const standaloneFull = evaluateEventCapacity(
-      { signUpMaxParticipants: 50, parentEventId: null },
-      50,
-      1,
-    );
-    expect(standaloneFull).toEqual({
-      allowed: true,
-      isReserveOverflow: true,
-      remainingSpots: 0,
-    });
-
-    const childFull = evaluateEventCapacity(
-      { signUpMaxParticipants: 20, parentEventId: "parent-1" },
-      20,
-      1,
-    );
-    expect(childFull).toEqual({
-      allowed: false,
-      reason: "child_event_full",
-      remainingSpots: 0,
-    });
-
-    const childFits = evaluateEventCapacity(
-      { signUpMaxParticipants: 20, parentEventId: "parent-1" },
-      18,
-      2,
-    );
-    expect(childFits).toEqual({
-      allowed: true,
-      isReserveOverflow: false,
-      remainingSpots: 0,
-    });
-  });
-
-  it("allocates step-10 attendee numbers cleanly past legacy/manual non-step-10 numbers", () => {
-    expect(allocateStep10AttendeeNumbers(0, 0, 1)).toEqual({
-      nextCounter: 10,
-      assignedNumbers: [10],
-    });
-    expect(allocateStep10AttendeeNumbers(30, 47, 2)).toEqual({
-      nextCounter: 60,
-      assignedNumbers: [50, 60],
-    });
-  });
-
   it("computes change and cancel deadlines matching Django Event model rules", () => {
     const eventEnd = new Date("2026-11-20T22:00:00Z");
     const signupDeadline = new Date("2026-11-18T12:00:00Z");

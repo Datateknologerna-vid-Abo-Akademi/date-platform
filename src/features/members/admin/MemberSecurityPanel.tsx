@@ -99,7 +99,6 @@ export function MemberSecurityPanel({
     member.twoFactorEnabled ||
     (twoFactorSummary?.totpDevices.length ?? 0) > 0 ||
     (twoFactorSummary?.passkeys.length ?? 0) > 0 ||
-    (twoFactorSummary?.legacyPasskeyCount ?? 0) > 0 ||
     (twoFactorSummary?.activeBackupCodeCount ?? 0) > 0;
 
   return (
@@ -148,8 +147,7 @@ export function MemberSecurityPanel({
           <div className="flex items-center justify-between">
             <span>Passkeys</span>
             <span className="font-medium text-stone-700">
-              {(twoFactorSummary?.passkeys.length ?? 0) +
-                (twoFactorSummary?.legacyPasskeyCount ?? 0)}
+              {twoFactorSummary?.passkeys.length ?? 0}
             </span>
           </div>
           {twoFactorSummary?.passkeys.map((key) => (

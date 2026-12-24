@@ -33,16 +33,6 @@ export async function listRecentInstagramEmbeds(env: PlatformEnv, limit = 16) {
   }));
 }
 
-export async function listAdBannersAdmin(env: PlatformEnv) {
-  assertFeatureEnabled(getAssociationConfig(env), "ads");
-  const db = createDb(env.DB);
-  return db
-    .select()
-    .from(adBanners)
-    .orderBy(asc(adBanners.sortOrder), desc(adBanners.createdAt))
-    .limit(200);
-}
-
 export type AdBannerAdminListParams = {
   query?: string;
   active?: "all" | "active" | "hidden";
@@ -209,12 +199,6 @@ export async function getInstagramEmbedAdmin(env: PlatformEnv, id: string) {
     ...row,
     resolvedImageUrl: resolveInstagramImageUrl(env, row.imageUrl),
   };
-}
-
-export async function listInstagramEmbedsAdmin(env: PlatformEnv) {
-  assertFeatureEnabled(getAssociationConfig(env), "instagram");
-  const db = createDb(env.DB);
-  return db.select().from(instagramEmbeds).orderBy(desc(instagramEmbeds.publishedAt)).limit(100);
 }
 
 export async function saveInstagramEmbed(

@@ -99,6 +99,11 @@ export const twoFactor = sqliteTable(
   (table) => [index("idx_two_factor_user_id").on(table.userId)],
 );
 
+/**
+ * Legacy custom passkey table. Unused by application code (replaced by Better
+ * Auth's `passkey` table) and kept in schema only until the follow-up drop
+ * migration runs after rollout.
+ */
 export const passkeyCredentials = sqliteTable(
   "passkey_credentials",
   {
@@ -119,6 +124,11 @@ export const passkeyCredentials = sqliteTable(
   (table) => [index("idx_passkey_credentials_user").on(table.userId)],
 );
 
+/**
+ * Legacy custom backup-code table. Unused by application code (replaced by
+ * Better Auth's `two_factor.backup_codes`) and kept in schema only until the
+ * follow-up drop migration runs after rollout.
+ */
 export const authBackupCodes = sqliteTable(
   "auth_backup_codes",
   {
@@ -134,9 +144,7 @@ export const authBackupCodes = sqliteTable(
 );
 
 /**
- * Better Auth passkey plugin table. The legacy `passkey_credentials` table is
- * retained for imported/manual records, but new browser passkeys live here so
- * the official plugin can verify registration and authentication.
+ * Better Auth passkey plugin table for registered browser passkeys.
  */
 export const passkey = sqliteTable(
   "passkey",
@@ -170,9 +178,9 @@ export const authRateLimit = sqliteTable(
 );
 
 /**
- * Single-use WebAuthn challenges (registration and authentication). Rows are
- * consumed atomically with `DELETE ... RETURNING` so a challenge cannot be
- * replayed across concurrent Workers isolates.
+ * Legacy custom WebAuthn challenge table. Unused by application code (replaced
+ * by Better Auth's passkey plugin) and kept in schema only until the follow-up
+ * drop migration runs after rollout.
  */
 export const webauthnChallenges = sqliteTable(
   "webauthn_challenges",

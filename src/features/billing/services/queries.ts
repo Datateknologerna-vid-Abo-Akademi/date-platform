@@ -3,7 +3,7 @@ import { eventAttendees, events } from "@/features/events/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { escapeCsvCell } from "@/platform/security/csv";
-import { eventBillingConfigurations, eventInvoices } from "../schema";
+import { eventInvoices } from "../schema";
 
 /**
  * Builds the reference-number CSV export matching Django's `EventBillingConfigurationAdmin`
@@ -64,69 +64,6 @@ export async function exportEventInvoicesCsv(env: PlatformEnv, eventId: string):
   ];
 
   return `${lines.join("\n")}\n`;
-}
-
-export async function listBillingAdmin(
-  env: PlatformEnv,
-  options:
-    | number
-    | {
-        includeConfigs?: boolean;
-        includeInvoices?: boolean;
-        limit?: number;
-      } = {},
-) {
-  const normalized =
-    typeof options === "number"
-      ? { includeConfigs: true, includeInvoices: true, limit: options }
-      : {
-          includeConfigs: options.includeConfigs ?? true,
-          includeInvoices: options.includeInvoices ?? true,
-          limit: options.limit ?? 200,
-        };
-  const db = createDb(env.DB);
-  const [eventRows, configs, invoices] = await Promise.all([
-    db
-      .select({
-        id: events.id,
-        slug: events.slug,
-        titleSv: events.titleSv,
-        eventDateStart: events.eventDateStart,
-      })
-      .from(events)
-      .orderBy(desc(events.eventDateStart))
-      .limit(200),
-    normalized.includeConfigs
-      ? db
-          .select()
-          .from(eventBillingConfigurations)
-          .orderBy(desc(eventBillingConfigurations.createdAt))
-      : Promise.resolve([]),
-    normalized.includeInvoices
-      ? db
-          .select({
-            id: eventInvoices.id,
-            eventId: eventInvoices.eventId,
-            eventTitleSv: events.titleSv,
-            invoiceNumber: eventInvoices.invoiceNumber,
-            referenceNumber: eventInvoices.referenceNumber,
-            amountCents: eventInvoices.amountCents,
-            currency: eventInvoices.currency,
-            invoiceDate: eventInvoices.invoiceDate,
-            dueDate: eventInvoices.dueDate,
-            attendeeName: eventAttendees.firstName,
-            attendeeLastName: eventAttendees.lastName,
-            attendeeEmail: eventAttendees.email,
-          })
-          .from(eventInvoices)
-          .innerJoin(events, eq(events.id, eventInvoices.eventId))
-          .innerJoin(eventAttendees, eq(eventAttendees.id, eventInvoices.attendeeId))
-          .orderBy(desc(eventInvoices.createdAt))
-          .limit(normalized.limit)
-      : Promise.resolve([]),
-  ]);
-
-  return { events: eventRows, configs, invoices };
 }
 
 export type BillingInvoiceAdminListParams = {

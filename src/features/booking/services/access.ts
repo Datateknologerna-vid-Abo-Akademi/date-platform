@@ -3,7 +3,6 @@ import {
   clearD1RateLimit,
   consumeD1RateLimit,
   extendD1RateLimitWindow,
-  readD1RateLimit,
 } from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
@@ -17,64 +16,6 @@ import {
   deriveRoomBookingCode,
 } from "../validation";
 import { getBookingSecret, lockoutKey, type RoomAccessState } from "./shared";
-
-export async function checkBookingCodeLockout(
-  env: PlatformEnv,
-  roomId: string,
-  sessionKey: string,
-  now = new Date(),
-): Promise<{ locked: boolean; remainingSeconds: number }> {
-  const state = await readD1RateLimit(env, lockoutKey(roomId, sessionKey));
-  if (!state) return { locked: false, remainingSeconds: 0 };
-  const nowMs = now.getTime();
-  const resetAtMs = state.resetAtMs;
-  if (!Number.isFinite(resetAtMs) || resetAtMs <= nowMs) {
-    return { locked: false, remainingSeconds: 0 };
-  }
-  if (state.count >= BOOKING_ATTEMPT_LIMIT) {
-    return {
-      locked: true,
-      remainingSeconds: Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000)),
-    };
-  }
-  return { locked: false, remainingSeconds: 0 };
-}
-
-export async function recordFailedBookingCodeAttempt(
-  env: PlatformEnv,
-  roomId: string,
-  sessionKey: string,
-  now = new Date(),
-): Promise<{ locked: boolean; attempts: number; remainingSeconds: number }> {
-  const key = lockoutKey(roomId, sessionKey);
-  const nowMs = now.getTime();
-  const result = await consumeD1RateLimit(env, {
-    key,
-    limit: BOOKING_ATTEMPT_LIMIT,
-    windowSeconds: BOOKING_LOCKOUT_SECONDS,
-    now: nowMs,
-  });
-  const locked = result.count >= BOOKING_ATTEMPT_LIMIT;
-  if (!locked) {
-    return {
-      locked: false,
-      attempts: result.count,
-      remainingSeconds: 0,
-    };
-  }
-  const lockoutUntilMs = nowMs + BOOKING_LOCKOUT_SECONDS * 1000;
-  if (result.resetAtMs < lockoutUntilMs) {
-    await extendD1RateLimitWindow(env, key, lockoutUntilMs);
-  }
-  return {
-    locked: true,
-    attempts: result.count,
-    remainingSeconds: Math.max(
-      1,
-      Math.ceil((Math.max(lockoutUntilMs, result.resetAtMs) - nowMs) / 1000),
-    ),
-  };
-}
 
 export async function clearBookingCodeAttempts(
   env: PlatformEnv,

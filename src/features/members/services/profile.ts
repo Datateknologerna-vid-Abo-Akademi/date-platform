@@ -23,31 +23,6 @@ import {
   classifyMemberUniqueConstraintError,
 } from "./shared";
 
-export async function getMemberActiveSubscription(
-  env: PlatformEnv,
-  userId: string,
-  now = new Date(),
-) {
-  const db = createDb(env.DB);
-  const [active] = await db
-    .select()
-    .from(subscriptionPayments)
-    .where(
-      and(
-        eq(subscriptionPayments.userId, userId),
-        or(isNull(subscriptionPayments.dateExpires), gte(subscriptionPayments.dateExpires, now)),
-      ),
-    )
-    .orderBy(
-      sql`CASE WHEN ${subscriptionPayments.dateExpires} IS NULL THEN 0 ELSE 1 END ASC`,
-      desc(subscriptionPayments.dateExpires),
-      desc(subscriptionPayments.datePaid),
-    )
-    .limit(1);
-
-  return active ?? null;
-}
-
 export async function getMemberProfileByUserId(env: PlatformEnv, userId: string) {
   const db = createDb(env.DB);
   const now = new Date();

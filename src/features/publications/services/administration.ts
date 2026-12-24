@@ -117,38 +117,6 @@ function generateSalt(length = 16): string {
   return out;
 }
 
-export async function listPublicationCollectionsAdmin(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const [collections, itemCounts, allowRows, types] = await Promise.all([
-    db.select().from(publicationCollections).orderBy(asc(publicationCollections.sortOrder)),
-    db
-      .select({ collectionId: publications.collectionId, total: count() })
-      .from(publications)
-      .groupBy(publications.collectionId),
-    db.select().from(publicationCollectionAllowedTypes),
-    db.select().from(membershipTypes).orderBy(asc(membershipTypes.name)),
-  ]);
-
-  const countMap = new Map(itemCounts.map((row) => [row.collectionId, Number(row.total)]));
-  const allowMap = new Map<string, string[]>();
-  for (const row of allowRows) {
-    const list = allowMap.get(row.collectionId) ?? [];
-    list.push(row.membershipTypeId);
-    allowMap.set(row.collectionId, list);
-  }
-
-  return {
-    collections: collections.map((col) => ({
-      ...col,
-      hasPassword: Boolean(col.passwordHash),
-      passwordHash: undefined,
-      itemCount: countMap.get(col.id) ?? 0,
-      allowedMembershipTypeIds: allowMap.get(col.id) ?? [],
-    })),
-    membershipTypes: types,
-  };
-}
-
 export type PublicationCollectionAdminListParams = {
   query?: string;
   access?: "all" | PublicationAccessMode;
@@ -502,15 +470,6 @@ export async function deletePublicationCollectionAdmin(env: PlatformEnv, id: str
   );
   await purgePublicCache([PUBLIC_CACHE_TAGS.publications]);
   return { ok: true as const };
-}
-
-export async function listPublicationsInCollectionAdmin(env: PlatformEnv, collectionId: string) {
-  const db = createDb(env.DB);
-  return db
-    .select()
-    .from(publications)
-    .where(eq(publications.collectionId, collectionId))
-    .orderBy(desc(publications.publishedAt));
 }
 
 export async function addPublicationAdmin(

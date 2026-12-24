@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { memberProfiles, membershipTypes } from "@/features/members/schema";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
@@ -32,38 +32,6 @@ export class PermissionGuardError extends Error {
     this.name = "PermissionGuardError";
     this.code = code;
   }
-}
-
-export const EFFECTIVE_PERMISSIONS_SQL = `
-SELECT permission_key
-FROM staff_group_members gm
-JOIN staff_group_permissions gp ON gp.group_id = gm.group_id
-WHERE gm.user_id = ?
-UNION
-SELECT permission_key
-FROM member_permissions
-WHERE user_id = ?
-`;
-
-/**
- * Loads a member's effective permission set in one indexed UNION query.
- */
-export async function loadEffectivePermissions(
-  dbBinding: D1Database,
-  userId: string,
-): Promise<Set<PermissionKey>> {
-  const result = await dbBinding
-    .prepare(EFFECTIVE_PERMISSIONS_SQL)
-    .bind(userId, userId)
-    .all<{ permission_key: string }>();
-
-  const set = new Set<PermissionKey>();
-  for (const row of result.results ?? []) {
-    if (isPermissionKey(row.permission_key)) {
-      set.add(row.permission_key);
-    }
-  }
-  return set;
 }
 
 export function chunkArray<T>(items: readonly T[], size: number): T[][] {
@@ -314,36 +282,6 @@ export async function actorKeepsGroupManageAfterChange(
   return !userRemovedFromGroup;
 }
 
-/**
- * Ensures at least one active superuser outside `targetUserIds` remains before
- * demoting or deactivating the entire target set.
- */
-export async function assertNotLastSuperusers(
-  env: PlatformEnv,
-  targetUserIds: readonly string[],
-): Promise<void> {
-  const targetSet = new Set(targetUserIds);
-  if (targetSet.size === 0) return;
-
-  const db = createDb(env.DB);
-  const activeSuperusers = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(sql`${user.isSuperuser} = 1 AND ${user.isActive} = 1`);
-
-  const targetedCount = activeSuperusers.filter((row) => targetSet.has(row.id)).length;
-  if (targetedCount === 0) {
-    return;
-  }
-
-  if (targetedCount >= activeSuperusers.length) {
-    throw new PermissionGuardError(
-      "last_superuser",
-      "The last active superuser cannot be demoted or deactivated.",
-    );
-  }
-}
-
 export async function getMemberMembershipTypeName(
   env: PlatformEnv,
   userId: string,
@@ -363,14 +301,4 @@ export async function getMemberMembershipTypeName(
     return { exists: false, membershipTypeName: null };
   }
   return { exists: true, membershipTypeName: rows[0].membershipTypeName ?? null };
-}
-
-/**
- * Ensures at least one other active superuser remains before demoting or deactivating `targetUserId`.
- */
-export async function assertNotLastSuperuser(
-  env: PlatformEnv,
-  targetUserId: string,
-): Promise<void> {
-  await assertNotLastSuperusers(env, [targetUserId]);
 }

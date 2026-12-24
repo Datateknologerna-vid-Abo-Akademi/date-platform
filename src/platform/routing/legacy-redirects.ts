@@ -1,61 +1,46 @@
 const EXACT_REDIRECTS: Record<string, string> = {
   "/members/login": "/login",
-  "/members/login/": "/login",
-  "/members/agent-access": "/members/agent-access",
-  "/members/agent-access/": "/members/agent-access",
-  "/members/agent-access/handles": "/members/agent-access/handles",
-  "/members/agent-access/handles/": "/members/agent-access/handles",
   "/members/signup": "/signup",
-  "/members/signup/": "/signup",
   "/members/logout": "/login",
-  "/members/logout/": "/login",
   "/members/info": "/members/profile",
-  "/members/info/": "/members/profile",
-  "/members/cert/": "/members/cert",
-  "/members/funktionar/": "/members/funktionar",
-  "/members/functionary/": "/members/funktionar",
   "/members/functionary": "/members/funktionar",
   "/members/funktionarer": "/members/functionaries",
-  "/members/funktionarer/": "/members/functionaries",
   "/members/funktionärer": "/members/functionaries",
-  "/members/funktionärer/": "/members/functionaries",
   "/members/functionarer": "/members/functionaries",
-  "/members/functionarer/": "/members/functionaries",
   "/members/alumn": "/alumni/signup",
-  "/members/alumn/": "/alumni/signup",
   "/members/alumn/signup": "/alumni/signup",
-  "/members/alumn/signup/": "/alumni/signup",
   "/members/alumn/update": "/alumni/update",
-  "/members/alumn/update/": "/alumni/update",
-  "/news/feed/": "/api/v1/news/feed.xml",
+  "/news/feed": "/api/v1/news/feed.xml",
   "/events/feed": "/api/v1/events/feed.ics",
   "/archive/pictures": "/gallery",
-  "/archive/pictures/": "/gallery",
-  "/archive/documents/": "/archive/documents",
-  "/archive/exams/": "/archive/exams",
-  "/archive/exam-archive-upload/": "/archive/exams/archive-upload",
   "/archive/exam-archive-upload": "/archive/exams/archive-upload",
-  "/attendance/": "/attendance",
-  "/booking/": "/booking",
-  "/booking/mine/": "/booking/mine",
-  "/booking/cancel/": "/booking/cancel",
-  "/ctf/": "/ctf",
-  "/alumni/signup/": "/alumni/signup",
-  "/alumni/update/": "/alumni/update",
-  "/expenses/": "/expenses",
-  "/forms/": "/forms",
-  "/lunch/": "/",
-  "/ads/": "/",
+  "/lunch": "/",
+  "/ads": "/",
   "/social": "/social/harassment",
-  "/social/": "/social/harassment",
-  "/lucia/": "/lucia",
-  "/klotterplanket/": "/klotterplanket",
   "/pages/registration-terms": "/registration-terms",
-  "/pages/registration-terms/": "/registration-terms",
   "/pages/equality-plan": "/equality-plan",
-  "/pages/equality-plan/": "/equality-plan",
-  "/admin/": "/admin",
 };
+
+const TRAILING_SLASH_CANONICAL_PATHS = new Set([
+  "/members/agent-access",
+  "/members/agent-access/handles",
+  "/members/cert",
+  "/members/funktionar",
+  "/archive/documents",
+  "/archive/exams",
+  "/attendance",
+  "/booking",
+  "/booking/mine",
+  "/booking/cancel",
+  "/ctf",
+  "/alumni/signup",
+  "/alumni/update",
+  "/expenses",
+  "/forms",
+  "/lucia",
+  "/klotterplanket",
+  "/admin",
+]);
 
 function safeDecodeUriComponent(raw: string): string | null {
   try {
@@ -90,12 +75,10 @@ const LEGACY_REDIRECT_RULES: Array<[RegExp, (match: RegExpMatchArray) => string]
   [/^\/archive\/exam-upload\/\d+\/$/, () => "/archive/exams"],
   [/^\/archive\/exams\/upload\/\d+\/$/, () => "/archive/exams"],
   [/^\/archive\/documents\/([^/]+)\/$/, (match) => `/archive/documents/${match[1]}`],
-  [/^\/events\/feed\/?$/, () => "/api/v1/events/feed.ics"],
   [/^\/events\/([^/]+)\/change\/?$/, (match) => `/events/${match[1]}/change`],
   [/^\/events\/([^/]+)\/?$/, (match) => `/events/${match[1]}`],
   [/^\/news\/author\/([^/]+)\/$/, (match) => `/news/author/${match[1]}`],
   [/^\/news\/articles\/([^/]+)\/?$/, (match) => `/news/${match[1]}`],
-  [/^\/news\/feed\/?$/, () => "/api/v1/news/feed.xml"],
   [/^\/news\/(?!author\/)([^/]+)\/([^/]+)\/?$/, (match) => `/news/${match[2]}`],
   [/^\/news\/([^/]+)\/$/, (match) => `/news/${match[1]}`],
   [/^\/pages\/([^/]+)\/?$/, (match) => `/pages/${match[1]}`],
@@ -126,12 +109,17 @@ const LEGACY_REDIRECT_RULES: Array<[RegExp, (match: RegExpMatchArray) => string]
  * here and lets the router answer normally.
  */
 export function getLegacyRedirect(pathname: string): string | null {
-  const exact = EXACT_REDIRECTS[pathname];
+  const normalized =
+    pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  const exact = EXACT_REDIRECTS[normalized];
   if (exact && exact !== pathname) return exact;
+  if (normalized !== pathname && TRAILING_SLASH_CANONICAL_PATHS.has(normalized)) {
+    return normalized;
+  }
 
-  const decodedPathname = safeDecodePathname(pathname);
-  if (decodedPathname) {
-    const decodedExact = EXACT_REDIRECTS[decodedPathname];
+  const decodedNormalized = safeDecodePathname(normalized);
+  if (decodedNormalized) {
+    const decodedExact = EXACT_REDIRECTS[decodedNormalized];
     if (decodedExact && decodedExact !== pathname) return decodedExact;
   }
 

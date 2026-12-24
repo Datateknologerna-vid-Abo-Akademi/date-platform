@@ -8,7 +8,6 @@ vi.mock("cloudflare:workers", () => ({ env: {} }));
 import { sendEmail } from "@/platform/email";
 import type { PlatformEnv } from "@/platform/env";
 import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
-import { REDACTED, redactStructuredObject } from "@/platform/security/redaction";
 import { stripHtmlToPlaintext } from "@/platform/seo/og-meta";
 
 function runBuildDeployConfigObject(input: {
@@ -51,7 +50,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("Deploy config, log redaction, OG entities, and email safety", () => {
+describe("Deploy config, OG entities, and email safety", () => {
   it("keeps deploy bundle scripts/lib in CI artifact paths", () => {
     const ciYaml = fs.readFileSync(
       path.resolve(import.meta.dirname, "../../.github/workflows/ci.yml"),
@@ -108,18 +107,6 @@ describe("Deploy config, log redaction, OG entities, and email safety", () => {
       env: { CRON_TRIGGERS: "none" },
     });
     expect(disabled.merged.triggers.filter((t) => t.type === "scheduled")).toEqual([]);
-  });
-
-  it("redacts values beyond recursion depth limit instead of returning raw data", () => {
-    let deep: Record<string, unknown> = { password: "top-secret-password", leaf: "raw-value" };
-    for (let i = 0; i < 10; i++) {
-      deep = { nested: deep };
-    }
-    const redacted = redactStructuredObject(deep);
-    const serialized = JSON.stringify(redacted);
-    expect(serialized).not.toContain("top-secret-password");
-    expect(serialized).not.toContain("raw-value");
-    expect(serialized).toContain(REDACTED);
   });
 
   it("decodes common HTML entities in OG plaintext descriptions", () => {

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  allocateStep10AttendeeNumbers,
-  evaluateEventCapacity,
   getRegistrationCancelDeadline,
   getRegistrationChangeDeadline,
   isRegistrationOpen,
@@ -286,28 +284,6 @@ describe("Events parity (windows, deadlines, dynamic registration form builder, 
     const memberWindowNow = new Date("2026-11-11T10:00:00Z");
     expect(isRegistrationOpen(baseEvent, { isMember: true, now: memberWindowNow })).toBe(true);
     expect(isRegistrationOpen(baseEvent, { isMember: false, now: memberWindowNow })).toBe(false);
-
-    // Parent/standalone overflows onto reserve list; child event hard-blocks
-    expect(
-      evaluateEventCapacity({ signUpMaxParticipants: 10, parentEventId: null }, 10, 1),
-    ).toEqual({
-      allowed: true,
-      isReserveOverflow: true,
-      remainingSpots: 0,
-    });
-    expect(
-      evaluateEventCapacity({ signUpMaxParticipants: 10, parentEventId: "parent-1" }, 10, 1),
-    ).toEqual({
-      allowed: false,
-      reason: "child_event_full",
-      remainingSpots: 0,
-    });
-
-    // Step-10 numbering handles manual legacy non-step-10 numbers cleanly
-    expect(allocateStep10AttendeeNumbers(20, 27, 2)).toEqual({
-      nextCounter: 40,
-      assignedNumbers: [30, 40],
-    });
   });
 
   it("validates dynamic event form fields (required, select allowlist, checkbox, number, maxLength)", () => {

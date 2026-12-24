@@ -22,7 +22,7 @@ import {
 } from "@/platform/permissions/schema";
 import { getCookieNames } from "@/platform/security/cookies";
 import { createAuth } from "./index";
-import { passkey, passkeyCredentials, twoFactor, user, verification } from "./schema";
+import { passkey, twoFactor, user, verification } from "./schema";
 
 export class UnauthorizedError extends Error {
   readonly status = 401;
@@ -221,11 +221,6 @@ export async function loadActorByUserId(
         .from(twoFactor)
         .where(and(eq(twoFactor.userId, userId), eq(twoFactor.verified, true)))
         .limit(1),
-      db
-        .select({ id: passkeyCredentials.id })
-        .from(passkeyCredentials)
-        .where(eq(passkeyCredentials.userId, userId))
-        .limit(1),
       db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, userId)).limit(1),
     ] as const;
     if (sessionAmrQuery) {
@@ -236,7 +231,6 @@ export async function loadActorByUserId(
         groupRows,
         directRows,
         totpRows,
-        passkeyCredRows,
         pluginPasskeyRows,
         amrRows,
       ] = await db.batch([...batchQueries, sessionAmrQuery]);
@@ -245,8 +239,7 @@ export async function loadActorByUserId(
       groupNameRows = nameRows;
       groupPermRows = groupRows;
       directPermRows = directRows;
-      hasSecondaryMfaFactor =
-        totpRows.length > 0 || passkeyCredRows.length > 0 || pluginPasskeyRows.length > 0;
+      hasSecondaryMfaFactor = totpRows.length > 0 || pluginPasskeyRows.length > 0;
       if (amrRows[0]?.value) {
         try {
           sessionAmr = JSON.parse(amrRows[0].value) as StoredSessionAmr;
@@ -255,23 +248,14 @@ export async function loadActorByUserId(
         }
       }
     } else {
-      const [
-        userRows,
-        paymentRows,
-        nameRows,
-        groupRows,
-        directRows,
-        totpRows,
-        passkeyCredRows,
-        pluginPasskeyRows,
-      ] = await db.batch([...batchQueries]);
+      const [userRows, paymentRows, nameRows, groupRows, directRows, totpRows, pluginPasskeyRows] =
+        await db.batch([...batchQueries]);
       rows = userRows;
       activePayments = paymentRows;
       groupNameRows = nameRows;
       groupPermRows = groupRows;
       directPermRows = directRows;
-      hasSecondaryMfaFactor =
-        totpRows.length > 0 || passkeyCredRows.length > 0 || pluginPasskeyRows.length > 0;
+      hasSecondaryMfaFactor = totpRows.length > 0 || pluginPasskeyRows.length > 0;
     }
   } else if (sessionAmrQuery) {
     const [userRows, paymentRows, nameRows, groupRows, directRows, amrRows] = await db.batch([

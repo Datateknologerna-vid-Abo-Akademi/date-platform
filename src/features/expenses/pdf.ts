@@ -225,50 +225,6 @@ function sanitizeWinAnsi(text: string): string {
   return out;
 }
 
-/**
- * Wraps long text cleanly to a maximum character width per line, preserving
- * explicit line breaks and splitting overlong tokens without overflowing margins.
- */
-export function wrapPdfText(raw: string, maxChars = 76): string[] {
-  const safeMax = Math.max(10, maxChars);
-  const paragraphs = raw.replace(/\r\n?/g, "\n").split("\n");
-  const lines: string[] = [];
-
-  for (const para of paragraphs) {
-    const trimmed = para.trim();
-    if (!trimmed) {
-      lines.push("");
-      continue;
-    }
-    const words = trimmed.split(/\s+/);
-    let current = "";
-    for (const word of words) {
-      if (word.length > safeMax) {
-        if (current) {
-          lines.push(current);
-          current = "";
-        }
-        for (let i = 0; i < word.length; i += safeMax) {
-          lines.push(word.slice(i, i + safeMax));
-        }
-        continue;
-      }
-      const next = current ? `${current} ${word}` : word;
-      if (next.length > safeMax) {
-        lines.push(current);
-        current = word;
-      } else {
-        current = next;
-      }
-    }
-    if (current) {
-      lines.push(current);
-    }
-  }
-
-  return lines.length > 0 ? lines : [""];
-}
-
 function breakWordByWidth(word: string, font: PDFFont, size: number, maxWidth: number): string[] {
   const pieces: string[] = [];
   let current = "";

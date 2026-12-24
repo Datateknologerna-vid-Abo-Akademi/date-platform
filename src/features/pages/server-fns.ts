@@ -23,7 +23,6 @@ import {
   getAdBannerAdmin,
   getEqualityPlanDocument,
   getInstagramEmbedAdmin,
-  getNavigationItemAdmin,
   getNewsCategoryAdmin,
   getNewsCategoryBySlug,
   getNewsPostAdmin,
@@ -102,14 +101,6 @@ export const listNavigationTargetSuggestionsFn = createServerFn({ method: "GET" 
     return [...staticPageSuggestions, ...builtInSuggestions];
   },
 );
-
-export const getNavigationItemAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.navigation.view");
-    return getNavigationItemAdmin(env, data.id);
-  });
 
 export const saveNavigationItemFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)

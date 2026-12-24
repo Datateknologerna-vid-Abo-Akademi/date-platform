@@ -22,7 +22,7 @@ import {
   createGalleryAlbum,
   createPublicGalleryAlbum,
   getGalleryAlbumAccessBySlug,
-  listGalleryAlbums,
+  listGalleryAlbumsPage,
 } from "@/features/gallery/service";
 import { castPollVote, getPollDetail } from "@/features/polls/service";
 import {
@@ -250,7 +250,7 @@ describe("Stage 4 Workers runtime tests (gallery, exambank lockout, publications
     expect(secondPage.hasNext).toBe(false);
     expect(secondPage.photos).toHaveLength(1);
 
-    const albums = await listGalleryAlbums(testEnv, member);
+    const { albums } = await listGalleryAlbumsPage(testEnv, member, { pageSize: 100 });
     expect(albums.find((row) => row.slug === "paged-album")?.redirectUrl).toBe(
       "https://example.org/album",
     );
@@ -396,10 +396,14 @@ describe("Stage 4 Workers runtime tests (gallery, exambank lockout, publications
 
     // Gallery hideForGulis check
     expect(
-      (await listGalleryAlbums(testEnv, ordinaryActor)).some((a) => a.id === "legacy_album_10"),
+      (await listGalleryAlbumsPage(testEnv, ordinaryActor, { pageSize: 100 })).albums.some(
+        (a) => a.id === "legacy_album_10",
+      ),
     ).toBe(true);
     expect(
-      (await listGalleryAlbums(testEnv, gulisActor)).some((a) => a.id === "legacy_album_10"),
+      (await listGalleryAlbumsPage(testEnv, gulisActor, { pageSize: 100 })).albums.some(
+        (a) => a.id === "legacy_album_10",
+      ),
     ).toBe(false);
 
     // Publications check: public-safe projection + protected PDF URL (never raw B2 public URL or passwordHash)

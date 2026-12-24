@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { user } from "@/platform/auth/schema";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
-import { isUniqueConstraintError } from "@/platform/database/errors";
+import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { functionaryAssignments, functionaryRoles } from "./schema";
 import {
@@ -12,29 +12,6 @@ import {
   MemberAssignmentSchema,
   resolveEffectiveFunctionaryFilters,
 } from "./validation";
-
-function isForeignKeyConstraintError(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    const message =
-      current instanceof Error
-        ? current.message.toLowerCase()
-        : typeof current === "string"
-          ? current.toLowerCase()
-          : "";
-    if (
-      message.includes("foreign key constraint") ||
-      message.includes("constraint failed: foreign key")
-    ) {
-      return true;
-    }
-    if (typeof current !== "object" || current === null) break;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
 
 export async function listPublicFunctionaries(
   env: PlatformEnv,

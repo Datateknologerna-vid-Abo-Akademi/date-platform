@@ -28,7 +28,7 @@ If you are coming from `date-website` (Django), here is where each familiar conc
 
 - **Add a table or column**: edit `src/features/<name>/schema.ts`, re-export in `src/platform/database/schema.ts`, index every FK and lookup column, then run `pnpm db:generate && pnpm db:migrate:local`.
 - **Add or edit an admin screen**: put DB queries in `src/features/<name>/service.ts`, wrap them with Zod + `requirePermission` in `src/features/<name>/server-fns.ts`, render them in `src/routes/admin/<name>.*.tsx` (remember `remountDeps: ({ params }) => params` on `$id` edit routes), and add Swedish/Finnish strings in `src/features/admin/lexicon/<name>.ts`.
-- **Start a brand-new feature**: run `pnpm scaffold:feature -- --name <slug> --title "<Title>" --group Content --dry-run`, follow [`docs/adding-a-feature.md`](./docs/adding-a-feature.md), and check wiring with `pnpm check:feature <slug>`.
+- **Start a brand-new feature**: follow [`docs/adding-a-feature.md`](./docs/adding-a-feature.md) to wire the slice, routes, permissions, and feature registry.
 - **Verify everything before opening a PR**: run `pnpm verify`. The mechanical tests in `tests/unit/` catch missing feature-registry entries, unguarded admin server functions, missing FK indexes, missing translations, and cross-feature boundary violations.
 
 ## Architecture and Workers constraints

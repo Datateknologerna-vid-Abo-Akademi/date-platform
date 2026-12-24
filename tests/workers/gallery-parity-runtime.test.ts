@@ -8,7 +8,7 @@ import {
   createPublicGalleryAlbum,
   getGalleryAlbumAccessBySlug,
   getGalleryAlbumAdmin,
-  listGalleryAlbums,
+  listGalleryAlbumsPage,
   updateGalleryAlbum,
 } from "@/features/gallery/service";
 import { createAuth } from "@/platform/auth";
@@ -318,7 +318,7 @@ describe("Gallery parity & server-side magic-byte upload verification", () => {
     }
     expect(deletedUrls.some((url) => url.includes("redirect-cover-1.jpg"))).toBe(true);
 
-    const listed = await listGalleryAlbums(testEnv, superuserActor, { year: 2025 });
+    const listed = (await listGalleryAlbumsPage(testEnv, superuserActor, { year: 2025 })).albums;
     const redirectRow = listed.find((row) => row.id === created.id);
     expect(redirectRow?.photoCount).toBe(0);
     expect(redirectRow?.coverUrl).toContain("redirect-cover-2.jpg");

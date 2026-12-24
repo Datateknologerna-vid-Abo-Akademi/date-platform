@@ -307,11 +307,6 @@ export async function deleteAttendanceEventAdmin(
   }
 }
 
-export async function listAttendanceNonMembersAdmin(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  return db.select().from(attendanceNonMembers).orderBy(asc(attendanceNonMembers.name)).limit(300);
-}
-
 export async function deleteAttendanceNonMemberAdmin(env: PlatformEnv, id: string) {
   const db = createDb(env.DB);
   const affectedEvents = await db
@@ -398,42 +393,6 @@ export async function listAvailableAttendancePollsAdmin(env: PlatformEnv, limit 
     .where(notInArray(pollQuestions.id, linked))
     .orderBy(desc(pollQuestions.createdAt))
     .limit(Math.min(Math.max(limit, 1), 200));
-}
-
-export async function listAttendancePollsAdmin(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const [links, polls] = await Promise.all([
-    db
-      .select({
-        id: attendancePolls.id,
-        eventId: attendancePolls.eventId,
-        eventTitle: attendanceEvents.title,
-        eventSlug: attendanceEvents.slug,
-        questionId: attendancePolls.questionId,
-        questionText: pollQuestions.questionSv,
-        publishedAt: pollQuestions.publishedAt,
-        closedAt: pollQuestions.closesAt,
-      })
-      .from(attendancePolls)
-      .innerJoin(attendanceEvents, eq(attendancePolls.eventId, attendanceEvents.id))
-      .innerJoin(pollQuestions, eq(attendancePolls.questionId, pollQuestions.id))
-      .orderBy(desc(attendanceEvents.startAt), desc(pollQuestions.createdAt)),
-    db
-      .select({
-        id: pollQuestions.id,
-        questionText: pollQuestions.questionSv,
-        publishedAt: pollQuestions.publishedAt,
-        closedAt: pollQuestions.closesAt,
-      })
-      .from(pollQuestions)
-      .orderBy(desc(pollQuestions.createdAt))
-      .limit(200),
-  ]);
-  const linkedQuestionIds = new Set(links.map((link) => link.questionId));
-  return {
-    links,
-    availablePolls: polls.filter((poll) => !linkedQuestionIds.has(poll.id)),
-  };
 }
 
 export async function hasAttendancePollLink(

@@ -7,22 +7,6 @@ import { hasB2Credentials, isSafeStorageKey } from "@/platform/storage";
 import { galleryAlbums, galleryPhotos } from "../schema";
 import { deleteGalleryObjectsBestEffort, resolveMediaUrl } from "./shared";
 
-export async function listGalleryAlbumsAdmin(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const [albums, counts] = await Promise.all([
-    db
-      .select()
-      .from(galleryAlbums)
-      .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.createdAt)),
-    db
-      .select({ albumId: galleryPhotos.albumId, photos: count() })
-      .from(galleryPhotos)
-      .groupBy(galleryPhotos.albumId),
-  ]);
-  const countMap = new Map(counts.map((row) => [row.albumId, Number(row.photos)]));
-  return albums.map((album) => ({ ...album, photoCount: countMap.get(album.id) ?? 0 }));
-}
-
 export type GalleryAdminListParams = {
   query?: string;
   status?: "all" | "published" | "draft";

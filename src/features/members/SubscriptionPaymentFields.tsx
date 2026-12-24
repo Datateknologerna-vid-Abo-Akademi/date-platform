@@ -1,5 +1,5 @@
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { AdminMemberPicker } from "@/components/admin/member-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -100,6 +100,7 @@ export function SubscriptionPaymentFields({
         <label className="admin-label" htmlFor={`${idPrefix}-paid`}>
           {translateAdminPhrase("Date paid")}
           <DateTimePicker
+            variant="admin"
             id={`${idPrefix}-paid`}
             mode="date"
             required
@@ -110,6 +111,7 @@ export function SubscriptionPaymentFields({
         <label className="admin-label" htmlFor={`${idPrefix}-exp`}>
           {translateAdminPhrase("Date expires")}
           <DateTimePicker
+            variant="admin"
             id={`${idPrefix}-exp`}
             mode="date"
             disabled={value.lifetime}

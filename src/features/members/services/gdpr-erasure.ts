@@ -6,16 +6,7 @@ import { eraseCtfGdprData } from "@/features/ctf/gdpr";
 import { anonymizeEventGdprData } from "@/features/events/gdpr";
 import { anonymizeFeedbackGdprData } from "@/features/feedback/gdpr";
 import { anonymizeFunctionariesGdprData } from "@/features/functionaries/gdpr";
-import {
-  account,
-  authBackupCodes,
-  passkey,
-  passkeyCredentials,
-  session,
-  twoFactor,
-  user,
-  verification,
-} from "@/platform/auth/schema";
+import { account, passkey, session, twoFactor, user, verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import {
@@ -64,16 +55,11 @@ export async function anonymizeGdprDataByEmail(
   if (userIdChunks.length > 0) {
     const counts = await Promise.all(
       userIdChunks.map(async (chunk) => {
-        const [legacyPasskeyCount, pluginPasskeyCount] = await db.batch([
-          db
-            .select({ total: count() })
-            .from(passkeyCredentials)
-            .where(inArray(passkeyCredentials.userId, chunk)),
-          db.select({ total: count() }).from(passkey).where(inArray(passkey.userId, chunk)),
-        ]);
-        return (
-          Number(legacyPasskeyCount[0]?.total ?? 0) + Number(pluginPasskeyCount[0]?.total ?? 0)
-        );
+        const pluginPasskeyCount = await db
+          .select({ total: count() })
+          .from(passkey)
+          .where(inArray(passkey.userId, chunk));
+        return Number(pluginPasskeyCount[0]?.total ?? 0);
       }),
     );
     passkeysRevoked = counts.reduce((sum, n) => sum + n, 0);
@@ -167,9 +153,7 @@ export async function anonymizeGdprDataByEmail(
       db.delete(session).where(eq(session.userId, matchedUser.id)),
       db.delete(account).where(eq(account.userId, matchedUser.id)),
       db.delete(twoFactor).where(eq(twoFactor.userId, matchedUser.id)),
-      db.delete(passkeyCredentials).where(eq(passkeyCredentials.userId, matchedUser.id)),
       db.delete(passkey).where(eq(passkey.userId, matchedUser.id)),
-      db.delete(authBackupCodes).where(eq(authBackupCodes.userId, matchedUser.id)),
       db.delete(staffGroupMembers).where(eq(staffGroupMembers.userId, matchedUser.id)),
       db.delete(memberPermissions).where(eq(memberPermissions.userId, matchedUser.id)),
     ]);

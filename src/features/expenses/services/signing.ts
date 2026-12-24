@@ -189,29 +189,6 @@ export async function renderExpenseClaimPdfForClaim(
   });
 }
 
-export async function renderExpenseClaimPdf(
-  env: PlatformEnv,
-  claimId: string,
-  options?: {
-    signedById?: string;
-    treasurerSignatureDate?: Date;
-    signatureId?: string | null;
-    embedReceiptImages?: boolean;
-  },
-) {
-  if (!getAssociationConfig(env).features.expenses) {
-    return null;
-  }
-  const db = createDb(env.DB);
-  const [claimRows, receipts] = await db.batch([
-    db.select().from(expenseClaims).where(eq(expenseClaims.id, claimId)).limit(1),
-    db.select().from(expenseReceipts).where(eq(expenseReceipts.claimId, claimId)),
-  ]);
-  const claim = claimRows[0];
-  if (!claim) return null;
-  return renderExpenseClaimPdfForClaim(env, claim, receipts, options);
-}
-
 export async function getActiveExpenseSignature(env: PlatformEnv) {
   const db = createDb(env.DB);
   const rows = await db

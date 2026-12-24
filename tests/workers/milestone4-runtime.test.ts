@@ -8,11 +8,11 @@ import {
   createOauthClientAdmin,
   deleteOauthClientAdmin,
   issueOauthAuthorizationCode,
-  listAgentAuditLogsAdmin,
+  listAgentAuditLogsAdminPage,
   listAgentHandleMappingsForActor,
-  listAgentTokensAdmin,
+  listAgentTokensAdminPage,
   listAgentTokensForUser,
-  listOauthClientsAdmin,
+  listOauthClientsAdminPage,
   mintPersonalAccessToken,
   registerOauthClient,
   revokeAgentTokenAdmin,
@@ -420,7 +420,7 @@ describe("Milestone 4 Workers runtime parity (OAuth2 PKCE metadata/exchange + MC
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const listed = await listOauthClientsAdmin(testEnv);
+    const { items: listed } = await listOauthClientsAdminPage(testEnv, { pageSize: 100 });
     const client = listed.find((c) => c.id === created.id);
     expect(client?.name).toBe("Staff MCP Client");
     // Forbidden scope must be stripped
@@ -444,12 +444,12 @@ describe("Milestone 4 Workers runtime parity (OAuth2 PKCE metadata/exchange + MC
     expect(minted.ok).toBe(true);
     if (!minted.ok) return;
 
-    const adminTokens = await listAgentTokensAdmin(testEnv);
+    const { items: adminTokens } = await listAgentTokensAdminPage(testEnv, { pageSize: 100 });
     expect(adminTokens.some((t) => t.id === minted.tokenId && t.memberUsername === "agented")).toBe(
       true,
     );
     expect(await revokeAgentTokenAdmin(testEnv, minted.tokenId, "m4_agent_user")).toBe(true);
-    const audits = await listAgentAuditLogsAdmin(testEnv, 20);
+    const { items: audits } = await listAgentAuditLogsAdminPage(testEnv, { pageSize: 20 });
     expect(audits.some((a) => a.toolName === "token.revoke" && a.tokenId === minted.tokenId)).toBe(
       true,
     );

@@ -17,12 +17,6 @@ import {
   purgeEventPublicCache,
 } from "./shared";
 
-export async function listAdminEvents(env: PlatformEnv) {
-  assertFeatureFlag(env, "events");
-  const db = createDb(env.DB);
-  return db.select().from(events).orderBy(desc(events.eventDateStart)).limit(100);
-}
-
 export async function listAdminEventParentOptions(env: PlatformEnv) {
   assertFeatureFlag(env, "events");
   const db = createDb(env.DB);

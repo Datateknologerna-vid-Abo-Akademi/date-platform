@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const HomepageLayoutVariantSchema = z.enum(["editorial", "standard"]);
+export const HomepageLayoutVariantSchema = z.enum(["editorial"]);
 export type HomepageLayoutVariant = z.infer<typeof HomepageLayoutVariantSchema>;
 
 export const HomepageSectionPlacementSchema = z.enum(["sidebar", "bottom", "none"]);

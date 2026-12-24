@@ -18,8 +18,8 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -351,6 +351,7 @@ function AdminEventsListPage() {
             <label className="admin-label" htmlFor="event-list-from">
               {translateAdminPhrase("Starts after")}
               <DateTimePicker
+                variant="admin"
                 id="event-list-from"
                 mode="date"
                 value={search.from ?? ""}
@@ -360,6 +361,7 @@ function AdminEventsListPage() {
             <label className="admin-label" htmlFor="event-list-to">
               {translateAdminPhrase("Starts before")}
               <DateTimePicker
+                variant="admin"
                 id="event-list-to"
                 mode="date"
                 value={search.to ?? ""}

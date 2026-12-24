@@ -10,7 +10,6 @@ export {
   type EventAdminListParams,
   getAdminEventById,
   listAdminEventParentOptions,
-  listAdminEvents,
   listAdminEventsPage,
   listEventRegistrationFieldsAdmin,
   type RegistrationFieldMutationErrorCode,
@@ -27,7 +26,6 @@ export {
   type EventAttendeeAdminListParams,
   exportAdminEventAttendeesCsv,
   listAdminEventAttendeePairingOptions,
-  listAdminEventAttendees,
   listAdminEventAttendeesPage,
   reorderEventAttendeeAdmin,
 } from "./services/attendees";
@@ -47,7 +45,6 @@ export {
   verifySignupManagementToken,
 } from "./services/management";
 export {
-  canAccessEventLiveSocket,
   getPublishedEventBySlug,
   getPublishedEventLiveAttendees,
   listPublishedEvents,

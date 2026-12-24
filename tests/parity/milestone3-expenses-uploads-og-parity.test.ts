@@ -1,6 +1,6 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { generateExpenseClaimPdf, wrapPdfText } from "@/features/expenses/pdf";
+import { generateExpenseClaimPdf } from "@/features/expenses/pdf";
 import {
   buildReceiptStorageKey,
   canTransitionExpenseStatus,
@@ -68,11 +68,7 @@ describe("Milestone 3 parity (Expenses PDF & limits, Direct B2 uploads, OG/Twitt
     ).toEqual({ ok: false, code: "invalid_receipt_extension" });
   });
 
-  it("generates valid A4 PDFs for unsigned and treasurer-signed claims, wraps long text, and embeds PNG receipts", async () => {
-    const wrapped = wrapPdfText(`Hello\n\n${"A".repeat(120)} short words`, 40);
-    expect(wrapped.every((line) => line.length <= 40)).toBe(true);
-    expect(wrapped.length).toBeGreaterThanOrEqual(4);
-
+  it("generates valid A4 PDFs for unsigned and treasurer-signed claims and embeds PNG receipts", async () => {
     const bytes = await generateExpenseClaimPdf({
       claimId: "claim-2026-01",
       associationName: "Datateknologerna vid Åbo Akademi rf",

@@ -1,4 +1,3 @@
-import type { PlatformEnv } from "@/platform/env";
 import { getCookieNames } from "@/platform/security/cookies";
 
 export interface CacheOptions {
@@ -314,26 +313,4 @@ export async function purgePublicCache(tags: readonly string[]): Promise<void> {
       error: String(error),
     });
   }
-}
-
-/**
- * KV-backed JSON read-through cache for pure-TTL external HTTP fetches
- * (such as the lunch widget API) where eventual consistency is acceptable.
- */
-export async function getOrSetKvJson<T>(
-  env: Pick<PlatformEnv, "CACHE">,
-  key: string,
-  ttlSeconds: number,
-  loader: () => Promise<T>,
-): Promise<T> {
-  const cached = await env.CACHE.get<T>(key, "json");
-  if (cached !== null) {
-    return cached;
-  }
-
-  const fresh = await loader();
-  await env.CACHE.put(key, JSON.stringify(fresh), {
-    expirationTtl: Math.max(60, ttlSeconds),
-  });
-  return fresh;
 }

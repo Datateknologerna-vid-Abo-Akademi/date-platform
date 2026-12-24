@@ -5,7 +5,6 @@ import { TITLE_FI, TITLE_SV } from "./copy/titles";
 import { APP_FI, APP_SV } from "./lexicon";
 
 export { COMMON_FI, COMMON_SV } from "./copy/common";
-export { type AdminPageGuide, getAdminPageGuide, PAGE_GUIDES } from "./copy/guides";
 export {
   type AdminPhrasePair,
   type AdminPhraseTable,

@@ -3,7 +3,6 @@ import { isValidFinnishReferenceNumber } from "@/features/billing/reference";
 import { validateBookingWindow } from "@/features/booking/validation";
 import { getLegacyRedirect } from "@/platform/routing/legacy-redirects";
 import { buildContentSecurityPolicy } from "@/platform/security/headers";
-import { redactText } from "@/platform/security/redaction";
 import { renderMarkdownToHtml } from "@/platform/security/render-markdown";
 import { sanitizeRichHtml } from "@/platform/security/sanitize-html";
 import { assertSafeStorageKey, isSafeStorageKey } from "@/platform/storage";
@@ -87,12 +86,5 @@ describe("Security and input validation regressions", () => {
       now: new Date("2026-06-15T10:00:00.000Z"),
     });
     expect(res).toEqual({ ok: true });
-  });
-
-  it("redacts nested JSON in ALUMNI_SETTINGS", () => {
-    const out = redactText(
-      'ALUMNI_SETTINGS={"auth":{"private_key":"secret","client_email":"a@b.iam.gserviceaccount.com"},"sheet":"abc123"} done',
-    );
-    expect(out).toBe("ALUMNI_SETTINGS=[REDACTED] done");
   });
 });

@@ -259,11 +259,6 @@ export function filterPreloadedNavigationForVisitor(
   });
 }
 
-export async function listNavigationForVisitor(env: PlatformEnv, isAuthenticated: boolean) {
-  const items = await loadNavigationItemsForVisitor(env);
-  return filterPreloadedNavigationForVisitor(env, items, isAuthenticated);
-}
-
 export async function invalidateNavigationCache(env: PlatformEnv): Promise<void> {
   void env;
   await purgePublicCache([PUBLIC_CACHE_TAGS.navigation]);

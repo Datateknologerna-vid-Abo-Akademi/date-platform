@@ -5,30 +5,6 @@ import {
   type PreparedOutboxEntry,
 } from "@/platform/jobs/outbox";
 
-export function isForeignKeyConstraintError(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    const message =
-      current instanceof Error
-        ? current.message.toLowerCase()
-        : typeof current === "string"
-          ? current.toLowerCase()
-          : "";
-    if (
-      message.includes("foreign key constraint") ||
-      message.includes("constraint failed: foreign key") ||
-      message.includes("foreign key")
-    ) {
-      return true;
-    }
-    if (typeof current !== "object" || current === null) break;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
 export async function persistAndDispatchBillingEmailOnce(
   env: PlatformEnv,
   entry: PreparedOutboxEntry,

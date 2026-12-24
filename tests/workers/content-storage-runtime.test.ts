@@ -33,7 +33,7 @@ import {
   deleteGalleryAlbum,
   deleteGalleryPhoto,
   getGalleryAlbumAdmin,
-  listGalleryPhotosAdmin,
+  listGalleryPhotosAdminPage,
   setGalleryAlbumCover,
 } from "@/features/gallery/service";
 import { membershipTypes } from "@/features/members/schema";
@@ -372,7 +372,8 @@ describe("Content visibility, storage cleanup, chunking, and lockout regressions
       albumId: album.id,
       storageKey: "gallery/2026/audit-cleanup/two.jpg",
     });
-    const photos = await listGalleryPhotosAdmin(testEnv, album.id);
+    const photos =
+      (await listGalleryPhotosAdminPage(testEnv, album.id, { pageSize: 100 }))?.items ?? [];
     const coverPhoto = photos[0];
     expect(coverPhoto).toBeDefined();
     if (!coverPhoto) throw new Error("missing gallery photo");
@@ -383,7 +384,7 @@ describe("Content visibility, storage cleanup, chunking, and lockout regressions
     expect(await deleteGalleryPhoto(testEnv, album.id, coverPhoto.id)).toBe(true);
     expect((await getGalleryAlbumAdmin(testEnv, album.id))?.coverPhotoKey).toBeNull();
     expect(await deleteGalleryAlbum(testEnv, album.id)).toBe(true);
-    expect(await listGalleryPhotosAdmin(testEnv, album.id)).toEqual([]);
+    expect((await listGalleryPhotosAdminPage(testEnv, album.id))?.items ?? []).toEqual([]);
   });
 
   it("keeps the publication collection has_items guard and removes issues with their collection cover", async () => {

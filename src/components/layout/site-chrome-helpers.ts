@@ -85,7 +85,6 @@ export function buildAssociationCssVarStyle(association: AssociationConfig): CSS
     "--assoc-primary-mid": palette.primaryMid ?? palette.primaryLight,
     "--assoc-primary-lighter": palette.primaryLighter ?? palette.primaryLight,
     "--assoc-primary-transparent": palette.primaryTransparent ?? palette.primary,
-    "--assoc-primary-transparenter": palette.primaryTransparenter ?? palette.primary,
     "--assoc-primary-foreground": palette.primaryForeground,
     "--assoc-button-bg": buttonBg,
     "--assoc-button-fg": buttonFg,

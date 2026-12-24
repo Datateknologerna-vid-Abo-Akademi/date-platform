@@ -18,7 +18,6 @@ export { createInvoiceForAttendee, deleteBillingInvoiceAdmin } from "./services/
 export {
   type BillingInvoiceAdminListParams,
   exportEventInvoicesCsv,
-  listBillingAdmin,
   listBillingInvoiceEventOptionsAdmin,
   listBillingInvoicesAdminPage,
 } from "./services/queries";

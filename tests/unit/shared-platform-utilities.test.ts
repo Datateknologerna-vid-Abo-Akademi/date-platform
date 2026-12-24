@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { isSafeOauthRedirectUri } from "@/features/agentaccess/policy";
-import { validateWebAuthnOrigin } from "@/platform/auth/passkey";
 import {
   helsinkiDateAndMinutes,
   helsinkiDateKey,
@@ -92,16 +91,6 @@ describe("shared local host helper", () => {
     expect(isSafeOauthRedirectUri("http://localhost.evil.example/callback")).toBe(false);
     expect(isSafeOauthRedirectUri("http://preview.localhost/callback")).toBe(false);
     expect(isSafeOauthRedirectUri("http://evil.example/callback")).toBe(false);
-
-    expect(
-      validateWebAuthnOrigin("https://datateknologerna.org", "https://datateknologerna.org"),
-    ).toEqual({
-      ok: true,
-      rpId: "datateknologerna.org",
-    });
-    expect(
-      validateWebAuthnOrigin("http://localhost.evil.example", "http://localhost.evil.example"),
-    ).toEqual({ ok: false, code: "insecure_origin" });
   });
 });
 

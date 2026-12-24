@@ -1,7 +1,7 @@
 import { ImageOff, Trash2, Upload } from "lucide-react";
 import * as React from "react";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { prepareCoverOrBackgroundImage } from "@/lib/image-processing";
@@ -243,6 +243,7 @@ export function GalleryAlbumFields({
           </label>
           <div className="flex items-center gap-2">
             <DateTimePicker
+              variant="admin"
               id={`${idPrefix}-published-at`}
               mode="datetime"
               value={value.publishedAt}

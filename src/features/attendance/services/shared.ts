@@ -3,7 +3,6 @@ import {
   clearD1RateLimit,
   consumeD1RateLimit,
   extendD1RateLimitWindow,
-  readD1RateLimit,
 } from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
@@ -57,25 +56,6 @@ export interface AttendanceSnapshotEntry {
 
 function attendanceLockoutKey(eventId: string, sessionKey: string): string {
   return `attendance:lockout:${eventId}:${sessionKey}`;
-}
-
-export async function checkAttendanceLockout(
-  env: PlatformEnv,
-  eventId: string,
-  sessionKey: string,
-  now = new Date(),
-): Promise<{ locked: boolean; remainingSeconds: number }> {
-  const state = await readD1RateLimit(env, attendanceLockoutKey(eventId, sessionKey));
-  if (!state || state.count < ATTENDANCE_ATTEMPT_LIMIT) {
-    return { locked: false, remainingSeconds: 0 };
-  }
-  if (state.resetAtMs <= now.getTime()) {
-    return { locked: false, remainingSeconds: 0 };
-  }
-  return {
-    locked: true,
-    remainingSeconds: Math.max(1, Math.ceil((state.resetAtMs - now.getTime()) / 1000)),
-  };
 }
 
 export async function consumeAttendanceCodeAttempt(
@@ -164,31 +144,6 @@ export async function isMemberPresentAtMeeting(
     .limit(1);
 
   return latest[0]?.changeType === ATTENDANCE_ENTER;
-}
-
-/**
- * Returns whether an attendee ever entered the event (`AttendanceEvent.was_attendee_present`).
- */
-export async function wasAttendeePresent(
-  env: PlatformEnv,
-  eventId: string,
-  identity: { kind: "user"; id: string } | { kind: "non-member"; id: string },
-): Promise<boolean> {
-  const db = createDb(env.DB);
-  const row = await db
-    .select({ id: attendanceChanges.id })
-    .from(attendanceChanges)
-    .where(
-      and(
-        eq(attendanceChanges.eventId, eventId),
-        eq(attendanceChanges.changeType, ATTENDANCE_ENTER),
-        identity.kind === "user"
-          ? eq(attendanceChanges.userId, identity.id)
-          : eq(attendanceChanges.nonMemberId, identity.id),
-      ),
-    )
-    .limit(1);
-  return row.length > 0;
 }
 
 export interface AttendanceTimelineRow {
@@ -346,50 +301,6 @@ export async function getPresentCountAndActorState(
 }
 
 /**
- * Derives one latest state per attendee from rows ordered by
- * `(timestamp DESC, id DESC)`, ignoring rows later than `asOf` when supplied.
- */
-export function deriveAttendanceSnapshotFromChanges(
-  rows: readonly AttendanceTimelineRow[],
-  asOf?: Date,
-): AttendanceSnapshotEntry[] {
-  const cutoffMs = asOf?.getTime();
-  const seen = new Set<string>();
-  const latest: AttendanceSnapshotEntry[] = [];
-  for (const row of rows) {
-    if (cutoffMs !== undefined && row.timestamp.getTime() > cutoffMs) continue;
-    const key = row.userId
-      ? attendeeKey({ kind: "user", id: row.userId })
-      : attendeeKey({ kind: "non-member", id: row.nonMemberId ?? "" });
-    if (seen.has(key)) continue;
-    seen.add(key);
-
-    const isEnter = row.changeType === ATTENDANCE_ENTER;
-    const name = row.userId ? (row.userName ?? row.userId) : (row.nonMemberName ?? "Guest");
-    latest.push({
-      key,
-      name,
-      type: isEnter ? "ENTER" : "LEAVE",
-      present: isEnter,
-      timestamp: row.timestamp.toISOString(),
-      changeId: row.id,
-    });
-  }
-  return latest;
-}
-
-/**
- * Selects the bounded recent-changes list from rows already ordered by
- * `(timestamp DESC, id DESC)`, matching `listAttendanceChangesForEvent`.
- */
-export function selectRecentAttendanceChanges<T extends AttendanceTimelineRow>(
-  rows: readonly T[],
-  limit = 100,
-): T[] {
-  return rows.slice(0, Math.max(0, Math.trunc(limit)));
-}
-
-/**
  * Returns one latest state per attendee (including `LEAVE` tombstones) ordered by
  * `(timestamp DESC, id DESC)`, ignoring rows later than `asOf` when supplied.
  */
@@ -407,15 +318,6 @@ export async function getPresentAttendees(
   asOf = new Date(),
 ): Promise<AttendanceSnapshotEntry[]> {
   return queryLatestAttendanceSnapshot(env, eventId, { asOf, presentOnly: true });
-}
-
-export async function getPresentCount(
-  env: PlatformEnv,
-  eventId: string,
-  asOf = new Date(),
-): Promise<number> {
-  const { presentCount } = await getPresentCountAndActorState(env, eventId, null, asOf);
-  return presentCount;
 }
 
 /**

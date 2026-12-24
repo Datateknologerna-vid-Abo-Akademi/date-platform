@@ -1,6 +1,6 @@
 import * as React from "react";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { uploadFileToStorage } from "@/lib/uploads";
+import { sanitizeUploadExtension, uploadFileToStorage } from "@/lib/uploads";
 
 type Props = {
   name: string;
@@ -55,9 +55,8 @@ const ALLOWED_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif", "
 
 export function sanitizeImageExtension(filename: string): string {
   const baseName = filename.split(/[/\\]/).pop() ?? "";
-  const dotIndex = baseName.lastIndexOf(".");
-  if (dotIndex <= 0 || dotIndex === baseName.length - 1) return "png";
-  const candidate = baseName.slice(dotIndex + 1).toLowerCase();
+  if (baseName.startsWith(".") && baseName.indexOf(".", 1) === -1) return "png";
+  const candidate = sanitizeUploadExtension(baseName, "png");
   return ALLOWED_IMAGE_EXTENSIONS.has(candidate) ? candidate : "png";
 }
 

@@ -4,8 +4,8 @@ import * as React from "react";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -248,6 +248,7 @@ function AdminCtfNewPage() {
               <label className="admin-label" htmlFor="new-ctf-start">
                 {translateAdminPhrase("Starts")}
                 <DateTimePicker
+                  variant="admin"
                   id="new-ctf-start"
                   required
                   value={startDate}
@@ -256,7 +257,13 @@ function AdminCtfNewPage() {
               </label>
               <label className="admin-label" htmlFor="new-ctf-end">
                 {translateAdminPhrase("Ends")}
-                <DateTimePicker id="new-ctf-end" required value={endDate} onChange={setEndDate} />
+                <DateTimePicker
+                  variant="admin"
+                  id="new-ctf-end"
+                  required
+                  value={endDate}
+                  onChange={setEndDate}
+                />
               </label>
             </div>
 
@@ -268,6 +275,7 @@ function AdminCtfNewPage() {
                 <label className="admin-label min-w-[240px] flex-1" htmlFor="new-ctf-published-at">
                   {translateAdminPhrase("Publish date and time (Europe/Helsinki, optional)")}
                   <DateTimePicker
+                    variant="admin"
                     id="new-ctf-published-at"
                     value={publishedAt}
                     onChange={setPublishedAt}

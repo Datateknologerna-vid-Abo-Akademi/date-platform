@@ -12,7 +12,7 @@ Overview of authentication boundaries, database-backed staff permissions, member
 | Agent / OAuth access | Platform (`src/features/agentaccess/`) | OAuth 2.1 + PKCE, hashed bearer tokens, scoped MCP tools, live actor permission reload, sanitized audit log |
 | Public write protection | Platform (`src/platform/security/`) | Turnstile verification, atomic D1 lockouts (passcodes, passwords, room/attendance codes), Zod validation |
 | Uploads & rich HTML | Platform + Backblaze B2 | Prefix-pinned presigned uploads, MIME/size allowlists, single-use finalize tokens, allowlisted rich HTML sanitizer |
-| Transport & headers | Platform + Cloudflare | Explicit CSP, HSTS, `nosniff`, `DENY` framing, referrer/permissions/COOP headers, same-host WebSocket origin checks, log redaction |
+| Transport & headers | Platform + Cloudflare | Explicit CSP, HSTS, `nosniff`, `DENY` framing, referrer/permissions/COOP headers, same-host WebSocket origin checks |
 
 ## Staff Permissions and Groups
 
@@ -23,7 +23,7 @@ Overview of authentication boundaries, database-backed staff permissions, member
 - `staff_group_members`: Many-to-many link between `user` and `staff_groups` (single source of truth for group membership).
 - `staff_group_permissions` / `member_permissions`: Group grants and superuser-managed direct grants.
 - `admin_audit_log`: Append-only audit trail written atomically via `db.batch(...)` alongside group, permission, 2FA-disable, password-reset, and GDPR changes.
-- `permission_seed_state`: Tracks one-time initial seeding so board edits in D1 stay authoritative unless `pnpm permissions:sync` is run with `--reset` or `--prune`.
+- `permission_seed_state`: Tracks one-time initial seeding so board edits in D1 stay authoritative unless `pnpm permissions:sync` is run with `--reset-groups`.
 
 ### Resolution and Performance
 

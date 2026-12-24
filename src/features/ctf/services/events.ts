@@ -60,28 +60,6 @@ export async function getPublishedCtfBySlug(env: PlatformEnv, slug: string, now 
   return { ctf, flags, isOpen, isEnded, hasVisiblePostMortem };
 }
 
-export async function listCtfEventsAdmin(
-  env: PlatformEnv,
-  options: { includeEvents?: boolean; includePostMortems?: boolean } = {},
-) {
-  const includeEvents = options.includeEvents ?? true;
-  const includePostMortems = options.includePostMortems ?? true;
-  const db = createDb(env.DB);
-  const [events, flags, postMortems] = await Promise.all([
-    db.select().from(ctfEvents).orderBy(desc(ctfEvents.startDate)),
-    includeEvents ? db.select().from(ctfFlags) : Promise.resolve([]),
-    includePostMortems ? db.select().from(ctfPostMortems) : Promise.resolve([]),
-  ]);
-  const flagCount = new Map<string, number>();
-  for (const flag of flags) flagCount.set(flag.ctfId, (flagCount.get(flag.ctfId) ?? 0) + 1);
-  const postMortemByCtf = new Map(postMortems.map((row) => [row.ctfId, row]));
-  return events.map((event) => ({
-    event: includeEvents ? event : { ...event, contentSv: "", contentEn: null, contentFi: null },
-    flagCount: includeEvents ? (flagCount.get(event.id) ?? 0) : 0,
-    postMortem: includePostMortems ? (postMortemByCtf.get(event.id) ?? null) : null,
-  }));
-}
-
 export type CtfAdminListParams = {
   query?: string;
   status?: "all" | "published" | "scheduled" | "draft";

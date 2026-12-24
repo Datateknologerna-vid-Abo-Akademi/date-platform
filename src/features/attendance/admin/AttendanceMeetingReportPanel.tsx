@@ -3,7 +3,7 @@ import { Clock, Download, FileText, Printer } from "lucide-react";
 import * as React from "react";
 import { formatAdminDateTime, toAdminDateTimeInput } from "@/components/admin/admin-format";
 import { AdminSection, AdminStatusBadge } from "@/components/admin/admin-ui";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { correctAttendanceChangeFn } from "@/features/attendance/server-fns";
 import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
@@ -232,6 +232,7 @@ export function AttendanceMeetingReportPanel({
                       {editingTimeId === row.id ? (
                         <div className="flex flex-wrap items-center gap-1.5 print:hidden">
                           <DateTimePicker
+                            variant="admin"
                             aria-label="Edit Helsinki timestamp"
                             value={editingTimeValue}
                             onChange={setEditingTimeValue}

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
@@ -85,71 +85,5 @@ export async function listAdminAuditLogPage(
     totalPages,
     actions: actionRows.map((row) => row.action),
     targetTypes: targetTypeRows.map((row) => row.targetType),
-  };
-}
-
-export async function listAdminAuditLog(
-  env: PlatformEnv,
-  filters?: {
-    actorUserId?: string;
-    action?: string;
-    targetType?: string;
-    fromMs?: number;
-    toMs?: number;
-    limit?: number;
-    offset?: number;
-  },
-) {
-  const db = createDb(env.DB);
-  const limit = Math.min(Math.max(filters?.limit ?? 50, 1), 200);
-  const offset = Math.max(filters?.offset ?? 0, 0);
-
-  const conditions = [];
-  if (filters?.actorUserId) {
-    conditions.push(eq(adminAuditLog.actorUserId, filters.actorUserId));
-  }
-  if (filters?.action) {
-    conditions.push(eq(adminAuditLog.action, filters.action));
-  }
-  if (filters?.targetType) {
-    conditions.push(eq(adminAuditLog.targetType, filters.targetType));
-  }
-  if (filters?.fromMs !== undefined) {
-    conditions.push(gte(adminAuditLog.createdAt, new Date(filters.fromMs)));
-  }
-  if (filters?.toMs !== undefined) {
-    conditions.push(lte(adminAuditLog.createdAt, new Date(filters.toMs)));
-  }
-
-  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-  const [entries, totalRows] = await db.batch([
-    db
-      .select({
-        id: adminAuditLog.id,
-        actorUserId: adminAuditLog.actorUserId,
-        actorName: user.name,
-        actorEmail: user.email,
-        action: adminAuditLog.action,
-        targetType: adminAuditLog.targetType,
-        targetId: adminAuditLog.targetId,
-        summary: adminAuditLog.summary,
-        detailsJson: adminAuditLog.detailsJson,
-        createdAt: adminAuditLog.createdAt,
-      })
-      .from(adminAuditLog)
-      .leftJoin(user, eq(user.id, adminAuditLog.actorUserId))
-      .where(whereClause)
-      .orderBy(desc(adminAuditLog.createdAt))
-      .limit(limit)
-      .offset(offset),
-    db.select({ total: sql<number>`count(*)` }).from(adminAuditLog).where(whereClause),
-  ]);
-
-  return {
-    entries,
-    total: Number(totalRows[0]?.total ?? 0),
-    limit,
-    offset,
   };
 }

@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, getTableName, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { eventInvoices } from "@/features/billing/schema";
 import { createDb } from "@/platform/database";
-import { isUniqueConstraintError } from "@/platform/database/errors";
+import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
 import { assertFeatureFlag } from "@/platform/features";
 import { adminAuditLog } from "@/platform/permissions/schema";
@@ -11,7 +11,6 @@ import { parseStoredPreferenceRecord, validateDynamicRegistrationAnswers } from 
 import {
   EVENT_IN_CHUNK_SIZE,
   getEventSlugById,
-  isForeignKeyConstraintError,
   notifyEventRoomInvalidated,
   purgeEventPublicCache,
   toDynamicFieldSpecs,
@@ -54,48 +53,6 @@ const AUDIT = {
   detailsJson: adminAuditLog.detailsJson.name,
   createdAt: adminAuditLog.createdAt.name,
 } as const;
-
-export async function listAdminEventAttendees(env: PlatformEnv, eventId: string) {
-  assertFeatureFlag(env, "events");
-  const db = createDb(env.DB);
-  const event = await db
-    .select({
-      id: events.id,
-      parentEventId: events.parentEventId,
-      signUpMaxParticipants: events.signUpMaxParticipants,
-    })
-    .from(events)
-    .where(eq(events.id, eventId))
-    .limit(1);
-  if (!event[0]) return [];
-
-  const storageEventId = event[0].parentEventId ?? event[0].id;
-  const attendeeWhere = event[0].parentEventId
-    ? and(
-        eq(eventAttendees.eventId, storageEventId),
-        eq(eventAttendees.originalEventId, event[0].id),
-      )
-    : eq(eventAttendees.eventId, storageEventId);
-  return db
-    .select({
-      id: eventAttendees.id,
-      eventId: eventAttendees.eventId,
-      originalEventId: eventAttendees.originalEventId,
-      userId: eventAttendees.userId,
-      email: eventAttendees.email,
-      firstName: eventAttendees.firstName,
-      lastName: eventAttendees.lastName,
-      anonymous: eventAttendees.anonymous,
-      attendeeNr: eventAttendees.attendeeNr,
-      avecForId: eventAttendees.avecForId,
-      preferencesJson: eventAttendees.preferencesJson,
-      createdAt: eventAttendees.createdAt,
-      updatedAt: eventAttendees.updatedAt,
-    })
-    .from(eventAttendees)
-    .where(attendeeWhere)
-    .orderBy(asc(eventAttendees.attendeeNr), asc(eventAttendees.createdAt));
-}
 
 export type EventAttendeeAdminListParams = {
   query?: string;

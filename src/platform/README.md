@@ -12,7 +12,7 @@ Shared infrastructure used across feature slices. Platform code stays feature-ag
 | `cache/`                              | Workers edge caching policy (`Cloudflare-CDN-Cache-Control`) and instant `Cache-Tag` purge helpers                                           |
 | `jobs/`                               | Cloudflare Queue job schemas, transactional `job_outbox`, idempotency claims, thin consumer dispatcher                                       |
 | `email/`                              | Shared email adapter (Cloudflare Email Sending with Resend fallback) and branded HTML templates                                              |
-| `security/`                           | CSP / HTTP security headers, Turnstile verification, rich HTML sanitizer, log redaction                                                      |
+| `security/`                           | CSP / HTTP security headers, Turnstile verification, rich HTML sanitizer                                                                     |
 | `i18n/` / `seo/` / `routing/`         | Locale helpers (`sv`, `en`, `fi`), sitemap/OG metadata, legacy URL redirects                                                                 |
 
 ## Key Workers rules

@@ -1,10 +1,11 @@
 import { and, count, desc, eq, isNotNull, lt, lte, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
+import { isForeignKeyConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { ctfEvents, ctfFlags, ctfGuesses, ctfPostMortems } from "../schema";
 import { isPostMortemVisible } from "../validation";
-import { CTF_FLAG_CREATION_ORDER, isForeignKeyConstraintError } from "./shared";
+import { CTF_FLAG_CREATION_ORDER } from "./shared";
 
 export async function getVisiblePostMortem(
   env: PlatformEnv,
