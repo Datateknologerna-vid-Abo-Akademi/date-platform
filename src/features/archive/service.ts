@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gt, lte, or, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { type AuthActor, canAccessArchive } from "@/platform/permissions";
 import {
@@ -192,8 +193,6 @@ export async function listArchiveCollectionsAdminPage(
   params: ArchiveCollectionAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -212,43 +211,36 @@ export async function listArchiveCollectionsAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(archiveCollections)
-    .where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const rows = await db
-    .select({
-      id: archiveCollections.id,
-      slug: archiveCollections.slug,
-      titleSv: archiveCollections.titleSv,
-      titleEn: archiveCollections.titleEn,
-      titleFi: archiveCollections.titleFi,
-      collectionType: archiveCollections.collectionType,
-      hideForGulis: archiveCollections.hideForGulis,
-      publishedAt: archiveCollections.publishedAt,
-      createdAt: archiveCollections.createdAt,
-      documentCount: count(archiveDocuments.id),
-    })
-    .from(archiveCollections)
-    .leftJoin(archiveDocuments, eq(archiveDocuments.collectionId, archiveCollections.id))
-    .where(whereClause)
-    .groupBy(archiveCollections.id)
-    .orderBy(desc(archiveCollections.publishedAt), asc(archiveCollections.slug))
-    .limit(pageSize)
-    .offset(offset);
-
-  return {
-    items: rows.map((row) => ({ ...row, documentCount: Number(row.documentCount) })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(archiveCollections).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select({
+          id: archiveCollections.id,
+          slug: archiveCollections.slug,
+          titleSv: archiveCollections.titleSv,
+          titleEn: archiveCollections.titleEn,
+          titleFi: archiveCollections.titleFi,
+          collectionType: archiveCollections.collectionType,
+          hideForGulis: archiveCollections.hideForGulis,
+          publishedAt: archiveCollections.publishedAt,
+          createdAt: archiveCollections.createdAt,
+          documentCount: count(archiveDocuments.id),
+        })
+        .from(archiveCollections)
+        .leftJoin(archiveDocuments, eq(archiveDocuments.collectionId, archiveCollections.id))
+        .where(whereClause)
+        .groupBy(archiveCollections.id)
+        .orderBy(desc(archiveCollections.publishedAt), asc(archiveCollections.slug))
+        .limit(limit)
+        .offset(offset);
+      return rows.map((row) => ({ ...row, documentCount: Number(row.documentCount) }));
+    },
+  });
 }
 
 export async function getArchiveCollectionAdmin(env: PlatformEnv, id: string) {
@@ -290,8 +282,6 @@ export async function listArchiveDocumentsAdminPage(
   params: ArchiveDocumentAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [eq(archiveDocuments.collectionId, collectionId)];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -309,25 +299,26 @@ export async function listArchiveDocumentsAdminPage(
       columns: { collectionType: true },
     }),
   ]);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-  const rows = await db
-    .select()
-    .from(archiveDocuments)
-    .where(whereClause)
-    .orderBy(desc(archiveDocuments.createdAt), asc(archiveDocuments.id))
-    .limit(pageSize)
-    .offset(offset);
   const isPublicCollection = collection?.collectionType === "public_files";
-  const items = await Promise.all(
-    rows.map(async (row) => ({
-      ...row,
-      fileUrl: await resolveAdminArchiveDocumentUrl(env, row, isPublicCollection),
-    })),
-  );
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => Number(countRow?.total ?? 0),
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select()
+        .from(archiveDocuments)
+        .where(whereClause)
+        .orderBy(desc(archiveDocuments.createdAt), asc(archiveDocuments.id))
+        .limit(limit)
+        .offset(offset);
+      return Promise.all(
+        rows.map(async (row) => ({
+          ...row,
+          fileUrl: await resolveAdminArchiveDocumentUrl(env, row, isPublicCollection),
+        })),
+      );
+    },
+  });
 }
 
 export async function createArchiveCollection(

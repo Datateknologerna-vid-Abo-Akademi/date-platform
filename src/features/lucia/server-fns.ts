@@ -1,7 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { getCurrentActor, requirePermission } from "@/platform/auth/session";
+import { adminHandler } from "@/platform/auth/admin-server-fn";
+import { getCurrentActor } from "@/platform/auth/session";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv, resolvePreviewEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import {
@@ -64,37 +66,35 @@ export const getLuciaCandidateFn = createServerFn({ method: "GET" })
     return { enabled: true as const, authenticated: true as const, candidate };
   });
 
-const LuciaCandidatesAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const LuciaCandidatesAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "published", "scheduled", "draft"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listLuciaCandidatesAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => LuciaCandidatesAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.lucia) {
-      return { enabled: false as const };
-    }
-    await requirePermission(env, getRequestHeaders(), "lucia.candidate.view");
-    return { enabled: true as const, directory: await listLuciaCandidatesAdminPage(env, data) };
-  });
+  .handler(
+    adminHandler(
+      "lucia.candidate.view",
+      { feature: "lucia", disabledResult: { enabled: false as const } },
+      async ({ env, data }) => ({
+        enabled: true as const,
+        directory: await listLuciaCandidatesAdminPage(env, data),
+      }),
+    ),
+  );
 
 export const getLuciaCandidateAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.lucia) {
-      return { enabled: false as const };
-    }
-    await requirePermission(env, getRequestHeaders(), "lucia.candidate.view");
-    return {
-      enabled: true as const,
-      candidate: await getLuciaCandidateAdmin(env, data.id),
-    };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler(
+      "lucia.candidate.view",
+      { feature: "lucia", disabledResult: { enabled: false as const } },
+      async ({ env, data }) => ({
+        enabled: true as const,
+        candidate: await getLuciaCandidateAdmin(env, data.id),
+      }),
+    ),
+  );
 
 export const saveLuciaCandidateFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -133,25 +133,24 @@ export const saveLuciaCandidateFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    assertFeatureEnabled(getAssociationConfig(env), "lucia");
-    await requirePermission(env, getRequestHeaders(), "lucia.candidate.change");
-    const { publishedAt, ...rest } = data;
-    return saveLuciaCandidate(env, {
-      ...rest,
-      ...(publishedAt !== undefined
-        ? { publishedAt: publishedAt ? new Date(publishedAt) : null }
-        : {}),
-    });
-  });
+  .handler(
+    adminHandler("lucia.candidate.change", ({ env, data }) => {
+      assertFeatureEnabled(getAssociationConfig(env), "lucia");
+      const { publishedAt, ...rest } = data;
+      return saveLuciaCandidate(env, {
+        ...rest,
+        ...(publishedAt !== undefined
+          ? { publishedAt: publishedAt ? new Date(publishedAt) : null }
+          : {}),
+      });
+    }),
+  );
 
 export const deleteLuciaCandidateFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    assertFeatureEnabled(getAssociationConfig(env), "lucia");
-    await requirePermission(env, getRequestHeaders(), "lucia.candidate.change");
-    const ok = await deleteLuciaCandidate(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("lucia.candidate.change", async ({ env, data }) => {
+      assertFeatureEnabled(getAssociationConfig(env), "lucia");
+      return { ok: await deleteLuciaCandidate(env, data.id) };
+    }),
+  );

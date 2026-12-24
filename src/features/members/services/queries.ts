@@ -1,6 +1,7 @@
 import { and, count, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { LIFETIME_MEMBERSHIP_TYPE_NAME } from "@/platform/permissions";
 import { staffGroupMembers, staffGroups } from "@/platform/permissions/schema";
@@ -60,8 +61,6 @@ export interface AdminMemberSearchParams {
  */
 export async function searchAdminMembers(env: PlatformEnv, params: AdminMemberSearchParams = {}) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 50, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
 
   const conditions = [];
   if (params.lifetimeOnly) {
@@ -132,7 +131,7 @@ export async function searchAdminMembers(env: PlatformEnv, params: AdminMemberSe
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const buildRowsQuery = (offset: number) =>
+  const buildRowsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: user.id,
@@ -151,34 +150,32 @@ export async function searchAdminMembers(env: PlatformEnv, params: AdminMemberSe
       .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
       .where(whereClause)
       .orderBy(desc(user.createdAt), desc(user.id))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
 
-  const [countRows, initialRows] = await db.batch([
-    db
-      .select({ total: count() })
-      .from(user)
-      .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
-      .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
-      .where(whereClause),
-    buildRowsQuery((requestedPage - 1) * pageSize),
-  ]);
-
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows =
-    page === requestedPage || totalCount === 0
-      ? initialRows
-      : await buildRowsQuery((page - 1) * pageSize);
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    defaultPageSize: 50,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db
+          .select({ total: count() })
+          .from(user)
+          .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
+          .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
+          .where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
+  const rows = result.items;
 
   if (rows.length === 0) {
     return {
+      ...result,
       items: rows.map((row) => ({ ...row, staffGroups: [] as string[] })),
-      totalCount,
-      page,
-      pageSize,
-      totalPages,
     };
   }
 
@@ -201,15 +198,16 @@ export async function searchAdminMembers(env: PlatformEnv, params: AdminMemberSe
     }
   }
 
-  const items = rows.map((row) => {
-    const dbNames = groupsByUser.get(row.id);
-    return {
-      ...row,
-      staffGroups: dbNames ? dbNames.sort() : [],
-    };
-  });
-
-  return { items, totalCount, page, pageSize, totalPages };
+  return {
+    ...result,
+    items: rows.map((row) => {
+      const dbNames = groupsByUser.get(row.id);
+      return {
+        ...row,
+        staffGroups: dbNames ? dbNames.sort() : [],
+      };
+    }),
+  };
 }
 
 export async function getAdminMemberDetail(env: PlatformEnv, memberUserId: string) {

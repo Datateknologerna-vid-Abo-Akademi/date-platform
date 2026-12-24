@@ -3,7 +3,7 @@ import { pollChoices, pollQuestions, pollVotes } from "@/features/polls/schema";
 import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { helsinkiParts } from "@/platform/i18n/helsinki-time";
+import { formatHelsinkiIsoDateTime } from "@/platform/i18n/helsinki-time";
 import {
   attendanceChanges,
   attendanceEvents,
@@ -25,9 +25,7 @@ const ATTENDANCE_CSV_DELIMITER = ";";
 const ATTENDANCE_REPORT_TIMELINE_LIMIT = 1000;
 
 function formatHelsinkiCsvTimestamp(value: Date): string {
-  const parts = helsinkiParts(value);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)} ${pad(parts.hour)}:${pad(parts.minute)}`;
+  return formatHelsinkiIsoDateTime(value);
 }
 
 function escapeSemicolonCsvCell(value: string): string {

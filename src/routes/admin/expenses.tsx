@@ -1,6 +1,6 @@
-import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { FileSignature, Receipt } from "lucide-react";
-import { translateAdminPhrase } from "@/features/admin/copy";
+import { AdminSubNav } from "@/components/admin/admin-chrome";
 
 export const Route = createFileRoute("/admin/expenses")({
   loader: ({ context }) => {
@@ -22,35 +22,27 @@ function AdminExpensesLayout() {
 
   return (
     <div className="space-y-4">
-      {canViewClaims && canViewSignatures ? (
-        <nav
-          aria-label={translateAdminPhrase("Expense claims")}
-          className="flex flex-wrap items-center gap-1 border-b border-[var(--border)] pb-2"
-        >
-          <Link
-            to="/admin/expenses"
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-              !isSignatures
-                ? "bg-[var(--foreground)] text-[var(--background)]"
-                : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
-            }`}
-          >
-            <Receipt className="h-3.5 w-3.5" />
-            {translateAdminPhrase("Expense claims")}
-          </Link>
-          <Link
-            to="/admin/expenses/signatures"
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-              isSignatures
-                ? "bg-[var(--foreground)] text-[var(--background)]"
-                : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
-            }`}
-          >
-            <FileSignature className="h-3.5 w-3.5" />
-            {translateAdminPhrase("Treasurer signatures")}
-          </Link>
-        </nav>
-      ) : null}
+      <AdminSubNav
+        label="Expense claims"
+        variant="underline"
+        active={isSignatures ? "signatures" : "claims"}
+        items={[
+          {
+            key: "claims",
+            to: "/admin/expenses",
+            label: "Expense claims",
+            icon: Receipt,
+            show: canViewClaims,
+          },
+          {
+            key: "signatures",
+            to: "/admin/expenses/signatures",
+            label: "Treasurer signatures",
+            icon: FileSignature,
+            show: canViewSignatures,
+          },
+        ]}
+      />
       <Outlet />
     </div>
   );

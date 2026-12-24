@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { CreditCard, Plus, Search } from "lucide-react";
+import { CreditCard, Plus } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import {
   ADMIN_COUNT_LINK_CLASS,
   AdminClearFiltersButton,
@@ -7,12 +8,10 @@ import {
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listSubscriptionsAdminPageFn } from "@/features/members/products-server-fns";
 import { subscriptionExpiryLabel } from "@/features/members/SubscriptionFields";
@@ -68,11 +67,10 @@ function AdminSubscriptionsPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          {translateAdminPhrase("You do not have permission to view subscription plans.")}
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view subscription plans."
+      />
     );
   }
 
@@ -125,22 +123,13 @@ function AdminSubscriptionsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="subscription-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="subscription-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder={translateAdminPhrase("Search subscription plan name")}
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="subscription-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search subscription plan name"
+          />
         }
         resultSummary={translateAdminPhrase(
           directory.totalCount === 1 ? "{count} plan" : "{count} plans",

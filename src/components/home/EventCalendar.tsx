@@ -2,7 +2,7 @@ import type { SupportedLocale } from "@associations/schema";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pickLocalizedText } from "@/platform/i18n";
-import { helsinkiDateKey } from "@/platform/i18n/helsinki-time";
+import { formatHelsinkiTime, helsinkiDateKey } from "@/platform/i18n/helsinki-time";
 import { isInternalPath, toSafeLinkHref } from "./PartnerCarousel";
 
 export interface CalendarEventItem {
@@ -24,15 +24,6 @@ const WEEKDAYS: Record<SupportedLocale, string[]> = {
 
 function formatDateKey(year: number, monthIndex: number, day: number): string {
   return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-function formatHelsinkiTime(value: Date | string | number, locale: SupportedLocale): string {
-  return new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone: "Europe/Helsinki",
-  }).format(new Date(value));
 }
 
 interface CalendarCell {

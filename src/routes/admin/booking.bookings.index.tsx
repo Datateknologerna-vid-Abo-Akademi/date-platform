@@ -1,7 +1,9 @@
 import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, CalendarDays, RotateCcw, Search, XCircle } from "lucide-react";
+import { CalendarDays, RotateCcw, XCircle } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { BookingSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminClearFiltersButton,
   AdminEmptyState,
@@ -9,15 +11,13 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { BookingSectionNav } from "@/features/booking/BookingSectionNav";
 import {
   adminSetBookingStatusFn,
   listBookingRoomOptionsAdminFn,
@@ -73,10 +73,9 @@ function AdminBookingListPage() {
   const router = useRouter();
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+  const { notice, setNotice, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
     useAdminListSearch<BookingListSearch>({
       search,
@@ -87,42 +86,42 @@ function AdminBookingListPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">You do not have permission to view bookings.</p>
-      </div>
+      <AdminAccessDenied variant="card" message="You do not have permission to view bookings." />
     );
   }
 
   const { directory, rooms, canChange } = data;
 
   async function setStatus(bookingId: string, status: "confirmed" | "cancelled") {
-    setNotice(null);
     setBusyId(bookingId);
-    try {
-      const result = await adminSetBookingStatusFn({ data: { bookingId, status } });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message:
-            result.code === "overlap_conflict"
-              ? "Cannot restore booking because another booking overlaps this time slot."
-              : result.code === "room_closed"
-                ? "Cannot restore booking while the room is closed for this time slot."
-                : "Could not update the booking status.",
-        });
-        return;
-      }
-      setConfirmCancelId(null);
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: status === "cancelled" ? "Booking cancelled." : "Booking restored.",
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the booking status." });
-    } finally {
-      setBusyId(null);
-    }
+    await run(
+      async () => {
+        const result = await adminSetBookingStatusFn({ data: { bookingId, status } });
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message:
+              result.code === "overlap_conflict"
+                ? "Cannot restore booking because another booking overlaps this time slot."
+                : result.code === "room_closed"
+                  ? "Cannot restore booking while the room is closed for this time slot."
+                  : "Could not update the booking status.",
+          });
+          return false;
+        }
+        setConfirmCancelId(null);
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not update the booking status.",
+        successMessage: (ok) =>
+          ok ? (status === "cancelled" ? "Booking cancelled." : "Booking restored.") : null,
+        onAfter: () => setBusyId(null),
+      },
+    );
   }
 
   const roomName = (id: string) => rooms.find((room) => room.id === id)?.nameSv ?? "Room";
@@ -166,14 +165,7 @@ function AdminBookingListPage() {
         icon={<CalendarDays className="h-7 w-7" />}
         title="Bookings"
         description="Review room bookings, resolve overlaps, and cancel or restore reservations."
-        back={
-          <Link
-            to="/admin/booking"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Booking")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/booking" label="Booking" />}
       />
       <BookingSectionNav active="bookings" {...bookingAccess} />
 
@@ -185,22 +177,13 @@ function AdminBookingListPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="booking-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="booking-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search title, booker, email, or room"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="booking-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search title, booker, email, or room"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "booking" : "bookings"}`}
         filters={

@@ -1,7 +1,9 @@
 import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { Check, RotateCcw, Search, ShieldAlert } from "lucide-react";
+import { Check, RotateCcw, ShieldAlert } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { HarassmentSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminClearFiltersButton,
   AdminEmptyState,
@@ -9,15 +11,13 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { HarassmentSectionNav } from "@/features/harassment/HarassmentSectionNav";
 import {
   listHarassmentReportsAdminPageFn,
   setHarassmentReviewedFn,
@@ -68,10 +68,9 @@ function AdminHarassmentReportsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const [busyId, setBusyId] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+  const { notice, setNotice, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
     useAdminListSearch<ReportsSearch>({
       search,
@@ -82,31 +81,25 @@ function AdminHarassmentReportsPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          You do not have permission to view harassment reports.
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view harassment reports."
+      />
     );
   }
 
   const { directory, canChange } = data;
 
   async function toggleReviewed(reportId: string, nextReviewed: boolean) {
-    setNotice(null);
     setBusyId(reportId);
-    try {
-      await setHarassmentReviewedFn({ data: { reportId, isReviewed: nextReviewed } });
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: nextReviewed ? "Report marked as reviewed." : "Report marked as new.",
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the report status." });
-    } finally {
-      setBusyId(null);
-    }
+    await run(() => setHarassmentReviewedFn({ data: { reportId, isReviewed: nextReviewed } }), {
+      trackBusy: false,
+      invalidate: true,
+      errorTarget: "notice",
+      errorMessage: "Could not update the report status.",
+      successMessage: nextReviewed ? "Report marked as reviewed." : "Report marked as new.",
+      onAfter: () => setBusyId(null),
+    });
   }
 
   const activeFilters = [
@@ -160,22 +153,13 @@ function AdminHarassmentReportsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="harassment-report-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="harassment-report-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search message or email"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="harassment-report-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search message or email"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "report" : "reports"}`}
         filters={

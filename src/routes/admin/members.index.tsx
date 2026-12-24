@@ -1,10 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { BadgeCheck, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { BadgeCheck, ShieldCheck, UserPlus, Users } from "lucide-react";
 import * as React from "react";
-import { AdminFilterBar, AdminPageHeader, AdminSearchButton } from "@/components/admin/admin-ui";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
+import { AdminFilterBar, AdminPageHeader } from "@/components/admin/admin-ui";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { CreateMemberPanel } from "@/features/members/admin/CreateMemberPanel";
 import { MembersBulkActionsPanel } from "@/features/members/admin/MembersBulkActionsPanel";
@@ -72,9 +72,7 @@ function AdminMembersPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">You do not have permission to view members.</p>
-      </div>
+      <AdminAccessDenied variant="card" message="You do not have permission to view members." />
     );
   }
   return <AdminMembersView directory={data.directory} options={data.options} />;
@@ -206,22 +204,13 @@ function AdminMembersView({
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="member-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="member-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search name, email, username, phone, city, group, or plan"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="member-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search name, email, username, phone, city, group, or plan"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "member" : "members"}`}
         filters={

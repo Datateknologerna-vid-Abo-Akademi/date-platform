@@ -4,6 +4,18 @@ import { cn } from "@/lib/utils";
 
 export type AdminLanguage = "sv" | "en" | "fi";
 
+export const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
+  sv: "titleSv",
+  en: "titleEn",
+  fi: "titleFi",
+};
+
+export const ADMIN_LANGUAGE_CODES: Record<AdminLanguage, string> = {
+  sv: "SV",
+  en: "EN",
+  fi: "FI",
+};
+
 const LABELS: Record<AdminLanguage, string> = {
   sv: "Svenska",
   en: "English",

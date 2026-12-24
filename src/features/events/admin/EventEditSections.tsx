@@ -1,19 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import { CalendarClock, ExternalLink, Globe2, Settings2, Upload } from "lucide-react";
 import type * as React from "react";
+import {
+  AdminFormLabel,
+  AdminFormSection,
+  AdminFormToggle,
+  AdminSummaryRow,
+} from "@/components/admin/admin-form-primitives";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
 import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import {
-  type EventEditFormState,
-  EventFormLabel,
-  EventFormSection,
-  EventFormToggle,
-  type EventFormUpdater,
-  type EventParentOption,
-  EventSummaryRow,
+import type {
+  EventEditFormState,
+  EventFormUpdater,
+  EventParentOption,
 } from "./EventFormPrimitives";
 import { EventRegistrationSettingsSection } from "./EventRegistrationSettingsSection";
 
@@ -65,7 +67,7 @@ export function EventEditSections({
         className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]"
       >
         <div className="space-y-6">
-          <EventFormSection
+          <AdminFormSection
             icon={Globe2}
             title="Essentials"
             description="The public name, URL, and description."
@@ -85,7 +87,7 @@ export function EventEditSections({
                 />
               </div>
               <div className="w-full sm:w-72">
-                <EventFormLabel
+                <AdminFormLabel
                   text="Slug"
                   htmlFor="event-slug"
                   required
@@ -97,10 +99,10 @@ export function EventEditSections({
                     value={form.slug}
                     onChange={(e) => onUpdate("slug", e.target.value.toLowerCase())}
                   />
-                </EventFormLabel>
+                </AdminFormLabel>
               </div>
             </div>
-            <EventFormLabel
+            <AdminFormLabel
               text={translateAdminPhrase("Title ({language})").replace(
                 "{language}",
                 translateAdminPhrase(LANGUAGE_LABELS[activeLanguage]),
@@ -129,7 +131,7 @@ export function EventEditSections({
                   )
                 }
               />
-            </EventFormLabel>
+            </AdminFormLabel>
             <div>
               <span className="admin-label">
                 {translateAdminPhrase("Description ({language})").replace(
@@ -159,15 +161,15 @@ export function EventEditSections({
                 minHeight={280}
               />
             </div>
-          </EventFormSection>
+          </AdminFormSection>
 
-          <EventFormSection
+          <AdminFormSection
             icon={CalendarClock}
             title="Schedule"
             description="When the event happens and when it becomes visible."
           >
             <div className="grid gap-4 sm:grid-cols-2">
-              <EventFormLabel text="Starts" htmlFor="event-start" required>
+              <AdminFormLabel text="Starts" htmlFor="event-start" required>
                 <DateTimePicker
                   variant="admin"
                   id="event-start"
@@ -175,8 +177,8 @@ export function EventEditSections({
                   value={form.eventDateStart}
                   onChange={(value) => onUpdate("eventDateStart", value)}
                 />
-              </EventFormLabel>
-              <EventFormLabel text="Ends" htmlFor="event-end" required>
+              </AdminFormLabel>
+              <AdminFormLabel text="Ends" htmlFor="event-end" required>
                 <DateTimePicker
                   variant="admin"
                   id="event-end"
@@ -184,7 +186,7 @@ export function EventEditSections({
                   value={form.eventDateEnd}
                   onChange={(value) => onUpdate("eventDateEnd", value)}
                 />
-              </EventFormLabel>
+              </AdminFormLabel>
             </div>
             <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
               <label className="flex items-start gap-2 text-sm font-medium text-stone-800">
@@ -205,7 +207,7 @@ export function EventEditSections({
               </label>
               {form.published ? (
                 <div className="mt-3 max-w-xs">
-                  <EventFormLabel
+                  <AdminFormLabel
                     text="Publish at"
                     htmlFor="event-published-at"
                     help="Empty means immediately on save."
@@ -216,11 +218,11 @@ export function EventEditSections({
                       value={form.publishedAt}
                       onChange={(value) => onUpdate("publishedAt", value)}
                     />
-                  </EventFormLabel>
+                  </AdminFormLabel>
                 </div>
               ) : null}
             </div>
-          </EventFormSection>
+          </AdminFormSection>
 
           <EventRegistrationSettingsSection
             form={form}
@@ -228,19 +230,19 @@ export function EventEditSections({
             onUpdate={onUpdate}
           />
 
-          <EventFormSection
+          <AdminFormSection
             icon={Settings2}
             title="Presentation"
             description="How the event appears on the public site."
           >
             <div className="grid gap-4 sm:grid-cols-2">
-              <EventFormToggle
+              <AdminFormToggle
                 label="Title shine"
                 description="Use the gold shine treatment on event titles."
                 checked={form.titleShine}
                 onChange={(value) => onUpdate("titleShine", value)}
               />
-              <EventFormLabel
+              <AdminFormLabel
                 text="Event template"
                 htmlFor="event-template"
                 help="Optional legacy gala/seasonal presentation shell."
@@ -262,8 +264,8 @@ export function EventEditSections({
                     <option value={form.template}>{form.template}</option>
                   ) : null}
                 </select>
-              </EventFormLabel>
-              <EventFormLabel
+              </AdminFormLabel>
+              <AdminFormLabel
                 text="Redirect link"
                 htmlFor="event-redirect-link"
                 help="Optional external URL (https://...) that visitors are redirected to instead of the event detail page."
@@ -275,8 +277,8 @@ export function EventEditSections({
                   value={form.redirectLink}
                   onChange={(e) => onUpdate("redirectLink", e.target.value)}
                 />
-              </EventFormLabel>
-              <EventFormLabel
+              </AdminFormLabel>
+              <AdminFormLabel
                 text="Parent event"
                 htmlFor="event-parent"
                 help="Only set this for child events."
@@ -294,8 +296,8 @@ export function EventEditSections({
                     </option>
                   ))}
                 </select>
-              </EventFormLabel>
-              <EventFormLabel
+              </AdminFormLabel>
+              <AdminFormLabel
                 text="Background image key"
                 htmlFor="event-background"
                 help="Upload an image or enter a B2 object key (e.g. events/2027/arsfest.jpg)."
@@ -338,8 +340,8 @@ export function EventEditSections({
                     ) : null}
                   </div>
                 </div>
-              </EventFormLabel>
-              <EventFormLabel text="Background layout" htmlFor="event-background-layout">
+              </AdminFormLabel>
+              <AdminFormLabel text="Background layout" htmlFor="event-background-layout">
                 <select
                   id="event-background-layout"
                   value={form.backgroundImageLayout}
@@ -349,9 +351,9 @@ export function EventEditSections({
                   <option value="full">{translateAdminPhrase("Full background")}</option>
                   <option value="sides">{translateAdminPhrase("Image on the sides")}</option>
                 </select>
-              </EventFormLabel>
+              </AdminFormLabel>
             </div>
-          </EventFormSection>
+          </AdminFormSection>
         </div>
 
         <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
@@ -368,11 +370,11 @@ export function EventEditSections({
                 : translateAdminPhrase("The event is hidden from visitors.")}
             </p>
             <div className="mt-4 space-y-2 border-t border-stone-200 pt-3 text-xs text-stone-500">
-              <EventSummaryRow
+              <AdminSummaryRow
                 label={translateAdminPhrase("Starts")}
                 value={form.eventDateStart.replace("T", " ") || translateAdminPhrase("Not set")}
               />
-              <EventSummaryRow
+              <AdminSummaryRow
                 label={translateAdminPhrase("Capacity")}
                 value={
                   form.signUpMaxParticipants === "0"
@@ -380,11 +382,11 @@ export function EventEditSections({
                     : form.signUpMaxParticipants
                 }
               />
-              <EventSummaryRow
+              <AdminSummaryRow
                 label={translateAdminPhrase("Registration")}
                 value={translateAdminPhrase(form.signUpEnabled ? "Open" : "Closed")}
               />
-              <EventSummaryRow
+              <AdminSummaryRow
                 label={translateAdminPhrase("Avec")}
                 value={translateAdminPhrase(form.avecAllowed ? "Allowed" : "Not allowed")}
               />

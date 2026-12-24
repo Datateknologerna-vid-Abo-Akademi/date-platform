@@ -1,4 +1,8 @@
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
 import { Input } from "@/components/ui/input";
 
 export type FunctionaryRoleDraft = {
@@ -17,12 +21,6 @@ export const EMPTY_FUNCTIONARY_ROLE_DRAFT: FunctionaryRoleDraft = {
   sortOrder: "10",
   isBoard: false,
   isTutor: false,
-};
-
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
 };
 
 const LANGUAGE_LABEL: Record<AdminLanguage, string> = { sv: "SV", en: "EN", fi: "FI" };

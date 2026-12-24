@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, StickyNote } from "lucide-react";
+import { StickyNote } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -9,6 +14,7 @@ import {
   AdminPageHeader,
   AdminSection,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -38,22 +44,13 @@ export const Route = createFileRoute("/admin/klotterplanket/$postId")({
     };
   },
   component: AdminKlotterPostPage,
-  notFoundComponent: KlotterPostNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Post not found",
+    description: "This post may have been deleted or the link is out of date.",
+    backTo: "/admin/klotterplanket",
+    backLabel: "All posts",
+  }),
 });
-
-function KlotterPostNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Post not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This post may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/klotterplanket" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All posts")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminKlotterPostPage() {
   const data = Route.useLoaderData();
@@ -63,25 +60,16 @@ function AdminKlotterPostPage() {
       icon={<StickyNote className="h-7 w-7" />}
       title={data.status === "ok" ? data.post.pseudonym : "Klotterplanket post"}
       description="Edit the pseudonym or text of this post, or remove it from the board."
-      back={
-        <Link
-          to="/admin/klotterplanket"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All posts")}
-        </Link>
-      }
+      back={<AdminBackLink to="/admin/klotterplanket" label="All posts" />}
     />
   );
 
   if (data.status === "forbidden") {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">
-          You do not have permission to view Klotterplanket posts.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to view Klotterplanket posts."
+      />
     );
   }
   if (data.status === "disabled") {
@@ -113,51 +101,43 @@ function KlotterPostDetailView({
   const navigate = useNavigate();
   const [pseudonym, setPseudonym] = React.useState(post.pseudonym);
   const [content, setContent] = React.useState(post.content);
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const result = await updateKlotterPostFn({
-        data: { id: post.id, pseudonym, content },
-      });
-      if (!result.ok) {
-        setError("Post not found.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Post saved." });
-    } catch {
-      setError("Could not update the post.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await updateKlotterPostFn({
+          data: { id: post.id, pseudonym, content },
+        });
+        if (!result.ok) {
+          setError("Post not found.");
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Post saved." : null),
+        errorMessage: "Could not update the post.",
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const result = await deleteKlotterPostFn({ data: { id: post.id } });
-      if (!result.ok) {
-        setError("Post not found.");
-        return;
-      }
-      await navigate({ to: "/admin/klotterplanket" });
-    } catch {
-      setError("Could not delete the post.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await deleteKlotterPostFn({ data: { id: post.id } });
+        if (!result.ok) {
+          setError("Post not found.");
+          return;
+        }
+        await navigate({ to: "/admin/klotterplanket" });
+      },
+      { errorMessage: "Could not delete the post." },
+    );
   }
 
   return (
@@ -167,14 +147,7 @@ function KlotterPostDetailView({
         icon={<StickyNote className="h-7 w-7" />}
         title={post.pseudonym}
         description={`Posted ${formatAdminDateTime(post.createdAt)}`}
-        back={
-          <Link
-            to="/admin/klotterplanket"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All posts")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/klotterplanket" label="All posts" />}
       />
 
       {notice ? (

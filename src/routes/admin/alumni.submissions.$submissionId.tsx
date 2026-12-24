@@ -1,16 +1,22 @@
-import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, GraduationCap } from "lucide-react";
+import { createFileRoute, getRouteApi, notFound, useRouter } from "@tanstack/react-router";
+import { GraduationCap } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { AlumniSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminNotice,
   AdminPageHeader,
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { AlumniSectionNav } from "@/features/alumni/AlumniSectionNav";
 import { parsePayloadEntries } from "@/features/alumni/payload";
 import {
   getAlumniSubmissionAdminFn,
@@ -87,47 +93,25 @@ export const Route = createFileRoute("/admin/alumni/submissions/$submissionId")(
     };
   },
   component: AdminAlumniSubmissionPage,
-  notFoundComponent: AlumniSubmissionNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Submission not found",
+    description: "This submission may have been removed or the link is out of date.",
+    backTo: "/admin/alumni/submissions",
+    backLabel: "All submissions",
+  }),
 });
-
-function AlumniSubmissionNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Submission not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase("This submission may have been removed or the link is out of date.")}
-      </p>
-      <Link to="/admin/alumni/submissions" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All submissions")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminAlumniSubmissionPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Community"
-          icon={<GraduationCap className="h-7 w-7" />}
-          title="Alumni submission"
-          back={
-            <Link
-              to="/admin/alumni/submissions"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All submissions")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to view alumni submissions.")}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Community"
+        icon={<GraduationCap className="h-7 w-7" />}
+        title="Alumni submission"
+        back={<AdminBackLink to="/admin/alumni/submissions" label="All submissions" />}
+        message="You do not have permission to view alumni submissions."
+      />
     );
   }
   return <AlumniSubmissionDetailView data={data} />;
@@ -137,68 +121,67 @@ function AlumniSubmissionDetailView({ data }: { data: SubmissionDetailData }) {
   const { submission, permissions } = data;
   const access = alumniRouteApi.useLoaderData();
   const router = useRouter();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+  const { notice, setNotice, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const [busyAction, setBusyAction] = React.useState<"mark" | "retry" | null>(null);
   const entries = parsePayloadEntries(submission.payloadJson);
   const synced = Boolean(submission.syncedAt);
 
   async function retrySync() {
-    setNotice(null);
     setBusyAction("retry");
-    try {
-      const result = await retryAlumniSubmissionSyncAdminFn({ data: { id: submission.id } });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message: translateAdminPhrase(
-            result.code === "already_synced"
-              ? "This submission is already marked synced."
-              : result.code === "not_found"
-                ? "The submission could not be found."
-                : "Could not enqueue Google Sheets sync retry.",
-          ),
-        });
-        return;
-      }
-      setNotice({
-        tone: "success",
-        message: translateAdminPhrase("Google Sheets sync retry queued."),
-      });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not enqueue Google Sheets sync retry."),
-      });
-    } finally {
-      setBusyAction(null);
-    }
+    await run(
+      async () => {
+        const result = await retryAlumniSubmissionSyncAdminFn({ data: { id: submission.id } });
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message: translateAdminPhrase(
+              result.code === "already_synced"
+                ? "This submission is already marked synced."
+                : result.code === "not_found"
+                  ? "The submission could not be found."
+                  : "Could not enqueue Google Sheets sync retry.",
+            ),
+          });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not enqueue Google Sheets sync retry."),
+        successMessage: (ok) =>
+          ok ? translateAdminPhrase("Google Sheets sync retry queued.") : null,
+        onAfter: () => setBusyAction(null),
+      },
+    );
   }
 
   async function markSynced() {
-    setNotice(null);
     setBusyAction("mark");
-    try {
-      const result = await markAlumniSubmissionSyncedFn({ data: { id: submission.id } });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message: translateAdminPhrase("The submission could not be found."),
-        });
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: translateAdminPhrase("Submission marked synced.") });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not mark the submission synced."),
-      });
-    } finally {
-      setBusyAction(null);
-    }
+    await run(
+      async () => {
+        const result = await markAlumniSubmissionSyncedFn({ data: { id: submission.id } });
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message: translateAdminPhrase("The submission could not be found."),
+          });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not mark the submission synced."),
+        successMessage: (ok) => (ok ? translateAdminPhrase("Submission marked synced.") : null),
+        onAfter: () => setBusyAction(null),
+      },
+    );
   }
 
   return (
@@ -218,14 +201,7 @@ function AlumniSubmissionDetailView({ data }: { data: SubmissionDetailData }) {
         description={`${submission.email} · ${submission.operation} · ${translateAdminPhrase(
           "submitted {date}",
         ).replace("{date}", formatAdminDateTime(submission.createdAt))}`}
-        back={
-          <Link
-            to="/admin/alumni/submissions"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All submissions")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/alumni/submissions" label="All submissions" />}
         actions={
           !synced && permissions.canChange ? (
             <div className="flex flex-wrap gap-2">

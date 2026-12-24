@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -24,8 +26,7 @@ function AdminMembershipTypeNewPage() {
   const data = Route.useLoaderData();
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<MembershipTypeDraft>(EMPTY_MEMBERSHIP_TYPE_DRAFT);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<MembershipTypeDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -34,56 +35,42 @@ function AdminMembershipTypeNewPage() {
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const result = await createMembershipTypeAdminFn({
-        data: {
-          name: draft.name,
-          permissionProfile: draft.permissionProfile,
-        },
-      });
-      if (!result.ok) {
-        setError("A membership type with that name already exists.");
-        return;
-      }
-      await navigate({
-        to: "/admin/membership-types/$typeId",
-        params: { typeId: result.id },
-      });
-    } catch {
-      setError("Could not create the membership type.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await createMembershipTypeAdminFn({
+          data: {
+            name: draft.name,
+            permissionProfile: draft.permissionProfile,
+          },
+        });
+        if (!result.ok) {
+          setError("A membership type with that name already exists.");
+          return;
+        }
+        await navigate({
+          to: "/admin/membership-types/$typeId",
+          params: { typeId: result.id },
+        });
+      },
+      { errorMessage: "Could not create the membership type." },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/membership-types"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All membership types")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/membership-types" label="All membership types" />;
 
   if (!data?.canAdd) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Community"
-          icon={<Users className="h-7 w-7" />}
-          title="New membership type"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase(
-            data
-              ? "You do not have permission to create membership types."
-              : "You do not have permission to view membership types.",
-          )}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Community"
+        icon={<Users className="h-7 w-7" />}
+        title="New membership type"
+        back={back}
+        message={translateAdminPhrase(
+          data
+            ? "You do not have permission to create membership types."
+            : "You do not have permission to view membership types.",
+        )}
+      />
     );
   }
 

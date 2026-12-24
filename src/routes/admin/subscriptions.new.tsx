@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CreditCard } from "lucide-react";
+import { CreditCard } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import { createSubscriptionAdminFn } from "@/features/members/products-server-fns";
@@ -25,8 +27,7 @@ function AdminSubscriptionNewPage() {
   const data = Route.useLoaderData();
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<SubscriptionDraft>(EMPTY_SUBSCRIPTION_DRAFT);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<SubscriptionDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -41,46 +42,33 @@ function AdminSubscriptionNewPage() {
       setError(translateAdminPhrase(payload.error));
       return;
     }
-    setBusy(true);
-    try {
-      const result = await createSubscriptionAdminFn({ data: payload });
-      await navigate({
-        to: "/admin/subscriptions/$subscriptionId",
-        params: { subscriptionId: result.id },
-      });
-    } catch {
-      setError(translateAdminPhrase("Could not create the subscription plan."));
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await createSubscriptionAdminFn({ data: payload });
+        await navigate({
+          to: "/admin/subscriptions/$subscriptionId",
+          params: { subscriptionId: result.id },
+        });
+      },
+      { errorMessage: translateAdminPhrase("Could not create the subscription plan.") },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/subscriptions"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All subscriptions")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/subscriptions" label="All subscriptions" />;
 
   if (!data?.canAdd) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Community"
-          icon={<CreditCard className="h-7 w-7" />}
-          title={translateAdminPhrase("New subscription")}
-          back={back}
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase(
-            data
-              ? "You do not have permission to create subscription plans."
-              : "You do not have permission to view subscription plans.",
-          )}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Community"
+        icon={<CreditCard className="h-7 w-7" />}
+        title={translateAdminPhrase("New subscription")}
+        back={back}
+        message={translateAdminPhrase(
+          data
+            ? "You do not have permission to create subscription plans."
+            : "You do not have permission to view subscription plans.",
+        )}
+      />
     );
   }
 

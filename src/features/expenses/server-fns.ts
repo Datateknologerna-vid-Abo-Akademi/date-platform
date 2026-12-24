@@ -2,14 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
 import { user } from "@/platform/auth/schema";
-import {
-  getCurrentActor,
-  requireAnyPermission,
-  requirePermission,
-  UnauthorizedError,
-} from "@/platform/auth/session";
+import { getCurrentActor, UnauthorizedError } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
+import { AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv, resolveTrustedSiteOrigin } from "@/platform/env";
 import { canAccessAdmin, hasAnyPermission } from "@/platform/permissions";
 import { bytesToBase64 } from "@/platform/security/encoding";
@@ -267,53 +264,47 @@ export const getExpenseClaimFn = createServerFn({ method: "GET" })
     };
   });
 
-const ExpenseClaimReviewAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const ExpenseClaimReviewAdminListSchema = AdminListPageSchema.extend({
   archive: z.enum(["unpaid", "paid", "all"]).optional(),
   stage: z.enum(["all", "pending", "approved", "rejected", "signed", "paid"]).optional(),
   status: z.enum(["all", "pending", "approved", "rejected"]).optional(),
   signed: z.enum(["all", "signed", "unsigned"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listExpenseClaimsForReviewAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => ExpenseClaimReviewAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "expenses.claim.view",
-      "expenses.claim.change",
-      "expenses.claim.review",
-      "expenses.claim.sign",
-    ]);
-    return listExpenseClaimsForReviewAdminPage(env, data);
-  });
+  .handler(
+    adminAnyHandler(
+      [
+        "expenses.claim.view",
+        "expenses.claim.change",
+        "expenses.claim.review",
+        "expenses.claim.sign",
+      ],
+      ({ env, data }) => listExpenseClaimsForReviewAdminPage(env, data),
+    ),
+  );
 
 export const decideExpenseClaimFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     ExpenseDecisionInputSchema.and(z.object({ claimId: z.string().min(1) })).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requireAnyPermission(env, headers, [
-      "expenses.claim.review",
-      "expenses.claim.change",
-    ]);
-    const association = getAssociationConfig(env);
-    return decideExpenseClaim(
-      env,
-      data.claimId,
-      actor.id,
-      {
-        decision: data.decision,
-        decisionDate: data.decisionDate,
-        decisionNote: data.decisionNote,
-      },
-      { originUrl: resolveTrustedSiteOrigin(env, association.siteUrl) },
-    );
-  });
+  .handler(
+    adminAnyHandler(["expenses.claim.review", "expenses.claim.change"], ({ env, actor, data }) => {
+      const association = getAssociationConfig(env);
+      return decideExpenseClaim(
+        env,
+        data.claimId,
+        actor.id,
+        {
+          decision: data.decision,
+          decisionDate: data.decisionDate,
+          decisionNote: data.decisionNote,
+        },
+        { originUrl: resolveTrustedSiteOrigin(env, association.siteUrl) },
+      );
+    }),
+  );
 
 export const bulkDecideExpenseClaimsFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -321,77 +312,70 @@ export const bulkDecideExpenseClaimsFn = createServerFn({ method: "POST" })
       z.object({ claimIds: z.array(z.string().min(1)).min(1).max(100) }),
     ).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requireAnyPermission(env, headers, [
-      "expenses.claim.review",
-      "expenses.claim.change",
-    ]);
-    const association = getAssociationConfig(env);
-    return bulkDecideExpenseClaims(
-      env,
-      data.claimIds,
-      actor.id,
-      {
-        decision: data.decision,
-        decisionDate: data.decisionDate,
-        decisionNote: data.decisionNote,
-      },
-      { originUrl: resolveTrustedSiteOrigin(env, association.siteUrl) },
-    );
-  });
+  .handler(
+    adminAnyHandler(["expenses.claim.review", "expenses.claim.change"], ({ env, actor, data }) => {
+      const association = getAssociationConfig(env);
+      return bulkDecideExpenseClaims(
+        env,
+        data.claimIds,
+        actor.id,
+        {
+          decision: data.decision,
+          decisionDate: data.decisionDate,
+          decisionNote: data.decisionNote,
+        },
+        { originUrl: resolveTrustedSiteOrigin(env, association.siteUrl) },
+      );
+    }),
+  );
 
 export const resetExpenseClaimToPendingFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ claimId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requireAnyPermission(env, getRequestHeaders(), [
-      "expenses.claim.review",
-      "expenses.claim.change",
-    ]);
-    return resetExpenseClaimToPending(env, data.claimId, actor.id);
-  });
+  .handler(
+    adminAnyHandler(["expenses.claim.review", "expenses.claim.change"], ({ env, actor, data }) =>
+      resetExpenseClaimToPending(env, data.claimId, actor.id),
+    ),
+  );
 
 export const signExpenseClaimFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ claimId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "expenses.claim.sign");
-    const result = await signExpenseClaim(env, data.claimId, actor.id);
-    if (!result.ok) {
-      return result;
-    }
-    return { ok: true as const, pdfStorageKey: result.pdfStorageKey };
-  });
+  .handler(
+    adminHandler("expenses.claim.sign", async ({ env, actor, data }) => {
+      const result = await signExpenseClaim(env, data.claimId, actor.id);
+      if (!result.ok) {
+        return result;
+      }
+      return { ok: true as const, pdfStorageKey: result.pdfStorageKey };
+    }),
+  );
 
 export const bulkSignExpenseClaimsFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ claimIds: z.array(z.string().min(1)).min(1).max(100) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "expenses.claim.sign");
-    return bulkSignExpenseClaims(env, data.claimIds, actor.id);
-  });
+  .handler(
+    adminHandler("expenses.claim.sign", ({ env, actor, data }) =>
+      bulkSignExpenseClaims(env, data.claimIds, actor.id),
+    ),
+  );
 
 export const unsignExpenseClaimFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ claimId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "expenses.claim.sign");
-    return unsignExpenseClaim(env, data.claimId, actor.id);
-  });
+  .handler(
+    adminHandler("expenses.claim.sign", ({ env, actor, data }) =>
+      unsignExpenseClaim(env, data.claimId, actor.id),
+    ),
+  );
 
 export const markExpenseClaimPaidFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     ExpensePaidInputSchema.extend({ claimId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "expenses.claim.sign");
-    return markExpenseClaimPaid(env, data.claimId, actor.id, { paidDate: data.paidDate });
-  });
+  .handler(
+    adminHandler("expenses.claim.sign", ({ env, actor, data }) =>
+      markExpenseClaimPaid(env, data.claimId, actor.id, { paidDate: data.paidDate }),
+    ),
+  );
 
 export const bulkMarkExpenseClaimsPaidFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -399,164 +383,152 @@ export const bulkMarkExpenseClaimsPaidFn = createServerFn({ method: "POST" })
       claimIds: z.array(z.string().min(1)).min(1).max(100),
     }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "expenses.claim.sign");
-    return bulkMarkExpenseClaimsPaid(env, data.claimIds, actor.id, { paidDate: data.paidDate });
-  });
+  .handler(
+    adminHandler("expenses.claim.sign", ({ env, actor, data }) =>
+      bulkMarkExpenseClaimsPaid(env, data.claimIds, actor.id, { paidDate: data.paidDate }),
+    ),
+  );
 
 export const unpayExpenseClaimFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ claimId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "expenses.claim.sign");
-    return unpayExpenseClaim(env, data.claimId, actor.id);
-  });
+  .handler(
+    adminHandler("expenses.claim.sign", ({ env, actor, data }) =>
+      unpayExpenseClaim(env, data.claimId, actor.id),
+    ),
+  );
 
 export const updateExpenseClaimAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     ExpenseAdminUpdateSchema.and(z.object({ claimId: z.string().min(1) })).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "expenses.claim.change");
-    const { claimId, ...claim } = data;
-    return updateExpenseClaimAdmin(env, claimId, claim, actor.id);
-  });
+  .handler(
+    adminHandler("expenses.claim.change", ({ env, actor, data }) => {
+      const { claimId, ...claim } = data;
+      return updateExpenseClaimAdmin(env, claimId, claim, actor.id);
+    }),
+  );
 
 export const deleteExpenseClaimAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ claimId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "expenses.claim.delete");
-    return deleteExpenseClaimAdmin(env, data.claimId, actor.id);
-  });
+  .handler(
+    adminHandler("expenses.claim.delete", ({ env, actor, data }) =>
+      deleteExpenseClaimAdmin(env, data.claimId, actor.id),
+    ),
+  );
 
 export const downloadExpensePdfFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ claimId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.expenses) {
-      return null;
-    }
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "expenses.claim.view",
-      "expenses.claim.change",
-      "expenses.claim.review",
-      "expenses.claim.sign",
-    ]);
-    const result = await getExpenseClaimWithReceipts(env, data.claimId);
-    if (!result) {
-      return null;
-    }
-    const hasB2Credentials = Boolean(env.B2_ACCESS_KEY_ID && env.B2_SECRET_ACCESS_KEY);
-    const skipB2Read = import.meta.env.MODE === "test" && globalThis.fetch === nativeFetchReference;
-    if (
-      result.claim.pdfStorageKey &&
-      isSafeStorageKey(result.claim.pdfStorageKey, "expenses/pdfs/") &&
-      hasB2Credentials &&
-      !skipB2Read
-    ) {
-      try {
-        const storedResponse = await getMediaObject(env, "private", result.claim.pdfStorageKey);
-        if (storedResponse) {
-          const storedBytes = new Uint8Array(await storedResponse.arrayBuffer());
-          if (storedBytes.byteLength > 0) {
-            return { base64: bytesToBase64(storedBytes) };
+  .handler(
+    adminAnyHandler(
+      [
+        "expenses.claim.view",
+        "expenses.claim.change",
+        "expenses.claim.review",
+        "expenses.claim.sign",
+      ],
+      { feature: "expenses", disabledResult: null },
+      async ({ env, data }) => {
+        const result = await getExpenseClaimWithReceipts(env, data.claimId);
+        if (!result) {
+          return null;
+        }
+        const hasB2Creds = Boolean(env.B2_ACCESS_KEY_ID && env.B2_SECRET_ACCESS_KEY);
+        const skipB2Read =
+          import.meta.env.MODE === "test" && globalThis.fetch === nativeFetchReference;
+        if (
+          result.claim.pdfStorageKey &&
+          isSafeStorageKey(result.claim.pdfStorageKey, "expenses/pdfs/") &&
+          hasB2Creds &&
+          !skipB2Read
+        ) {
+          try {
+            const storedResponse = await getMediaObject(env, "private", result.claim.pdfStorageKey);
+            if (storedResponse) {
+              const storedBytes = new Uint8Array(await storedResponse.arrayBuffer());
+              if (storedBytes.byteLength > 0) {
+                return { base64: bytesToBase64(storedBytes) };
+              }
+            }
+          } catch {
+            // Fall back to re-rendering if reading the stored PDF fails.
           }
         }
-      } catch {
-        // Fall back to re-rendering if reading the stored PDF fails.
-      }
-    }
-    const bytes = await renderExpenseClaimPdfForClaim(env, result.claim, result.receipts, {
-      embedReceiptImages: true,
-    });
-    return bytes ? { base64: bytesToBase64(bytes) } : null;
-  });
+        const bytes = await renderExpenseClaimPdfForClaim(env, result.claim, result.receipts, {
+          embedReceiptImages: true,
+        });
+        return bytes ? { base64: bytesToBase64(bytes) } : null;
+      },
+    ),
+  );
 
 // ============================================================================
 // Treasurer Signatures Admin Server Functions
 // ============================================================================
 
-export const listExpenseSignaturesAdminFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  await requirePermission(env, getRequestHeaders(), "expenses.signature.view");
-  return listExpenseSignaturesAdmin(env);
-});
+export const listExpenseSignaturesAdminFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("expenses.signature.view", ({ env }) => listExpenseSignaturesAdmin(env)),
+);
 
 export const getExpenseSignatureAdminFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ signatureId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "expenses.signature.view");
-    return getExpenseSignatureAdmin(env, data.signatureId);
-  });
+  .handler(
+    adminHandler("expenses.signature.view", ({ env, data }) =>
+      getExpenseSignatureAdmin(env, data.signatureId),
+    ),
+  );
 
 export const createExpenseSignatureAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => ExpenseSignatureCreateSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "expenses.signature.change",
-    );
-    const requireFinalized =
-      hasB2Credentials(env) &&
-      !(import.meta.env.MODE === "test" && globalThis.fetch === nativeFetchReference);
-    if (requireFinalized) {
-      const verified = await consumeVerifiedUpload(env, {
-        scope: "expense_signatures",
-        storageKey: data.storageKey,
-        expectedUserId: actor.id,
-      });
-      if (!verified.ok) {
-        return { ok: false as const, code: "signature_not_finalized" as const };
+  .handler(
+    adminHandler("expenses.signature.change", async ({ env, actor, data }) => {
+      const requireFinalized =
+        hasB2Credentials(env) &&
+        !(import.meta.env.MODE === "test" && globalThis.fetch === nativeFetchReference);
+      if (requireFinalized) {
+        const verified = await consumeVerifiedUpload(env, {
+          scope: "expense_signatures",
+          storageKey: data.storageKey,
+          expectedUserId: actor.id,
+        });
+        if (!verified.ok) {
+          return { ok: false as const, code: "signature_not_finalized" as const };
+        }
       }
-    }
-    return createExpenseSignatureAdmin(env, actor.id, data);
-  });
+      return createExpenseSignatureAdmin(env, actor.id, data);
+    }),
+  );
 
 export const updateExpenseSignatureAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     ExpenseSignatureUpdateSchema.extend({ signatureId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "expenses.signature.change",
-    );
-    const { signatureId, ...rest } = data;
-    const requireFinalized =
-      hasB2Credentials(env) &&
-      !(import.meta.env.MODE === "test" && globalThis.fetch === nativeFetchReference);
-    if (requireFinalized && rest.storageKey) {
-      const verified = await consumeVerifiedUpload(env, {
-        scope: "expense_signatures",
-        storageKey: rest.storageKey,
-        expectedUserId: actor.id,
-      });
-      if (!verified.ok) {
-        return { ok: false as const, code: "signature_not_finalized" as const };
+  .handler(
+    adminHandler("expenses.signature.change", async ({ env, actor, data }) => {
+      const { signatureId, ...rest } = data;
+      const requireFinalized =
+        hasB2Credentials(env) &&
+        !(import.meta.env.MODE === "test" && globalThis.fetch === nativeFetchReference);
+      if (requireFinalized && rest.storageKey) {
+        const verified = await consumeVerifiedUpload(env, {
+          scope: "expense_signatures",
+          storageKey: rest.storageKey,
+          expectedUserId: actor.id,
+        });
+        if (!verified.ok) {
+          return { ok: false as const, code: "signature_not_finalized" as const };
+        }
       }
-    }
-    return updateExpenseSignatureAdmin(env, signatureId, actor.id, rest);
-  });
+      return updateExpenseSignatureAdmin(env, signatureId, actor.id, rest);
+    }),
+  );
 
 export const deleteExpenseSignatureAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ signatureId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "expenses.signature.change",
-    );
-    return deleteExpenseSignatureAdmin(env, data.signatureId, actor.id);
-  });
+  .handler(
+    adminHandler("expenses.signature.change", ({ env, actor, data }) =>
+      deleteExpenseSignatureAdmin(env, data.signatureId, actor.id),
+    ),
+  );
 
 export const previewExpenseSignaturePdfFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -568,23 +540,23 @@ export const previewExpenseSignaturePdfFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requireAnyPermission(env, getRequestHeaders(), [
-      "expenses.signature.view",
-      "expenses.signature.change",
-    ]);
-    const db = createDb(env.DB);
-    const actorRows = await db
-      .select({ name: user.name })
-      .from(user)
-      .where(eq(user.id, actor.id))
-      .limit(1);
-    const bytes = await renderExpenseSignaturePreviewPdf(env, {
-      signatureId: data.signatureId,
-      storageKey: data.storageKey,
-      scale: data.scale,
-      signedByName: actorRows[0]?.name || undefined,
-    });
-    return bytes ? { base64: bytesToBase64(bytes) } : null;
-  });
+  .handler(
+    adminAnyHandler(
+      ["expenses.signature.view", "expenses.signature.change"],
+      async ({ env, actor, data }) => {
+        const db = createDb(env.DB);
+        const actorRows = await db
+          .select({ name: user.name })
+          .from(user)
+          .where(eq(user.id, actor.id))
+          .limit(1);
+        const bytes = await renderExpenseSignaturePreviewPdf(env, {
+          signatureId: data.signatureId,
+          storageKey: data.storageKey,
+          scale: data.scale,
+          signedByName: actorRows[0]?.name || undefined,
+        });
+        return bytes ? { base64: bytesToBase64(bytes) } : null;
+      },
+    ),
+  );

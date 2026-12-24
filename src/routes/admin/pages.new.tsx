@@ -1,13 +1,15 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, FileText, Menu } from "lucide-react";
+import { FileText, Menu } from "lucide-react";
 import * as React from "react";
+import { AdminBackLink } from "@/components/admin/admin-chrome";
+import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import { navigationParentState, nextSortOrderForParent } from "@/features/pages/navigation-tree";
-import { PagesSectionNav } from "@/features/pages/PagesSectionNav";
 import {
   EMPTY_STATIC_PAGE_DRAFT,
   type StaticPageDraft,
@@ -68,8 +70,7 @@ function AdminPageNewPage() {
   const [menuParentKey, setMenuParentKey] = React.useState("");
   const [menuLabelSv, setMenuLabelSv] = React.useState("");
   const [titleError, setTitleError] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   const parentOptions = React.useMemo(
     () => (navigationItems ? navigationParentState(navigationItems).options : []),
@@ -89,68 +90,68 @@ function AdminPageNewPage() {
       setTitleError(translateAdminPhrase("Enter the Swedish page title before creating the page."));
       return;
     }
-    setBusy(true);
-    try {
-      const result = await upsertStaticPageFn({
-        data: {
-          slug: draft.slug,
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn,
-          titleFi: draft.titleFi,
-          bodySv: draft.bodySv,
-          bodyEn: draft.bodyEn,
-          bodyFi: draft.bodyFi,
-          membersOnly: draft.membersOnly,
-          published: publishImmediately,
-          backgroundImageKey: draft.backgroundImageKey.trim() || null,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          translateAdminPhrase(
-            result.code === "duplicate_slug"
-              ? "A page with that slug already exists."
-              : "Could not create the page. Check that the slug is unique and review the fields.",
-          ),
-        );
-        return;
-      }
-
-      let menuError = false;
-      if (addToMenu && navigationItems !== null && canAddNavigation) {
-        try {
-          const navResult = await saveNavigationItemFn({
-            data: {
-              parentKey: menuParentKey || null,
-              labelSv: menuLabelSv.trim() || draft.titleSv.trim(),
-              labelEn: draft.titleEn.trim() || undefined,
-              labelFi: draft.titleFi.trim() || undefined,
-              href: `/pages/${result.slug}`,
-              sortOrder: nextSortOrderForParent(navigationItems, menuParentKey || null),
-              membersOnly: draft.membersOnly,
-            },
-          });
-          if (!navResult.ok) menuError = true;
-        } catch {
-          menuError = true;
+    await run(
+      async () => {
+        const result = await upsertStaticPageFn({
+          data: {
+            slug: draft.slug,
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn,
+            titleFi: draft.titleFi,
+            bodySv: draft.bodySv,
+            bodyEn: draft.bodyEn,
+            bodyFi: draft.bodyFi,
+            membersOnly: draft.membersOnly,
+            published: publishImmediately,
+            backgroundImageKey: draft.backgroundImageKey.trim() || null,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            translateAdminPhrase(
+              result.code === "duplicate_slug"
+                ? "A page with that slug already exists."
+                : "Could not create the page. Check that the slug is unique and review the fields.",
+            ),
+          );
+          return;
         }
-      }
 
-      await navigate({
-        to: "/admin/pages/$pageId",
-        params: { pageId: result.id },
-        search: menuError ? { menuError: "1" } : {},
-      });
-    } catch {
-      setError(
-        translateAdminPhrase(
+        let menuError = false;
+        if (addToMenu && navigationItems !== null && canAddNavigation) {
+          try {
+            const navResult = await saveNavigationItemFn({
+              data: {
+                parentKey: menuParentKey || null,
+                labelSv: menuLabelSv.trim() || draft.titleSv.trim(),
+                labelEn: draft.titleEn.trim() || undefined,
+                labelFi: draft.titleFi.trim() || undefined,
+                href: `/pages/${result.slug}`,
+                sortOrder: nextSortOrderForParent(navigationItems, menuParentKey || null),
+                membersOnly: draft.membersOnly,
+              },
+            });
+            if (!navResult.ok) menuError = true;
+          } catch {
+            menuError = true;
+          }
+        }
+
+        await navigate({
+          to: "/admin/pages/$pageId",
+          params: { pageId: result.id },
+          search: menuError ? { menuError: "1" } : {},
+        });
+      },
+      {
+        errorMessage: translateAdminPhrase(
           "Could not create the page. Check that the slug is unique and review the fields.",
         ),
-      );
-    } finally {
-      setBusy(false);
-    }
+      },
+    );
   }
+
+  const back = <AdminBackLink to="/admin/pages" label="All pages" />;
 
   if (!canAddPage) {
     return (
@@ -159,14 +160,7 @@ function AdminPageNewPage() {
           eyebrow="Content"
           icon={<FileText className="h-7 w-7" />}
           title="New page"
-          back={
-            <Link
-              to="/admin/pages"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All pages")}
-            </Link>
-          }
+          back={back}
         />
         <PagesSectionNav
           active="pages"
@@ -187,14 +181,7 @@ function AdminPageNewPage() {
         icon={<FileText className="h-7 w-7" />}
         title="New page"
         description="Write the page in Swedish, English, and Finnish, then publish it when ready."
-        back={
-          <Link
-            to="/admin/pages"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All pages")}
-          </Link>
-        }
+        back={back}
       />
 
       <PagesSectionNav

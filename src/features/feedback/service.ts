@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { buildFeedbackAdminNotificationEmail } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
@@ -152,8 +153,6 @@ export async function listFeedbackSubmissionsAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "feedback");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -168,26 +167,25 @@ export async function listFeedbackSubmissionsAdminPage(
     conditions.push(isNull(feedbackSubmissions.email));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const buildItemsQuery = (offset: number) =>
+  const buildItemsQuery = (limit: number, offset: number) =>
     db
       .select()
       .from(feedbackSubmissions)
       .where(whereClause)
       .orderBy(desc(feedbackSubmissions.createdAt), asc(feedbackSubmissions.id))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialItems] = await db.batch([
-    db.select({ total: count() }).from(feedbackSubmissions).where(whereClause),
-    buildItemsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items =
-    page === requestedPage || totalCount === 0
-      ? initialItems
-      : await buildItemsQuery((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(feedbackSubmissions).where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+  });
 }
 
 export type FeedbackRecipientAdminListParams = {
@@ -203,8 +201,6 @@ export async function listFeedbackRecipientsAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "feedback");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -216,26 +212,25 @@ export async function listFeedbackRecipientsAdminPage(
     conditions.push(eq(feedbackRecipients.isActive, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const buildItemsQuery = (offset: number) =>
+  const buildItemsQuery = (limit: number, offset: number) =>
     db
       .select()
       .from(feedbackRecipients)
       .where(whereClause)
       .orderBy(asc(feedbackRecipients.email))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialItems] = await db.batch([
-    db.select({ total: count() }).from(feedbackRecipients).where(whereClause),
-    buildItemsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items =
-    page === requestedPage || totalCount === 0
-      ? initialItems
-      : await buildItemsQuery((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(feedbackRecipients).where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+  });
 }
 
 export async function listFeedbackSubmissionsAdmin(env: PlatformEnv, limit = 100) {

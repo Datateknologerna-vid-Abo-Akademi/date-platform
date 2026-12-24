@@ -1,8 +1,11 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Menu } from "lucide-react";
+import { Menu } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
+import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -15,7 +18,6 @@ import {
   navigationParentState,
   nextSortOrderForParent,
 } from "@/features/pages/navigation-tree";
-import { PagesSectionNav } from "@/features/pages/PagesSectionNav";
 import {
   listNavigationAdminFn,
   listNavigationTargetSuggestionsFn,
@@ -61,32 +63,21 @@ function AdminNavigationNewPage() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
 
-  const back = (
-    <Link
-      to="/admin/navigation"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All items")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/navigation" label="All items" />;
 
   if (!data?.canAdd) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Menu className="h-7 w-7" />}
-          title="New navigation item"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase(
-            data
-              ? "You do not have permission to add navigation items."
-              : "You do not have permission to view navigation.",
-          )}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Menu className="h-7 w-7" />}
+        title="New navigation item"
+        back={back}
+        message={translateAdminPhrase(
+          data
+            ? "You do not have permission to add navigation items."
+            : "You do not have permission to view navigation.",
+        )}
+      />
     );
   }
 
@@ -134,8 +125,9 @@ function AdminNavigationNewForm({
     };
   });
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   function patchDraft(patch: Partial<NavigationItemDraft>) {
     setDraft((current) => {
@@ -156,38 +148,36 @@ function AdminNavigationNewForm({
       setError(translateAdminPhrase("Order must be a whole number."));
       return;
     }
-    setBusy(true);
-    try {
-      const result = await saveNavigationItemFn({
-        data: {
-          parentKey: draft.parentKey || null,
-          labelSv: draft.labelSv,
-          labelEn: draft.labelEn.trim() || undefined,
-          labelFi: draft.labelFi.trim() || undefined,
-          href: draft.kind === "group" ? "" : draft.href,
-          sortOrder,
-          membersOnly: draft.membersOnly,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          translateAdminPhrase(
-            result.reason === "invalid_parent"
-              ? "Choose a parent outside this item's group."
-              : result.reason === "missing"
-                ? "This item no longer exists."
-                : "Check the labels, order, and destination. Use a complete URL, a site path starting with /, or a fragment starting with #.",
-          ),
-        );
-        return;
-      }
-      await router.invalidate();
-      await navigate({ to: "/admin/navigation" });
-    } catch {
-      setError(translateAdminPhrase("Could not save this item. Try again."));
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await saveNavigationItemFn({
+          data: {
+            parentKey: draft.parentKey || null,
+            labelSv: draft.labelSv,
+            labelEn: draft.labelEn.trim() || undefined,
+            labelFi: draft.labelFi.trim() || undefined,
+            href: draft.kind === "group" ? "" : draft.href,
+            sortOrder,
+            membersOnly: draft.membersOnly,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            translateAdminPhrase(
+              result.reason === "invalid_parent"
+                ? "Choose a parent outside this item's group."
+                : result.reason === "missing"
+                  ? "This item no longer exists."
+                  : "Check the labels, order, and destination. Use a complete URL, a site path starting with /, or a fragment starting with #.",
+            ),
+          );
+          return;
+        }
+        await router.invalidate();
+        await navigate({ to: "/admin/navigation" });
+      },
+      { errorMessage: translateAdminPhrase("Could not save this item. Try again.") },
+    );
   }
 
   const { options } = navigationParentState(items);

@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -29,8 +31,7 @@ function AdminAgentClientNewPage() {
   const data = Route.useLoaderData();
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<OAuthClientDraft>(emptyOAuthClientDraft);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
   const [createdSecret, setCreatedSecret] = React.useState<{
     id: string;
     clientId: string;
@@ -44,73 +45,61 @@ function AdminAgentClientNewPage() {
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const redirectUris = draft.redirectUris
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean);
-      const res = await createOauthClientAdminFn({
-        data: {
-          clientId: draft.clientId.trim() || undefined,
-          name: draft.name,
-          redirectUris,
-          allowedScopes: draft.allowedScopes,
-          isPublic: draft.isPublic,
-          clientSecret: draft.clientSecret?.trim() || undefined,
-        },
-      });
-      if (!res.ok) {
-        setError(
-          res.code === "duplicate_client_id"
-            ? "A client with that Client ID already exists."
-            : res.code === "invalid_redirect_uri"
-              ? "Every redirect URI must use https:// or http://localhost / 127.0.0.1 without fragments."
-              : "Select at least one valid scope.",
-        );
-        return;
-      }
-      if (res.clientSecret) {
-        setCreatedSecret({ id: res.id, clientId: res.clientId, secret: res.clientSecret });
-        setDraft((current) => ({ ...current, clientSecret: "" }));
-        return;
-      }
-      await navigate({
-        to: "/admin/settings/agent-access/clients/$clientId",
-        params: { clientId: res.id },
-      });
-    } catch {
-      setError("Could not create the OAuth client.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const redirectUris = draft.redirectUris
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+        const res = await createOauthClientAdminFn({
+          data: {
+            clientId: draft.clientId.trim() || undefined,
+            name: draft.name,
+            redirectUris,
+            allowedScopes: draft.allowedScopes,
+            isPublic: draft.isPublic,
+            clientSecret: draft.clientSecret?.trim() || undefined,
+          },
+        });
+        if (!res.ok) {
+          setError(
+            res.code === "duplicate_client_id"
+              ? "A client with that Client ID already exists."
+              : res.code === "invalid_redirect_uri"
+                ? "Every redirect URI must use https:// or http://localhost / 127.0.0.1 without fragments."
+                : "Select at least one valid scope.",
+          );
+          return;
+        }
+        if (res.clientSecret) {
+          setCreatedSecret({ id: res.id, clientId: res.clientId, secret: res.clientSecret });
+          setDraft((current) => ({ ...current, clientSecret: "" }));
+          return;
+        }
+        await navigate({
+          to: "/admin/settings/agent-access/clients/$clientId",
+          params: { clientId: res.id },
+        });
+      },
+      { errorMessage: "Could not create the OAuth client." },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/settings/agent-access/clients"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("OAuth clients")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/settings/agent-access/clients" label="OAuth clients" />;
 
   if (!data?.canAdd) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Settings"
-          icon={<KeyRound className="h-7 w-7" />}
-          title="New OAuth client"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          {data
+      <AdminAccessDenied
+        eyebrow="Settings"
+        icon={<KeyRound className="h-7 w-7" />}
+        title="New OAuth client"
+        back={back}
+        message={
+          data
             ? "You do not have permission to create OAuth clients."
-            : "You do not have permission to view OAuth clients."}
-        </AdminNotice>
-      </div>
+            : "You do not have permission to view OAuth clients."
+        }
+      />
     );
   }
 

@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { clearD1RateLimit, consumeD1RateLimit, readD1RateLimit } from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
@@ -295,8 +296,6 @@ export async function listExamArchivesAdminPage(
   params: ExamArchiveAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -312,38 +311,34 @@ export async function listExamArchivesAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [countRow] = await db.select({ total: count() }).from(examArchives).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const rows = await db
-    .select({
-      id: examArchives.id,
-      slug: examArchives.slug,
-      title: examArchives.title,
-      courseCode: examArchives.courseCode,
-      hideForGulis: examArchives.hideForGulis,
-      publishedAt: examArchives.publishedAt,
-      createdAt: examArchives.createdAt,
-      fileCount: count(examFiles.id),
-    })
-    .from(examArchives)
-    .leftJoin(examFiles, eq(examFiles.archiveId, examArchives.id))
-    .where(whereClause)
-    .groupBy(examArchives.id)
-    .orderBy(desc(examArchives.publishedAt), asc(examArchives.slug))
-    .limit(pageSize)
-    .offset(offset);
-
-  return {
-    items: rows.map((row) => ({ ...row, fileCount: Number(row.fileCount) })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(examArchives).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select({
+          id: examArchives.id,
+          slug: examArchives.slug,
+          title: examArchives.title,
+          courseCode: examArchives.courseCode,
+          hideForGulis: examArchives.hideForGulis,
+          publishedAt: examArchives.publishedAt,
+          createdAt: examArchives.createdAt,
+          fileCount: count(examFiles.id),
+        })
+        .from(examArchives)
+        .leftJoin(examFiles, eq(examFiles.archiveId, examArchives.id))
+        .where(whereClause)
+        .groupBy(examArchives.id)
+        .orderBy(desc(examArchives.publishedAt), asc(examArchives.slug))
+        .limit(limit)
+        .offset(offset);
+      return rows.map((row) => ({ ...row, fileCount: Number(row.fileCount) }));
+    },
+  });
 }
 
 export async function getExamArchiveAdmin(env: PlatformEnv, id: string) {
@@ -371,8 +366,6 @@ export async function listExamFilesAdminPage(
   params: ExamFileAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [eq(examFiles.archiveId, archiveId)];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -382,29 +375,32 @@ export async function listExamFilesAdminPage(
     );
   }
   const whereClause = and(...conditions);
-  const [countRow] = await db.select({ total: count() }).from(examFiles).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-  const rows = await db
-    .select()
-    .from(examFiles)
-    .where(whereClause)
-    .orderBy(desc(examFiles.createdAt), asc(examFiles.id))
-    .limit(pageSize)
-    .offset(offset);
   const hasB2Creds = hasB2Credentials(env);
-  const items = await Promise.all(
-    rows.map(async (file) => ({
-      ...file,
-      downloadUrl:
-        hasB2Creds && isSafeStorageKey(file.storageKey, "exambank/")
-          ? await createPresignedDownloadUrl(env, file.storageKey, 300)
-          : null,
-    })),
-  );
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(examFiles).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select()
+        .from(examFiles)
+        .where(whereClause)
+        .orderBy(desc(examFiles.createdAt), asc(examFiles.id))
+        .limit(limit)
+        .offset(offset);
+      return Promise.all(
+        rows.map(async (file) => ({
+          ...file,
+          downloadUrl:
+            hasB2Creds && isSafeStorageKey(file.storageKey, "exambank/")
+              ? await createPresignedDownloadUrl(env, file.storageKey, 300)
+              : null,
+        })),
+      );
+    },
+  });
 }
 
 export async function createExamArchive(

@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, ListChecks, Trash2, Users } from "lucide-react";
+import { ExternalLink, ListChecks, Trash2, Users } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -13,7 +18,6 @@ import {
 import type { AdminLanguage } from "@/components/admin/language-tabs";
 import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { translateAdminPhrase } from "@/features/admin/copy";
 import {
   type PollDraft,
   PollFields,
@@ -62,43 +66,25 @@ export const Route = createFileRoute("/admin/polls/$questionId")({
     };
   },
   component: AdminPollEditPage,
-  notFoundComponent: PollNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Poll not found",
+    description: "This poll may have been deleted or the link is out of date.",
+    backTo: "/admin/polls",
+    backLabel: "All polls",
+  }),
 });
-
-function PollNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Poll not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This poll may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/polls" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All polls")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminPollEditPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<ListChecks className="h-7 w-7" />}
-          title="Poll"
-          back={
-            <Link
-              to="/admin/polls"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All polls")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to view polls.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<ListChecks className="h-7 w-7" />}
+        title="Poll"
+        back={<AdminBackLink to="/admin/polls" label="All polls" />}
+        message="You do not have permission to view polls."
+      />
     );
   }
   return <PollDetailView data={data} />;
@@ -273,14 +259,7 @@ function PollDetailView({ data }: { data: PollDetailData }) {
           </AdminStatusBadge>
         }
         description={`Created ${formatAdminDateTime(question.createdAt)} · ${entry.totalVotes} ${entry.totalVotes === 1 ? "vote" : "votes"} · ${entry.recordedVoters} recorded ${entry.recordedVoters === 1 ? "voter" : "voters"}${entry.legacyVoterLocks > 0 ? ` · ${entry.legacyVoterLocks} imported voter locks` : ""}`}
-        back={
-          <Link
-            to="/admin/polls"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All polls")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/polls" label="All polls" />}
         actions={
           <>
             {isPubliclyVisible ? (

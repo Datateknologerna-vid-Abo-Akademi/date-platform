@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
 import { eventAttendees, events } from "@/features/events/schema";
 import { createDb } from "@/platform/database";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { escapeCsvCell } from "@/platform/security/csv";
 import { eventInvoices } from "../schema";
@@ -78,8 +79,6 @@ export async function listBillingInvoicesAdminPage(
   params: BillingInvoiceAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -97,38 +96,41 @@ export async function listBillingInvoicesAdminPage(
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const eventJoin = eq(eventInvoices.eventId, events.id);
   const attendeeJoin = eq(eventInvoices.attendeeId, eventAttendees.id);
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(eventInvoices)
-    .innerJoin(events, eventJoin)
-    .innerJoin(eventAttendees, attendeeJoin)
-    .where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows = await db
-    .select({
-      id: eventInvoices.id,
-      eventId: eventInvoices.eventId,
-      eventTitleSv: events.titleSv,
-      invoiceNumber: eventInvoices.invoiceNumber,
-      referenceNumber: eventInvoices.referenceNumber,
-      amountCents: eventInvoices.amountCents,
-      currency: eventInvoices.currency,
-      invoiceDate: eventInvoices.invoiceDate,
-      dueDate: eventInvoices.dueDate,
-      attendeeName: eventAttendees.firstName,
-      attendeeLastName: eventAttendees.lastName,
-      attendeeEmail: eventAttendees.email,
-    })
-    .from(eventInvoices)
-    .innerJoin(events, eventJoin)
-    .innerJoin(eventAttendees, attendeeJoin)
-    .where(whereClause)
-    .orderBy(desc(eventInvoices.createdAt), asc(eventInvoices.id))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-  return { items: rows, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db
+        .select({ total: count() })
+        .from(eventInvoices)
+        .innerJoin(events, eventJoin)
+        .innerJoin(eventAttendees, attendeeJoin)
+        .where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select({
+          id: eventInvoices.id,
+          eventId: eventInvoices.eventId,
+          eventTitleSv: events.titleSv,
+          invoiceNumber: eventInvoices.invoiceNumber,
+          referenceNumber: eventInvoices.referenceNumber,
+          amountCents: eventInvoices.amountCents,
+          currency: eventInvoices.currency,
+          invoiceDate: eventInvoices.invoiceDate,
+          dueDate: eventInvoices.dueDate,
+          attendeeName: eventAttendees.firstName,
+          attendeeLastName: eventAttendees.lastName,
+          attendeeEmail: eventAttendees.email,
+        })
+        .from(eventInvoices)
+        .innerJoin(events, eventJoin)
+        .innerJoin(eventAttendees, attendeeJoin)
+        .where(whereClause)
+        .orderBy(desc(eventInvoices.createdAt), asc(eventInvoices.id))
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function listBillingInvoiceEventOptionsAdmin(env: PlatformEnv) {

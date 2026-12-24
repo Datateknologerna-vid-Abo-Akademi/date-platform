@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { ArrowLeft, CalendarClock, Check, ExternalLink } from "lucide-react";
 import * as React from "react";
+import { AdminBackLink } from "@/components/admin/admin-chrome";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -18,6 +19,7 @@ import {
 } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
 import { parseAdminPageParam } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { EventAttendeesPanel } from "@/features/events/admin/EventAttendeesPanel";
@@ -173,55 +175,57 @@ function AdminEventEditView({ data }: { data: EventEditData }) {
     createInitialEventFormState(event),
   );
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
-  const [busy, setBusy] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const [uploadingImage, setUploadingImage] = React.useState(false);
 
   async function handleImageFile(eventChange: React.ChangeEvent<HTMLInputElement>) {
     const file = eventChange.target.files?.[0];
     if (!file) return;
     setUploadingImage(true);
-    setError(null);
-    try {
-      const prepared = await prepareCoverOrBackgroundImage(file, 1920);
-      const [key, dominantColor] = await Promise.all([
-        uploadEventBackgroundImage(prepared.file),
-        extractDominantColorFromImageFile(prepared.file),
-      ]);
-      setForm((prev) => ({
-        ...prev,
-        backgroundImageKey: key,
-        backgroundImageColor: dominantColor ?? "",
-      }));
-      setSaved(false);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : translateAdminPhrase("Could not upload image."),
-      );
-    } finally {
-      setUploadingImage(false);
-      eventChange.target.value = "";
-    }
+    await run(
+      async () => {
+        const prepared = await prepareCoverOrBackgroundImage(file, 1920);
+        const [key, dominantColor] = await Promise.all([
+          uploadEventBackgroundImage(prepared.file),
+          extractDominantColorFromImageFile(prepared.file),
+        ]);
+        setForm((prev) => ({
+          ...prev,
+          backgroundImageKey: key,
+          backgroundImageColor: dominantColor ?? "",
+        }));
+        setSaved(false);
+      },
+      {
+        trackBusy: false,
+        errorMessage: (err) =>
+          err instanceof Error ? err.message : translateAdminPhrase("Could not upload image."),
+        onAfter: () => {
+          setUploadingImage(false);
+          eventChange.target.value = "";
+        },
+      },
+    );
   }
 
   async function handleDeleteEvent() {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await deleteAdminEventFn({ data: { eventId: event.id } });
-      if (!res.ok) {
-        setError(translateAdminPhrase("Event not found."));
-        return;
-      }
-      await navigate({ to: "/admin/events" });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : translateAdminPhrase("Could not delete the event."),
-      );
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const res = await deleteAdminEventFn({ data: { eventId: event.id } });
+        if (!res.ok) {
+          setError(translateAdminPhrase("Event not found."));
+          return;
+        }
+        await navigate({ to: "/admin/events" });
+      },
+      {
+        errorMessage: (err) =>
+          err instanceof Error ? err.message : translateAdminPhrase("Could not delete the event."),
+      },
+    );
   }
 
   function update<K extends keyof EventEditFormState>(key: K, value: EventEditFormState[K]) {
@@ -245,50 +249,50 @@ function AdminEventEditView({ data }: { data: EventEditData }) {
       );
       return;
     }
-    setBusy(true);
-    try {
-      const publishedAt = !form.published
-        ? null
-        : initialPublished && form.publishedAt === initialPublishedAtLocal
-          ? initialPublishedAtIso
-          : form.publishedAt
-            ? toEventIsoOrNull(form.publishedAt)
-            : new Date().toISOString();
-      const result = await updateAdminEventFn({
-        data: buildEventUpdatePayload(event.id, form, {
-          eventDateStart: eventDateStartIso,
-          eventDateEnd: eventDateEndIso,
-          publishedAt,
-        }),
-      });
-      if (!result.ok) {
-        const code = "code" in result ? result.code : undefined;
-        setError(
-          translateAdminPhrase(
-            code === "duplicate_slug"
-              ? "An event with this slug already exists."
-              : code === "invalid_dates"
-                ? "Choose a valid start and end time. The end must be after the start."
-                : code === "invalid_parent"
-                  ? "Invalid parent event selection."
-                  : code === "cannot_reparent_with_attendees"
-                    ? "Cannot change parent event while attendees exist."
-                    : "The event could not be saved.",
-          ),
-        );
-        return;
-      }
-      setSaved(true);
-      await router.invalidate();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : translateAdminPhrase("The event could not be saved. Check the required fields."),
-      );
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const publishedAt = !form.published
+          ? null
+          : initialPublished && form.publishedAt === initialPublishedAtLocal
+            ? initialPublishedAtIso
+            : form.publishedAt
+              ? toEventIsoOrNull(form.publishedAt)
+              : new Date().toISOString();
+        const result = await updateAdminEventFn({
+          data: buildEventUpdatePayload(event.id, form, {
+            eventDateStart: eventDateStartIso,
+            eventDateEnd: eventDateEndIso,
+            publishedAt,
+          }),
+        });
+        if (!result.ok) {
+          const code = "code" in result ? result.code : undefined;
+          setError(
+            translateAdminPhrase(
+              code === "duplicate_slug"
+                ? "An event with this slug already exists."
+                : code === "invalid_dates"
+                  ? "Choose a valid start and end time. The end must be after the start."
+                  : code === "invalid_parent"
+                    ? "Invalid parent event selection."
+                    : code === "cannot_reparent_with_attendees"
+                      ? "Cannot change parent event while attendees exist."
+                      : "The event could not be saved.",
+            ),
+          );
+          return false;
+        }
+        setSaved(true);
+        return true;
+      },
+      {
+        invalidate: true,
+        errorMessage: (err) =>
+          err instanceof Error
+            ? err.message
+            : translateAdminPhrase("The event could not be saved. Check the required fields."),
+      },
+    );
   }
 
   const publishedAtIso = form.publishedAt ? helsinkiLocalToIso(form.publishedAt) : "";
@@ -333,14 +337,7 @@ function AdminEventEditView({ data }: { data: EventEditData }) {
           </AdminStatusBadge>
         }
         description={headerDescription}
-        back={
-          <Link
-            to="/admin/events"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All events")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/events" label="All events" />}
         actions={
           <>
             <Link

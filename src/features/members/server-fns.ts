@@ -3,20 +3,18 @@ import { getRequestHeaders } from "@tanstack/react-start/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth } from "@/platform/auth";
+import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { deletePasskeyAccountForUser, unlinkGithubAccount } from "@/platform/auth/passkey";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
 import { account } from "@/platform/auth/schema";
-import {
-  ForbiddenError,
-  getCurrentActor,
-  requirePermission,
-  UnauthorizedError,
-} from "@/platform/auth/session";
+import { ForbiddenError, getCurrentActor, UnauthorizedError } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
+import { AdminListPageSchema } from "@/platform/database/pagination";
 import { isPlaceholderEmail } from "@/platform/email/placeholder";
-import { getAssociationConfig, getEnv } from "@/platform/env";
+import { getAssociationConfig, getEnv, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import {
+  type AuthActor,
   canActorAccessMemberByScope,
   hasAdminAccess,
   hasPermission,
@@ -55,7 +53,7 @@ import {
 } from "./service";
 import { MemberSignupSchema, RealEmailSchema, UsernameSchema } from "./validation";
 
-const AdminMemberSearchSchema = z.object({
+const AdminMemberSearchSchema = AdminListPageSchema.extend({
   query: z.string().trim().max(150).optional(),
   status: z.enum(["all", "active", "pending"]).optional(),
   membershipTypeName: z.string().trim().max(120).optional(),
@@ -63,21 +61,70 @@ const AdminMemberSearchSchema = z.object({
   yearOfAdmission: z.number().int().min(1900).max(3000).optional(),
   twoFactor: z.enum(["all", "enabled", "disabled"]).optional(),
   joined: z.enum(["any", "30d", "year"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
+
+async function assertActorCanMutateMemberTarget(
+  env: PlatformEnv,
+  actor: AuthActor,
+  memberId: string,
+  target: { membershipTypeName: string | null; isSuperuser: boolean } | null,
+  superuserMessage: string,
+): Promise<void> {
+  if (target && !canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+    throw new ForbiddenError("Lifetime member scope required.");
+  }
+  if (target?.isSuperuser && !actor.isSuperuser) {
+    throw new ForbiddenError(superuserMessage);
+  }
+  try {
+    await assertActorDominatesTargetMember(env, actor, memberId);
+  } catch (error) {
+    if (error instanceof PermissionGuardError) {
+      throw new ForbiddenError(error.message);
+    }
+    throw error;
+  }
+}
+
+async function assertActorCanBulkMutateMembers(
+  env: PlatformEnv,
+  actor: AuthActor,
+  memberIds: string[],
+  superuserMessage: string,
+): Promise<void> {
+  const targets = new Map(
+    (await getAdminMemberAccessSummaries(env, memberIds)).map((target) => [target.id, target]),
+  );
+  for (const memberId of memberIds) {
+    const target = targets.get(memberId);
+    if (!target) continue;
+    if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+      throw new ForbiddenError("Lifetime member scope required.");
+    }
+    if (target.isSuperuser && !actor.isSuperuser) {
+      throw new ForbiddenError(superuserMessage);
+    }
+  }
+  try {
+    await assertActorDominatesTargetMembers(env, actor, memberIds);
+  } catch (error) {
+    if (error instanceof PermissionGuardError) {
+      throw new ForbiddenError(error.message);
+    }
+    throw error;
+  }
+}
 
 export const searchAdminMembersFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => AdminMemberSearchSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requirePermission(env, headers, "members.member.view");
-    return searchAdminMembers(env, {
-      ...data,
-      lifetimeOnly: isLifetimeScopedActor(actor),
-    });
-  });
+  .handler(
+    adminHandler("members.member.view", ({ env, actor, data }) =>
+      searchAdminMembers(env, {
+        ...data,
+        lifetimeOnly: isLifetimeScopedActor(actor),
+      }),
+    ),
+  );
 
 export const getSignupOptionsFn = createServerFn({ method: "GET" }).handler(async () => {
   const env = getEnv();
@@ -279,55 +326,55 @@ export const confirmOwnEmailChangeFn = createServerFn({ method: "POST" })
     });
   });
 
-export const listMemberAdminOptionsFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  const { actor } = await requirePermission(env, getRequestHeaders(), "members.member.view");
-  const isLifetimeScoped = isLifetimeScopedActor(actor);
-  return {
-    ...(await listMemberAdminOptions(env)),
-    canManageAccess: actor.isSuperuser,
-    canGdprByEmail: actor.isSuperuser,
-    canManageGroups: hasPermission(actor, "members.member.manage_groups"),
-    canChangeMembers: hasPermission(actor, "members.member.change"),
-    canAddMembers: hasPermission(actor, "members.member.add") && !isLifetimeScoped,
-    canDisable2fa: hasPermission(actor, "members.member.disable_2fa"),
-    isLifetimeScoped,
-  };
-});
+export const listMemberAdminOptionsFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("members.member.view", async ({ env, actor }) => {
+    const isLifetimeScoped = isLifetimeScopedActor(actor);
+    return {
+      ...(await listMemberAdminOptions(env)),
+      canManageAccess: actor.isSuperuser,
+      canGdprByEmail: actor.isSuperuser,
+      canManageGroups: hasPermission(actor, "members.member.manage_groups"),
+      canChangeMembers: hasPermission(actor, "members.member.change"),
+      canAddMembers: hasPermission(actor, "members.member.add") && !isLifetimeScoped,
+      canDisable2fa: hasPermission(actor, "members.member.disable_2fa"),
+      isLifetimeScoped,
+    };
+  }),
+);
 
 export const getAdminMemberFn = createServerFn({ method: "GET" })
   .validator((memberId: string) => z.string().min(1).parse(memberId))
-  .handler(async ({ data: memberId }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.member.view");
-    const member = await getAdminMemberDetail(env, memberId);
-    if (member && !canActorAccessMemberByScope(actor, member.membershipTypeName)) {
-      throw new ForbiddenError("Lifetime member scope required.");
-    }
-    const db = createDb(env.DB);
-    const [githubAccount, twoFactorSummary] = member
-      ? await Promise.all([
-          db
-            .select({ id: account.id })
-            .from(account)
-            .where(and(eq(account.userId, memberId), eq(account.providerId, "github")))
-            .limit(1),
-          getMemberTwoFactorSummaryAdmin(env, memberId),
-        ])
-      : [[], null];
-    return {
-      member,
-      twoFactorSummary,
-      githubLinked: githubAccount.length > 0,
-      githubAvailable: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
-      canManageAccess: actor.isSuperuser,
-      canManageGroups: hasPermission(actor, "members.member.manage_groups"),
-      canDisable2fa: hasPermission(actor, "members.member.disable_2fa"),
-      canGdprExport: hasPermission(actor, "members.member.gdpr_export"),
-      canGdprErase: hasPermission(actor, "members.member.gdpr_erase"),
-      isLifetimeScoped: isLifetimeScopedActor(actor),
-    };
-  });
+  .handler(
+    adminHandler("members.member.view", async ({ env, actor, data: memberId }) => {
+      const member = await getAdminMemberDetail(env, memberId);
+      if (member && !canActorAccessMemberByScope(actor, member.membershipTypeName)) {
+        throw new ForbiddenError("Lifetime member scope required.");
+      }
+      const db = createDb(env.DB);
+      const [githubAccount, twoFactorSummary] = member
+        ? await Promise.all([
+            db
+              .select({ id: account.id })
+              .from(account)
+              .where(and(eq(account.userId, memberId), eq(account.providerId, "github")))
+              .limit(1),
+            getMemberTwoFactorSummaryAdmin(env, memberId),
+          ])
+        : [[], null];
+      return {
+        member,
+        twoFactorSummary,
+        githubLinked: githubAccount.length > 0,
+        githubAvailable: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
+        canManageAccess: actor.isSuperuser,
+        canManageGroups: hasPermission(actor, "members.member.manage_groups"),
+        canDisable2fa: hasPermission(actor, "members.member.disable_2fa"),
+        canGdprExport: hasPermission(actor, "members.member.gdpr_export"),
+        canGdprErase: hasPermission(actor, "members.member.gdpr_erase"),
+        isLifetimeScoped: isLifetimeScopedActor(actor),
+      };
+    }),
+  );
 
 export const createAdminMemberFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -368,14 +415,14 @@ export const createAdminMemberFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.member.add");
-    if (isLifetimeScopedActor(actor)) {
-      throw new ForbiddenError("Lifetime member scope cannot add members.");
-    }
-    return createAdminMember(env, data);
-  });
+  .handler(
+    adminHandler("members.member.add", ({ env, actor, data }) => {
+      if (isLifetimeScopedActor(actor)) {
+        throw new ForbiddenError("Lifetime member scope cannot add members.");
+      }
+      return createAdminMember(env, data);
+    }),
+  );
 
 export const updateAdminMemberFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -423,36 +470,33 @@ export const updateAdminMemberFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.member.change");
-    const target = await getAdminMemberDetail(env, data.memberId);
-    if (!target) {
-      return { ok: false as const, code: "not_found" as const };
-    }
-    if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
-      throw new ForbiddenError("Lifetime member scope required.");
-    }
-    if (isLifetimeScopedActor(actor) && data.membershipTypeId !== target.membershipTypeId) {
-      throw new ForbiddenError("Lifetime member scope cannot change membership type.");
-    }
-    if (target.isSuperuser && !actor.isSuperuser) {
-      return { ok: false as const, code: "forbidden" as const };
-    }
-    const { memberId, ...input } = data;
-    let result: Awaited<ReturnType<typeof updateAdminMember>>;
-    try {
-      await assertActorDominatesTargetMember(env, actor, memberId);
-      result = await updateAdminMember(env, memberId, input);
-    } catch (error) {
-      if (error instanceof PermissionGuardError) {
+  .handler(
+    adminHandler("members.member.change", async ({ env, actor, data }) => {
+      const target = await getAdminMemberDetail(env, data.memberId);
+      if (!target) {
+        return { ok: false as const, code: "not_found" as const };
+      }
+      if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+        throw new ForbiddenError("Lifetime member scope required.");
+      }
+      if (isLifetimeScopedActor(actor) && data.membershipTypeId !== target.membershipTypeId) {
+        throw new ForbiddenError("Lifetime member scope cannot change membership type.");
+      }
+      if (target.isSuperuser && !actor.isSuperuser) {
         return { ok: false as const, code: "forbidden" as const };
       }
-      throw error;
-    }
-
-    return result;
-  });
+      const { memberId, ...input } = data;
+      try {
+        await assertActorDominatesTargetMember(env, actor, memberId);
+        return await updateAdminMember(env, memberId, input);
+      } catch (error) {
+        if (error instanceof PermissionGuardError) {
+          return { ok: false as const, code: "forbidden" as const };
+        }
+        throw error;
+      }
+    }),
+  );
 
 export const bulkSetMembersActiveFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -463,35 +507,17 @@ export const bulkSetMembersActiveFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.member.change");
-    const targets = new Map(
-      (await getAdminMemberAccessSummaries(env, data.memberIds)).map((target) => [
-        target.id,
-        target,
-      ]),
-    );
-    for (const memberId of data.memberIds) {
-      const target = targets.get(memberId);
-      if (!target) continue;
-      if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
-        throw new ForbiddenError("Lifetime member scope required.");
-      }
-      if (target.isSuperuser && !actor.isSuperuser) {
-        throw new ForbiddenError("Only a superuser can modify a superuser account.");
-      }
-    }
-    try {
-      await assertActorDominatesTargetMembers(env, actor, data.memberIds);
-    } catch (error) {
-      if (error instanceof PermissionGuardError) {
-        throw new ForbiddenError(error.message);
-      }
-      throw error;
-    }
-    return bulkSetMembersActive(env, data.memberIds, data.isActive);
-  });
+  .handler(
+    adminHandler("members.member.change", async ({ env, actor, data }) => {
+      await assertActorCanBulkMutateMembers(
+        env,
+        actor,
+        data.memberIds,
+        "Only a superuser can modify a superuser account.",
+      );
+      return bulkSetMembersActive(env, data.memberIds, data.isActive);
+    }),
+  );
 
 export const bulkSetMemberStaffGroupFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -503,66 +529,51 @@ export const bulkSetMemberStaffGroupFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.manage_groups",
-    );
-    if (!actor.isSuperuser) {
-      await assertActorCanAssignGroupByName(env, actor, data.group, {
-        mode: data.enabled ? "add" : "remove",
-      });
-      const targets = new Map(
-        (await getAdminMemberAccessSummaries(env, data.memberIds)).map((target) => [
-          target.id,
-          target,
-        ]),
-      );
-      for (const memberId of data.memberIds) {
-        const target = targets.get(memberId);
-        if (!target) continue;
-        if (target.isSuperuser) {
-          throw new ForbiddenError("Only a superuser can modify a superuser's staff groups.");
-        }
-        if (
-          isLifetimeScopedActor(actor) &&
-          !canActorAccessMemberByScope(actor, target.membershipTypeName)
-        ) {
-          throw new ForbiddenError("Lifetime member scope required.");
+  .handler(
+    adminHandler("members.member.manage_groups", async ({ env, actor, data }) => {
+      if (!actor.isSuperuser) {
+        await assertActorCanAssignGroupByName(env, actor, data.group, {
+          mode: data.enabled ? "add" : "remove",
+        });
+        const targets = new Map(
+          (await getAdminMemberAccessSummaries(env, data.memberIds)).map((target) => [
+            target.id,
+            target,
+          ]),
+        );
+        for (const memberId of data.memberIds) {
+          const target = targets.get(memberId);
+          if (!target) continue;
+          if (target.isSuperuser) {
+            throw new ForbiddenError("Only a superuser can modify a superuser's staff groups.");
+          }
+          if (
+            isLifetimeScopedActor(actor) &&
+            !canActorAccessMemberByScope(actor, target.membershipTypeName)
+          ) {
+            throw new ForbiddenError("Lifetime member scope required.");
+          }
         }
       }
-    }
-    return bulkSetMemberStaffGroup(env, data.memberIds, data.group, data.enabled, actor.id);
-  });
+      return bulkSetMemberStaffGroup(env, data.memberIds, data.group, data.enabled, actor.id);
+    }),
+  );
 
 export const disableMemberTwoFactorAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ memberId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.disable_2fa",
-    );
-    const target = await getAdminMemberDetail(env, data.memberId);
-    if (target && !canActorAccessMemberByScope(actor, target.membershipTypeName)) {
-      throw new ForbiddenError("Lifetime member scope required.");
-    }
-    if (target?.isSuperuser && !actor.isSuperuser) {
-      throw new ForbiddenError("Only a superuser can disable 2FA for a superuser.");
-    }
-    try {
-      await assertActorDominatesTargetMember(env, actor, data.memberId);
-    } catch (error) {
-      if (error instanceof PermissionGuardError) {
-        throw new ForbiddenError(error.message);
-      }
-      throw error;
-    }
-    return disableMemberTwoFactorAdmin(env, actor.id, data.memberId);
-  });
+  .handler(
+    adminHandler("members.member.disable_2fa", async ({ env, actor, data }) => {
+      const target = await getAdminMemberDetail(env, data.memberId);
+      await assertActorCanMutateMemberTarget(
+        env,
+        actor,
+        data.memberId,
+        target,
+        "Only a superuser can disable 2FA for a superuser.",
+      );
+      return disableMemberTwoFactorAdmin(env, actor.id, data.memberId);
+    }),
+  );
 
 export const bulkDisableMembersTwoFactorAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -572,89 +583,52 @@ export const bulkDisableMembersTwoFactorAdminFn = createServerFn({ method: "POST
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.disable_2fa",
-    );
-    const targets = new Map(
-      (await getAdminMemberAccessSummaries(env, data.memberIds)).map((target) => [
-        target.id,
-        target,
-      ]),
-    );
-    for (const memberId of data.memberIds) {
-      const target = targets.get(memberId);
-      if (!target) continue;
-      if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
-        throw new ForbiddenError("Lifetime member scope required.");
-      }
-      if (target.isSuperuser && !actor.isSuperuser) {
-        throw new ForbiddenError("Only a superuser can disable 2FA for a superuser.");
-      }
-    }
-    try {
-      await assertActorDominatesTargetMembers(env, actor, data.memberIds);
-    } catch (error) {
-      if (error instanceof PermissionGuardError) {
-        throw new ForbiddenError(error.message);
-      }
-      throw error;
-    }
-    return bulkDisableMembersTwoFactorAdmin(env, actor, data.memberIds);
-  });
+  .handler(
+    adminHandler("members.member.disable_2fa", async ({ env, actor, data }) => {
+      await assertActorCanBulkMutateMembers(
+        env,
+        actor,
+        data.memberIds,
+        "Only a superuser can disable 2FA for a superuser.",
+      );
+      return bulkDisableMembersTwoFactorAdmin(env, actor, data.memberIds);
+    }),
+  );
 
 export const exportMemberGdprAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ memberId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.gdpr_export",
-    );
-    const target = await getAdminMemberDetail(env, data.memberId);
-    if (!target) {
-      return null;
-    }
-    if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
-      throw new ForbiddenError("Lifetime member scope required.");
-    }
-    return exportMemberGdprAdmin(env, actor.id, data.memberId, target.email);
-  });
+  .handler(
+    adminHandler("members.member.gdpr_export", async ({ env, actor, data }) => {
+      const target = await getAdminMemberDetail(env, data.memberId);
+      if (!target) {
+        return null;
+      }
+      if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+        throw new ForbiddenError("Lifetime member scope required.");
+      }
+      return exportMemberGdprAdmin(env, actor.id, data.memberId, target.email);
+    }),
+  );
 
 export const previewMemberGdprAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ memberId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.gdpr_erase",
-    );
-    const target = await getAdminMemberDetail(env, data.memberId);
-    if (!target) {
-      return { ok: false as const, code: "not_found" as const };
-    }
-    if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
-      throw new ForbiddenError("Lifetime member scope required.");
-    }
-    if (target.isSuperuser && !actor.isSuperuser) {
-      throw new ForbiddenError("Only a superuser can erase a superuser account.");
-    }
-    try {
-      await assertActorDominatesTargetMember(env, actor, data.memberId);
-    } catch (error) {
-      if (error instanceof PermissionGuardError) {
-        throw new ForbiddenError(error.message);
+  .handler(
+    adminHandler("members.member.gdpr_erase", async ({ env, actor, data }) => {
+      const target = await getAdminMemberDetail(env, data.memberId);
+      if (!target) {
+        return { ok: false as const, code: "not_found" as const };
       }
-      throw error;
-    }
-    const preview = await anonymizeGdprDataByEmail(env, target.email, { dryRun: true });
-    return { ok: true as const, preview };
-  });
+      await assertActorCanMutateMemberTarget(
+        env,
+        actor,
+        data.memberId,
+        target,
+        "Only a superuser can erase a superuser account.",
+      );
+      const preview = await anonymizeGdprDataByEmail(env, target.email, { dryRun: true });
+      return { ok: true as const, preview };
+    }),
+  );
 
 const GdprEmailInputSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -662,78 +636,55 @@ const GdprEmailInputSchema = z.object({
 
 export const previewGdprErasureByEmailAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => GdprEmailInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.gdpr_erase",
-    );
-    if (!actor.isSuperuser) {
-      throw new ForbiddenError("Superuser access is required for GDPR lookup by email.");
-    }
-    return anonymizeGdprDataByEmail(env, data.email, { dryRun: true });
-  });
+  .handler(
+    adminHandler("members.member.gdpr_erase", ({ env, actor, data }) => {
+      if (!actor.isSuperuser) {
+        throw new ForbiddenError("Superuser access is required for GDPR lookup by email.");
+      }
+      return anonymizeGdprDataByEmail(env, data.email, { dryRun: true });
+    }),
+  );
 
 export const exportGdprDataByEmailAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => GdprEmailInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.gdpr_export",
-    );
-    if (!actor.isSuperuser) {
-      throw new ForbiddenError("Superuser access is required for GDPR lookup by email.");
-    }
-    return exportGdprDataByEmailAdmin(env, actor.id, data.email);
-  });
+  .handler(
+    adminHandler("members.member.gdpr_export", ({ env, actor, data }) => {
+      if (!actor.isSuperuser) {
+        throw new ForbiddenError("Superuser access is required for GDPR lookup by email.");
+      }
+      return exportGdprDataByEmailAdmin(env, actor.id, data.email);
+    }),
+  );
 
 export const eraseGdprDataByEmailAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => GdprEmailInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.gdpr_erase",
-    );
-    if (!actor.isSuperuser) {
-      throw new ForbiddenError("Superuser access is required for GDPR lookup by email.");
-    }
-    return eraseGdprDataByEmailAdmin(env, actor.id, data.email);
-  });
+  .handler(
+    adminHandler("members.member.gdpr_erase", ({ env, actor, data }) => {
+      if (!actor.isSuperuser) {
+        throw new ForbiddenError("Superuser access is required for GDPR lookup by email.");
+      }
+      return eraseGdprDataByEmailAdmin(env, actor.id, data.email);
+    }),
+  );
 
 export const eraseMemberGdprAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ memberId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "members.member.gdpr_erase",
-    );
-    const target = await getAdminMemberDetail(env, data.memberId);
-    if (!target) {
-      return { ok: false as const, code: "not_found" as const };
-    }
-    if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
-      throw new ForbiddenError("Lifetime member scope required.");
-    }
-    if (target.isSuperuser && !actor.isSuperuser) {
-      throw new ForbiddenError("Only a superuser can erase a superuser account.");
-    }
-    try {
-      await assertActorDominatesTargetMember(env, actor, data.memberId);
-    } catch (error) {
-      if (error instanceof PermissionGuardError) {
-        throw new ForbiddenError(error.message);
+  .handler(
+    adminHandler("members.member.gdpr_erase", async ({ env, actor, data }) => {
+      const target = await getAdminMemberDetail(env, data.memberId);
+      if (!target) {
+        return { ok: false as const, code: "not_found" as const };
       }
-      throw error;
-    }
-    return eraseMemberGdprAdmin(env, actor.id, data.memberId, target.email);
-  });
+      await assertActorCanMutateMemberTarget(
+        env,
+        actor,
+        data.memberId,
+        target,
+        "Only a superuser can erase a superuser account.",
+      );
+      return eraseMemberGdprAdmin(env, actor.id, data.memberId, target.email);
+    }),
+  );
 
 export const setAdminMemberPasswordFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -744,26 +695,19 @@ export const setAdminMemberPasswordFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.member.change");
-    const target = await getAdminMemberDetail(env, data.memberId);
-    if (!target) {
-      return { ok: false as const, code: "not_found" as const };
-    }
-    if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
-      throw new ForbiddenError("Lifetime member scope required.");
-    }
-    if (target.isSuperuser && !actor.isSuperuser) {
-      throw new ForbiddenError("Only a superuser can reset a superuser password.");
-    }
-    try {
-      await assertActorDominatesTargetMember(env, actor, data.memberId);
-    } catch (error) {
-      if (error instanceof PermissionGuardError) {
-        throw new ForbiddenError(error.message);
+  .handler(
+    adminHandler("members.member.change", async ({ env, actor, data }) => {
+      const target = await getAdminMemberDetail(env, data.memberId);
+      if (!target) {
+        return { ok: false as const, code: "not_found" as const };
       }
-      throw error;
-    }
-    return setAdminMemberPassword(env, actor.id, data.memberId, data.newPassword);
-  });
+      await assertActorCanMutateMemberTarget(
+        env,
+        actor,
+        data.memberId,
+        target,
+        "Only a superuser can reset a superuser password.",
+      );
+      return setAdminMemberPassword(env, actor.id, data.memberId, data.newPassword);
+    }),
+  );

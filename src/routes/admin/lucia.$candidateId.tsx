@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime, toAdminDateTimeInput } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -61,22 +66,13 @@ export const Route = createFileRoute("/admin/lucia/$candidateId")({
     };
   },
   component: AdminLuciaCandidatePage,
-  notFoundComponent: LuciaCandidateNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Lucia candidate not found",
+    description: "This candidate may have been deleted or the link is out of date.",
+    backTo: "/admin/lucia",
+    backLabel: "All candidates",
+  }),
 });
-
-function LuciaCandidateNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Lucia candidate not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This candidate may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/lucia" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All candidates")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminLuciaCandidatePage() {
   const data = Route.useLoaderData();
@@ -86,23 +82,16 @@ function AdminLuciaCandidatePage() {
       icon={<Sparkles className="h-7 w-7" />}
       title={data.status === "ok" ? data.candidate.title : "Lucia candidate"}
       description="Edit the candidate profile and publishing state."
-      back={
-        <Link
-          to="/admin/lucia"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All candidates")}
-        </Link>
-      }
+      back={<AdminBackLink to="/admin/lucia" label="All candidates" />}
     />
   );
 
   if (data.status === "forbidden") {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">You do not have permission to view Lucia candidates.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to view Lucia candidates."
+      />
     );
   }
   if (data.status === "disabled") {
@@ -232,14 +221,7 @@ function LuciaCandidateDetailView({
             ? `Slug: ${candidate.slug} · ${status === "scheduled" ? "Scheduled for" : "Published"} ${formatAdminDateTime(candidate.publishedAt)}`
             : `Slug: ${candidate.slug}`
         }
-        back={
-          <Link
-            to="/admin/lucia"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All candidates")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/lucia" label="All candidates" />}
       />
 
       {notice ? (

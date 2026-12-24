@@ -6,6 +6,7 @@ export interface HelsinkiDateTimeParts {
   day: number;
   hour: number;
   minute: number;
+  second: number;
 }
 
 const HELSINKI_PARTS_FORMATTER = new Intl.DateTimeFormat("en-GB", {
@@ -15,6 +16,7 @@ const HELSINKI_PARTS_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
+  second: "2-digit",
   hourCycle: "h23",
 });
 
@@ -32,7 +34,84 @@ export function helsinkiParts(value: Date): HelsinkiDateTimeParts {
     day: read("day"),
     hour: read("hour"),
     minute: read("minute"),
+    second: read("second"),
   };
+}
+
+function toValidDate(value: Date | string | number): Date | null {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Formats a timestamp in Europe/Helsinki as `DD.MM.YYYY` (default) or `D.M.YYYY`. */
+export function formatHelsinkiDateDot(
+  value: Date | string | number,
+  options?: { pad?: boolean },
+): string {
+  const date = toValidDate(value);
+  if (!date) return "";
+  const parts = helsinkiParts(date);
+  const usePad = options?.pad ?? true;
+  const day = usePad ? pad(parts.day) : String(parts.day);
+  const month = usePad ? pad(parts.month) : String(parts.month);
+  return `${day}.${month}.${parts.year}`;
+}
+
+/**
+ * Formats a timestamp in Europe/Helsinki with dotted day/month:
+ * - default: `DD.MM.YYYY HH:MM`
+ * - `{ pad: false }`: `D.M.YYYY HH:MM`
+ * - `{ pad: false, includeYear: false }`: `D.M HH:MM`
+ * - `{ pad: false, includeSeconds: true }`: `D.M.YYYY HH:MM:SS`
+ */
+export function formatHelsinkiDateTimeDot(
+  value: Date | string | number,
+  options?: { pad?: boolean; includeYear?: boolean; includeSeconds?: boolean },
+): string {
+  const date = toValidDate(value);
+  if (!date) return "";
+  const parts = helsinkiParts(date);
+  const usePad = options?.pad ?? true;
+  const includeYear = options?.includeYear ?? true;
+  const includeSeconds = options?.includeSeconds ?? false;
+  const day = usePad ? pad(parts.day) : String(parts.day);
+  const month = usePad ? pad(parts.month) : String(parts.month);
+  const datePart = includeYear ? `${day}.${month}.${parts.year}` : `${day}.${month}`;
+  const timePart = includeSeconds
+    ? `${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`
+    : `${pad(parts.hour)}:${pad(parts.minute)}`;
+  return `${datePart} ${timePart}`;
+}
+
+/** Formats a timestamp in Europe/Helsinki as `YYYY-MM-DD HH:MM`. */
+export function formatHelsinkiIsoDateTime(value: Date | string | number): string {
+  const date = toValidDate(value);
+  if (!date) return "";
+  const parts = helsinkiParts(date);
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)} ${pad(parts.hour)}:${pad(parts.minute)}`;
+}
+
+/** Formats a timestamp's 24-hour clock time in Europe/Helsinki for the given locale. */
+export function formatHelsinkiTime(value: Date | string | number, locale: string): string {
+  const date = toValidDate(value);
+  if (!date) return "";
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: HELSINKI_TIME_ZONE,
+  }).format(date);
+}
+
+/** Formats a calendar date in Europe/Helsinki using locale-appropriate numeric conventions. */
+export function formatHelsinkiLocaleDate(
+  value: Date | string | number,
+  locale: "sv" | "en" | "fi",
+): string {
+  const date = toValidDate(value);
+  if (!date) return "";
+  const bcp47 = locale === "en" ? "en-GB" : locale === "fi" ? "fi-FI" : "sv-FI";
+  return date.toLocaleDateString(bcp47, { timeZone: HELSINKI_TIME_ZONE });
 }
 
 export function helsinkiDateKey(value: Date | string | number): string {

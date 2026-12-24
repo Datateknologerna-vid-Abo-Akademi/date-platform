@@ -1,14 +1,10 @@
 import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ChevronsDownUp, ChevronsUpDown, Menu, Plus, Search } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, Menu, Plus } from "lucide-react";
 import * as React from "react";
-import {
-  AdminFilterBar,
-  AdminNotice,
-  AdminPageHeader,
-  AdminSearchButton,
-} from "@/components/admin/admin-ui";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
+import { PagesSectionNav } from "@/components/admin/admin-section-navs";
+import { AdminFilterBar, AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { NavigationFilteredTable } from "@/features/pages/admin/NavigationFilteredTable";
 import { NavigationTreePanel } from "@/features/pages/admin/NavigationTreePanel";
@@ -22,7 +18,6 @@ import {
   computeReorderedSiblingIds,
   filterVisibleNavigationTreeRows,
 } from "@/features/pages/navigation-tree";
-import { PagesSectionNav } from "@/features/pages/PagesSectionNav";
 import {
   listNavigationAdminFn,
   listNavigationAdminPageFn,
@@ -105,11 +100,7 @@ function AdminNavigationListPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          {translateAdminPhrase("You do not have permission to view navigation.")}
-        </p>
-      </div>
+      <AdminAccessDenied variant="card" message="You do not have permission to view navigation." />
     );
   }
 
@@ -285,22 +276,13 @@ function AdminNavigationListPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="navigation-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="navigation-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder={translateAdminPhrase("Search label or destination")}
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="navigation-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search label or destination"
+          />
         }
         resultSummary={translateAdminPhrase(
           totalDisplayCount === 1 ? "{count} item" : "{count} items",

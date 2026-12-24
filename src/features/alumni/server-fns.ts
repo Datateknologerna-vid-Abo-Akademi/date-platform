@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
-import { requirePermission } from "@/platform/auth/session";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import {
@@ -122,73 +123,60 @@ export const submitAlumniUpdateFn = createServerFn({ method: "POST" })
     return submitAlumniUpdate(env, data.token, data);
   });
 
-const AlumniRecipientAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-});
-
 export const listAlumniRecipientsAdminPageFn = createServerFn({ method: "GET" })
-  .validator((input?: unknown) => AlumniRecipientAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "alumni.recipient.view");
-    return listAlumniRecipientsAdminPage(env, data);
-  });
+  .validator((input?: unknown) => AdminListPageSchema.parse(input ?? {}))
+  .handler(
+    adminHandler("alumni.recipient.view", ({ env, data }) =>
+      listAlumniRecipientsAdminPage(env, data),
+    ),
+  );
 
-const AlumniSubmissionAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const AlumniSubmissionAdminListSchema = AdminListPageSchema.extend({
   sync: z.enum(["all", "pending", "synced"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listAlumniSubmissionsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => AlumniSubmissionAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "alumni.submission.view");
-    return listAlumniSubmissionsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("alumni.submission.view", ({ env, data }) =>
+      listAlumniSubmissionsAdminPage(env, data),
+    ),
+  );
 
 export const getAlumniSubmissionAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "alumni.submission.view");
-    return getAlumniSubmissionAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("alumni.submission.view", ({ env, data }) =>
+      getAlumniSubmissionAdmin(env, data.id),
+    ),
+  );
 
 export const addAlumniRecipientFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ email: z.string().email() }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "alumni.recipient.add");
-    return addAlumniRecipient(env, data.email);
-  });
+  .handler(
+    adminHandler("alumni.recipient.add", ({ env, data }) => addAlumniRecipient(env, data.email)),
+  );
 
 export const deleteAlumniRecipientFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "alumni.recipient.delete");
-    const deleted = await deleteAlumniRecipient(env, data.id);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("alumni.recipient.delete", async ({ env, data }) => ({
+      ok: await deleteAlumniRecipient(env, data.id),
+    })),
+  );
 
 export const markAlumniSubmissionSyncedFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "alumni.submission.change");
-    const updated = await markAlumniSubmissionSynced(env, data.id);
-    return updated ? { ok: true as const } : { ok: false as const };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("alumni.submission.change", async ({ env, data }) => ({
+      ok: await markAlumniSubmissionSynced(env, data.id),
+    })),
+  );
 
 export const retryAlumniSubmissionSyncAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "alumni.submission.change");
-    return retryAlumniSubmissionSyncAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("alumni.submission.change", ({ env, data }) =>
+      retryAlumniSubmissionSyncAdmin(env, data.id),
+    ),
+  );

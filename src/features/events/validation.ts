@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
 import type { EventRow } from "./schema";
 
 export const EventRegistrationInputSchema = z.object({
@@ -581,18 +582,5 @@ export function normalizeSafeEventRedirectLink(raw: string | null | undefined): 
  * Formats an event registration deadline in Europe/Helsinki as `D.M.YYYY HH:MM`.
  */
 export function formatRegistrationDeadline(value: Date | string): string {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Helsinki",
-    day: "numeric",
-    month: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}.${get("month")}.${get("year")} ${get("hour")}:${get("minute")}`;
+  return formatHelsinkiDateTimeDot(value, { pad: false });
 }

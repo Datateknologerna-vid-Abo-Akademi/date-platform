@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Search, StickyNote } from "lucide-react";
+import { StickyNote } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminClearFiltersButton,
@@ -8,11 +9,9 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listKlotterPostsAdminPageFn } from "@/features/klotterplanket/server-fns";
 
@@ -72,12 +71,10 @@ function AdminKlotterplanketPage() {
 
   if (data.status === "forbidden") {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">
-          You do not have permission to view Klotterplanket posts.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to view Klotterplanket posts."
+      />
     );
   }
 
@@ -113,22 +110,13 @@ function AdminKlotterplanketPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="klotter-post-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="klotter-post-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search pseudonym or text"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="klotter-post-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search pseudonym or text"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "post" : "posts"}`}
         activeFilters={activeFilters}

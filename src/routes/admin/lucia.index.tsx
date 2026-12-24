@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Plus, Search, Sparkles } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminClearFiltersButton,
@@ -8,12 +9,10 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listLuciaCandidatesAdminPageFn } from "@/features/lucia/server-fns";
 
@@ -96,10 +95,10 @@ function AdminLuciaPage() {
 
   if (data.status === "forbidden") {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">You do not have permission to view Lucia candidates.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to view Lucia candidates."
+      />
     );
   }
 
@@ -152,22 +151,13 @@ function AdminLuciaPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="lucia-candidate-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="lucia-candidate-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search title or slug"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="lucia-candidate-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search title or slug"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "candidate" : "candidates"}`}
         filters={

@@ -1,9 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, FileSpreadsheet } from "lucide-react";
+import { FileSpreadsheet } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
+import { adminCancelLabel } from "@/features/admin/copy";
 import {
   type BillingConfigDraft,
   BillingConfigFields,
@@ -34,8 +36,7 @@ function AdminBillingNewPage() {
   const [draft, setDraft] = React.useState<BillingConfigDraft>(() =>
     emptyBillingConfigDraft("", data?.nowMs ?? 0),
   );
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<BillingConfigDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -50,54 +51,43 @@ function AdminBillingNewPage() {
       setError(payload.error);
       return;
     }
-    setBusy(true);
-    try {
-      const result = await upsertEventBillingConfigAdminFn({ data: payload });
-      if (!result.ok) {
-        setError(
-          result.code === "event_not_found"
-            ? "The selected event could not be found."
-            : result.code === "already_exists"
-              ? "This event already has a billing configuration."
-              : "Could not save the billing configuration.",
-        );
-        return;
-      }
-      await navigate({
-        to: "/admin/billing/$eventId",
-        params: { eventId: payload.eventId },
-      });
-    } catch {
-      setError("Could not save the billing configuration.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await upsertEventBillingConfigAdminFn({ data: payload });
+        if (!result.ok) {
+          setError(
+            result.code === "event_not_found"
+              ? "The selected event could not be found."
+              : result.code === "already_exists"
+                ? "This event already has a billing configuration."
+                : "Could not save the billing configuration.",
+          );
+          return;
+        }
+        await navigate({
+          to: "/admin/billing/$eventId",
+          params: { eventId: payload.eventId },
+        });
+      },
+      { errorMessage: "Could not save the billing configuration." },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/billing"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All configurations")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/billing" label="All configurations" />;
 
   if (!data?.canAdd) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Finance"
-          icon={<FileSpreadsheet className="h-7 w-7" />}
-          title="New billing configuration"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          {data
+      <AdminAccessDenied
+        eyebrow="Finance"
+        icon={<FileSpreadsheet className="h-7 w-7" />}
+        title="New billing configuration"
+        back={back}
+        message={
+          data
             ? "You do not have permission to create billing configurations."
-            : "You do not have permission to view billing configurations."}
-        </AdminNotice>
-      </div>
+            : "You do not have permission to view billing configurations."
+        }
+      />
     );
   }
 

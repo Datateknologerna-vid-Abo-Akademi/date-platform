@@ -104,3 +104,31 @@ export async function uploadFileToStorage(
     url: finalized.url ?? null,
   };
 }
+
+export type ScopedAssetUploadRequest = {
+  scope: DirectUploadScope;
+  /** Key prefix ending in a separator or filename prefix (e.g. `"editor/event-"` or `"pages/"`). */
+  keyPrefix: string;
+  file: File;
+  fallbackExtension: string;
+  fallbackContentType: string;
+  errors: DirectUploadErrorMessages;
+};
+
+/**
+ * Generates a UUID-based storage key with a sanitized extension under
+ * `keyPrefix` and uploads the file through the presign/PUT/finalize handshake.
+ */
+export async function uploadScopedAsset(
+  request: ScopedAssetUploadRequest,
+): Promise<DirectUploadResult> {
+  const ext = sanitizeUploadExtension(request.file.name, request.fallbackExtension);
+  const relativeKey = `${request.keyPrefix}${crypto.randomUUID()}.${ext}`;
+  return uploadFileToStorage({
+    scope: request.scope,
+    relativeKey,
+    contentType: request.file.type || request.fallbackContentType,
+    file: request.file,
+    errors: request.errors,
+  });
+}

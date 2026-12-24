@@ -1,14 +1,18 @@
 import {
   createFileRoute,
   getRouteApi,
-  Link,
   notFound,
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
-import { ArrowLeft, ShieldAlert } from "lucide-react";
-import * as React from "react";
+import { ShieldAlert } from "lucide-react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { HarassmentSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -17,9 +21,9 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { HarassmentSectionNav } from "@/features/harassment/HarassmentSectionNav";
 import {
   deleteHarassmentReportAdminFn,
   getHarassmentReportAdminFn,
@@ -49,33 +53,18 @@ export const Route = createFileRoute("/admin/harassment/$reportId")({
     };
   },
   component: AdminHarassmentReportPage,
-  notFoundComponent: HarassmentReportNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Report not found",
+    description: "This report may have been removed or the link is out of date.",
+    backTo: "/admin/harassment",
+    backLabel: "All reports",
+  }),
 });
-
-function HarassmentReportNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Report not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This report may have been removed or the link is out of date.
-      </p>
-      <Link to="/admin/harassment" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All reports")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminHarassmentReportPage() {
   const data = Route.useLoaderData();
   if (!data) {
-    return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          You do not have permission to view harassment reports.
-        </AdminNotice>
-      </div>
-    );
+    return <AdminAccessDenied message="You do not have permission to view harassment reports." />;
   }
   return <HarassmentReportDetailView data={data} />;
 }
@@ -85,46 +74,47 @@ function HarassmentReportDetailView({ data }: { data: ReportDetailData }) {
   const access = harassmentRouteApi.useLoaderData();
   const router = useRouter();
   const navigate = useNavigate();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const anonymous = !report.email;
 
   async function deleteReport() {
-    setNotice(null);
-    try {
-      const result = await deleteHarassmentReportAdminFn({ data: { id: report.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "The report could not be found." });
-        return;
-      }
-      await navigate({ to: "/admin/harassment" });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the report." });
-    }
+    await run(
+      async () => {
+        const result = await deleteHarassmentReportAdminFn({ data: { id: report.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "The report could not be found." });
+          return;
+        }
+        await navigate({ to: "/admin/harassment" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the report.",
+      },
+    );
   }
 
   async function setReviewed(isReviewed: boolean) {
-    setNotice(null);
-    setBusy(true);
-    try {
-      const ok = await setHarassmentReviewedFn({ data: { reportId: report.id, isReviewed } });
-      if (!ok) {
-        setNotice({ tone: "error", message: "The report could not be found." });
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: isReviewed ? "Report marked reviewed." : "Report marked unreviewed.",
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the report status." });
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const ok = await setHarassmentReviewedFn({ data: { reportId: report.id, isReviewed } });
+        if (!ok) {
+          setNotice({ tone: "error", message: "The report could not be found." });
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not update the report status.",
+        successMessage: (ok) =>
+          ok ? (isReviewed ? "Report marked reviewed." : "Report marked unreviewed.") : null,
+      },
+    );
   }
 
   return (
@@ -149,14 +139,7 @@ function HarassmentReportDetailView({ data }: { data: ReportDetailData }) {
           </>
         }
         description={`Submitted ${formatAdminDateTime(report.createdAt)}`}
-        back={
-          <Link
-            to="/admin/harassment"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All reports")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/harassment" label="All reports" />}
         actions={
           permissions.canReview ? (
             <Button

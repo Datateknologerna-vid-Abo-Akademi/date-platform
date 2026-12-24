@@ -1,13 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
-import {
-  getCurrentActor,
-  requireAnyPermission,
-  requirePermission,
-  UnauthorizedError,
-} from "@/platform/auth/session";
+import { getCurrentActor, UnauthorizedError } from "@/platform/auth/session";
+import { AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { hasPermission } from "@/platform/permissions";
@@ -149,185 +146,165 @@ export const getPostMortemFn = createServerFn({ method: "GET" })
     return { status: "ok" as const, ...detail };
   });
 
-const CtfAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const CtfAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "published", "scheduled", "draft"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listCtfEventsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => CtfAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "ctf.event.view",
-      "ctf.post_mortem.view",
-    ]);
-    return listCtfEventsAdminPage(env, data);
-  });
+  .handler(
+    adminAnyHandler(["ctf.event.view", "ctf.post_mortem.view"], ({ env, data }) =>
+      listCtfEventsAdminPage(env, data),
+    ),
+  );
 
-const CtfGuessesAdminListSchema = z.object({
+const CtfGuessesAdminListSchema = AdminListPageSchema.extend({
   ctfId: z.string().min(1),
-  query: z.string().trim().max(200).optional(),
   correct: z.enum(["all", "yes", "no"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listCtfGuessesAdminPageFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => CtfGuessesAdminListSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "ctf.event.view");
-    const { ctfId, ...params } = data;
-    const canViewFlags = hasPermission(actor, "ctf.flag.view");
-    const page = await listCtfGuessesAdminPage(env, ctfId, {
-      ...params,
-      includeCorrectGuesses: canViewFlags,
-    });
-    if (canViewFlags) {
-      return page;
-    }
-    return {
-      ...page,
-      items: page.items.map((item) => (item.correct ? { ...item, guess: "[REDACTED]" } : item)),
-    };
-  });
+  .handler(
+    adminHandler("ctf.event.view", async ({ env, actor, data }) => {
+      const { ctfId, ...params } = data;
+      const canViewFlags = hasPermission(actor, "ctf.flag.view");
+      const page = await listCtfGuessesAdminPage(env, ctfId, {
+        ...params,
+        includeCorrectGuesses: canViewFlags,
+      });
+      if (canViewFlags) {
+        return page;
+      }
+      return {
+        ...page,
+        items: page.items.map((item) => (item.correct ? { ...item, guess: "[REDACTED]" } : item)),
+      };
+    }),
+  );
 
 export const getCtfEventAdminFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ eventId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requireAnyPermission(env, getRequestHeaders(), [
-      "ctf.event.view",
-      "ctf.post_mortem.view",
-    ]);
-    return getCtfEventAdmin(env, data.eventId, {
-      includeEvent: hasPermission(actor, "ctf.event.view"),
-      includeFlags: hasPermission(actor, "ctf.flag.view"),
-      includePostMortem: hasPermission(actor, "ctf.post_mortem.view"),
-    });
-  });
+  .handler(
+    adminAnyHandler(["ctf.event.view", "ctf.post_mortem.view"], ({ env, actor, data }) =>
+      getCtfEventAdmin(env, data.eventId, {
+        includeEvent: hasPermission(actor, "ctf.event.view"),
+        includeFlags: hasPermission(actor, "ctf.flag.view"),
+        includePostMortem: hasPermission(actor, "ctf.post_mortem.view"),
+      }),
+    ),
+  );
 
 export const createCtfEventFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => CreateCtfEventInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ctf.event.add");
-    try {
-      const created = await createCtfEvent(env, {
-        slug: data.slug,
-        titleSv: data.titleSv,
-        ...(data.titleEn !== undefined ? { titleEn: data.titleEn } : {}),
-        ...(data.titleFi !== undefined ? { titleFi: data.titleFi } : {}),
-        contentSv: data.contentSv,
-        ...(data.contentEn !== undefined ? { contentEn: data.contentEn } : {}),
-        ...(data.contentFi !== undefined ? { contentFi: data.contentFi } : {}),
-        startDate: new Date(data.startDate),
-        endDate: new Date(data.endDate),
-        publishImmediately: data.publishImmediately,
-        ...(data.publishedAt !== undefined
-          ? { publishedAt: data.publishedAt ? new Date(data.publishedAt) : null }
-          : {}),
-      });
-      return { ok: true as const, ...created };
-    } catch (error) {
-      if (error instanceof CtfDuplicateSlugError) {
-        return { ok: false as const, code: "duplicate_slug" as const };
+  .handler(
+    adminHandler("ctf.event.add", async ({ env, data }) => {
+      try {
+        const created = await createCtfEvent(env, {
+          slug: data.slug,
+          titleSv: data.titleSv,
+          ...(data.titleEn !== undefined ? { titleEn: data.titleEn } : {}),
+          ...(data.titleFi !== undefined ? { titleFi: data.titleFi } : {}),
+          contentSv: data.contentSv,
+          ...(data.contentEn !== undefined ? { contentEn: data.contentEn } : {}),
+          ...(data.contentFi !== undefined ? { contentFi: data.contentFi } : {}),
+          startDate: new Date(data.startDate),
+          endDate: new Date(data.endDate),
+          publishImmediately: data.publishImmediately,
+          ...(data.publishedAt !== undefined
+            ? { publishedAt: data.publishedAt ? new Date(data.publishedAt) : null }
+            : {}),
+        });
+        return { ok: true as const, ...created };
+      } catch (error) {
+        if (error instanceof CtfDuplicateSlugError) {
+          return { ok: false as const, code: "duplicate_slug" as const };
+        }
+        throw error;
       }
-      throw error;
-    }
-  });
+    }),
+  );
 
 export const updateCtfEventFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => UpdateCtfEventInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ctf.event.change");
-    const updated = await updateCtfEvent(env, data.eventId, {
-      ...(data.published !== undefined ? { published: data.published } : {}),
-      ...(data.publishedAt !== undefined
-        ? { publishedAt: data.publishedAt ? new Date(data.publishedAt) : null }
-        : {}),
-      ...(data.titleSv !== undefined ? { titleSv: data.titleSv } : {}),
-      ...(data.titleEn !== undefined ? { titleEn: data.titleEn } : {}),
-      ...(data.titleFi !== undefined ? { titleFi: data.titleFi } : {}),
-      ...(data.contentSv !== undefined ? { contentSv: data.contentSv } : {}),
-      ...(data.contentEn !== undefined ? { contentEn: data.contentEn } : {}),
-      ...(data.contentFi !== undefined ? { contentFi: data.contentFi } : {}),
-      ...(data.startDate !== undefined ? { startDate: new Date(data.startDate) } : {}),
-      ...(data.endDate !== undefined ? { endDate: new Date(data.endDate) } : {}),
-    });
-    return updated ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("ctf.event.change", async ({ env, data }) => ({
+      ok: await updateCtfEvent(env, data.eventId, {
+        ...(data.published !== undefined ? { published: data.published } : {}),
+        ...(data.publishedAt !== undefined
+          ? { publishedAt: data.publishedAt ? new Date(data.publishedAt) : null }
+          : {}),
+        ...(data.titleSv !== undefined ? { titleSv: data.titleSv } : {}),
+        ...(data.titleEn !== undefined ? { titleEn: data.titleEn } : {}),
+        ...(data.titleFi !== undefined ? { titleFi: data.titleFi } : {}),
+        ...(data.contentSv !== undefined ? { contentSv: data.contentSv } : {}),
+        ...(data.contentEn !== undefined ? { contentEn: data.contentEn } : {}),
+        ...(data.contentFi !== undefined ? { contentFi: data.contentFi } : {}),
+        ...(data.startDate !== undefined ? { startDate: new Date(data.startDate) } : {}),
+        ...(data.endDate !== undefined ? { endDate: new Date(data.endDate) } : {}),
+      }),
+    })),
+  );
 
 export const deleteCtfEventFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ eventId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
+  .handler(
     // The permission catalogue has no `ctf.event.delete` key, so deleting an event is
     // gated on `ctf.event.change`, the same key that governs editing it.
-    await requirePermission(env, getRequestHeaders(), "ctf.event.change");
-    const deleted = await deleteCtfEvent(env, data.eventId);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+    adminHandler("ctf.event.change", async ({ env, data }) => ({
+      ok: await deleteCtfEvent(env, data.eventId),
+    })),
+  );
 
 export const addCtfFlagFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => AddCtfFlagInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ctf.flag.add");
-    return addCtfFlag(env, data);
-  });
+  .handler(adminHandler("ctf.flag.add", ({ env, data }) => addCtfFlag(env, data)));
 
 export const updateCtfFlagFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => UpdateCtfFlagInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "ctf.flag.change");
-    return updateCtfFlag(env, data.flagId, {
-      slug: data.slug,
-      title: data.title,
-      flagValue: data.flagValue,
-      clues: data.clues,
-      solution: data.solution,
-      allowEmailLookup: hasPermission(actor, "members.member.view"),
-      ...(data.solverIdentifier !== undefined ? { solverIdentifier: data.solverIdentifier } : {}),
-      ...(data.solvedAt !== undefined
-        ? { solvedAt: data.solvedAt ? new Date(data.solvedAt) : null }
-        : {}),
-    });
-  });
+  .handler(
+    adminHandler("ctf.flag.change", ({ env, actor, data }) =>
+      updateCtfFlag(env, data.flagId, {
+        slug: data.slug,
+        title: data.title,
+        flagValue: data.flagValue,
+        clues: data.clues,
+        solution: data.solution,
+        allowEmailLookup: hasPermission(actor, "members.member.view"),
+        ...(data.solverIdentifier !== undefined ? { solverIdentifier: data.solverIdentifier } : {}),
+        ...(data.solvedAt !== undefined
+          ? { solvedAt: data.solvedAt ? new Date(data.solvedAt) : null }
+          : {}),
+      }),
+    ),
+  );
 
 export const deleteCtfFlagFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ flagId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ctf.flag.delete");
-    const deleted = await deleteCtfFlag(env, data.flagId);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("ctf.flag.delete", async ({ env, data }) => ({
+      ok: await deleteCtfFlag(env, data.flagId),
+    })),
+  );
 
 export const upsertCtfPostMortemFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => UpsertCtfPostMortemInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ctf.post_mortem.change");
-    return upsertCtfPostMortem(env, data.ctfId, {
-      overview: data.overview,
-      ...(data.published !== undefined ? { published: data.published } : {}),
-      ...(data.publishedAt !== undefined
-        ? { publishedAt: data.publishedAt ? new Date(data.publishedAt) : null }
-        : {}),
-    });
-  });
+  .handler(
+    adminHandler("ctf.post_mortem.change", ({ env, data }) =>
+      upsertCtfPostMortem(env, data.ctfId, {
+        overview: data.overview,
+        ...(data.published !== undefined ? { published: data.published } : {}),
+        ...(data.publishedAt !== undefined
+          ? { publishedAt: data.publishedAt ? new Date(data.publishedAt) : null }
+          : {}),
+      }),
+    ),
+  );
 
 export const deleteCtfPostMortemFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ ctfId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ctf.post_mortem.delete");
-    const ok = await deleteCtfPostMortem(env, data.ctfId);
-    return { ok };
-  });
+  .handler(
+    adminHandler("ctf.post_mortem.delete", async ({ env, data }) => ({
+      ok: await deleteCtfPostMortem(env, data.ctfId),
+    })),
+  );

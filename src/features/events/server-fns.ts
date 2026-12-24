@@ -17,11 +17,13 @@ import {
   listRecentInstagramEmbeds,
   loadNavigationItemsForVisitor,
 } from "@/features/pages/service";
+import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimitsBatch } from "@/platform/auth/rate-limit";
-import { ForbiddenError, getCurrentActor, requirePermission } from "@/platform/auth/session";
+import { ForbiddenError, getCurrentActor } from "@/platform/auth/session";
 import { eventCacheTag, PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
 import { createDb } from "@/platform/database";
+import { AdminListPageSchema } from "@/platform/database/pagination";
 import {
   getAssociationConfig,
   getEnv,
@@ -503,29 +505,20 @@ export const cancelManagedRegistrationFn = createServerFn({ method: "POST" })
     return cancelManagedRegistration(env, data.slug, data.token, new Date(), { isAuthenticated });
   });
 
-export const listAdminEventParentOptionsFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  await requirePermission(env, getRequestHeaders(), "events.event.view");
-  return listAdminEventParentOptions(env);
-});
+export const listAdminEventParentOptionsFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("events.event.view", ({ env }) => listAdminEventParentOptions(env)),
+);
 
-const EventAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const EventAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "published", "scheduled", "draft"]).optional(),
   registration: z.enum(["all", "open", "closed"]).optional(),
   startsFrom: z.string().datetime().optional(),
   startsTo: z.string().datetime().optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listAdminEventsPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => EventAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.event.view");
-    return listAdminEventsPage(env, data);
-  });
+  .handler(adminHandler("events.event.view", ({ env, data }) => listAdminEventsPage(env, data)));
 
 const AdminEventFieldsSchema = z.object({
   slug: z
@@ -601,136 +594,110 @@ function parseOptionalDate(value: string | null): Date | null {
   return value ? new Date(value) : null;
 }
 
+function toEventMutationInput(
+  data: Omit<z.infer<typeof AdminEventFieldsSchema>, "publishedAt">,
+  publishedAt: Date | null,
+) {
+  return {
+    slug: data.slug,
+    titleSv: data.titleSv,
+    titleEn: data.titleEn,
+    titleFi: data.titleFi,
+    contentSv: data.contentSv,
+    contentEn: data.contentEn,
+    contentFi: data.contentFi,
+    eventDateStart: new Date(data.eventDateStart),
+    eventDateEnd: new Date(data.eventDateEnd),
+    signUpEnabled: data.signUpEnabled,
+    requireRegistrationTerms: data.requireRegistrationTerms,
+    signUpMembersOnly: data.signUpMembersOnly,
+    signUpOpenMembers: parseOptionalDate(data.signUpOpenMembers),
+    signUpOpenOthers: parseOptionalDate(data.signUpOpenOthers),
+    signUpDeadline: parseOptionalDate(data.signUpDeadline),
+    signUpCancelling: data.signUpCancelling,
+    signUpCancellingDeadline: parseOptionalDate(data.signUpCancellingDeadline),
+    signUpMaxParticipants: data.signUpMaxParticipants,
+    avecAllowed: data.avecAllowed,
+    passcode: data.passcode,
+    captchaRequired: data.captchaRequired,
+    titleShine: data.titleShine,
+    template: data.template || null,
+    redirectLink: data.redirectLink || null,
+    backgroundImageKey: data.backgroundImageKey,
+    backgroundImageLayout: data.backgroundImageLayout,
+    backgroundImageColor: data.backgroundImageColor ?? null,
+    parentEventId: data.parentEventId,
+    publishedAt,
+  };
+}
+
 const CreateAdminEventSchema = AdminEventFieldsSchema.omit({ publishedAt: true }).extend({
   publishImmediately: z.boolean().default(false),
 });
 
 export const createAdminEventFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => CreateAdminEventSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requirePermission(env, headers, "events.event.add");
-    if (data.publishImmediately && !hasPermission(actor, "events.event.publish")) {
-      throw new ForbiddenError('Missing permission "events.event.publish".');
-    }
-    const created = await createAdminEvent(env, {
-      slug: data.slug,
-      titleSv: data.titleSv,
-      titleEn: data.titleEn,
-      titleFi: data.titleFi,
-      contentSv: data.contentSv,
-      contentEn: data.contentEn,
-      contentFi: data.contentFi,
-      eventDateStart: new Date(data.eventDateStart),
-      eventDateEnd: new Date(data.eventDateEnd),
-      signUpEnabled: data.signUpEnabled,
-      requireRegistrationTerms: data.requireRegistrationTerms,
-      signUpMembersOnly: data.signUpMembersOnly,
-      signUpOpenMembers: parseOptionalDate(data.signUpOpenMembers),
-      signUpOpenOthers: parseOptionalDate(data.signUpOpenOthers),
-      signUpDeadline: parseOptionalDate(data.signUpDeadline),
-      signUpCancelling: data.signUpCancelling,
-      signUpCancellingDeadline: parseOptionalDate(data.signUpCancellingDeadline),
-      signUpMaxParticipants: data.signUpMaxParticipants,
-      avecAllowed: data.avecAllowed,
-      passcode: data.passcode,
-      captchaRequired: data.captchaRequired,
-      titleShine: data.titleShine,
-      template: data.template || null,
-      redirectLink: data.redirectLink || null,
-      backgroundImageKey: data.backgroundImageKey,
-      backgroundImageLayout: data.backgroundImageLayout,
-      backgroundImageColor: data.backgroundImageColor ?? null,
-      parentEventId: data.parentEventId,
-      publishedAt: data.publishImmediately ? new Date() : null,
-      authorId: actor.id,
-    });
-    if (!created.ok) {
-      if (created.code === "invalid_dates") {
-        throw new Error("The event end time must be after the start time.");
+  .handler(
+    adminHandler("events.event.add", async ({ env, actor, data }) => {
+      if (data.publishImmediately && !hasPermission(actor, "events.event.publish")) {
+        throw new ForbiddenError('Missing permission "events.event.publish".');
       }
-      if (created.code === "invalid_parent") {
-        throw new Error("Invalid parent event selection.");
+      const created = await createAdminEvent(env, {
+        ...toEventMutationInput(data, data.publishImmediately ? new Date() : null),
+        authorId: actor.id,
+      });
+      if (!created.ok) {
+        if (created.code === "invalid_dates") {
+          throw new Error("The event end time must be after the start time.");
+        }
+        if (created.code === "invalid_parent") {
+          throw new Error("Invalid parent event selection.");
+        }
+        throw new Error("An event with this slug already exists.");
       }
-      throw new Error("An event with this slug already exists.");
-    }
-    return created;
-  });
+      return created;
+    }),
+  );
 
 export const getAdminEventFn = createServerFn({ method: "GET" })
   .validator((eventId: string) => z.string().min(1).parse(eventId))
-  .handler(async ({ data: eventId }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.event.view");
-    return getAdminEventById(env, eventId);
-  });
+  .handler(
+    adminHandler("events.event.view", ({ env, data: eventId }) => getAdminEventById(env, eventId)),
+  );
 
 export const updateAdminEventFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     AdminEventFieldsSchema.extend({ eventId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requirePermission(env, headers, "events.event.change");
-    const canPublish = hasPermission(actor, "events.event.publish");
-    const nextPublishedAt = parseOptionalDate(data.publishedAt);
-    const updated = await updateAdminEvent(
-      env,
-      data.eventId,
-      {
-        slug: data.slug,
-        titleSv: data.titleSv,
-        titleEn: data.titleEn,
-        titleFi: data.titleFi,
-        contentSv: data.contentSv,
-        contentEn: data.contentEn,
-        contentFi: data.contentFi,
-        eventDateStart: new Date(data.eventDateStart),
-        eventDateEnd: new Date(data.eventDateEnd),
-        signUpEnabled: data.signUpEnabled,
-        requireRegistrationTerms: data.requireRegistrationTerms,
-        signUpMembersOnly: data.signUpMembersOnly,
-        signUpOpenMembers: parseOptionalDate(data.signUpOpenMembers),
-        signUpOpenOthers: parseOptionalDate(data.signUpOpenOthers),
-        signUpDeadline: parseOptionalDate(data.signUpDeadline),
-        signUpCancelling: data.signUpCancelling,
-        signUpCancellingDeadline: parseOptionalDate(data.signUpCancellingDeadline),
-        signUpMaxParticipants: data.signUpMaxParticipants,
-        avecAllowed: data.avecAllowed,
-        passcode: data.passcode,
-        captchaRequired: data.captchaRequired,
-        titleShine: data.titleShine,
-        template: data.template || null,
-        redirectLink: data.redirectLink || null,
-        backgroundImageKey: data.backgroundImageKey,
-        backgroundImageLayout: data.backgroundImageLayout,
-        backgroundImageColor: data.backgroundImageColor ?? null,
-        parentEventId: data.parentEventId,
-        publishedAt: nextPublishedAt,
-      },
-      { canPublish },
-    );
-    if (!updated) {
-      return { ok: false as const };
-    }
-    if (!updated.ok) {
-      if (updated.code === "forbidden_publish") {
-        throw new ForbiddenError('Missing permission "events.event.publish".');
+  .handler(
+    adminHandler("events.event.change", async ({ env, actor, data }) => {
+      const canPublish = hasPermission(actor, "events.event.publish");
+      const updated = await updateAdminEvent(
+        env,
+        data.eventId,
+        toEventMutationInput(data, parseOptionalDate(data.publishedAt)),
+        { canPublish },
+      );
+      if (!updated) {
+        return { ok: false as const };
       }
-      return { ok: false as const, code: updated.code };
-    }
-    return { ok: true as const, slug: updated.slug };
-  });
+      if (!updated.ok) {
+        if (updated.code === "forbidden_publish") {
+          throw new ForbiddenError('Missing permission "events.event.publish".');
+        }
+        return { ok: false as const, code: updated.code };
+      }
+      return { ok: true as const, slug: updated.slug };
+    }),
+  );
 
 export const listEventRegistrationFieldsAdminFn = createServerFn({ method: "GET" })
   .validator((eventId: string) => z.string().min(1).parse(eventId))
-  .handler(async ({ data: eventId }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.registration.view");
-    return listEventRegistrationFieldsAdmin(env, eventId);
-  });
+  .handler(
+    adminHandler("events.registration.view", ({ env, data: eventId }) =>
+      listEventRegistrationFieldsAdmin(env, eventId),
+    ),
+  );
 
 const EventRegistrationFieldInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -749,31 +716,30 @@ export const addEventRegistrationFieldFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     EventRegistrationFieldInputSchema.extend({ eventId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.registration.add");
-    return addEventRegistrationField(env, data);
-  });
+  .handler(
+    adminHandler("events.registration.add", ({ env, data }) =>
+      addEventRegistrationField(env, data),
+    ),
+  );
 
 export const updateEventRegistrationFieldFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     EventRegistrationFieldInputSchema.extend({ fieldId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.event.change");
-    const { fieldId, ...patch } = data;
-    return updateEventRegistrationField(env, fieldId, patch);
-  });
+  .handler(
+    adminHandler("events.event.change", ({ env, data }) => {
+      const { fieldId, ...patch } = data;
+      return updateEventRegistrationField(env, fieldId, patch);
+    }),
+  );
 
 export const deleteEventRegistrationFieldFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ fieldId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.registration.delete");
-    const deleted = await deleteEventRegistrationField(env, data.fieldId);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("events.registration.delete", async ({ env, data }) => ({
+      ok: await deleteEventRegistrationField(env, data.fieldId),
+    })),
+  );
 
 export const reorderEventRegistrationFieldsFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -784,11 +750,11 @@ export const reorderEventRegistrationFieldsFn = createServerFn({ method: "POST" 
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.event.change");
-    return reorderEventRegistrationFields(env, data.eventId, data.orderedFieldIds);
-  });
+  .handler(
+    adminHandler("events.event.change", ({ env, data }) =>
+      reorderEventRegistrationFields(env, data.eventId, data.orderedFieldIds),
+    ),
+  );
 
 export const bulkSetEventsPublishedFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -799,61 +765,53 @@ export const bulkSetEventsPublishedFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.event.publish");
-    return bulkSetEventsPublished(env, data.eventIds, data.published);
-  });
+  .handler(
+    adminHandler("events.event.publish", ({ env, data }) =>
+      bulkSetEventsPublished(env, data.eventIds, data.published),
+    ),
+  );
 
 export const deleteAdminEventFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ eventId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "events.event.delete");
-    return deleteAdminEvent(env, data.eventId, actor.id, {
-      allowDeleteInvoices: hasPermission(actor, "billing.config.delete"),
-    });
-  });
+  .handler(
+    adminHandler("events.event.delete", ({ env, actor, data }) =>
+      deleteAdminEvent(env, data.eventId, actor.id, {
+        allowDeleteInvoices: hasPermission(actor, "billing.config.delete"),
+      }),
+    ),
+  );
 
 export const listAdminEventAttendeesPageFn = createServerFn({ method: "GET" })
   .validator((input: unknown) =>
-    z
-      .object({
-        eventId: z.string().min(1),
-        query: z.string().trim().max(200).optional(),
-        page: z.number().int().min(1).max(10_000).optional(),
-        pageSize: z.number().int().min(1).max(100).optional(),
-      })
-      .parse(input),
+    AdminListPageSchema.extend({ eventId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requirePermission(env, headers, "events.registration.view");
-    const [directory, pairingOptions] = await Promise.all([
-      listAdminEventAttendeesPage(env, data.eventId, {
-        query: data.query,
-        page: data.page,
-        pageSize: data.pageSize,
-      }),
-      listAdminEventAttendeePairingOptions(env, data.eventId),
-    ]);
-    return {
-      directory,
-      pairingOptions,
-      canAdd: hasPermission(actor, "events.registration.add"),
-      canEdit: hasPermission(actor, "events.event.change"),
-      canDelete: hasPermission(actor, "events.registration.delete"),
-    };
-  });
+  .handler(
+    adminHandler("events.registration.view", async ({ env, actor, data }) => {
+      const [directory, pairingOptions] = await Promise.all([
+        listAdminEventAttendeesPage(env, data.eventId, {
+          query: data.query,
+          page: data.page,
+          pageSize: data.pageSize,
+        }),
+        listAdminEventAttendeePairingOptions(env, data.eventId),
+      ]);
+      return {
+        directory,
+        pairingOptions,
+        canAdd: hasPermission(actor, "events.registration.add"),
+        canEdit: hasPermission(actor, "events.event.change"),
+        canDelete: hasPermission(actor, "events.registration.delete"),
+      };
+    }),
+  );
 
 export const exportAdminEventAttendeesCsvFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ eventId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "events.registration.view");
-    return exportAdminEventAttendeesCsv(env, data.eventId);
-  });
+  .handler(
+    adminHandler("events.registration.view", ({ env, data }) =>
+      exportAdminEventAttendeesCsv(env, data.eventId),
+    ),
+  );
 
 export const adminAddEventAttendeeFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -867,11 +825,11 @@ export const adminAddEventAttendeeFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "events.registration.add");
-    return adminAddEventAttendee(env, data.eventId, data, actor.id);
-  });
+  .handler(
+    adminHandler("events.registration.add", ({ env, actor, data }) =>
+      adminAddEventAttendee(env, data.eventId, data, actor.id),
+    ),
+  );
 
 export const adminUpdateEventAttendeeFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -889,11 +847,11 @@ export const adminUpdateEventAttendeeFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "events.event.change");
-    return adminUpdateEventAttendee(env, data.eventId, data.attendeeId, data, actor.id);
-  });
+  .handler(
+    adminHandler("events.event.change", ({ env, actor, data }) =>
+      adminUpdateEventAttendee(env, data.eventId, data.attendeeId, data, actor.id),
+    ),
+  );
 
 export const reorderEventAttendeeAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -905,11 +863,11 @@ export const reorderEventAttendeeAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "events.event.change");
-    return reorderEventAttendeeAdmin(env, data.eventId, data.attendeeId, data.direction, actor.id);
-  });
+  .handler(
+    adminHandler("events.event.change", ({ env, actor, data }) =>
+      reorderEventAttendeeAdmin(env, data.eventId, data.attendeeId, data.direction, actor.id),
+    ),
+  );
 
 export const adminDeleteEventAttendeeFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -921,18 +879,13 @@ export const adminDeleteEventAttendeeFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "events.registration.delete",
-    );
-    const canDeleteInvoice = hasPermission(actor, "billing.config.delete");
-    return adminDeleteEventAttendee(env, data.eventId, data.attendeeId, actor.id, {
-      deleteInvoice: data.deleteInvoice && canDeleteInvoice,
-    });
-  });
+  .handler(
+    adminHandler("events.registration.delete", ({ env, actor, data }) =>
+      adminDeleteEventAttendee(env, data.eventId, data.attendeeId, actor.id, {
+        deleteInvoice: data.deleteInvoice && hasPermission(actor, "billing.config.delete"),
+      }),
+    ),
+  );
 
 export const adminBulkDeleteEventAttendeesFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -943,12 +896,8 @@ export const adminBulkDeleteEventAttendeesFn = createServerFn({ method: "POST" }
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "events.registration.delete",
-    );
-    return adminBulkDeleteEventAttendees(env, data.eventId, data.attendeeIds, actor.id);
-  });
+  .handler(
+    adminHandler("events.registration.delete", ({ env, actor, data }) =>
+      adminBulkDeleteEventAttendees(env, data.eventId, data.attendeeIds, actor.id),
+    ),
+  );

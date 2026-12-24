@@ -1,17 +1,19 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Calendar, Upload } from "lucide-react";
+import { Calendar, Upload } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
+import { uploadEventBackgroundImage } from "@/features/events/admin/EventFormPrimitives";
 import { extractDominantColorFromImageFile } from "@/features/events/dominant-color";
 import { createAdminEventFn } from "@/features/events/server-fns";
 import { prepareCoverOrBackgroundImage } from "@/lib/image-processing";
-import { uploadFileToStorage } from "@/lib/uploads";
 import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 
 export const Route = createFileRoute("/admin/events/new")({
@@ -53,45 +55,33 @@ function AdminEventNewPage() {
   );
   const [backgroundImageColor, setBackgroundImageColor] = React.useState("");
   const [uploadingImage, setUploadingImage] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   async function handleImageFile(eventChange: React.ChangeEvent<HTMLInputElement>) {
     const file = eventChange.target.files?.[0];
     if (!file) return;
     setUploadingImage(true);
-    setError(null);
-    try {
-      const prepared = await prepareCoverOrBackgroundImage(file, 1920);
-      const uploadFile = prepared.file;
-      const extension = uploadFile.name.includes(".")
-        ? uploadFile.name.split(".").pop()?.toLowerCase()
-        : "jpg";
-      const relativeKey = `editor/event-${crypto.randomUUID()}.${extension ?? "jpg"}`;
-      const [, dominantColor] = await Promise.all([
-        uploadFileToStorage({
-          scope: "editor",
-          relativeKey,
-          contentType: uploadFile.type || "image/jpeg",
-          file: uploadFile,
-          errors: {
-            presign: translateAdminPhrase("Could not prepare the image upload."),
-            put: translateAdminPhrase("Could not upload the image to storage."),
-            finalize: translateAdminPhrase("Could not confirm the image upload."),
-          },
-        }),
-        extractDominantColorFromImageFile(uploadFile),
-      ]);
-      setBackgroundImageKey(relativeKey);
-      setBackgroundImageColor(dominantColor ?? "");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : translateAdminPhrase("Could not upload image."),
-      );
-    } finally {
-      setUploadingImage(false);
-      eventChange.target.value = "";
-    }
+    await run(
+      async () => {
+        const prepared = await prepareCoverOrBackgroundImage(file, 1920);
+        const uploadFile = prepared.file;
+        const [storageKey, dominantColor] = await Promise.all([
+          uploadEventBackgroundImage(uploadFile),
+          extractDominantColorFromImageFile(uploadFile),
+        ]);
+        setBackgroundImageKey(storageKey);
+        setBackgroundImageColor(dominantColor ?? "");
+      },
+      {
+        trackBusy: false,
+        errorMessage: (err) =>
+          err instanceof Error ? err.message : translateAdminPhrase("Could not upload image."),
+        onAfter: () => {
+          setUploadingImage(false);
+          eventChange.target.value = "";
+        },
+      },
+    );
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -113,57 +103,44 @@ function AdminEventNewPage() {
       );
       return;
     }
-    setBusy(true);
-    try {
-      const result = await createAdminEventFn({
-        data: {
-          slug,
-          titleSv,
-          contentSv,
-          eventDateStart: startIso,
-          eventDateEnd: endIso,
-          signUpEnabled: true,
-          signUpMaxParticipants: Number.parseInt(capacity, 10) || 0,
-          signUpCancelling: allowCancelling,
-          backgroundImageKey: backgroundImageKey.trim() || null,
-          backgroundImageLayout,
-          backgroundImageColor:
-            backgroundImageKey.trim() && backgroundImageColor ? backgroundImageColor : null,
-          publishImmediately: canPublishEvent ? publishImmediately : false,
-        },
-      });
-      await navigate({ to: "/admin/events/$eventId", params: { eventId: result.id } });
-    } catch {
-      setError(
-        translateAdminPhrase(
+    await run(
+      async () => {
+        const result = await createAdminEventFn({
+          data: {
+            slug,
+            titleSv,
+            contentSv,
+            eventDateStart: startIso,
+            eventDateEnd: endIso,
+            signUpEnabled: true,
+            signUpMaxParticipants: Number.parseInt(capacity, 10) || 0,
+            signUpCancelling: allowCancelling,
+            backgroundImageKey: backgroundImageKey.trim() || null,
+            backgroundImageLayout,
+            backgroundImageColor:
+              backgroundImageKey.trim() && backgroundImageColor ? backgroundImageColor : null,
+            publishImmediately: canPublishEvent ? publishImmediately : false,
+          },
+        });
+        await navigate({ to: "/admin/events/$eventId", params: { eventId: result.id } });
+      },
+      {
+        errorMessage: translateAdminPhrase(
           "Could not create the event. Check that the slug is unique and review the required fields.",
         ),
-      );
-    } finally {
-      setBusy(false);
-    }
+      },
+    );
   }
 
   if (!canAddEvent) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Workspace"
-          icon={<Calendar className="h-7 w-7" />}
-          title="New event"
-          back={
-            <Link
-              to="/admin/events"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All events")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to create events.")}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Workspace"
+        icon={<Calendar className="h-7 w-7" />}
+        title="New event"
+        back={<AdminBackLink to="/admin/events" label="All events" />}
+        message="You do not have permission to create events."
+      />
     );
   }
 
@@ -174,14 +151,7 @@ function AdminEventNewPage() {
         icon={<Calendar className="h-7 w-7" />}
         title="New event"
         description="Create the event first, then shape registration, translations, and presentation on the event page."
-        back={
-          <Link
-            to="/admin/events"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All events")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/events" label="All events" />}
       />
 
       {error ? <AdminNotice tone="error">{error}</AdminNotice> : null}

@@ -1,9 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { ForbiddenError, getCurrentActor, requirePermission } from "@/platform/auth/session";
+import { adminHandler } from "@/platform/auth/admin-server-fn";
+import { ForbiddenError, getCurrentActor } from "@/platform/auth/session";
 import { PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
+import { AdminListPageSchema } from "@/platform/database/pagination";
 import { getEnv } from "@/platform/env";
 import {
   castPollVote,
@@ -68,48 +70,33 @@ export const castPollVoteFn = createServerFn({ method: "POST" })
     });
   });
 
-const PollAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const PollAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "draft", "scheduled", "open", "ended"]).optional(),
   restriction: z
     .enum(["all", "anyone", "members", "ordinary_members", "voting_members"])
     .optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listPollsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => PollAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "polls.poll.view");
-    return listPollsAdminPage(env, data);
-  });
+  .handler(adminHandler("polls.poll.view", ({ env, data }) => listPollsAdminPage(env, data)));
 
 export const getPollAdminFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ questionId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "polls.poll.view");
-    const entry = await getPollAdmin(env, data.questionId);
-    return entry ? { ...entry, canDeleteVotes: actor.isSuperuser } : null;
-  });
+  .handler(
+    adminHandler("polls.poll.view", async ({ env, actor, data }) => {
+      const entry = await getPollAdmin(env, data.questionId);
+      return entry ? { ...entry, canDeleteVotes: actor.isSuperuser } : null;
+    }),
+  );
 
 export const createPollQuestionFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "polls.poll.add");
-    return createPollQuestion(env, data);
-  });
+  .handler(adminHandler("polls.poll.add", ({ env, data }) => createPollQuestion(env, data)));
 
 export const updatePollQuestionFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => PollQuestionUpdateSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "polls.poll.change");
-    return updatePollQuestion(env, data);
-  });
+  .handler(adminHandler("polls.poll.change", ({ env, data }) => updatePollQuestion(env, data)));
 
 export const updatePollStatusFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -122,35 +109,33 @@ export const updatePollStatusFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "polls.poll.change");
-    const updated = await updatePollStatus(env, data.questionId, {
-      ended: data.ended,
-      showResults: data.showResults,
-      publish: data.publish,
-    });
-    return updated ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("polls.poll.change", async ({ env, data }) => ({
+      ok: await updatePollStatus(env, data.questionId, {
+        ended: data.ended,
+        showResults: data.showResults,
+        publish: data.publish,
+      }),
+    })),
+  );
 
 export const deletePollVoteAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ questionId: z.string().min(1), voteId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "polls.poll.delete");
-    if (!actor.isSuperuser) {
-      throw new ForbiddenError("Only superusers can delete recorded poll votes.");
-    }
-    return deletePollVoteAdmin(env, data);
-  });
+  .handler(
+    adminHandler("polls.poll.delete", ({ env, actor, data }) => {
+      if (!actor.isSuperuser) {
+        throw new ForbiddenError("Only superusers can delete recorded poll votes.");
+      }
+      return deletePollVoteAdmin(env, data);
+    }),
+  );
 
 export const deletePollQuestionFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ questionId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "polls.poll.delete");
-    const deleted = await deletePollQuestion(env, data.questionId);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("polls.poll.delete", async ({ env, data }) => ({
+      ok: await deletePollQuestion(env, data.questionId),
+    })),
+  );

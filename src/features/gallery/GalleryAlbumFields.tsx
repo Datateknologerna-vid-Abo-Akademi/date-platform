@@ -1,6 +1,10 @@
 import { ImageOff, Trash2, Upload } from "lucide-react";
 import * as React from "react";
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
 import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,12 +42,6 @@ export function emptyGalleryAlbumDraft(year: number): GalleryAlbumDraft {
     coverPreviewUrl: null,
   };
 }
-
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
-};
 
 const LANGUAGE_LABEL: Record<AdminLanguage, string> = {
   sv: "SV",

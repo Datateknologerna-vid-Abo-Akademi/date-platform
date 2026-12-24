@@ -2,6 +2,7 @@ import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { listPublishedEventsFn } from "@/features/events/server-fns";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
+import { formatHelsinkiTime } from "@/platform/i18n/helsinki-time";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
 const rootRouteApi = getRouteApi("__root__");
@@ -23,15 +24,6 @@ type EventListItem = Awaited<ReturnType<typeof listPublishedEventsFn>>[number];
 function capitalizeFirst(value: string): string {
   if (!value) return value;
   return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function formatHelsinkiTime(date: Date, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone: "Europe/Helsinki",
-  }).format(date);
 }
 
 function UpcomingEventCard({

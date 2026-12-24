@@ -2,6 +2,7 @@ import { and, count, desc, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { hasB2Credentials, isSafeStorageKey } from "@/platform/storage";
 import { galleryAlbums, galleryPhotos } from "../schema";
@@ -20,8 +21,6 @@ export async function listGalleryAlbumsAdminPage(
   params: GalleryAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
 
   const needle = params.query?.trim().toLowerCase();
@@ -41,43 +40,39 @@ export async function listGalleryAlbumsAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [countRow] = await db.select({ total: count() }).from(galleryAlbums).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const rows = await db
-    .select({
-      id: galleryAlbums.id,
-      slug: galleryAlbums.slug,
-      titleSv: galleryAlbums.titleSv,
-      titleEn: galleryAlbums.titleEn,
-      titleFi: galleryAlbums.titleFi,
-      year: galleryAlbums.year,
-      coverPhotoKey: galleryAlbums.coverPhotoKey,
-      redirectUrl: galleryAlbums.redirectUrl,
-      membersOnly: galleryAlbums.membersOnly,
-      hideForGulis: galleryAlbums.hideForGulis,
-      publishedAt: galleryAlbums.publishedAt,
-      createdAt: galleryAlbums.createdAt,
-      photoCount: count(galleryPhotos.id),
-    })
-    .from(galleryAlbums)
-    .leftJoin(galleryPhotos, eq(galleryPhotos.albumId, galleryAlbums.id))
-    .where(whereClause)
-    .groupBy(galleryAlbums.id)
-    .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.createdAt), desc(galleryAlbums.id))
-    .limit(pageSize)
-    .offset(offset);
-
-  return {
-    items: rows.map((row) => ({ ...row, photoCount: Number(row.photoCount) })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(galleryAlbums).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select({
+          id: galleryAlbums.id,
+          slug: galleryAlbums.slug,
+          titleSv: galleryAlbums.titleSv,
+          titleEn: galleryAlbums.titleEn,
+          titleFi: galleryAlbums.titleFi,
+          year: galleryAlbums.year,
+          coverPhotoKey: galleryAlbums.coverPhotoKey,
+          redirectUrl: galleryAlbums.redirectUrl,
+          membersOnly: galleryAlbums.membersOnly,
+          hideForGulis: galleryAlbums.hideForGulis,
+          publishedAt: galleryAlbums.publishedAt,
+          createdAt: galleryAlbums.createdAt,
+          photoCount: count(galleryPhotos.id),
+        })
+        .from(galleryAlbums)
+        .leftJoin(galleryPhotos, eq(galleryPhotos.albumId, galleryAlbums.id))
+        .where(whereClause)
+        .groupBy(galleryAlbums.id)
+        .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.createdAt), desc(galleryAlbums.id))
+        .limit(limit)
+        .offset(offset);
+      return rows.map((row) => ({ ...row, photoCount: Number(row.photoCount) }));
+    },
+  });
 }
 
 export async function getGalleryAlbumAdmin(env: PlatformEnv, id: string) {

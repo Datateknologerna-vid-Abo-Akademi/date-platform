@@ -1,17 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Pencil, Plus, Search, Tag } from "lucide-react";
+import { Pencil, Plus, Tag } from "lucide-react";
+import { AdminAccessDenied, AdminBackLink, AdminSearchForm } from "@/components/admin/admin-chrome";
 import {
   ADMIN_COUNT_LINK_CLASS,
   AdminEmptyState,
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listNewsCategoriesAdminPageFn } from "@/features/pages/server-fns";
 
@@ -62,11 +61,10 @@ function AdminNewsCategoriesPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          You do not have permission to view news categories.
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view news categories."
+      />
     );
   }
 
@@ -79,14 +77,7 @@ function AdminNewsCategoriesPage() {
         icon={<Tag className="h-7 w-7" />}
         title="News categories"
         description="Group posts so readers can follow a topic."
-        back={
-          <Link
-            to="/admin/news"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All news")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/news" label="All news" />}
         actions={
           canAddCategory ? (
             <Link to="/admin/news/categories/new" className="admin-primary-button">
@@ -98,22 +89,13 @@ function AdminNewsCategoriesPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="category-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="category-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search category name or slug"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="category-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search category name or slug"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "category" : "categories"}`}
         activeFilters={

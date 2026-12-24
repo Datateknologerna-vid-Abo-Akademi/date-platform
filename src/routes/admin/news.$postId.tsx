@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Eye, Newspaper } from "lucide-react";
+import { ExternalLink, Eye, Newspaper } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime, toAdminDateTimeInput } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -10,6 +15,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -72,43 +78,25 @@ export const Route = createFileRoute("/admin/news/$postId")({
     };
   },
   component: AdminNewsDetailPage,
-  notFoundComponent: NewsPostNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Post not found",
+    description: "This post may have been deleted or the link is out of date.",
+    backTo: "/admin/news",
+    backLabel: "All news",
+  }),
 });
-
-function NewsPostNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Post not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This post may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/news" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All news")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminNewsDetailPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Newspaper className="h-7 w-7" />}
-          title="News post"
-          back={
-            <Link
-              to="/admin/news"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All news")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to view this news post.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Newspaper className="h-7 w-7" />}
+        title="News post"
+        back={<AdminBackLink to="/admin/news" label="All news" />}
+        message="You do not have permission to view this news post."
+      />
     );
   }
   return (
@@ -139,10 +127,12 @@ function NewsPostDetailView({
 }) {
   const router = useRouter();
   const navigate = useNavigate();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+  const {
+    notice,
+    setNotice,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
   const serverPublishedAt = post.publishedAt ? toAdminDateTimeInput(post.publishedAt) : "";
   const [draft, setDraft] = React.useState<NewsPostDraft>(() => ({
     slug: post.slug,
@@ -159,7 +149,6 @@ function NewsPostDetailView({
   React.useEffect(() => {
     setDraft((current) => ({ ...current, publishedAt: serverPublishedAt }));
   }, [serverPublishedAt]);
-  const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const status = postStatus(post, nowMs);
   const statusLabel =
@@ -196,86 +185,92 @@ function NewsPostDetailView({
         publishedAtIso = null;
       }
     }
-    setSaving(true);
-    try {
-      const result = await updateNewsPostFn({
-        data: {
-          id: post.id,
+    await run(
+      async () => {
+        const result = await updateNewsPostFn({
           data: {
-            slug: draft.slug,
-            categoryId: draft.categoryId || undefined,
-            titleSv: draft.titleSv,
-            titleEn: draft.titleEn,
-            titleFi: draft.titleFi,
-            bodySv: draft.bodySv,
-            bodyEn: draft.bodyEn,
-            bodyFi: draft.bodyFi,
-            titleShine: draft.titleShine,
-            publishImmediately: permissions.canPublishPost
-              ? publishedAtIso !== null
-              : post.publishedAt !== null,
-            ...(permissions.canPublishPost ? { publishedAt: publishedAtIso } : {}),
+            id: post.id,
+            data: {
+              slug: draft.slug,
+              categoryId: draft.categoryId || undefined,
+              titleSv: draft.titleSv,
+              titleEn: draft.titleEn,
+              titleFi: draft.titleFi,
+              bodySv: draft.bodySv,
+              bodyEn: draft.bodyEn,
+              bodyFi: draft.bodyFi,
+              titleShine: draft.titleShine,
+              publishImmediately: permissions.canPublishPost
+                ? publishedAtIso !== null
+                : post.publishedAt !== null,
+              ...(permissions.canPublishPost ? { publishedAt: publishedAtIso } : {}),
+            },
           },
-        },
-      });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message:
-            result.code === "duplicate_slug"
-              ? "A news post with that slug already exists."
-              : "Could not save the post.",
         });
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Post saved." });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: "Could not save the post. Check that the slug is unique and review the fields.",
-      });
-    } finally {
-      setSaving(false);
-    }
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message:
+              result.code === "duplicate_slug"
+                ? "A news post with that slug already exists."
+                : "Could not save the post.",
+          });
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage:
+          "Could not save the post. Check that the slug is unique and review the fields.",
+        successMessage: (ok) => (ok ? "Post saved." : null),
+      },
+    );
   }
 
   async function togglePublished() {
     setPublishing(true);
-    setNotice(null);
-    try {
-      const nextPublished = status === "draft";
-      const result = await bulkSetNewsPublishedFn({
-        data: { postIds: [post.id], published: nextPublished },
-      });
-      if (result.updated === 0) {
-        setNotice({ tone: "error", message: "Could not update the publication status." });
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: nextPublished ? "Post published." : "Post unpublished.",
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the publication status." });
-    } finally {
-      setPublishing(false);
-    }
+    const nextPublished = status === "draft";
+    await run(
+      async () => {
+        const result = await bulkSetNewsPublishedFn({
+          data: { postIds: [post.id], published: nextPublished },
+        });
+        if (result.updated === 0) {
+          setNotice({ tone: "error", message: "Could not update the publication status." });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not update the publication status.",
+        successMessage: (ok) =>
+          ok ? (nextPublished ? "Post published." : "Post unpublished.") : null,
+        onAfter: () => setPublishing(false),
+      },
+    );
   }
 
   async function deletePost() {
-    setNotice(null);
-    try {
-      const result = await deleteNewsPostFn({ data: { id: post.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not delete the post." });
-        return;
-      }
-      await navigate({ to: "/admin/news" });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the post." });
-    }
+    await run(
+      async () => {
+        const result = await deleteNewsPostFn({ data: { id: post.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not delete the post." });
+          return;
+        }
+        await navigate({ to: "/admin/news" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the post.",
+      },
+    );
   }
 
   return (
@@ -300,14 +295,7 @@ function NewsPostDetailView({
           </AdminStatusBadge>
         }
         description={`Public page: /news/${post.slug} · Updated ${formatAdminDateTime(post.updatedAt)}`}
-        back={
-          <Link
-            to="/admin/news"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All news")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/news" label="All news" />}
         actions={
           <>
             {status === "published" ? (

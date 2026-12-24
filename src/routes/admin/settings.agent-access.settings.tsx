@@ -1,12 +1,13 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, KeyRound } from "lucide-react";
-import * as React from "react";
+import { KeyRound } from "lucide-react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import {
   AdminNotice,
   AdminPageHeader,
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -30,37 +31,24 @@ export const Route = createFileRoute("/admin/settings/agent-access/settings")({
 function AdminAgentAccessSettingsPage() {
   const data = Route.useLoaderData();
   const router = useRouter();
-  const [busy, setBusy] = React.useState(false);
-  const [notice, setNotice] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          You do not have permission to view OAuth client settings.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied message="You do not have permission to view OAuth client settings." />
     );
   }
 
   async function toggle(nextEnabled: boolean) {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await setDynamicClientRegistrationAdminFn({ data: { enabled: nextEnabled } });
-      setNotice(
-        nextEnabled
-          ? "Dynamic client registration (RFC 7591) is now enabled."
-          : "Dynamic client registration (RFC 7591) is now disabled.",
-      );
-      await router.invalidate();
-    } catch {
-      setError("Could not update dynamic client registration.");
-    } finally {
-      setBusy(false);
-    }
+    await run(() => setDynamicClientRegistrationAdminFn({ data: { enabled: nextEnabled } }), {
+      invalidate: true,
+      successMessage: nextEnabled
+        ? "Dynamic client registration (RFC 7591) is now enabled."
+        : "Dynamic client registration (RFC 7591) is now disabled.",
+      errorMessage: "Could not update dynamic client registration.",
+    });
   }
 
   return (
@@ -70,14 +58,7 @@ function AdminAgentAccessSettingsPage() {
         icon={<KeyRound className="h-7 w-7" />}
         title="Registration settings"
         description="Control dynamic client registration (RFC 7591) for public PKCE clients."
-        back={
-          <Link
-            to="/admin/settings/agent-access/clients"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("OAuth clients")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/settings/agent-access/clients" label="OAuth clients" />}
         actions={
           <Link to="/admin/settings/agent-access/clients" className="admin-secondary-button">
             {translateAdminPhrase("OAuth clients")}
@@ -86,8 +67,8 @@ function AdminAgentAccessSettingsPage() {
       />
 
       {notice ? (
-        <AdminNotice tone="success" onDismiss={() => setNotice(null)}>
-          {notice}
+        <AdminNotice tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.message}
         </AdminNotice>
       ) : null}
       {error ? (

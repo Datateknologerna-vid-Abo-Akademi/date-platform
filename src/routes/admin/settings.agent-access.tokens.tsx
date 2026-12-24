@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { Ban, KeyRound, Search } from "lucide-react";
+import { Ban, KeyRound } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminClearFiltersButton,
@@ -9,11 +10,11 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
   listAgentTokensAdminPageFn,
@@ -39,13 +40,8 @@ export const Route = createFileRoute("/admin/settings/agent-access/tokens")({
     if (search.status === "active" || search.status === "revoked" || search.status === "expired") {
       out.status = search.status;
     }
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -74,67 +70,46 @@ function AdminAgentTokensPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<TokensSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
   const [confirmRevokeId, setConfirmRevokeId] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">You do not have permission to view agent tokens.</p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view agent tokens."
+      />
     );
   }
 
   const { directory, canRevoke, canViewClients, canViewAudit } = data;
 
-  function updateSearch(patch: Partial<TokensSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: TokensSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.status) delete next.status;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
-
   async function revoke(tokenId: string) {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await revokeAgentTokenAdminFn({ data: { tokenId } });
-      setConfirmRevokeId(null);
-      if (!res.ok) {
-        setError("Token was already revoked or not found.");
-        return;
-      }
-      setNotice("Agent token revoked.");
-      await router.invalidate();
-    } catch {
-      setError("Could not revoke the token.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const res = await revokeAgentTokenAdminFn({ data: { tokenId } });
+        setConfirmRevokeId(null);
+        if (!res.ok) {
+          setError("Token was already revoked or not found.");
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Agent token revoked." : null),
+        errorMessage: "Could not revoke the token.",
+      },
+    );
   }
 
   const activeFilters = [
@@ -190,29 +165,20 @@ function AdminAgentTokensPage() {
         </AdminNotice>
       ) : null}
       {notice ? (
-        <AdminNotice tone="success" onDismiss={() => setNotice(null)}>
-          {notice}
+        <AdminNotice tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.message}
         </AdminNotice>
       ) : null}
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="agent-token-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="agent-token-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search token, client, or member"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="agent-token-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search token, client, or member"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "token" : "tokens"}`}
         filters={

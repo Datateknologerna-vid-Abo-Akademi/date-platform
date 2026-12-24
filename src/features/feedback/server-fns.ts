@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { requirePermission } from "@/platform/auth/session";
+import { adminHandler } from "@/platform/auth/admin-server-fn";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import {
@@ -48,62 +49,51 @@ export const submitFeedbackFn = createServerFn({ method: "POST" })
     return { ok: true as const, id: submission.id, auditLabel: submission.auditLabel };
   });
 
-const FeedbackSubmissionAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const FeedbackSubmissionAdminListSchema = AdminListPageSchema.extend({
   contact: z.enum(["all", "identified", "anonymous"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listFeedbackSubmissionsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => FeedbackSubmissionAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "feedback.submission.view");
-    return listFeedbackSubmissionsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("feedback.submission.view", ({ env, data }) =>
+      listFeedbackSubmissionsAdminPage(env, data),
+    ),
+  );
 
 export const getFeedbackSubmissionAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "feedback.submission.view");
-    return getFeedbackSubmissionByIdAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("feedback.submission.view", ({ env, data }) =>
+      getFeedbackSubmissionByIdAdmin(env, data.id),
+    ),
+  );
 
 export const deleteFeedbackSubmissionAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
     // The permission catalogue has no `feedback.submission.delete` key, so deleting a
     // submission is gated on `feedback.settings.change`, the write permission for feedback.
-    await requirePermission(env, getRequestHeaders(), "feedback.settings.change");
-    const ok = await deleteFeedbackSubmissionAdmin(env, data.id);
-    return { ok };
-  });
+    adminHandler("feedback.settings.change", async ({ env, data }) => ({
+      ok: await deleteFeedbackSubmissionAdmin(env, data.id),
+    })),
+  );
 
 export const getFeedbackIntroSettingsAdminFn = createServerFn({ method: "GET" }).handler(
-  async () => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "feedback.settings.change");
-    return getFeedbackIntroSettings(env);
-  },
+  adminHandler("feedback.settings.change", ({ env }) => getFeedbackIntroSettings(env)),
 );
 
-const FeedbackRecipientAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const FeedbackRecipientAdminListSchema = AdminListPageSchema.extend({
   active: z.enum(["all", "active", "paused"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listFeedbackRecipientsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => FeedbackRecipientAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "feedback.settings.change");
-    return listFeedbackRecipientsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("feedback.settings.change", ({ env, data }) =>
+      listFeedbackRecipientsAdminPage(env, data),
+    ),
+  );
 
 export const updateFeedbackIntroSettingsFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -115,36 +105,34 @@ export const updateFeedbackIntroSettingsFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "feedback.settings.change");
-    return updateFeedbackIntroSettings(env, data);
-  });
+  .handler(
+    adminHandler("feedback.settings.change", ({ env, data }) =>
+      updateFeedbackIntroSettings(env, data),
+    ),
+  );
 
 export const addFeedbackRecipientFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ email: z.string().trim().email() }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "feedback.settings.change");
-    return addFeedbackRecipient(env, data.email);
-  });
+  .handler(
+    adminHandler("feedback.settings.change", ({ env, data }) =>
+      addFeedbackRecipient(env, data.email),
+    ),
+  );
 
 export const setFeedbackRecipientActiveFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ id: z.string().min(1), isActive: z.boolean() }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "feedback.settings.change");
-    const ok = await setFeedbackRecipientActive(env, data.id, data.isActive);
-    return { ok };
-  });
+  .handler(
+    adminHandler("feedback.settings.change", async ({ env, data }) => ({
+      ok: await setFeedbackRecipientActive(env, data.id, data.isActive),
+    })),
+  );
 
 export const deleteFeedbackRecipientFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "feedback.settings.change");
-    const ok = await deleteFeedbackRecipient(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("feedback.settings.change", async ({ env, data }) => ({
+      ok: await deleteFeedbackRecipient(env, data.id),
+    })),
+  );

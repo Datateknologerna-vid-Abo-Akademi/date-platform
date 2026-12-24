@@ -1,16 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
-import {
-  ForbiddenError,
-  getCurrentActor,
-  requireAnyPermission,
-  requirePermission,
-  UnauthorizedError,
-} from "@/platform/auth/session";
+import { ForbiddenError, getCurrentActor, UnauthorizedError } from "@/platform/auth/session";
 import { PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { hasPermission } from "@/platform/permissions";
 import {
@@ -60,51 +56,41 @@ export const listPublicFunctionariesFn = createServerFn({ method: "GET" })
     return { enabled: true as const, ...result };
   });
 
-const FunctionaryRoleAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const FunctionaryRoleAdminListSchema = AdminListPageSchema.extend({
   section: z.enum(["all", "board", "tutor", "other"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listFunctionaryRolesAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => FunctionaryRoleAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.role.view");
-    return listFunctionaryRolesAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("functionaries.role.view", ({ env, data }) =>
+      listFunctionaryRolesAdminPage(env, data),
+    ),
+  );
 
 export const getFunctionaryRoleAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.role.view");
-    return getFunctionaryRoleAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("functionaries.role.view", ({ env, data }) =>
+      getFunctionaryRoleAdmin(env, data.id),
+    ),
+  );
 
-const FunctionaryAssignmentAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const FunctionaryAssignmentAdminListSchema = AdminListPageSchema.extend({
   roleId: z.string().min(1).optional(),
   year: z.number().int().min(1900).max(3000).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listFunctionaryAssignmentsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => FunctionaryAssignmentAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(
-      env,
-      getRequestHeaders(),
-      "functionaries.assignment.view",
-    );
-    return listFunctionaryAssignmentsAdminPage(env, {
-      ...data,
-      includeMemberEmail: hasPermission(actor, "members.member.view"),
-    });
-  });
+  .handler(
+    adminHandler("functionaries.assignment.view", ({ env, actor, data }) =>
+      listFunctionaryAssignmentsAdminPage(env, {
+        ...data,
+        includeMemberEmail: hasPermission(actor, "members.member.view"),
+      }),
+    ),
+  );
 
 const FunctionaryAssignmentOptionsSchema = z.object({
   includeMembers: z.boolean().optional(),
@@ -113,19 +99,17 @@ const FunctionaryAssignmentOptionsSchema = z.object({
 
 export const listFunctionaryAssignmentOptionsAdminFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => FunctionaryAssignmentOptionsSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requireAnyPermission(env, headers, [
-      "functionaries.role.view",
-      "functionaries.assignment.view",
-      "functionaries.assignment.add",
-    ]);
-    return listFunctionaryAssignmentOptionsAdmin(env, {
-      includeMembers: (data.includeMembers ?? true) && hasPermission(actor, "members.member.view"),
-      includeRolesAndYears: data.includeRolesAndYears ?? true,
-    });
-  });
+  .handler(
+    adminAnyHandler(
+      ["functionaries.role.view", "functionaries.assignment.view", "functionaries.assignment.add"],
+      ({ env, actor, data }) =>
+        listFunctionaryAssignmentOptionsAdmin(env, {
+          includeMembers:
+            (data.includeMembers ?? true) && hasPermission(actor, "members.member.view"),
+          includeRolesAndYears: data.includeRolesAndYears ?? true,
+        }),
+    ),
+  );
 
 export const createFunctionaryRoleAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -140,11 +124,11 @@ export const createFunctionaryRoleAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.role.add");
-    return createFunctionaryRoleAdmin(env, data);
-  });
+  .handler(
+    adminHandler("functionaries.role.add", ({ env, data }) =>
+      createFunctionaryRoleAdmin(env, data),
+    ),
+  );
 
 export const updateFunctionaryRoleAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -160,20 +144,20 @@ export const updateFunctionaryRoleAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.role.change");
-    const { id, ...patch } = data;
-    return updateFunctionaryRoleAdmin(env, id, patch);
-  });
+  .handler(
+    adminHandler("functionaries.role.change", ({ env, data }) => {
+      const { id, ...patch } = data;
+      return updateFunctionaryRoleAdmin(env, id, patch);
+    }),
+  );
 
 export const deleteFunctionaryRoleAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.role.delete");
-    return deleteFunctionaryRoleAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("functionaries.role.delete", ({ env, data }) =>
+      deleteFunctionaryRoleAdmin(env, data.id),
+    ),
+  );
 
 export const addFunctionaryAssignmentAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -186,11 +170,11 @@ export const addFunctionaryAssignmentAdminFn = createServerFn({ method: "POST" }
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.assignment.add");
-    return addFunctionaryAssignmentAdmin(env, data);
-  });
+  .handler(
+    adminHandler("functionaries.assignment.add", ({ env, data }) =>
+      addFunctionaryAssignmentAdmin(env, data),
+    ),
+  );
 
 export const updateFunctionaryAssignmentAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -204,28 +188,28 @@ export const updateFunctionaryAssignmentAdminFn = createServerFn({ method: "POST
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.assignment.add");
-    const { id, ...rest } = data;
-    return updateFunctionaryAssignmentAdmin(env, id, rest);
-  });
+  .handler(
+    adminHandler("functionaries.assignment.add", ({ env, data }) => {
+      const { id, ...rest } = data;
+      return updateFunctionaryAssignmentAdmin(env, id, rest);
+    }),
+  );
 
 export const deleteFunctionaryAssignmentAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.assignment.delete");
-    return deleteFunctionaryAssignmentAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("functionaries.assignment.delete", ({ env, data }) =>
+      deleteFunctionaryAssignmentAdmin(env, data.id),
+    ),
+  );
 
 export const listMemberFunctionaryHistoryFn = createServerFn({ method: "GET" })
   .validator((userId: string) => z.string().min(1).parse(userId))
-  .handler(async ({ data: userId }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "functionaries.assignment.view");
-    return listMemberFunctionaryHistory(env, userId);
-  });
+  .handler(
+    adminHandler("functionaries.assignment.view", ({ env, data: userId }) =>
+      listMemberFunctionaryHistory(env, userId),
+    ),
+  );
 
 async function functionaryMember() {
   const env = getEnv();

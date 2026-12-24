@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CreditCard } from "lucide-react";
+import { CreditCard } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -35,8 +37,7 @@ function AdminPaymentNewPage() {
   const data = Route.useLoaderData();
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<SubscriptionPaymentDraft>(() => data.defaultDraft);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<SubscriptionPaymentDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -51,58 +52,45 @@ function AdminPaymentNewPage() {
       setError(payload.error);
       return;
     }
-    setBusy(true);
-    try {
-      const result = await createSubscriptionPaymentAdminFn({
-        data: {
-          userId: payload.userId,
-          subscriptionId: payload.subscriptionId,
-          datePaid: payload.datePaid,
-          dateExpires: payload.dateExpires,
-          amountPaidCents: payload.amountPaidCents,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "invalid_date_range"
-            ? "Expiry date cannot be before the payment date."
-            : "The selected member or subscription plan no longer exists.",
-        );
-        return;
-      }
-      await navigate({
-        to: "/admin/payments/$paymentId",
-        params: { paymentId: result.id },
-      });
-    } catch {
-      setError("Could not record the payment.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await createSubscriptionPaymentAdminFn({
+          data: {
+            userId: payload.userId,
+            subscriptionId: payload.subscriptionId,
+            datePaid: payload.datePaid,
+            dateExpires: payload.dateExpires,
+            amountPaidCents: payload.amountPaidCents,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "invalid_date_range"
+              ? "Expiry date cannot be before the payment date."
+              : "The selected member or subscription plan no longer exists.",
+          );
+          return;
+        }
+        await navigate({
+          to: "/admin/payments/$paymentId",
+          params: { paymentId: result.id },
+        });
+      },
+      { errorMessage: "Could not record the payment." },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/payments"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All payments")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/payments" label="All payments" />;
 
   if (!data.canAdd) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Community"
-          icon={<CreditCard className="h-7 w-7" />}
-          title="Record payment"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          You do not have permission to record subscription payments.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Community"
+        icon={<CreditCard className="h-7 w-7" />}
+        title="Record payment"
+        back={back}
+        message="You do not have permission to record subscription payments."
+      />
     );
   }
 

@@ -8,6 +8,7 @@ import {
   rgb,
   StandardFonts,
 } from "pdf-lib";
+import { formatHelsinkiDateDot } from "@/platform/i18n/helsinki-time";
 import {
   DEFAULT_SIGNATURE_SCALE,
   formatIban,
@@ -300,16 +301,7 @@ function fitFontSize(
 }
 
 function formatHelsinkiDate(date: Date): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Helsinki",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).formatToParts(date);
-  const day = parts.find((part) => part.type === "day")?.value ?? "01";
-  const month = parts.find((part) => part.type === "month")?.value ?? "01";
-  const year = parts.find((part) => part.type === "year")?.value ?? "1970";
-  return `${day}.${month}.${year}`;
+  return formatHelsinkiDateDot(date);
 }
 
 export interface ExpensePdfFormLogo {

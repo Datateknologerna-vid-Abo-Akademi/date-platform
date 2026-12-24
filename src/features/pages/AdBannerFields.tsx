@@ -3,7 +3,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { uploadFileToStorage } from "@/lib/uploads";
+import { uploadScopedAsset } from "@/lib/uploads";
 
 export type AdBannerDraft = {
   name: string;
@@ -22,13 +22,12 @@ export const EMPTY_AD_BANNER_DRAFT: AdBannerDraft = {
 };
 
 async function uploadSponsorLogo(file: File): Promise<string> {
-  const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : "png";
-  const relativeKey = `editor/sponsor-${crypto.randomUUID()}.${extension ?? "png"}`;
-  const finalized = await uploadFileToStorage({
+  const finalized = await uploadScopedAsset({
     scope: "editor",
-    relativeKey,
-    contentType: file.type || "image/png",
+    keyPrefix: "editor/sponsor-",
     file,
+    fallbackExtension: "png",
+    fallbackContentType: "image/png",
     errors: {
       presign: translateAdminPhrase("Could not prepare logo upload."),
       put: translateAdminPhrase("Could not upload logo to storage."),

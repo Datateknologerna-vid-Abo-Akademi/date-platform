@@ -1,6 +1,7 @@
 import { and, count, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
+import { normalizePagination, runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { expenseClaims, expenseReceipts, expenseSignatures } from "../schema";
 import { type ExpenseStage, getExpenseStage } from "../validation";
@@ -15,30 +16,38 @@ export async function listExpenseClaimsForMemberPage(
     return { claims: [], totalCount: 0, page: 1, pageSize, totalPages: 1 };
   }
   const db = createDb(env.DB);
-  const safeRequestedPage = Math.max(1, requestedPage);
-  const buildClaimsQuery = (offset: number) =>
+  const buildClaimsQuery = (limit: number, offset: number) =>
     db
       .select()
       .from(expenseClaims)
       .where(eq(expenseClaims.submittedById, userId))
       .orderBy(desc(expenseClaims.createdAt))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialClaims] = await db.batch([
-    db
-      .select({ total: count() })
-      .from(expenseClaims)
-      .where(eq(expenseClaims.submittedById, userId)),
-    buildClaimsQuery((safeRequestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(safeRequestedPage, totalPages);
-  const claims =
-    page === safeRequestedPage || totalCount === 0
-      ? initialClaims
-      : await buildClaimsQuery((page - 1) * pageSize);
-  return { claims, totalCount, page, pageSize, totalPages };
+  const result = await runBatchedPaginatedQuery({
+    page: requestedPage,
+    pageSize,
+    defaultPageSize: 50,
+    maxPageSize: Math.max(pageSize, 100),
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db
+          .select({ total: count() })
+          .from(expenseClaims)
+          .where(eq(expenseClaims.submittedById, userId)),
+        buildClaimsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildClaimsQuery(limit, offset),
+  });
+  return {
+    claims: result.items,
+    totalCount: result.totalCount,
+    page: result.page,
+    pageSize: result.pageSize,
+    totalPages: result.totalPages,
+  };
 }
 
 export async function getExpenseClaimWithReceipts(env: PlatformEnv, claimId: string) {
@@ -71,7 +80,7 @@ export async function listExpenseClaimsForReviewAdminPage(
   env: PlatformEnv,
   params: ExpenseClaimReviewAdminListParams = {},
 ) {
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
+  const { pageSize } = normalizePagination(params);
   if (!getAssociationConfig(env).features.expenses) {
     return {
       items: [],
@@ -84,7 +93,6 @@ export async function listExpenseClaimsForReviewAdminPage(
     };
   }
   const db = createDb(env.DB);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const archive = params.archive ?? "unpaid";
   const conditions = [];
 
@@ -140,7 +148,7 @@ export async function listExpenseClaimsForReviewAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const join = eq(expenseClaims.submittedById, authUsers.id);
-  const buildItemsQuery = (offset: number) =>
+  const buildItemsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: expenseClaims.id,
@@ -167,52 +175,54 @@ export async function listExpenseClaimsForReviewAdminPage(
       .leftJoin(authUsers, join)
       .where(whereClause)
       .orderBy(desc(expenseClaims.createdAt))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
 
-  const [countRows, unpaidCountRows, paidCountRows, activeSigRows, initialItems] = await db.batch([
-    db.select({ total: count() }).from(expenseClaims).leftJoin(authUsers, join).where(whereClause),
-    db.select({ total: count() }).from(expenseClaims).where(isNull(expenseClaims.paidAt)),
-    db.select({ total: count() }).from(expenseClaims).where(isNotNull(expenseClaims.paidAt)),
-    db
-      .select({
-        id: expenseSignatures.id,
-        name: expenseSignatures.name,
-        scale: expenseSignatures.scale,
-      })
-      .from(expenseSignatures)
-      .where(eq(expenseSignatures.isActive, true))
-      .orderBy(desc(expenseSignatures.updatedAt))
-      .limit(1),
-    buildItemsQuery((requestedPage - 1) * pageSize),
-  ]);
-
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const unpaidCount = Number(unpaidCountRows[0]?.total ?? 0);
-  const paidCount = Number(paidCountRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rawItems =
-    page === requestedPage || totalCount === 0
-      ? initialItems
-      : await buildItemsQuery((page - 1) * pageSize);
-
-  const items = rawItems.map((item) => ({
-    ...item,
-    stage: getExpenseStage(item),
-  }));
+  let unpaidCount = 0;
+  let paidCount = 0;
+  let activeSignature: { id: string; name: string; scale: number } | null = null;
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, unpaidCountRows, paidCountRows, activeSigRows, items] = await db.batch([
+        db
+          .select({ total: count() })
+          .from(expenseClaims)
+          .leftJoin(authUsers, join)
+          .where(whereClause),
+        db.select({ total: count() }).from(expenseClaims).where(isNull(expenseClaims.paidAt)),
+        db.select({ total: count() }).from(expenseClaims).where(isNotNull(expenseClaims.paidAt)),
+        db
+          .select({
+            id: expenseSignatures.id,
+            name: expenseSignatures.name,
+            scale: expenseSignatures.scale,
+          })
+          .from(expenseSignatures)
+          .where(eq(expenseSignatures.isActive, true))
+          .orderBy(desc(expenseSignatures.updatedAt))
+          .limit(1),
+        buildItemsQuery(limit, offset),
+      ]);
+      unpaidCount = Number(unpaidCountRows[0]?.total ?? 0);
+      paidCount = Number(paidCountRows[0]?.total ?? 0);
+      activeSignature = activeSigRows[0] ?? null;
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+  });
 
   return {
-    items,
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
+    ...result,
+    items: result.items.map((item) => ({
+      ...item,
+      stage: getExpenseStage(item),
+    })),
     counts: {
       unpaid: unpaidCount,
       paid: paidCount,
       all: unpaidCount + paidCount,
     },
-    activeSignature: activeSigRows[0] ?? null,
+    activeSignature,
   };
 }

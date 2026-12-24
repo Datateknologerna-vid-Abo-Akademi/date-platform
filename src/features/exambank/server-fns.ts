@@ -2,9 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { getCookie, getRequestHeaders, setCookie } from "@tanstack/react-start/server";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { z } from "zod";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
-import { getCurrentActor, requireAnyPermission, requirePermission } from "@/platform/auth/session";
+import { getCurrentActor } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
@@ -298,47 +300,37 @@ export const addPublicExamFileFn = createServerFn({ method: "POST" })
     });
   });
 
-const ExamArchiveAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const ExamArchiveAdminListSchema = AdminListPageSchema.extend({
   freshmen: z.enum(["all", "hidden", "visible"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listExamArchivesAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => ExamArchiveAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.archive.view");
-    return listExamArchivesAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("exambank.archive.view", ({ env, data }) => listExamArchivesAdminPage(env, data)),
+  );
 
 export const getExamArchiveAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.archive.view");
-    return getExamArchiveAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("exambank.archive.view", ({ env, data }) => getExamArchiveAdmin(env, data.id)),
+  );
 
-const ExamFileAdminListSchema = z.object({
+const ExamFileAdminListSchema = AdminListPageSchema.extend({
   archiveId: z.string().min(1),
-  query: z.string().trim().max(200).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listExamFilesAdminPageFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => ExamFileAdminListSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.file.view");
-    return listExamFilesAdminPage(env, data.archiveId, {
-      query: data.query,
-      page: data.page,
-      pageSize: data.pageSize,
-    });
-  });
+  .handler(
+    adminHandler("exambank.file.view", ({ env, data }) =>
+      listExamFilesAdminPage(env, data.archiveId, {
+        query: data.query,
+        page: data.page,
+        pageSize: data.pageSize,
+      }),
+    ),
+  );
 
 const SafeExamSlugSchema = z
   .string()
@@ -359,11 +351,7 @@ export const createExamArchiveFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.archive.add");
-    return createExamArchive(env, data);
-  });
+  .handler(adminHandler("exambank.archive.add", ({ env, data }) => createExamArchive(env, data)));
 
 export const updateExamArchiveFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -377,21 +365,20 @@ export const updateExamArchiveFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.archive.change");
-    const { id, ...patch } = data;
-    return updateExamArchive(env, id, patch);
-  });
+  .handler(
+    adminHandler("exambank.archive.change", ({ env, data }) => {
+      const { id, ...patch } = data;
+      return updateExamArchive(env, id, patch);
+    }),
+  );
 
 export const deleteExamArchiveFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.archive.delete");
-    const ok = await deleteExamArchive(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("exambank.archive.delete", async ({ env, data }) => ({
+      ok: await deleteExamArchive(env, data.id),
+    })),
+  );
 
 export const addExamFileFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -408,11 +395,7 @@ export const addExamFileFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.file.add");
-    return addExamFile(env, data);
-  });
+  .handler(adminHandler("exambank.file.add", ({ env, data }) => addExamFile(env, data)));
 
 export const updateExamFileAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -423,30 +406,26 @@ export const updateExamFileAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "exambank.file.add",
-      "exambank.archive.change",
-    ]);
-    return updateExamFileAdmin(env, data.fileId, { title: data.title });
-  });
+  .handler(
+    adminAnyHandler(["exambank.file.add", "exambank.archive.change"], ({ env, data }) =>
+      updateExamFileAdmin(env, data.fileId, { title: data.title }),
+    ),
+  );
 
 export const deleteExamFileFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ fileId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.file.delete");
-    const deleted = await deleteExamFile(env, data.fileId);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("exambank.file.delete", async ({ env, data }) => ({
+      ok: await deleteExamFile(env, data.fileId),
+    })),
+  );
 
-export const getExamBankPolicyAdminFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  await requirePermission(env, getRequestHeaders(), "exambank.settings.view");
-  const policy = await getExamBankPolicy(env);
-  return { requireSignIn: policy.requireSignIn, hasPassword: policy.passwordHash !== null };
-});
+export const getExamBankPolicyAdminFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("exambank.settings.view", async ({ env }) => {
+    const policy = await getExamBankPolicy(env);
+    return { requireSignIn: policy.requireSignIn, hasPassword: policy.passwordHash !== null };
+  }),
+);
 
 export const updateExamBankPolicyFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -457,8 +436,6 @@ export const updateExamBankPolicyFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "exambank.settings.change");
-    return updateExamBankPolicy(env, data);
-  });
+  .handler(
+    adminHandler("exambank.settings.change", ({ env, data }) => updateExamBankPolicy(env, data)),
+  );

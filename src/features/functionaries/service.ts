@@ -4,6 +4,7 @@ import { user } from "@/platform/auth/schema";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { functionaryAssignments, functionaryRoles } from "./schema";
 import {
@@ -196,8 +197,6 @@ export async function listFunctionaryRolesAdminPage(
   params: FunctionaryRoleAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -214,7 +213,7 @@ export async function listFunctionaryRolesAdminPage(
     conditions.push(eq(functionaryRoles.isBoard, false), eq(functionaryRoles.isTutor, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const buildRowsQuery = (offset: number) =>
+  const buildRowsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: functionaryRoles.id,
@@ -231,25 +230,22 @@ export async function listFunctionaryRolesAdminPage(
       .where(whereClause)
       .groupBy(functionaryRoles.id)
       .orderBy(asc(functionaryRoles.sortOrder), asc(functionaryRoles.titleSv))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialRows] = await db.batch([
-    db.select({ total: count() }).from(functionaryRoles).where(whereClause),
-    buildRowsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows =
-    page === requestedPage || totalCount === 0
-      ? initialRows
-      : await buildRowsQuery((page - 1) * pageSize);
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(functionaryRoles).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
   return {
-    items: rows.map((row) => ({ ...row, assignmentCount: Number(row.assignmentCount) })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
+    ...result,
+    items: result.items.map((row) => ({ ...row, assignmentCount: Number(row.assignmentCount) })),
   };
 }
 
@@ -285,8 +281,6 @@ export async function listFunctionaryAssignmentsAdminPage(
 ) {
   const db = createDb(env.DB);
   const includeMemberEmail = params.includeMemberEmail ?? false;
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -307,7 +301,7 @@ export async function listFunctionaryAssignmentsAdminPage(
   const roleJoin = eq(functionaryAssignments.roleId, functionaryRoles.id);
   const userJoin = eq(functionaryAssignments.userId, user.id);
   if (includeMemberEmail) {
-    const buildItemsQuery = (offset: number) =>
+    const buildItemsQuery = (limit: number, offset: number) =>
       db
         .select({
           id: functionaryAssignments.id,
@@ -330,27 +324,26 @@ export async function listFunctionaryAssignmentsAdminPage(
           asc(functionaryRoles.sortOrder),
           asc(functionaryAssignments.displayName),
         )
-        .limit(pageSize)
+        .limit(limit)
         .offset(offset);
-    const [countRows, initialItems] = await db.batch([
-      db
-        .select({ total: count() })
-        .from(functionaryAssignments)
-        .innerJoin(functionaryRoles, roleJoin)
-        .leftJoin(user, userJoin)
-        .where(whereClause),
-      buildItemsQuery((requestedPage - 1) * pageSize),
-    ]);
-    const totalCount = Number(countRows[0]?.total ?? 0);
-    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-    const page = Math.min(requestedPage, totalPages);
-    const items =
-      page === requestedPage || totalCount === 0
-        ? initialItems
-        : await buildItemsQuery((page - 1) * pageSize);
-    return { items, totalCount, page, pageSize, totalPages };
+    return runBatchedPaginatedQuery({
+      ...params,
+      fetchInitial: async ({ limit, offset }) => {
+        const [countRows, items] = await db.batch([
+          db
+            .select({ total: count() })
+            .from(functionaryAssignments)
+            .innerJoin(functionaryRoles, roleJoin)
+            .leftJoin(user, userJoin)
+            .where(whereClause),
+          buildItemsQuery(limit, offset),
+        ]);
+        return { totalCount: Number(countRows[0]?.total ?? 0), items };
+      },
+      fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+    });
   }
-  const buildItemsQuery = (offset: number) =>
+  const buildItemsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: functionaryAssignments.id,
@@ -371,25 +364,27 @@ export async function listFunctionaryAssignmentsAdminPage(
         asc(functionaryRoles.sortOrder),
         asc(functionaryAssignments.displayName),
       )
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialItems] = await db.batch([
-    db
-      .select({ total: count() })
-      .from(functionaryAssignments)
-      .innerJoin(functionaryRoles, roleJoin)
-      .where(whereClause),
-    buildItemsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rawItems =
-    page === requestedPage || totalCount === 0
-      ? initialItems
-      : await buildItemsQuery((page - 1) * pageSize);
-  const items = rawItems.map((row) => ({ ...row, memberEmail: null as string | null }));
-  return { items, totalCount, page, pageSize, totalPages };
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db
+          .select({ total: count() })
+          .from(functionaryAssignments)
+          .innerJoin(functionaryRoles, roleJoin)
+          .where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+  });
+  return {
+    ...result,
+    items: result.items.map((row) => ({ ...row, memberEmail: null as string | null })),
+  };
 }
 
 export async function listFunctionaryAssignmentOptionsAdmin(

@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { eventInvoices } from "@/features/billing/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { assertFeatureFlag } from "@/platform/features";
 import { adminAuditLog } from "@/platform/permissions/schema";
@@ -44,8 +45,6 @@ export type EventAdminListParams = {
 export async function listAdminEventsPage(env: PlatformEnv, params: EventAdminListParams = {}) {
   assertFeatureFlag(env, "events");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const nowMs = Date.now();
   const conditions = [];
 
@@ -82,56 +81,53 @@ export async function listAdminEventsPage(env: PlatformEnv, params: EventAdminLi
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [countRow] = await db.select({ total: count() }).from(events).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(events).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select({
+          id: events.id,
+          slug: events.slug,
+          titleSv: events.titleSv,
+          titleEn: events.titleEn,
+          titleFi: events.titleFi,
+          eventDateStart: events.eventDateStart,
+          eventDateEnd: events.eventDateEnd,
+          publishedAt: events.publishedAt,
+          signUpEnabled: events.signUpEnabled,
+          signUpMaxParticipants: events.signUpMaxParticipants,
+          createdAt: events.createdAt,
+        })
+        .from(events)
+        .where(whereClause)
+        .orderBy(desc(events.eventDateStart), desc(events.createdAt), desc(events.id))
+        .limit(limit)
+        .offset(offset);
 
-  const rows = await db
-    .select({
-      id: events.id,
-      slug: events.slug,
-      titleSv: events.titleSv,
-      titleEn: events.titleEn,
-      titleFi: events.titleFi,
-      eventDateStart: events.eventDateStart,
-      eventDateEnd: events.eventDateEnd,
-      publishedAt: events.publishedAt,
-      signUpEnabled: events.signUpEnabled,
-      signUpMaxParticipants: events.signUpMaxParticipants,
-      createdAt: events.createdAt,
-    })
-    .from(events)
-    .where(whereClause)
-    .orderBy(desc(events.eventDateStart), desc(events.createdAt), desc(events.id))
-    .limit(pageSize)
-    .offset(offset);
+      const attendeeCounts = new Map<string, number>();
+      const eventIds = rows.map((row) => row.id);
+      for (let i = 0; i < eventIds.length; i += 50) {
+        const chunk = eventIds.slice(i, i + 50);
+        const counts = await db
+          .select({ eventId: eventAttendees.eventId, total: count() })
+          .from(eventAttendees)
+          .where(inArray(eventAttendees.eventId, chunk))
+          .groupBy(eventAttendees.eventId);
+        for (const row of counts) {
+          attendeeCounts.set(row.eventId, Number(row.total ?? 0));
+        }
+      }
 
-  const attendeeCounts = new Map<string, number>();
-  const eventIds = rows.map((row) => row.id);
-  for (let i = 0; i < eventIds.length; i += 50) {
-    const chunk = eventIds.slice(i, i + 50);
-    const counts = await db
-      .select({ eventId: eventAttendees.eventId, total: count() })
-      .from(eventAttendees)
-      .where(inArray(eventAttendees.eventId, chunk))
-      .groupBy(eventAttendees.eventId);
-    for (const row of counts) {
-      attendeeCounts.set(row.eventId, Number(row.total ?? 0));
-    }
-  }
-
-  return {
-    items: rows.map((row) => ({
-      ...row,
-      attendeeCount: attendeeCounts.get(row.id) ?? 0,
-    })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+      return rows.map((row) => ({
+        ...row,
+        attendeeCount: attendeeCounts.get(row.id) ?? 0,
+      }));
+    },
+  });
 }
 
 export interface AdminEventFields {

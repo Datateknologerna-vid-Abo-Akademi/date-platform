@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, BookOpen } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import * as React from "react";
-import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
+import { AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
 import { Button } from "@/components/ui/button";
-import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
+import { adminCancelLabel } from "@/features/admin/copy";
 import {
   EMPTY_PUBLICATION_COLLECTION_DRAFT,
   type PublicationCollectionDraft,
@@ -94,24 +95,13 @@ function AdminPublicationNewPage() {
 
   if (!canAddCollection) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<BookOpen className="h-7 w-7" />}
-          title="New collection"
-          back={
-            <Link
-              to="/admin/publications"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All collections")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          You do not have permission to create publication collections.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<BookOpen className="h-7 w-7" />}
+        title="New collection"
+        back={<AdminBackLink to="/admin/publications" label="All collections" />}
+        message="You do not have permission to create publication collections."
+      />
     );
   }
 
@@ -122,14 +112,7 @@ function AdminPublicationNewPage() {
         icon={<BookOpen className="h-7 w-7" />}
         title="New collection"
         description="Create the collection, set its access rules, then add issues on the collection page."
-        back={
-          <Link
-            to="/admin/publications"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All collections")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/publications" label="All collections" />}
       />
 
       <form onSubmit={submit}>

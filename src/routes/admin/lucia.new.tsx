@@ -1,10 +1,11 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
+import { adminCancelLabel } from "@/features/admin/copy";
 import {
   emptyLuciaCandidateDraft,
   type LuciaCandidateDraft,
@@ -92,14 +93,7 @@ function AdminLuciaNewPage() {
     );
   }
 
-  const back = (
-    <Link
-      to="/admin/lucia"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All candidates")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/lucia" label="All candidates" />;
 
   const header = (
     <AdminPageHeader
@@ -113,10 +107,10 @@ function AdminLuciaNewPage() {
 
   if (data.status === "forbidden") {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">You do not have permission to view Lucia candidates.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to view Lucia candidates."
+      />
     );
   }
   if (!association.features.lucia) {
@@ -132,12 +126,10 @@ function AdminLuciaNewPage() {
   }
   if (!data.canChange) {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">
-          You do not have permission to create Lucia candidates.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to create Lucia candidates."
+      />
     );
   }
 

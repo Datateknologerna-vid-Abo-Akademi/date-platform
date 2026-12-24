@@ -1,10 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Flag } from "lucide-react";
+import { Flag } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,8 +60,7 @@ function AdminCtfNewPage() {
   const [endDate, setEndDate] = React.useState(defaultEndDate);
   const [publishedAt, setPublishedAt] = React.useState("");
   const [publishImmediately, setPublishImmediately] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   const languageLabel = activeLanguage === "sv" ? "SV" : activeLanguage === "en" ? "EN" : "FI";
   const filled = {
@@ -102,55 +103,42 @@ function AdminCtfNewPage() {
       }
       publishedAtIso = converted;
     }
-    setBusy(true);
-    try {
-      const result = await createCtfEventFn({
-        data: {
-          slug,
-          titleSv,
-          titleEn,
-          titleFi,
-          contentSv,
-          contentEn,
-          contentFi,
-          startDate: startIso,
-          endDate: endIso,
-          publishImmediately: publishedAtIso !== undefined || publishImmediately,
-          ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
-        },
-      });
-      if (!result.ok) {
-        setError("A CTF with that slug already exists. Choose a different slug.");
-        return;
-      }
-      await navigate({ to: "/admin/ctf/$ctfId", params: { ctfId: result.id } });
-    } catch {
-      setError("Could not create the CTF. Check that the slug is unique and try again.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await createCtfEventFn({
+          data: {
+            slug,
+            titleSv,
+            titleEn,
+            titleFi,
+            contentSv,
+            contentEn,
+            contentFi,
+            startDate: startIso,
+            endDate: endIso,
+            publishImmediately: publishedAtIso !== undefined || publishImmediately,
+            ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
+          },
+        });
+        if (!result.ok) {
+          setError("A CTF with that slug already exists. Choose a different slug.");
+          return;
+        }
+        await navigate({ to: "/admin/ctf/$ctfId", params: { ctfId: result.id } });
+      },
+      { errorMessage: "Could not create the CTF. Check that the slug is unique and try again." },
+    );
   }
 
   if (!canAddEvent) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Flag className="h-7 w-7" />}
-          title="New CTF"
-          back={
-            <Link
-              to="/admin/ctf"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All CTFs")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to create CTF events.")}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Flag className="h-7 w-7" />}
+        title="New CTF"
+        back={<AdminBackLink to="/admin/ctf" label="All CTFs" />}
+        message="You do not have permission to create CTF events."
+      />
     );
   }
 
@@ -161,14 +149,7 @@ function AdminCtfNewPage() {
         icon={<Flag className="h-7 w-7" />}
         title="New CTF"
         description="Create the event first. Flags and the post-mortem are managed on the CTF page."
-        back={
-          <Link
-            to="/admin/ctf"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All CTFs")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/ctf" label="All CTFs" />}
       />
 
       {error ? <AdminNotice tone="error">{error}</AdminNotice> : null}

@@ -1,6 +1,7 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Eye, FileSignature } from "lucide-react";
+import { Eye, FileSignature } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -10,6 +11,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -49,11 +51,7 @@ function AdminExpenseSignatureDetailPage() {
   const navigate = useNavigate();
 
   if (!data) {
-    return (
-      <AdminNotice tone="error">
-        {translateAdminPhrase("You do not have permission to view treasurer signatures.")}
-      </AdminNotice>
-    );
+    return <AdminAccessDenied message="You do not have permission to view treasurer signatures." />;
   }
 
   return (
@@ -85,10 +83,15 @@ function SignatureDetailForm({
   const [replacementKey, setReplacementKey] = React.useState<string | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
   const [previewing, setPreviewing] = React.useState(false);
-  const [notice, setNotice] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
 
   const inUse = signature.claimCount > 0;
 
@@ -113,91 +116,101 @@ function SignatureDetailForm({
     if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
     setLocalPreviewUrl(URL.createObjectURL(file));
     setUploading(true);
-    try {
-      const uploaded = await uploadExpenseSignature(file);
-      setReplacementKey(uploaded.storageKey);
-    } catch (err) {
-      setReplacementKey(null);
-      setError(err instanceof Error ? err.message : "Could not upload the signature image.");
-    } finally {
-      setUploading(false);
-    }
+    await run(
+      async () => {
+        const uploaded = await uploadExpenseSignature(file);
+        setReplacementKey(uploaded.storageKey);
+      },
+      {
+        trackBusy: false,
+        errorMessage: (err) => {
+          setReplacementKey(null);
+          return err instanceof Error ? err.message : "Could not upload the signature image.";
+        },
+        onAfter: () => setUploading(false),
+      },
+    );
   }
 
   async function previewOnForm() {
-    setError(null);
     setPreviewing(true);
-    try {
-      const result = await previewExpenseSignaturePdfFn({
-        data: {
-          signatureId: signature.id,
-          ...(replacementKey ? { storageKey: replacementKey } : {}),
-          scale,
-        },
-      });
-      if (!result) {
-        setError("Could not render the preview PDF.");
-        return;
-      }
-      const bytes = Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0));
-      const blob = new Blob([bytes], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      setError("Could not render the preview PDF.");
-    } finally {
-      setPreviewing(false);
-    }
+    await run(
+      async () => {
+        const result = await previewExpenseSignaturePdfFn({
+          data: {
+            signatureId: signature.id,
+            ...(replacementKey ? { storageKey: replacementKey } : {}),
+            scale,
+          },
+        });
+        if (!result) {
+          setError("Could not render the preview PDF.");
+          return;
+        }
+        const bytes = Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0));
+        const blob = new Blob([bytes], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        window.open(url, "_blank", "noopener,noreferrer");
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      {
+        trackBusy: false,
+        errorMessage: "Could not render the preview PDF.",
+        onAfter: () => setPreviewing(false),
+      },
+    );
   }
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setNotice(null);
-    setSaving(true);
-    try {
-      const result = await updateExpenseSignatureAdminFn({
-        data: {
-          signatureId: signature.id,
-          name,
-          ...(replacementKey ? { storageKey: replacementKey } : {}),
-          scale: inUse ? signature.scale : scale,
-          isActive,
-        },
-      });
-      if (!result.ok) {
-        if (result.code === "signature_in_use") {
-          setError("This signature has already signed claims. Its image and scale are locked.");
-        } else {
-          setError("Could not save the signature.");
+    await run(
+      async () => {
+        const result = await updateExpenseSignatureAdminFn({
+          data: {
+            signatureId: signature.id,
+            name,
+            ...(replacementKey ? { storageKey: replacementKey } : {}),
+            scale: inUse ? signature.scale : scale,
+            isActive,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "signature_in_use"
+              ? "This signature has already signed claims. Its image and scale are locked."
+              : "Could not save the signature.",
+          );
+          return false;
         }
-        return;
-      }
-      setReplacementKey(null);
-      await router.invalidate();
-      setNotice("Signature saved.");
-    } catch {
-      setError("Could not save the signature.");
-    } finally {
-      setSaving(false);
-    }
+        setReplacementKey(null);
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Signature saved." : null),
+        errorMessage: "Could not save the signature.",
+      },
+    );
   }
 
   async function handleDelete() {
-    setError(null);
-    const result = await deleteExpenseSignatureAdminFn({
-      data: { signatureId: signature.id },
-    });
-    if (!result.ok) {
-      setError(
-        result.code === "signature_in_use"
-          ? "This signature is referenced by signed claims and cannot be deleted."
-          : "Could not delete the signature.",
-      );
-      return;
-    }
-    await navigate({ to: "/admin/expenses/signatures" });
+    await run(
+      async () => {
+        const result = await deleteExpenseSignatureAdminFn({
+          data: { signatureId: signature.id },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "signature_in_use"
+              ? "This signature is referenced by signed claims and cannot be deleted."
+              : "Could not delete the signature.",
+          );
+          return;
+        }
+        await navigate({ to: "/admin/expenses/signatures" });
+      },
+      { trackBusy: false, errorMessage: "Could not delete the signature." },
+    );
   }
 
   const displayImageUrl = localPreviewUrl ?? signature.imageUrl;
@@ -215,14 +228,7 @@ function SignatureDetailForm({
           </AdminStatusBadge>
         }
         description={`Scale ${signature.scale}% · Used on ${signature.claimCount} ${signature.claimCount === 1 ? "claim" : "claims"} · Updated ${formatAdminDateTime(signature.updatedAt)}`}
-        back={
-          <Link
-            to="/admin/expenses/signatures"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Treasurer signatures")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/expenses/signatures" label="Treasurer signatures" />}
         actions={
           <Button
             type="button"
@@ -236,8 +242,8 @@ function SignatureDetailForm({
       />
 
       {notice ? (
-        <AdminNotice tone="success" onDismiss={() => setNotice(null)}>
-          {notice}
+        <AdminNotice tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.message}
         </AdminNotice>
       ) : null}
       {error ? (

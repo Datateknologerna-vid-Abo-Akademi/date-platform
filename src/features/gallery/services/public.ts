@@ -1,6 +1,11 @@
 import { and, asc, count, desc, eq, isNotNull, lte, type SQL } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
+import {
+  normalizePagination,
+  resolvePaginationBounds,
+  runPaginatedQuery,
+} from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
 import { hasB2Credentials, isSafeStorageKey } from "@/platform/storage";
@@ -53,47 +58,53 @@ export async function getGalleryAlbumAccessBySlug(
     return { status: "forbidden" };
   }
 
-  const pageSize = 12;
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(galleryPhotos)
-    .where(eq(galleryPhotos.albumId, album.id));
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(Math.max(1, requestedPage), totalPages);
-  const photos = await db
-    .select()
-    .from(galleryPhotos)
-    .where(eq(galleryPhotos.albumId, album.id))
-    .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-
   const usePrivatePresigned = hasB2Credentials(env);
-  const resolvedPhotos = await Promise.all(
-    photos.map(async (photo) => {
-      const url = (await resolveMediaUrl(env, photo.storageKey, usePrivatePresigned)) ?? "";
-      const thumbnailUrl =
-        photo.thumbnailKey && photo.thumbnailKey !== photo.storageKey
-          ? ((await resolveMediaUrl(env, photo.thumbnailKey, usePrivatePresigned)) ?? url)
-          : url;
-      return {
-        ...photo,
-        url,
-        thumbnailUrl,
-      };
-    }),
-  );
+  const paged = await runPaginatedQuery({
+    page: requestedPage,
+    pageSize: 12,
+    defaultPageSize: 12,
+    maxPageSize: 12,
+    count: async () => {
+      const [row] = await db
+        .select({ total: count() })
+        .from(galleryPhotos)
+        .where(eq(galleryPhotos.albumId, album.id));
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const photos = await db
+        .select()
+        .from(galleryPhotos)
+        .where(eq(galleryPhotos.albumId, album.id))
+        .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt))
+        .limit(limit)
+        .offset(offset);
+      return Promise.all(
+        photos.map(async (photo) => {
+          const url = (await resolveMediaUrl(env, photo.storageKey, usePrivatePresigned)) ?? "";
+          const thumbnailUrl =
+            photo.thumbnailKey && photo.thumbnailKey !== photo.storageKey
+              ? ((await resolveMediaUrl(env, photo.thumbnailKey, usePrivatePresigned)) ?? url)
+              : url;
+          return {
+            ...photo,
+            url,
+            thumbnailUrl,
+          };
+        }),
+      );
+    },
+  });
 
   return {
     status: "ok",
     album,
-    photos: resolvedPhotos,
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-    hasNext: page < totalPages,
+    photos: paged.items,
+    totalCount: paged.totalCount,
+    page: paged.page,
+    pageSize: paged.pageSize,
+    totalPages: paged.totalPages,
+    hasNext: paged.page < paged.totalPages,
   };
 }
 
@@ -236,11 +247,10 @@ export async function listGalleryAlbumsPage(
   actor: AuthActor | null,
   options?: GalleryAlbumsPageOptions,
 ): Promise<GalleryAlbumsPageResult> {
-  const pageSize = Math.min(
-    Math.max(Math.floor(options?.pageSize ?? DEFAULT_GALLERY_ALBUMS_PAGE_SIZE), 1),
-    MAX_GALLERY_ALBUMS_PAGE_SIZE,
-  );
-  const requestedPage = Math.max(Math.floor(options?.page ?? 1), 1);
+  const { requestedPage, pageSize } = normalizePagination(options, {
+    defaultPageSize: DEFAULT_GALLERY_ALBUMS_PAGE_SIZE,
+    maxPageSize: MAX_GALLERY_ALBUMS_PAGE_SIZE,
+  });
   const selectedYear =
     options?.year !== undefined && Number.isInteger(options.year) ? options.year : null;
 
@@ -280,9 +290,14 @@ export async function listGalleryAlbumsPage(
   ]);
 
   const years = yearRows.map((row) => row.year);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
+  const { totalCount, page, totalPages, offset } = resolvePaginationBounds(
+    Number(countRows[0]?.total ?? 0),
+    { page: requestedPage, pageSize },
+    {
+      defaultPageSize: DEFAULT_GALLERY_ALBUMS_PAGE_SIZE,
+      maxPageSize: MAX_GALLERY_ALBUMS_PAGE_SIZE,
+    },
+  );
 
   if (totalCount === 0) {
     return {
@@ -304,7 +319,7 @@ export async function listGalleryAlbumsPage(
     .where(filteredWhere)
     .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.publishedAt), desc(galleryAlbums.id))
     .limit(pageSize)
-    .offset((page - 1) * pageSize);
+    .offset(offset);
 
   const visible = rows.filter((album) => canViewGalleryAlbum(actor, album, association, now));
   const albums = await hydrateGalleryAlbums(env, visible);

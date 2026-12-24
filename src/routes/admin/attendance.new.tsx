@@ -1,7 +1,10 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardCheck } from "lucide-react";
+import { ClipboardCheck } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
+import { AttendanceSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -11,7 +14,6 @@ import {
   emptyAttendanceEventDraft,
   validateAttendanceEventDraft,
 } from "@/features/attendance/AttendanceEventFields";
-import { AttendanceSectionNav } from "@/features/attendance/AttendanceSectionNav";
 import { createAttendanceEventAdminFn } from "@/features/attendance/server-fns";
 
 const attendanceRouteApi = getRouteApi("/admin/attendance");
@@ -32,8 +34,7 @@ function AdminAttendanceNewPage() {
   const [draft, setDraft] = React.useState<AttendanceEventDraft>(() =>
     emptyAttendanceEventDraft(nowMs),
   );
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<AttendanceEventDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -53,64 +54,52 @@ function AdminAttendanceNewPage() {
       setError(validation.error);
       return;
     }
-    setBusy(true);
-    try {
-      const result = await createAttendanceEventAdminFn({
-        data: {
-          slug: normalizedSlug,
-          title: draft.title,
-          description: draft.description.trim() || undefined,
-          startAt: validation.startIso,
-          endAt: validation.endIso,
-          allowNonMembers: draft.allowNonMembers,
-          codeValiditySeconds: Math.round(validation.minutes * 60),
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "duplicate_slug"
-            ? "An attendance event with this slug already exists."
-            : result.code === "end_not_after_start"
-              ? "The end time must be after the start time."
-              : "Could not create the attendance event. Review the fields and try again.",
-        );
-        return;
-      }
-      await navigate({
-        to: "/admin/attendance/$eventId",
-        params: { eventId: result.id },
-      });
-    } catch {
-      setError(
-        "Could not create the attendance event. Check that the slug is unique and review the fields.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await createAttendanceEventAdminFn({
+          data: {
+            slug: normalizedSlug,
+            title: draft.title,
+            description: draft.description.trim() || undefined,
+            startAt: validation.startIso,
+            endAt: validation.endIso,
+            allowNonMembers: draft.allowNonMembers,
+            codeValiditySeconds: Math.round(validation.minutes * 60),
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "duplicate_slug"
+              ? "An attendance event with this slug already exists."
+              : result.code === "end_not_after_start"
+                ? "The end time must be after the start time."
+                : "Could not create the attendance event. Review the fields and try again.",
+          );
+          return;
+        }
+        await navigate({
+          to: "/admin/attendance/$eventId",
+          params: { eventId: result.id },
+        });
+      },
+      {
+        errorMessage:
+          "Could not create the attendance event. Check that the slug is unique and review the fields.",
+      },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/attendance"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Attendance")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/attendance" label="Attendance" />;
 
   if (!canAdd) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Workspace"
-          icon={<ClipboardCheck className="h-7 w-7" />}
-          title="New attendance event"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          You do not have permission to create attendance events.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Workspace"
+        icon={<ClipboardCheck className="h-7 w-7" />}
+        title="New attendance event"
+        back={back}
+        message="You do not have permission to create attendance events."
+      />
     );
   }
 

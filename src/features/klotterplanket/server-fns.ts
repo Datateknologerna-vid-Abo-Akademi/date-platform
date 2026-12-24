@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
-import { requirePermission } from "@/platform/auth/session";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import {
@@ -63,33 +64,31 @@ export const createKlotterPostFn = createServerFn({ method: "POST" })
     return createKlotterPostValidated(env, parsed.data);
   });
 
-const KlotterPostsAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-});
-
 export const listKlotterPostsAdminPageFn = createServerFn({ method: "GET" })
-  .validator((input?: unknown) => KlotterPostsAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.klotterplanket) {
-      return { enabled: false as const };
-    }
-    await requirePermission(env, getRequestHeaders(), "klotterplanket.post.view");
-    return { enabled: true as const, directory: await listKlotterPostsAdminPage(env, data) };
-  });
+  .validator((input?: unknown) => AdminListPageSchema.parse(input ?? {}))
+  .handler(
+    adminHandler(
+      "klotterplanket.post.view",
+      { feature: "klotterplanket", disabledResult: { enabled: false as const } },
+      async ({ env, data }) => ({
+        enabled: true as const,
+        directory: await listKlotterPostsAdminPage(env, data),
+      }),
+    ),
+  );
 
 export const getKlotterPostAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.klotterplanket) {
-      return { enabled: false as const };
-    }
-    await requirePermission(env, getRequestHeaders(), "klotterplanket.post.view");
-    return { enabled: true as const, post: await getKlotterPostAdmin(env, data.id) };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler(
+      "klotterplanket.post.view",
+      { feature: "klotterplanket", disabledResult: { enabled: false as const } },
+      async ({ env, data }) => ({
+        enabled: true as const,
+        post: await getKlotterPostAdmin(env, data.id),
+      }),
+    ),
+  );
 
 export const updateKlotterPostFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -101,21 +100,19 @@ export const updateKlotterPostFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "klotterplanket.post.change");
-    const ok = await updateKlotterPost(env, data.id, {
-      pseudonym: data.pseudonym,
-      content: data.content,
-    });
-    return { ok };
-  });
+  .handler(
+    adminHandler("klotterplanket.post.change", async ({ env, data }) => ({
+      ok: await updateKlotterPost(env, data.id, {
+        pseudonym: data.pseudonym,
+        content: data.content,
+      }),
+    })),
+  );
 
 export const deleteKlotterPostFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "klotterplanket.post.delete");
-    const ok = await deleteKlotterPost(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("klotterplanket.post.delete", async ({ env, data }) => ({
+      ok: await deleteKlotterPost(env, data.id),
+    })),
+  );

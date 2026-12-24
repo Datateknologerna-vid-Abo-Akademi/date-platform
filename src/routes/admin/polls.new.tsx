@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ListChecks } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
 import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
@@ -85,22 +86,13 @@ function AdminPollNewPage() {
 
   if (!canAdd) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<ListChecks className="h-7 w-7" />}
-          title="New poll"
-          back={
-            <Link
-              to="/admin/polls"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All polls")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to create polls.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<ListChecks className="h-7 w-7" />}
+        title="New poll"
+        back={<AdminBackLink to="/admin/polls" label="All polls" />}
+        message="You do not have permission to create polls."
+      />
     );
   }
 
@@ -111,14 +103,7 @@ function AdminPollNewPage() {
         icon={<ListChecks className="h-7 w-7" />}
         title="New poll"
         description="Write the question, choose who can vote, and add at least two choices."
-        back={
-          <Link
-            to="/admin/polls"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All polls")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/polls" label="All polls" />}
       />
 
       <form onSubmit={create}>

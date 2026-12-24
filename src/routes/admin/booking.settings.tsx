@@ -1,10 +1,12 @@
 import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, CalendarDays } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
+import { BookingSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
-import { BookingSectionNav } from "@/features/booking/BookingSectionNav";
+import { adminCancelLabel } from "@/features/admin/copy";
 import {
   getBookingSettingsAdminFn,
   updateBookingSettingsAdminFn,
@@ -30,50 +32,31 @@ function AdminBookingSettingsPage() {
   const bookingAccess = bookingRouteApi.useLoaderData();
   const router = useRouter();
   const [instructions, setInstructions] = React.useState(data?.instructions ?? "");
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
-  const back = (
-    <Link
-      to="/admin/booking"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Booking")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/booking" label="Booking" />;
 
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Booking"
-          icon={<CalendarDays className="h-7 w-7" />}
-          title="Booking settings"
-          back={back}
-        />
-        <AdminNotice tone="error">You do not have permission to view booking settings.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Booking"
+        icon={<CalendarDays className="h-7 w-7" />}
+        title="Booking settings"
+        back={back}
+        message="You do not have permission to view booking settings."
+      />
     );
   }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      await updateBookingSettingsAdminFn({ data: { codeInstructions: instructions } });
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Booking instructions saved." });
-    } catch {
-      setError("Could not save booking instructions.");
-    } finally {
-      setBusy(false);
-    }
+    await run(() => updateBookingSettingsAdminFn({ data: { codeInstructions: instructions } }), {
+      invalidate: true,
+      successMessage: "Booking instructions saved.",
+      errorMessage: "Could not save booking instructions.",
+    });
   }
 
   return (

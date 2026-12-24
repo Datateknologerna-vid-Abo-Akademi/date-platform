@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Images } from "lucide-react";
+import { Images } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -30,8 +32,7 @@ function AdminGalleryNewPage() {
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const [publishImmediately, setPublishImmediately] = React.useState(false);
   const [titleError, setTitleError] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<GalleryAlbumDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -60,53 +61,45 @@ function AdminGalleryNewPage() {
       }
       publishedAtIso = converted;
     }
-    setBusy(true);
-    try {
-      const result = await createGalleryAlbumFn({
-        data: {
-          slug: draft.slug,
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn,
-          titleFi: draft.titleFi,
-          year,
-          coverPhotoKey: draft.coverPhotoKey,
-          membersOnly: draft.membersOnly,
-          hideForGulis: draft.hideForGulis,
-          redirectUrl: draft.redirectUrl.trim() || null,
-          publishImmediately,
-          ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
-        },
-      });
-      if (!result.ok) {
-        setError("An album with this slug already exists. Choose another slug.");
-        return;
-      }
-      await navigate({ to: "/admin/gallery/$albumId", params: { albumId: result.id } });
-    } catch {
-      setError("Could not create the album. Check that the slug is unique and review the fields.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await createGalleryAlbumFn({
+          data: {
+            slug: draft.slug,
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn,
+            titleFi: draft.titleFi,
+            year,
+            coverPhotoKey: draft.coverPhotoKey,
+            membersOnly: draft.membersOnly,
+            hideForGulis: draft.hideForGulis,
+            redirectUrl: draft.redirectUrl.trim() || null,
+            publishImmediately,
+            ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
+          },
+        });
+        if (!result.ok) {
+          setError("An album with this slug already exists. Choose another slug.");
+          return;
+        }
+        await navigate({ to: "/admin/gallery/$albumId", params: { albumId: result.id } });
+      },
+      {
+        errorMessage:
+          "Could not create the album. Check that the slug is unique and review the fields.",
+      },
+    );
   }
 
   if (!canAddAlbum) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Images className="h-7 w-7" />}
-          title="New album"
-          back={
-            <Link
-              to="/admin/gallery"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All albums")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to create gallery albums.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Images className="h-7 w-7" />}
+        title="New album"
+        back={<AdminBackLink to="/admin/gallery" label="All albums" />}
+        message="You do not have permission to create gallery albums."
+      />
     );
   }
 
@@ -117,14 +110,7 @@ function AdminGalleryNewPage() {
         icon={<Images className="h-7 w-7" />}
         title="New album"
         description="Create the album first, then add photos on the album page."
-        back={
-          <Link
-            to="/admin/gallery"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All albums")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/gallery" label="All albums" />}
       />
 
       {error ? <AdminNotice tone="error">{error}</AdminNotice> : null}

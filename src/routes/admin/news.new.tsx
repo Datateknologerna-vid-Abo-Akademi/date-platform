@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Newspaper } from "lucide-react";
+import { Newspaper } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -40,8 +42,7 @@ function AdminNewsNewPage() {
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<NewsPostDraft>(EMPTY_NEWS_POST_DRAFT);
   const [publishImmediately, setPublishImmediately] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<NewsPostDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -59,59 +60,51 @@ function AdminNewsNewPage() {
       }
       publishedAtIso = converted;
     }
-    setBusy(true);
-    try {
-      const result = await createNewsPostFn({
-        data: {
-          slug: draft.slug,
-          categoryId: draft.categoryId || undefined,
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn,
-          titleFi: draft.titleFi,
-          bodySv: draft.bodySv,
-          bodyEn: draft.bodyEn,
-          bodyFi: draft.bodyFi,
-          titleShine: draft.titleShine,
-          publishImmediately: canPublishPost
-            ? publishedAtIso !== undefined || publishImmediately
-            : false,
-          ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "duplicate_slug"
-            ? "A news post with that slug already exists."
-            : "Could not create the post. Check that the slug is unique and review the fields.",
-        );
-        return;
-      }
-      await navigate({ to: "/admin/news/$postId", params: { postId: result.id } });
-    } catch {
-      setError("Could not create the post. Check that the slug is unique and review the fields.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await createNewsPostFn({
+          data: {
+            slug: draft.slug,
+            categoryId: draft.categoryId || undefined,
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn,
+            titleFi: draft.titleFi,
+            bodySv: draft.bodySv,
+            bodyEn: draft.bodyEn,
+            bodyFi: draft.bodyFi,
+            titleShine: draft.titleShine,
+            publishImmediately: canPublishPost
+              ? publishedAtIso !== undefined || publishImmediately
+              : false,
+            ...(publishedAtIso !== undefined ? { publishedAt: publishedAtIso } : {}),
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "duplicate_slug"
+              ? "A news post with that slug already exists."
+              : "Could not create the post. Check that the slug is unique and review the fields.",
+          );
+          return;
+        }
+        await navigate({ to: "/admin/news/$postId", params: { postId: result.id } });
+      },
+      {
+        errorMessage:
+          "Could not create the post. Check that the slug is unique and review the fields.",
+      },
+    );
   }
 
   if (!canAddPost) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Newspaper className="h-7 w-7" />}
-          title="New post"
-          back={
-            <Link
-              to="/admin/news"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All news")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to create news posts.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Newspaper className="h-7 w-7" />}
+        title="New post"
+        back={<AdminBackLink to="/admin/news" label="All news" />}
+        message="You do not have permission to create news posts."
+      />
     );
   }
 
@@ -122,14 +115,7 @@ function AdminNewsNewPage() {
         icon={<Newspaper className="h-7 w-7" />}
         title="New post"
         description="Write the post and choose its language and category."
-        back={
-          <Link
-            to="/admin/news"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All news")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/news" label="All news" />}
       />
 
       {error ? <AdminNotice tone="error">{error}</AdminNotice> : null}

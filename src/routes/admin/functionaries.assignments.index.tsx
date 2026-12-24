@@ -1,6 +1,8 @@
 import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Plus, Search, Users } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink, AdminSearchForm } from "@/components/admin/admin-chrome";
+import { FunctionariesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminClearFiltersButton,
   AdminDeleteAction,
@@ -9,14 +11,13 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
 } from "@/components/admin/admin-ui";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { AdminMemberPicker } from "@/components/admin/member-picker";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { FunctionariesSectionNav } from "@/features/functionaries/FunctionariesSectionNav";
 import {
   deleteFunctionaryAssignmentAdminFn,
   listFunctionaryAssignmentOptionsAdminFn,
@@ -87,10 +88,9 @@ function AdminFunctionaryAssignmentsPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+  const { notice, setNotice, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editDraft, setEditDraft] = React.useState<{
@@ -109,11 +109,10 @@ function AdminFunctionaryAssignmentsPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          You do not have permission to view functionary assignments.
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view functionary assignments."
+      />
     );
   }
 
@@ -150,54 +149,63 @@ function AdminFunctionaryAssignmentsPage() {
       return;
     }
     setBusyId(entryId);
-    try {
-      const result = await updateFunctionaryAssignmentAdminFn({
-        data: {
-          id: entryId,
-          roleId: editDraft.roleId,
-          userId: editDraft.userId || null,
-          displayName: editDraft.displayName.trim(),
-          year: parsedYear,
-        },
-      });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message:
-            result.code === "duplicate_assignment"
-              ? "The member already has this role for that year."
-              : result.code === "invalid_reference"
-                ? "The selected role or member no longer exists."
-                : "The assignment could not be found.",
+    await run(
+      async () => {
+        const result = await updateFunctionaryAssignmentAdminFn({
+          data: {
+            id: entryId,
+            roleId: editDraft.roleId,
+            userId: editDraft.userId || null,
+            displayName: editDraft.displayName.trim(),
+            year: parsedYear,
+          },
         });
-        return;
-      }
-      setEditingId(null);
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Assignment updated." });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the assignment." });
-    } finally {
-      setBusyId(null);
-    }
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message:
+              result.code === "duplicate_assignment"
+                ? "The member already has this role for that year."
+                : result.code === "invalid_reference"
+                  ? "The selected role or member no longer exists."
+                  : "The assignment could not be found.",
+          });
+          return false;
+        }
+        setEditingId(null);
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not update the assignment.",
+        successMessage: (ok) => (ok ? "Assignment updated." : null),
+        onAfter: () => setBusyId(null),
+      },
+    );
   }
 
   async function removeAssignment(entry: (typeof directory.items)[number]) {
-    setNotice(null);
     setBusyId(entry.id);
-    try {
-      const result = await deleteFunctionaryAssignmentAdminFn({ data: { id: entry.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "The assignment could not be found." });
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Assignment deleted." });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the assignment." });
-    } finally {
-      setBusyId(null);
-    }
+    await run(
+      async () => {
+        const result = await deleteFunctionaryAssignmentAdminFn({ data: { id: entry.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "The assignment could not be found." });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the assignment.",
+        successMessage: (ok) => (ok ? "Assignment deleted." : null),
+        onAfter: () => setBusyId(null),
+      },
+    );
   }
 
   const roleTitle = (id: string) => options.roles.find((role) => role.id === id)?.titleSv ?? "Role";
@@ -241,14 +249,7 @@ function AdminFunctionaryAssignmentsPage() {
         icon={<Users className="h-7 w-7" />}
         title="Assignments"
         description="Yearly board, tutor, and committee assignments for members and other people."
-        back={
-          <Link
-            to="/admin/functionaries"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Roles")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/functionaries" label="Roles" />}
         actions={
           canAddAssignment ? (
             <Link to="/admin/functionaries/assignments/new" className="admin-primary-button">
@@ -267,24 +268,15 @@ function AdminFunctionaryAssignmentsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="functionary-assignment-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="functionary-assignment-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder={
-                  canViewMembers ? "Search name, member email, or role" : "Search name or role"
-                }
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="functionary-assignment-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder={
+              canViewMembers ? "Search name, member email, or role" : "Search name or role"
+            }
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "assignment" : "assignments"}`}
         filters={

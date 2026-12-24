@@ -1,7 +1,14 @@
 import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, CalendarDays, Check, Copy, ExternalLink, Eye, KeyRound } from "lucide-react";
+import { CalendarDays, Check, Copy, ExternalLink, Eye, KeyRound } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  AdminSubNav,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { BookingSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminNotice,
   AdminPageHeader,
@@ -9,6 +16,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -17,7 +25,6 @@ import {
   minutesToTimeValue,
   timeValueToMinutes,
 } from "@/features/booking/BookingRoomFields";
-import { BookingSectionNav } from "@/features/booking/BookingSectionNav";
 import { RoomClosuresPanel } from "@/features/booking/RoomClosuresPanel";
 import {
   getBookableRoomAdminFn,
@@ -80,43 +87,25 @@ export const Route = createFileRoute("/admin/booking/$roomId")({
     };
   },
   component: AdminBookingRoomPage,
-  notFoundComponent: BookingRoomNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Room not found",
+    description: "This room may have been removed or the link is out of date.",
+    backTo: "/admin/booking",
+    backLabel: "All rooms",
+  }),
 });
-
-function BookingRoomNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Room not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This room may have been removed or the link is out of date.
-      </p>
-      <Link to="/admin/booking" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All rooms")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminBookingRoomPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Workspace"
-          icon={<CalendarDays className="h-7 w-7" />}
-          title="Room"
-          back={
-            <Link
-              to="/admin/booking"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All rooms")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to view rooms.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Workspace"
+        icon={<CalendarDays className="h-7 w-7" />}
+        title="Room"
+        back={<AdminBackLink to="/admin/booking" label="All rooms" />}
+        message="You do not have permission to view rooms."
+      />
     );
   }
   return <BookingRoomDetailView data={data} />;
@@ -129,11 +118,14 @@ function BookingRoomDetailView({ data }: { data: RoomDetailData }) {
     permissions.canViewClosures && search.tab === "closures" ? "closures" : "details";
   const bookingAccess = bookingRouteApi.useLoaderData();
   const router = useRouter();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
   const [draft, setDraft] = React.useState<BookingRoomDraft>(() => ({
     slug: room.slug,
     nameSv: room.nameSv,
@@ -146,7 +138,6 @@ function BookingRoomDetailView({ data }: { data: RoomDetailData }) {
     bookableUntil: minutesToTimeValue(room.bookableUntilMinutes),
   }));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
-  const [saving, setSaving] = React.useState(false);
   const [actionBusy, setActionBusy] = React.useState<"toggle" | "rotate" | null>(null);
   const [confirmRotate, setConfirmRotate] = React.useState(false);
   const [copiedCode, setCopiedCode] = React.useState(false);
@@ -164,14 +155,6 @@ function BookingRoomDetailView({ data }: { data: RoomDetailData }) {
 
   function patchDraft(patch: Partial<BookingRoomDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
-  }
-
-  function tabClass(active: boolean) {
-    return `rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-      active
-        ? "bg-[var(--foreground)] text-[var(--background)]"
-        : "text-stone-600 hover:bg-stone-100"
-    }`;
   }
 
   const hoursLabel =
@@ -202,86 +185,89 @@ function BookingRoomDetailView({ data }: { data: RoomDetailData }) {
       setError("Bookable until must be later than bookable from.");
       return;
     }
-    setSaving(true);
-    try {
-      const result = await updateBookableRoomFn({
-        data: {
-          roomId: room.id,
-          nameSv: draft.nameSv,
-          nameEn: draft.nameEn.trim(),
-          nameFi: draft.nameFi.trim(),
-          descriptionSv: draft.descriptionSv,
-          descriptionEn: draft.descriptionEn.trim(),
-          descriptionFi: draft.descriptionFi.trim(),
-          bookableFromMinutes: from,
-          bookableUntilMinutes: until,
-          isActive: room.isActive,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "incomplete_bookable_hours"
-            ? "Set both bookable times, or leave both empty."
-            : result.code === "invalid_bookable_hours"
-              ? "Bookable until must be later than bookable from."
-              : "The room could not be found.",
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Room saved." });
-    } catch {
-      setError("Could not save the room.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await updateBookableRoomFn({
+          data: {
+            roomId: room.id,
+            nameSv: draft.nameSv,
+            nameEn: draft.nameEn.trim(),
+            nameFi: draft.nameFi.trim(),
+            descriptionSv: draft.descriptionSv,
+            descriptionEn: draft.descriptionEn.trim(),
+            descriptionFi: draft.descriptionFi.trim(),
+            bookableFromMinutes: from,
+            bookableUntilMinutes: until,
+            isActive: room.isActive,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "incomplete_bookable_hours"
+              ? "Set both bookable times, or leave both empty."
+              : result.code === "invalid_bookable_hours"
+                ? "Bookable until must be later than bookable from."
+                : "The room could not be found.",
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Room saved." : null),
+        errorMessage: "Could not save the room.",
+      },
+    );
   }
 
   async function toggleActive() {
-    setNotice(null);
-    setError(null);
     setActionBusy("toggle");
-    try {
-      const result = await updateBookableRoomFn({
-        data: { roomId: room.id, isActive: !room.isActive },
-      });
-      if (!result.ok) {
-        setError("Could not update the room status.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: room.isActive ? "Room deactivated." : "Room activated.",
-      });
-    } catch {
-      setError("Could not update the room status.");
-    } finally {
-      setActionBusy(null);
-    }
+    await run(
+      async () => {
+        const result = await updateBookableRoomFn({
+          data: { roomId: room.id, isActive: !room.isActive },
+        });
+        if (!result.ok) {
+          setError("Could not update the room status.");
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        successMessage: (ok) =>
+          ok ? (room.isActive ? "Room deactivated." : "Room activated.") : null,
+        errorMessage: "Could not update the room status.",
+        onAfter: () => setActionBusy(null),
+      },
+    );
   }
 
   async function rotateCode() {
-    setNotice(null);
-    setError(null);
     setActionBusy("rotate");
-    try {
-      const result = await rotateRoomBookingCodeAdminFn({ data: { roomId: room.id } });
-      if (!result.ok) {
-        setError("Could not rotate the booking code.");
-        return;
-      }
-      await router.invalidate();
-      setConfirmRotate(false);
-      setNotice({
-        tone: "success",
-        message: `Booking code rotated. New code: ${result.newCode}. The previous code remains valid during the 15-minute grace window.`,
-      });
-    } catch {
-      setError("Could not rotate the booking code.");
-    } finally {
-      setActionBusy(null);
-    }
+    await run(
+      async () => {
+        const result = await rotateRoomBookingCodeAdminFn({ data: { roomId: room.id } });
+        if (!result.ok) {
+          setError("Could not rotate the booking code.");
+          return null;
+        }
+        setConfirmRotate(false);
+        return result.newCode;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        successMessage: (newCode) =>
+          newCode
+            ? `Booking code rotated. New code: ${newCode}. The previous code remains valid during the 15-minute grace window.`
+            : null,
+        errorMessage: "Could not rotate the booking code.",
+        onAfter: () => setActionBusy(null),
+      },
+    );
   }
 
   return (
@@ -300,14 +286,7 @@ function BookingRoomDetailView({ data }: { data: RoomDetailData }) {
           </AdminStatusBadge>
         }
         description={`/booking/${room.slug} · ${hoursLabel} · code generation ${room.codeGeneration}`}
-        back={
-          <Link
-            to="/admin/booking"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All rooms")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/booking" label="All rooms" />}
         actions={
           <>
             <Link
@@ -431,27 +410,26 @@ function BookingRoomDetailView({ data }: { data: RoomDetailData }) {
       ) : null}
 
       {permissions.canViewClosures ? (
-        <nav
-          aria-label="Room sections"
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1"
-        >
-          <Link
-            to="/admin/booking/$roomId"
-            params={{ roomId: room.id }}
-            search={{}}
-            className={tabClass(activeTab === "details")}
-          >
-            {translateAdminPhrase("Details")}
-          </Link>
-          <Link
-            to="/admin/booking/$roomId"
-            params={{ roomId: room.id }}
-            search={{ tab: "closures" }}
-            className={tabClass(activeTab === "closures")}
-          >
-            Closures ({closures.length})
-          </Link>
-        </nav>
+        <AdminSubNav
+          label="Room sections"
+          active={activeTab}
+          items={[
+            {
+              key: "details",
+              to: "/admin/booking/$roomId",
+              params: { roomId: room.id },
+              search: {},
+              label: "Details",
+            },
+            {
+              key: "closures",
+              to: "/admin/booking/$roomId",
+              params: { roomId: room.id },
+              search: { tab: "closures" },
+              label: `Closures (${closures.length})`,
+            },
+          ]}
+        />
       ) : null}
 
       {activeTab === "details" ? (

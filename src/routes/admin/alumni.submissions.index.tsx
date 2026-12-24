@@ -1,20 +1,19 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, GraduationCap, Search } from "lucide-react";
+import { GraduationCap } from "lucide-react";
+import { AdminAccessDenied, AdminBackLink, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { AlumniSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminClearFiltersButton,
   AdminEmptyState,
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { AlumniSectionNav } from "@/features/alumni/AlumniSectionNav";
 import { listAlumniSubmissionsAdminPageFn } from "@/features/alumni/server-fns";
 
 type SubmissionsSearch = {
@@ -68,11 +67,10 @@ function AdminAlumniSubmissionsPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          {translateAdminPhrase("You do not have permission to view alumni submissions.")}
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view alumni submissions."
+      />
     );
   }
 
@@ -114,35 +112,19 @@ function AdminAlumniSubmissionsPage() {
         description={translateAdminPhrase(
           "Review alumni signup and update submissions and track their sheet sync.",
         )}
-        back={
-          <Link
-            to="/admin/alumni"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Alumni")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/alumni" label="Alumni" />}
       />
       <AlumniSectionNav active="submissions" {...access} />
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="alumni-submission-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="alumni-submission-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder={translateAdminPhrase("Search name, email, operation, or details")}
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="alumni-submission-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search name, email, operation, or details"
+          />
         }
         resultSummary={translateAdminPhrase(
           directory.totalCount === 1 ? "{count} submission" : "{count} submissions",

@@ -1,9 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { getCurrentActor, requireAnyPermission, requirePermission } from "@/platform/auth/session";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
+import { getCurrentActor } from "@/platform/auth/session";
 import { PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { isSafeStorageKey } from "@/platform/storage";
@@ -183,70 +185,59 @@ const AlbumInputSchema = z.object({
   publishedAt: IsoDateTimeSchema.nullable().optional(),
 });
 
-const GalleryAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const GalleryAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "published", "draft"]).optional(),
   year: z.number().int().min(1900).max(3000).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listGalleryAlbumsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => GalleryAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.album.view");
-    return listGalleryAlbumsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("gallery.album.view", ({ env, data }) => listGalleryAlbumsAdminPage(env, data)),
+  );
 
-export const listGalleryYearsAdminFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  await requirePermission(env, getRequestHeaders(), "gallery.album.view");
-  return listGalleryYearsAdmin(env);
-});
+export const listGalleryYearsAdminFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("gallery.album.view", ({ env }) => listGalleryYearsAdmin(env)),
+);
 
 export const getGalleryAlbumAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.album.view");
-    return getGalleryAlbumAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("gallery.album.view", ({ env, data }) => getGalleryAlbumAdmin(env, data.id)),
+  );
 
-const GalleryPhotoPageSchema = z.object({
+const GalleryPhotoPageSchema = AdminListPageSchema.extend({
   albumId: z.string().min(1),
-  query: z.string().trim().max(200).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
   pageSize: z.number().int().min(1).max(60).optional(),
 });
 
 export const listGalleryPhotosAdminPageFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => GalleryPhotoPageSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.photo.view");
-    return listGalleryPhotosAdminPage(env, data.albumId, {
-      query: data.query,
-      page: data.page,
-      pageSize: data.pageSize,
-    });
-  });
+  .handler(
+    adminHandler("gallery.photo.view", ({ env, data }) =>
+      listGalleryPhotosAdminPage(env, data.albumId, {
+        query: data.query,
+        page: data.page,
+        pageSize: data.pageSize,
+      }),
+    ),
+  );
 
 export const createGalleryAlbumFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => AlbumInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.album.add");
-    return createGalleryAlbum(env, {
-      ...data,
-      publishedAt:
-        data.publishedAt === undefined
-          ? undefined
-          : data.publishedAt === null
-            ? null
-            : new Date(data.publishedAt),
-    });
-  });
+  .handler(
+    adminHandler("gallery.album.add", ({ env, data }) =>
+      createGalleryAlbum(env, {
+        ...data,
+        publishedAt:
+          data.publishedAt === undefined
+            ? undefined
+            : data.publishedAt === null
+              ? null
+              : new Date(data.publishedAt),
+      }),
+    ),
+  );
 
 export const updateGalleryAlbumFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -266,27 +257,26 @@ export const updateGalleryAlbumFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.album.change");
-    const { id, publishedAt, ...rest } = data;
-    const updated = await updateGalleryAlbum(env, id, {
-      ...rest,
-      ...(publishedAt !== undefined
-        ? { publishedAt: publishedAt === null ? null : new Date(publishedAt) }
-        : {}),
-    });
-    return updated ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("gallery.album.change", async ({ env, data }) => {
+      const { id, publishedAt, ...rest } = data;
+      const updated = await updateGalleryAlbum(env, id, {
+        ...rest,
+        ...(publishedAt !== undefined
+          ? { publishedAt: publishedAt === null ? null : new Date(publishedAt) }
+          : {}),
+      });
+      return updated ? { ok: true as const } : { ok: false as const };
+    }),
+  );
 
 export const deleteGalleryAlbumFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.album.delete");
-    const deleted = await deleteGalleryAlbum(env, data.id);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("gallery.album.delete", async ({ env, data }) => ({
+      ok: await deleteGalleryAlbum(env, data.id),
+    })),
+  );
 
 export const addGalleryPhotoFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -302,33 +292,24 @@ export const addGalleryPhotoFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.photo.add");
-    return addGalleryPhoto(env, data);
-  });
+  .handler(adminHandler("gallery.photo.add", ({ env, data }) => addGalleryPhoto(env, data)));
 
 export const deleteGalleryPhotoFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ albumId: z.string().min(1), photoId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.photo.delete");
-    const deleted = await deleteGalleryPhoto(env, data.albumId, data.photoId);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("gallery.photo.delete", async ({ env, data }) => ({
+      ok: await deleteGalleryPhoto(env, data.albumId, data.photoId),
+    })),
+  );
 
 export const setGalleryAlbumCoverFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ albumId: z.string().min(1), photoId: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "gallery.album.change",
-      "gallery.photo.change",
-    ]);
-    const updated = await setGalleryAlbumCover(env, data.albumId, data.photoId);
-    return updated ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminAnyHandler(["gallery.album.change", "gallery.photo.change"], async ({ env, data }) => ({
+      ok: await setGalleryAlbumCover(env, data.albumId, data.photoId),
+    })),
+  );

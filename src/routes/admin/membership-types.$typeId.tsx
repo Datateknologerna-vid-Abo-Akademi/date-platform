@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import {
   ADMIN_COUNT_LINK_CLASS,
   AdminDangerZone,
@@ -10,6 +15,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -46,37 +52,18 @@ export const Route = createFileRoute("/admin/membership-types/$typeId")({
     };
   },
   component: AdminMembershipTypePage,
-  notFoundComponent: MembershipTypeNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Membership type not found",
+    description: "This membership type may have been deleted or the link is out of date.",
+    backTo: "/admin/membership-types",
+    backLabel: "All membership types",
+  }),
 });
-
-function MembershipTypeNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Membership type not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase(
-          "This membership type may have been deleted or the link is out of date.",
-        )}
-      </p>
-      <Link to="/admin/membership-types" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All membership types")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminMembershipTypePage() {
   const data = Route.useLoaderData();
   if (!data) {
-    return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to view membership types.")}
-        </AdminNotice>
-      </div>
-    );
+    return <AdminAccessDenied message="You do not have permission to view membership types." />;
   }
   return <MembershipTypeDetailView data={data} />;
 }
@@ -95,12 +82,14 @@ function MembershipTypeDetailView({ data }: { data: MembershipTypeDetailData }) 
     name: type.name,
     permissionProfile: type.permissionProfile as MembershipTypeDraft["permissionProfile"],
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
 
   function patchDraft(patch: Partial<MembershipTypeDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -109,55 +98,53 @@ function MembershipTypeDetailView({ data }: { data: MembershipTypeDetailData }) 
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
-    setSaving(true);
-    try {
-      const result = await updateMembershipTypeAdminFn({
-        data: {
-          id: type.id,
-          name: draft.name,
-          permissionProfile: draft.permissionProfile,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "duplicate_name"
-            ? "A membership type with that name already exists."
-            : "The membership type could not be found.",
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Membership type saved." });
-    } catch {
-      setError("Could not save the membership type.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await updateMembershipTypeAdminFn({
+          data: {
+            id: type.id,
+            name: draft.name,
+            permissionProfile: draft.permissionProfile,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "duplicate_name"
+              ? "A membership type with that name already exists."
+              : "The membership type could not be found.",
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Membership type saved." : null),
+        errorMessage: "Could not save the membership type.",
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    try {
-      const result = await deleteMembershipTypeAdminFn({ data: { id: type.id } });
-      if (!result.ok) {
-        setError(
-          result.code === "in_use"
-            ? translateAdminPhrase(
-                result.memberCount === 1
-                  ? "Cannot delete: {count} member still uses this membership type. Reassign them first."
-                  : "Cannot delete: {count} members still use this membership type. Reassign them first.",
-              ).replace("{count}", String(result.memberCount))
-            : translateAdminPhrase("The membership type could not be found."),
-        );
-        return;
-      }
-      await navigate({ to: "/admin/membership-types" });
-    } catch {
-      setError("Could not delete the membership type.");
-    }
+    await run(
+      async () => {
+        const result = await deleteMembershipTypeAdminFn({ data: { id: type.id } });
+        if (!result.ok) {
+          setError(
+            result.code === "in_use"
+              ? translateAdminPhrase(
+                  result.memberCount === 1
+                    ? "Cannot delete: {count} member still uses this membership type. Reassign them first."
+                    : "Cannot delete: {count} members still use this membership type. Reassign them first.",
+                ).replace("{count}", String(result.memberCount))
+              : translateAdminPhrase("The membership type could not be found."),
+          );
+          return;
+        }
+        await navigate({ to: "/admin/membership-types" });
+      },
+      { trackBusy: false, errorMessage: "Could not delete the membership type." },
+    );
   }
 
   return (
@@ -174,14 +161,7 @@ function MembershipTypeDetailView({ data }: { data: MembershipTypeDetailData }) 
             ? "{count} member uses this membership type"
             : "{count} members use this membership type",
         ).replace("{count}", String(type.memberCount))}
-        back={
-          <Link
-            to="/admin/membership-types"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All membership types")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/membership-types" label="All membership types" />}
         actions={
           permissions.canViewMembers ? (
             <Link

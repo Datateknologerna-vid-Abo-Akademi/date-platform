@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { getOwnMemberProfileFn } from "@/features/members/server-fns";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
+import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
 
 const rootRouteApi = getRouteApi("__root__");
 
@@ -28,18 +29,7 @@ export const Route = createFileRoute("/members/cert")({
 });
 
 function formatHelsinkiWallClock(date: Date): string {
-  const parts = new Intl.DateTimeFormat("fi-FI", {
-    timeZone: "Europe/Helsinki",
-    day: "numeric",
-    month: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
-  return `${get("day")}.${get("month")}.${get("year")} ${get("hour")}:${get("minute")}:${get("second")}`;
+  return formatHelsinkiDateTimeDot(date, { pad: false, includeSeconds: true });
 }
 
 /**

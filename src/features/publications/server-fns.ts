@@ -1,9 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getCookie, getRequestHeaders, setCookie } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { getCurrentActor, requireAnyPermission, requirePermission } from "@/platform/auth/session";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
+import { getCurrentActor } from "@/platform/auth/session";
 import { PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
@@ -165,21 +167,18 @@ export const unlockPublicationCollectionFn = createServerFn({ method: "POST" })
 
 const AccessModeSchema = z.enum(["public", "login", "membership_types", "password", "hidden"]);
 
-const PublicationCollectionAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const PublicationCollectionAdminListSchema = AdminListPageSchema.extend({
   access: z.enum(["all", "public", "login", "membership_types", "password", "hidden"]).optional(),
   active: z.enum(["all", "active", "inactive"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listPublicationCollectionsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => PublicationCollectionAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.collection.view");
-    return listPublicationCollectionsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("publications.collection.view", ({ env, data }) =>
+      listPublicationCollectionsAdminPage(env, data),
+    ),
+  );
 
 export const getPublicationCollectionAdminFn = createServerFn({ method: "GET" })
   .validator((input: unknown) =>
@@ -190,47 +189,39 @@ export const getPublicationCollectionAdminFn = createServerFn({ method: "GET" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.collection.view");
-    return getPublicationCollectionAdmin(env, data.id, {
-      includeMembershipTypes: data.includeMembershipTypes,
-    });
-  });
+  .handler(
+    adminHandler("publications.collection.view", ({ env, data }) =>
+      getPublicationCollectionAdmin(env, data.id, {
+        includeMembershipTypes: data.includeMembershipTypes,
+      }),
+    ),
+  );
 
 export const listPublicationMembershipTypesAdminFn = createServerFn({ method: "GET" }).handler(
-  async () => {
-    const env = getEnv();
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "publications.collection.view",
-      "publications.collection.add",
-    ]);
-    return listPublicationMembershipTypesAdmin(env);
-  },
+  adminAnyHandler(["publications.collection.view", "publications.collection.add"], ({ env }) =>
+    listPublicationMembershipTypesAdmin(env),
+  ),
 );
 
-const PublicationIssueAdminListSchema = z.object({
+const PublicationIssueAdminListSchema = AdminListPageSchema.extend({
   collectionId: z.string().min(1),
-  query: z.string().trim().max(200).optional(),
   visibility: z.enum(["all", "public", "hidden"]).optional(),
   login: z.enum(["all", "required", "not_required"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listPublicationsInCollectionAdminPageFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => PublicationIssueAdminListSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.file.view");
-    return listPublicationsInCollectionAdminPage(env, data.collectionId, {
-      query: data.query,
-      visibility: data.visibility,
-      login: data.login,
-      page: data.page,
-      pageSize: data.pageSize,
-    });
-  });
+  .handler(
+    adminHandler("publications.file.view", ({ env, data }) =>
+      listPublicationsInCollectionAdminPage(env, data.collectionId, {
+        query: data.query,
+        visibility: data.visibility,
+        login: data.login,
+        page: data.page,
+        pageSize: data.pageSize,
+      }),
+    ),
+  );
 
 const SafePublicationSlugSchema = z
   .string()
@@ -283,11 +274,11 @@ export const createPublicationCollectionAdminFn = createServerFn({ method: "POST
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.collection.add");
-    return createPublicationCollectionAdmin(env, data);
-  });
+  .handler(
+    adminHandler("publications.collection.add", ({ env, data }) =>
+      createPublicationCollectionAdmin(env, data),
+    ),
+  );
 
 export const updatePublicationCollectionAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -307,20 +298,20 @@ export const updatePublicationCollectionAdminFn = createServerFn({ method: "POST
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.collection.change");
-    const { id, ...patch } = data;
-    return updatePublicationCollectionAdmin(env, id, patch);
-  });
+  .handler(
+    adminHandler("publications.collection.change", ({ env, data }) => {
+      const { id, ...patch } = data;
+      return updatePublicationCollectionAdmin(env, id, patch);
+    }),
+  );
 
 export const deletePublicationCollectionAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.collection.delete");
-    return deletePublicationCollectionAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("publications.collection.delete", ({ env, data }) =>
+      deletePublicationCollectionAdmin(env, data.id),
+    ),
+  );
 
 export const addPublicationAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -341,14 +332,14 @@ export const addPublicationAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.file.add");
-    return addPublicationAdmin(env, {
-      ...data,
-      publishedAt: data.publishedAt ? new Date(data.publishedAt) : undefined,
-    });
-  });
+  .handler(
+    adminHandler("publications.file.add", ({ env, data }) =>
+      addPublicationAdmin(env, {
+        ...data,
+        publishedAt: data.publishedAt ? new Date(data.publishedAt) : undefined,
+      }),
+    ),
+  );
 
 export const updatePublicationAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -368,20 +359,20 @@ export const updatePublicationAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.file.change");
-    const { id, publishedAt, ...patch } = data;
-    return updatePublicationAdmin(env, id, {
-      ...patch,
-      ...(publishedAt ? { publishedAt: new Date(publishedAt) } : {}),
-    });
-  });
+  .handler(
+    adminHandler("publications.file.change", ({ env, data }) => {
+      const { id, publishedAt, ...patch } = data;
+      return updatePublicationAdmin(env, id, {
+        ...patch,
+        ...(publishedAt ? { publishedAt: new Date(publishedAt) } : {}),
+      });
+    }),
+  );
 
 export const deletePublicationAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "publications.file.delete");
-    return deletePublicationAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("publications.file.delete", ({ env, data }) =>
+      deletePublicationAdmin(env, data.id),
+    ),
+  );
