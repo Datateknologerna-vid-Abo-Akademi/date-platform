@@ -1,6 +1,8 @@
 import { applyD1Migrations, env, SELF } from "cloudflare:test";
+import { defaultAssociationConfig } from "@associations/default";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { eventBillingConfigurations } from "@/features/billing/schema";
 import { eventAttendees, events } from "@/features/events/schema";
 import {
   adminDeleteEventAttendee,
@@ -668,5 +670,185 @@ describe("Events concurrency, crash recovery, idempotency, and live resync runti
     expect(await adminDeleteInvalidate).toMatchObject({ type: "room.invalidate" });
 
     ws2.close(1000, "done");
+  });
+
+  it("skips billing outbox rows when billing is disabled or unconfigured, and runs post-commit work in waitUntil", async () => {
+    const db = createDb(testEnv.DB);
+    await testEnv.DB.prepare("DELETE FROM job_outbox").run();
+    const now = new Date();
+
+    const unconfiguredEventId = "evt_no_billing_cfg";
+    await seedEvent(db, {
+      id: unconfiguredEventId,
+      slug: "no-billing-cfg-sitz",
+      signUpMaxParticipants: 20,
+      avecAllowed: true,
+    });
+
+    const configuredEventId = "evt_with_billing_cfg";
+    await seedEvent(db, {
+      id: configuredEventId,
+      slug: "with-billing-cfg-sitz",
+      signUpMaxParticipants: 20,
+      avecAllowed: true,
+    });
+    await db.insert(eventBillingConfigurations).values({
+      id: "cfg_with_billing_sitz",
+      eventId: configuredEventId,
+      integrationType: "invoice",
+      dueDate: new Date(now.getTime() + 14 * 86_400_000),
+      basePriceCents: 1500,
+      currency: "EUR",
+      createdAt: now,
+    });
+
+    const sentJobs: unknown[] = [];
+    const billingDisabledConfig = JSON.stringify({
+      ...defaultAssociationConfig,
+      features: { ...defaultAssociationConfig.features, billing: false },
+    });
+    const billingDisabledEnv = {
+      ...testEnv,
+      ASSOCIATION_CONFIG: billingDisabledConfig,
+      JOBS: {
+        send: async (job: unknown) => {
+          sentJobs.push(job);
+        },
+      },
+    } as unknown as PlatformEnv;
+
+    // 1. Billing feature disabled -> 0 outbox rows and 0 Queue sends even on an event with a billing config row.
+    const disabledBillingReg = await registerEventSignup(
+      billingDisabledEnv,
+      {
+        eventSlug: "with-billing-cfg-sitz",
+        firstName: "No",
+        lastName: "BillingFeature",
+        email: "no-billing-feature@abo.fi",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(disabledBillingReg.ok).toBe(true);
+    expect(await db.select().from(jobOutbox)).toHaveLength(0);
+    expect(sentJobs).toHaveLength(0);
+
+    // 2. Billing feature enabled, but event has no billing config row -> 0 outbox rows and 0 Queue sends.
+    const billingEnabledEnv = {
+      ...testEnv,
+      ASSOCIATION_ID: "kk",
+      JOBS: {
+        send: async (job: unknown) => {
+          sentJobs.push(job);
+        },
+      },
+    } as unknown as PlatformEnv;
+    const unconfiguredReg = await registerEventSignup(
+      billingEnabledEnv,
+      {
+        eventSlug: "no-billing-cfg-sitz",
+        firstName: "Free",
+        lastName: "Event",
+        email: "free-event-no-cfg@abo.fi",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(unconfiguredReg.ok).toBe(true);
+    expect(await db.select().from(jobOutbox)).toHaveLength(0);
+    expect(sentJobs).toHaveLength(0);
+
+    // 3. Billing enabled + billing config present + waitUntil provided:
+    //    registerEventSignup returns BEFORE deferred broadcast/queue promises resolve,
+    //    and once released, primary + avec outbox status updates run in a single D1 batch.
+    let releaseBroadcast: (() => void) | undefined;
+    const broadcastGate = new Promise<void>((resolve) => {
+      releaseBroadcast = resolve;
+    });
+    let releaseQueue: (() => void) | undefined;
+    const queueGate = new Promise<void>((resolve) => {
+      releaseQueue = resolve;
+    });
+
+    const broadcastedPayloads: unknown[] = [];
+    const deferredJobs: unknown[] = [];
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const batchSpy = vi.spyOn(testEnv.DB, "batch");
+
+    try {
+      const deferredEnv = {
+        ...testEnv,
+        ASSOCIATION_ID: "kk",
+        EVENT_ROOM: {
+          getByName: () => ({
+            broadcastRegistration: async (payload: unknown) => {
+              await broadcastGate;
+              broadcastedPayloads.push(payload);
+            },
+          }),
+        },
+        JOBS: {
+          send: async (job: unknown) => {
+            await queueGate;
+            deferredJobs.push(job);
+          },
+        },
+      } as unknown as PlatformEnv;
+
+      const reg = await registerEventSignup(
+        deferredEnv,
+        {
+          eventSlug: "with-billing-cfg-sitz",
+          firstName: "Fast",
+          lastName: "Path",
+          email: "fast-path-primary@abo.fi",
+          anonymous: false,
+          preferences: {},
+          avec: {
+            firstName: "Fast",
+            lastName: "Avec",
+            email: "fast-path-avec@abo.fi",
+            anonymous: false,
+            preferences: {},
+          },
+        },
+        {
+          isMember: true,
+          waitUntil: (promise) => {
+            waitUntilPromises.push(promise);
+          },
+        },
+      );
+
+      // Response returned immediately after D1 commit (1 batch for atomic registration),
+      // while background post-commit broadcast and Queue dispatch are still gated.
+      expect(reg.ok).toBe(true);
+      expect(waitUntilPromises).toHaveLength(1);
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+      expect(broadcastedPayloads).toHaveLength(0);
+      expect(deferredJobs).toHaveLength(0);
+
+      const pendingOutbox = await db.select().from(jobOutbox);
+      expect(pendingOutbox).toHaveLength(2);
+      expect(pendingOutbox.every((row) => row.status === "pending")).toBe(true);
+
+      // Release background work and verify broadcast + batched outbox dispatch complete cleanly.
+      releaseBroadcast?.();
+      releaseQueue?.();
+      await Promise.all(waitUntilPromises);
+
+      expect(broadcastedPayloads).toHaveLength(2);
+      expect(deferredJobs).toHaveLength(2);
+      // 1 batch for registration + 1 batched UPDATE for both primary & avec outbox rows.
+      expect(batchSpy).toHaveBeenCalledTimes(2);
+
+      const dispatchedOutbox = await db.select().from(jobOutbox);
+      expect(dispatchedOutbox).toHaveLength(2);
+      expect(dispatchedOutbox.every((row) => row.status === "dispatched")).toBe(true);
+    } finally {
+      batchSpy.mockRestore();
+    }
   });
 });

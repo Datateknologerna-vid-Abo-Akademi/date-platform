@@ -158,18 +158,14 @@ export async function insertOutboxEntryStandalone(
   return Number(result.meta?.changes ?? 0) > 0;
 }
 
-/**
- * Marks an outbox row as dispatched and scrubs `payload_json` and email
- * identifiers so PII/tokens are not retained at rest once Cloudflare Queues
- * has accepted the message.
- */
-export async function markOutboxEntryDispatched(
+const OUTBOX_UPDATE_BATCH_CHUNK_SIZE = 50;
+
+function buildMarkOutboxEntryDispatchedStmt(
   env: Pick<PlatformEnv, "DB">,
   id: string,
-  now = new Date(),
-): Promise<void> {
-  const nowMs = now.getTime();
-  await env.DB.prepare(
+  nowMs: number,
+): D1PreparedStatement {
+  return env.DB.prepare(
     `UPDATE job_outbox
      SET status = 'dispatched',
          payload_json = '{}',
@@ -180,9 +176,36 @@ export async function markOutboxEntryDispatched(
          last_error = NULL,
          updated_at = ?
      WHERE id = ? AND status = 'pending'`,
-  )
-    .bind(nowMs, nowMs, id)
-    .run();
+  ).bind(nowMs, nowMs, id);
+}
+
+function buildRecordOutboxFastPathFailureStmt(
+  env: Pick<PlatformEnv, "DB">,
+  id: string,
+  message: string,
+  nowMs: number,
+): D1PreparedStatement {
+  return env.DB.prepare(
+    `UPDATE job_outbox
+     SET attempts = attempts + 1,
+         next_attempt_at = ?,
+         last_error = ?,
+         updated_at = ?
+     WHERE id = ? AND status = 'pending'`,
+  ).bind(nowMs, message, nowMs, id);
+}
+
+/**
+ * Marks an outbox row as dispatched and scrubs `payload_json` and email
+ * identifiers so PII/tokens are not retained at rest once Cloudflare Queues
+ * has accepted the message.
+ */
+export async function markOutboxEntryDispatched(
+  env: Pick<PlatformEnv, "DB">,
+  id: string,
+  now = new Date(),
+): Promise<void> {
+  await buildMarkOutboxEntryDispatchedStmt(env, id, now.getTime()).run();
 }
 
 /**
@@ -195,8 +218,10 @@ export async function deleteOutboxEntry(env: Pick<PlatformEnv, "DB">, id: string
 
 /**
  * Best-effort immediate dispatch after the originating D1 batch commits.
- * Never throws: any entry whose `JOBS.send` fails remains `pending` in
- * `job_outbox` with `next_attempt_at = now` for the scheduled drainer.
+ * Sends queued messages and batches the resulting `job_outbox` status updates
+ * in a single D1 batch per chunk. Never throws: any entry whose `JOBS.send`
+ * fails remains `pending` in `job_outbox` with `next_attempt_at = now` for the
+ * scheduled drainer.
  */
 export async function dispatchOutboxEntriesFastPath(
   env: Pick<PlatformEnv, "DB" | "JOBS" | "ASSOCIATION_ID">,
@@ -211,66 +236,63 @@ export async function dispatchOutboxEntriesFastPath(
   let dispatched = 0;
   let failed = 0;
 
-  for (const entry of entries) {
-    try {
-      await enqueueJob(env, entry.job);
-      dispatched++;
+  const outcomes = await Promise.all(
+    entries.map(async (entry) => {
       try {
-        await markOutboxEntryDispatched(env, entry.id, now);
-      } catch (markError) {
-        console.warn(
-          JSON.stringify({
-            level: "warn",
-            event: "outbox.fast_path_mark_dispatched_failed",
-            association: env.ASSOCIATION_ID,
-            outboxId: entry.id,
-            jobType: entry.jobType,
-            error: scrubPiiFromAlertText(
-              markError instanceof Error ? markError.message : String(markError),
-            ),
-          }),
-        );
-      }
-    } catch (queueError) {
-      failed++;
-      const message = scrubPiiFromAlertText(
-        queueError instanceof Error ? queueError.message : String(queueError),
-      ).slice(0, 500);
-      console.error(
-        JSON.stringify({
-          level: "error",
-          event: "outbox.fast_path_dispatch_failed",
-          association: env.ASSOCIATION_ID,
-          outboxId: entry.id,
-          jobType: entry.jobType,
-          error: message,
-        }),
-      );
-      try {
-        await env.DB.prepare(
-          `UPDATE job_outbox
-           SET attempts = attempts + 1,
-               next_attempt_at = ?,
-               last_error = ?,
-               updated_at = ?
-           WHERE id = ? AND status = 'pending'`,
-        )
-          .bind(nowMs, message, nowMs, entry.id)
-          .run();
-      } catch (updateError) {
+        await enqueueJob(env, entry.job);
+        return { entry, ok: true as const };
+      } catch (queueError) {
+        const message = scrubPiiFromAlertText(
+          queueError instanceof Error ? queueError.message : String(queueError),
+        ).slice(0, 500);
         console.error(
           JSON.stringify({
             level: "error",
-            event: "outbox.fast_path_record_failure_failed",
+            event: "outbox.fast_path_dispatch_failed",
             association: env.ASSOCIATION_ID,
             outboxId: entry.id,
             jobType: entry.jobType,
-            error: scrubPiiFromAlertText(
-              updateError instanceof Error ? updateError.message : String(updateError),
-            ),
+            error: message,
           }),
         );
+        return { entry, ok: false as const, message };
       }
+    }),
+  );
+
+  const updateStatements: D1PreparedStatement[] = [];
+  for (const outcome of outcomes) {
+    if (outcome.ok) {
+      dispatched++;
+      updateStatements.push(buildMarkOutboxEntryDispatchedStmt(env, outcome.entry.id, nowMs));
+    } else {
+      failed++;
+      updateStatements.push(
+        buildRecordOutboxFastPathFailureStmt(env, outcome.entry.id, outcome.message, nowMs),
+      );
+    }
+  }
+
+  for (let i = 0; i < updateStatements.length; i += OUTBOX_UPDATE_BATCH_CHUNK_SIZE) {
+    const chunk = updateStatements.slice(i, i + OUTBOX_UPDATE_BATCH_CHUNK_SIZE);
+    try {
+      if (chunk.length === 1 && chunk[0]) {
+        await chunk[0].run();
+      } else if (chunk.length > 1) {
+        await env.DB.batch(chunk);
+      }
+    } catch (updateError) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "outbox.fast_path_status_update_failed",
+          association: env.ASSOCIATION_ID,
+          count: chunk.length,
+          error: scrubPiiFromAlertText(
+            updateError instanceof Error ? updateError.message : String(updateError),
+          ),
+        }),
+      );
     }
   }
 

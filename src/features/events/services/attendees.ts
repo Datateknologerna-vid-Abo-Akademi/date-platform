@@ -539,7 +539,7 @@ export async function adminAddEventAttendee(
   }
   const nextNr = Number(insertedRow[ATT.attendeeNr]);
 
-  await purgeEventPublicCache(env, [event.slug, storageEvent.slug]);
+  await purgeEventPublicCache(env, [event.slug, storageEvent.slug], false);
   await notifyEventRoomInvalidated(env, storageEventId, [event.slug, storageEvent.slug]);
   return { ok: true, id, attendeeNr: nextNr };
 }
@@ -899,7 +899,7 @@ export async function adminDeleteEventAttendee(
   }
 
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
-  await purgeEventPublicCache(env, [event.slug, parentSlug]);
+  await purgeEventPublicCache(env, [event.slug, parentSlug], false);
   await notifyEventRoomInvalidated(env, storageEventId, [event.slug, parentSlug]);
   return {
     ok: true,

@@ -70,7 +70,7 @@ export async function cancelManagedRegistration(
   const parentSlug = state.event.parentEventId
     ? await getEventSlugById(env, state.event.parentEventId)
     : null;
-  await purgeEventPublicCache(env, [slug, parentSlug]);
+  await purgeEventPublicCache(env, [slug, parentSlug], false);
   await notifyEventRoomInvalidated(env, storageEventId, [slug, parentSlug]);
   return { ok: true };
 }

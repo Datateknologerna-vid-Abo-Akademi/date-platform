@@ -24,7 +24,7 @@ import {
   attemptEventPasscode,
   hashEventPasscode,
   purgeEventPublicCache,
-  resolveEventBillingPriceSelector,
+  resolveEventBillingSummary,
   toDynamicFieldSpecs,
 } from "./shared";
 
@@ -172,7 +172,9 @@ export async function registerEventSignup(
     waitUntil?: ((promise: Promise<unknown>) => void) | null;
   },
 ): Promise<RegisterEventResult> {
-  if (!getFeatureFlags(env).events) return { ok: false, code: "event_not_found" };
+  const featureFlags = getFeatureFlags(env);
+  if (!featureFlags.events) return { ok: false, code: "event_not_found" };
+  const billingEnabled = featureFlags.billing;
   const input = EventRegistrationInputSchema.parse(rawInput);
   const db = createDb(env.DB);
   const evaluationNow = options.now ?? new Date();
@@ -248,7 +250,7 @@ export async function registerEventSignup(
   const storageEventId = event.parentEventId ?? event.id;
   const idempotencyKeyHash = input.idempotencyKey ? await sha256Hex(input.idempotencyKey) : null;
 
-  const [storageEvent, existingReplay, eventFields] = await Promise.all([
+  const [storageEvent, existingReplay, eventFields, billingSummary] = await Promise.all([
     storageEventId === event.id
       ? Promise.resolve(event)
       : db.query.events.findFirst({ where: eq(events.id, storageEventId) }),
@@ -260,6 +262,9 @@ export async function registerEventSignup(
       .from(eventRegistrationFields)
       .where(eq(eventRegistrationFields.eventId, event.id))
       .orderBy(asc(eventRegistrationFields.choiceNumber)),
+    billingEnabled
+      ? resolveEventBillingSummary(db, event.id, event.parentEventId)
+      : Promise.resolve({ hasInvoiceBilling: false, priceSelector: null }),
   ]);
 
   if (!storageEvent) {
@@ -289,11 +294,7 @@ export async function registerEventSignup(
       // Parity with Django events/models.py: custom registration questions are
       // generally optional for avecs, except the active billing price selector
       // which must be present so invoice calculation cannot be skipped.
-      const billingPriceSelector = await resolveEventBillingPriceSelector(
-        db,
-        event.id,
-        event.parentEventId,
-      );
+      const billingPriceSelector = billingSummary.priceSelector;
       const avecFieldSpecs = toDynamicFieldSpecs(avecFields, { enforceRequired: false }).map(
         (spec) =>
           billingPriceSelector && spec.name === billingPriceSelector
@@ -328,17 +329,19 @@ export async function registerEventSignup(
   const originalEventId = event.parentEventId ? event.id : null;
   const invoiceLocale = options.locale ?? "sv";
   const invoiceAttendeeIds = avecId ? [attendeeId, avecId] : [attendeeId];
-  const invoiceOutboxEntries = invoiceAttendeeIds.map((targetAttendeeId) =>
-    prepareOutboxEntry(
-      {
-        type: "billing.create_event_invoice",
-        eventId: event.id,
-        attendeeId: targetAttendeeId,
-        locale: invoiceLocale,
-      },
-      { now },
-    ),
-  );
+  const invoiceOutboxEntries = billingSummary.hasInvoiceBilling
+    ? invoiceAttendeeIds.map((targetAttendeeId) =>
+        prepareOutboxEntry(
+          {
+            type: "billing.create_event_invoice",
+            eventId: event.id,
+            attendeeId: targetAttendeeId,
+            locale: invoiceLocale,
+          },
+          { now },
+        ),
+      )
+    : [];
 
   // Statement 1: conditionally advance the monotonic step-10 counter if capacity allows.
   const updateCounterStmt = env.DB.prepare(
@@ -496,12 +499,27 @@ export async function registerEventSignup(
     event.signUpMaxParticipants > 0 &&
     parentTotalCount > event.signUpMaxParticipants;
 
-  await purgeEventPublicCache(env, [event.slug, storageEvent.slug]);
+  // Post-commit side effects: D1 is already durable (including any billing
+  // job_outbox rows). Never fail a committed signup if a cache purge, live
+  // WebSocket fan-out, or Queue fast-path dispatch hiccups; run all of them off
+  // the critical response path when `waitUntil` is available.
+  const purgeCacheWork = async () => {
+    try {
+      await purgeEventPublicCache(env, [event.slug, storageEvent.slug], false);
+    } catch (purgeError) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "registration.post_commit_cache_purge_failed",
+          storageEventId,
+          attendeeId,
+          error: purgeError instanceof Error ? purgeError.message : String(purgeError),
+        }),
+      );
+    }
+  };
 
-  // Post-commit side effects: D1 is already durable. Never fail a committed signup
-  // if a live WebSocket fan-out or Queue enqueue hiccups; schedule broadcast off the
-  // critical response path when `waitUntil` is available.
-  const broadcastWork = (async () => {
+  const broadcastWork = async () => {
     try {
       const roomStub = env.EVENT_ROOM.getByName(storageEventId);
       const publicNames = new Set(
@@ -555,17 +573,52 @@ export async function registerEventSignup(
         }),
       );
     }
-  })();
+  };
 
+  const outboxWork = async () => {
+    if (invoiceOutboxEntries.length === 0) {
+      return { dispatched: 0, failed: 0 };
+    }
+    try {
+      const result = await dispatchOutboxEntriesFastPath(env, invoiceOutboxEntries, { now });
+      if (result.failed > 0 && options.waitUntil) {
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            event: "registration.post_commit_outbox_dispatch_partial_failure",
+            storageEventId,
+            attendeeId,
+            dispatched: result.dispatched,
+            failed: result.failed,
+          }),
+        );
+      }
+      return result;
+    } catch (outboxError) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "registration.post_commit_outbox_dispatch_failed",
+          storageEventId,
+          attendeeId,
+          error: outboxError instanceof Error ? outboxError.message : String(outboxError),
+        }),
+      );
+      return { dispatched: 0, failed: invoiceOutboxEntries.length };
+    }
+  };
+
+  let postCommitWarning: "invoice_queue_failed" | undefined;
   if (options.waitUntil) {
-    options.waitUntil(broadcastWork);
+    options.waitUntil(Promise.all([purgeCacheWork(), broadcastWork(), outboxWork()]));
   } else {
-    await broadcastWork;
+    await purgeCacheWork();
+    await broadcastWork();
+    const dispatchResult = await outboxWork();
+    if (dispatchResult.failed > 0) {
+      postCommitWarning = "invoice_queue_failed";
+    }
   }
-
-  const dispatchResult = await dispatchOutboxEntriesFastPath(env, invoiceOutboxEntries, { now });
-  const postCommitWarning: "invoice_queue_failed" | undefined =
-    dispatchResult.failed > 0 ? "invoice_queue_failed" : undefined;
 
   return {
     ok: true,
