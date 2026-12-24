@@ -1,5 +1,59 @@
-import type { AssociationConfig } from "@associations/schema";
+import { type AssociationConfig, resolveHeaderVisibility } from "@associations/schema";
 import type { CSSProperties } from "react";
+import type { SessionActorSummary } from "@/platform/auth/session";
+
+export interface HeaderControlVisibility {
+  showLogin: boolean;
+  showProfile: boolean;
+  showPageAdminEdit: boolean;
+  showAdmin: boolean;
+  showLogout: boolean;
+  hasVisibleActions: boolean;
+  showLocaleSwitcher: boolean;
+  hasDesktopRightControls: boolean;
+  hasRightControls: boolean;
+}
+
+/**
+ * Resolves which navbar controls and wrappers render for the current visitor
+ * and association header opt-out settings. Shared by `SiteHeader` and `MobileDrawer`.
+ */
+export function resolveHeaderControlVisibility(params: {
+  association: Pick<AssociationConfig, "header">;
+  currentUser: Pick<SessionActorSummary, "isStaff"> | null;
+  hasPageAdminTarget: boolean;
+  availableLocalesCount: number;
+  hasNavigation: boolean;
+}): HeaderControlVisibility {
+  const { association, currentUser, hasPageAdminTarget, availableLocalesCount, hasNavigation } =
+    params;
+  const headerVisibility = resolveHeaderVisibility(association);
+  const showProfile = Boolean(currentUser && headerVisibility.showProfile);
+  const showPageAdminEdit = Boolean(
+    currentUser?.isStaff && headerVisibility.showPageAdminEdit && hasPageAdminTarget,
+  );
+  const showAdmin = Boolean(currentUser?.isStaff && headerVisibility.showAdmin);
+  const showLogout = Boolean(currentUser && headerVisibility.showLogout);
+  const showLogin = Boolean(!currentUser && headerVisibility.showLogin);
+  const hasVisibleActions = currentUser
+    ? showProfile || showPageAdminEdit || showAdmin || showLogout
+    : showLogin;
+  const showLocaleSwitcher = availableLocalesCount > 1;
+  const hasDesktopRightControls = hasVisibleActions || showLocaleSwitcher;
+  const hasRightControls = hasDesktopRightControls || hasNavigation;
+
+  return {
+    showLogin,
+    showProfile,
+    showPageAdminEdit,
+    showAdmin,
+    showLogout,
+    hasVisibleActions,
+    showLocaleSwitcher,
+    hasDesktopRightControls,
+    hasRightControls,
+  };
+}
 
 export function buildAssociationCssVarStyle(association: AssociationConfig): CSSProperties {
   const { palette, typography } = association;

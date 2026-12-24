@@ -9,7 +9,7 @@ import type { SessionActorSummary } from "@/platform/auth/session";
 import { LOCALE_LABELS, switchLocale } from "@/platform/i18n";
 import { LanguageFlag } from "./LocaleSwitcher";
 import { TopLevelNavigationItem } from "./NavigationMenu";
-import { navigationLabels } from "./site-chrome-helpers";
+import { type HeaderControlVisibility, navigationLabels } from "./site-chrome-helpers";
 
 const drawerActionClass =
   "flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-start text-sm font-medium text-inherit transition-colors hover:bg-current/15 focus-visible:outline-2 focus-visible:outline-offset-[-2px]";
@@ -23,6 +23,7 @@ export function MobileDrawer({
   navigation,
   currentUser,
   pageAdminTarget,
+  controls,
   currentLocale,
   availableLocales,
   currentHref,
@@ -41,6 +42,7 @@ export function MobileDrawer({
   navigation: NavigationNode[];
   currentUser: SessionActorSummary | null;
   pageAdminTarget: PublicPageAdminTarget | null;
+  controls: HeaderControlVisibility;
   currentLocale: SupportedLocale;
   availableLocales: SupportedLocale[];
   currentHref: string;
@@ -135,50 +137,56 @@ export function MobileDrawer({
           </ul>
         </div>
 
-        <div className="border-t border-current/15 px-2 py-3">
-          {currentUser ? (
-            <div className="space-y-1">
-              {pageAdminTarget ? (
-                <Link
-                  to={pageAdminTarget.to}
-                  title={pageAdminTarget.title}
-                  onClick={onCloseAll}
-                  data-testid="mobile-drawer-page-admin-link"
-                  className={`${drawerActionClass} border border-current/20 bg-current/10 hover:bg-current/20`}
-                >
-                  <Pencil aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="truncate">{pageAdminTarget.label}</span>
-                </Link>
-              ) : null}
-              <Link to="/members/profile" onClick={onCloseAll} className={drawerActionClass}>
-                <UserIcon aria-hidden="true" className="size-4 shrink-0" />
-                <span className="truncate">{currentUser.name}</span>
+        {controls.hasVisibleActions ? (
+          <div className="border-t border-current/15 px-2 py-3">
+            {currentUser ? (
+              <div className="space-y-1">
+                {controls.showPageAdminEdit && pageAdminTarget ? (
+                  <Link
+                    to={pageAdminTarget.to}
+                    title={pageAdminTarget.title}
+                    onClick={onCloseAll}
+                    data-testid="mobile-drawer-page-admin-link"
+                    className={`${drawerActionClass} border border-current/20 bg-current/10 hover:bg-current/20`}
+                  >
+                    <Pencil aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate">{pageAdminTarget.label}</span>
+                  </Link>
+                ) : null}
+                {controls.showProfile ? (
+                  <Link to="/members/profile" onClick={onCloseAll} className={drawerActionClass}>
+                    <UserIcon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate">{currentUser.name}</span>
+                  </Link>
+                ) : null}
+                {controls.showAdmin ? (
+                  <Link to="/admin" onClick={onCloseAll} className={drawerActionClass}>
+                    <Shield aria-hidden="true" className="size-4 shrink-0" />
+                    <span>{m.nav_admin()}</span>
+                  </Link>
+                ) : null}
+                {controls.showLogout ? (
+                  <button type="button" onClick={onSignOut} className={drawerActionClass}>
+                    <LogOut aria-hidden="true" className="size-4 shrink-0" />
+                    <span>{m.nav_logout()}</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : controls.showLogin ? (
+              <Link
+                to="/login"
+                search={{ redirect: currentHref.startsWith("/login") ? "/" : currentHref || "/" }}
+                onClick={onCloseAll}
+                className={drawerActionClass}
+              >
+                <LogIn aria-hidden="true" className="size-4 shrink-0" />
+                <span>{m.nav_login()}</span>
               </Link>
-              {currentUser.isStaff ? (
-                <Link to="/admin" onClick={onCloseAll} className={drawerActionClass}>
-                  <Shield aria-hidden="true" className="size-4 shrink-0" />
-                  <span>{m.nav_admin()}</span>
-                </Link>
-              ) : null}
-              <button type="button" onClick={onSignOut} className={drawerActionClass}>
-                <LogOut aria-hidden="true" className="size-4 shrink-0" />
-                <span>{m.nav_logout()}</span>
-              </button>
-            </div>
-          ) : (
-            <Link
-              to="/login"
-              search={{ redirect: currentHref.startsWith("/login") ? "/" : currentHref || "/" }}
-              onClick={onCloseAll}
-              className={drawerActionClass}
-            >
-              <LogIn aria-hidden="true" className="size-4 shrink-0" />
-              <span>{m.nav_login()}</span>
-            </Link>
-          )}
-        </div>
+            ) : null}
+          </div>
+        ) : null}
 
-        {availableLocales.length > 1 ? (
+        {controls.showLocaleSwitcher ? (
           <div className="border-t border-current/15 px-4 py-4">
             <p className="text-[10px] font-semibold tracking-[0.18em] uppercase opacity-70">
               {m.language_label()}

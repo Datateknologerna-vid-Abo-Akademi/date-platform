@@ -221,6 +221,64 @@ export const MemberSignupConfigSchema = z.object({
   archiveEligibilityLabel: z.string().default("Arkivbehörighet"),
 });
 
+export const DEFAULT_HEADER_ACTIONS = {
+  login: true,
+  profile: true,
+  pageAdminEdit: true,
+  admin: true,
+  logout: true,
+} as const;
+
+export const HeaderActionsSchema = z.object({
+  /** Sign-in button shown in the navbar when signed out. */
+  login: z.boolean().default(true),
+  /** Member profile link shown in the navbar when signed in. */
+  profile: z.boolean().default(true),
+  /** Contextual admin edit/manage shortcut shown to staff on editable public pages. */
+  pageAdminEdit: z.boolean().default(true),
+  /** Admin panel shortcut shown in the navbar when signed in as staff. */
+  admin: z.boolean().default(true),
+  /** Sign-out button shown in the navbar when signed in. */
+  logout: z.boolean().default(true),
+});
+export type HeaderActions = z.infer<typeof HeaderActionsSchema>;
+
+export interface AssociationHeader {
+  /**
+   * Master switch for the navbar account and staff action buttons (login, profile,
+   * pageAdminEdit, admin, logout). Set to `false` to opt out of all of them
+   * (legacy header parity). The language switcher is controlled separately by
+   * whether the association has more than one active locale.
+   */
+  showActions: boolean;
+  /** Per-button opt-out toggles for the navbar account and staff action buttons. */
+  actions: HeaderActions;
+}
+
+const AssociationHeaderInputSchema = z.object({
+  showActions: z.boolean().optional(),
+  actions: HeaderActionsSchema.partial().optional(),
+});
+export type AssociationHeaderInput = z.input<typeof AssociationHeaderInputSchema>;
+
+/**
+ * Resolves partial `header` overrides merged with opt-out defaults (all account
+ * and staff action buttons enabled by default).
+ */
+export function resolveHeaderConfig(input: AssociationHeaderInput = {}): AssociationHeader {
+  return {
+    showActions: input.showActions ?? true,
+    actions: {
+      ...DEFAULT_HEADER_ACTIONS,
+      ...(input.actions ?? {}),
+    },
+  };
+}
+
+export const AssociationHeaderSchema = AssociationHeaderInputSchema.transform(
+  (input): AssociationHeader => resolveHeaderConfig(input),
+);
+
 export const EventTemplateOptionSchema = z.object({
   value: z.string(),
   label: z.string(),
@@ -371,6 +429,8 @@ export const AssociationConfigSchema = z.object({
   }),
   hero: AssociationHeroSchema.optional(),
   homepage: AssociationHomepageSchema.default((): AssociationHomepage => resolveHomepageConfig()),
+  /** Per-association opt-out controls for public navbar account and staff action buttons. */
+  header: AssociationHeaderSchema.default((): AssociationHeader => resolveHeaderConfig()),
   /** Per-association public signup field/label customization. */
   memberSignup: MemberSignupConfigSchema.default({
     omitAddressFields: false,
@@ -391,6 +451,32 @@ export const AssociationConfigSchema = z.object({
 });
 
 export type AssociationConfig = z.infer<typeof AssociationConfigSchema>;
+
+export interface ResolvedHeaderVisibility {
+  showLogin: boolean;
+  showProfile: boolean;
+  showPageAdminEdit: boolean;
+  showAdmin: boolean;
+  showLogout: boolean;
+}
+
+/**
+ * Resolves effective public navbar action button visibility from `association.header`.
+ * Shared by the root server loader, `resolvePublicPageAdminTarget`, `SiteHeader`,
+ * and `MobileDrawer`.
+ */
+export function resolveHeaderVisibility(
+  association: Pick<AssociationConfig, "header">,
+): ResolvedHeaderVisibility {
+  const { showActions, actions } = association.header;
+  return {
+    showLogin: showActions && actions.login,
+    showProfile: showActions && actions.profile,
+    showPageAdminEdit: showActions && actions.pageAdminEdit,
+    showAdmin: showActions && actions.admin,
+    showLogout: showActions && actions.logout,
+  };
+}
 
 export interface ResolvedHomepageVisibility {
   showHero: boolean;
