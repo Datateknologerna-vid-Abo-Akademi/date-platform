@@ -15,6 +15,7 @@ vi.mock("@/platform/cache", async (importOriginal) => {
 });
 
 import { purgeEventPublicCache } from "@/features/events/services/shared";
+import { resolveEventRegistrationRateLimits } from "@/features/events/validation";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -74,14 +75,31 @@ describe("event registration critical path cache invalidation and rate-limit inv
     );
   });
 
-  it("batches event registration rate limits and sets campus NAT anonymous headroom", () => {
+  it("batches event registration rate limits via the shared helper with campus NAT anonymous headroom", () => {
     const serverFnsSrc = readSource("src/features/events/server-fns.ts");
     expect(serverFnsSrc).toContain("consumeD1RateLimitsBatch(env, [");
-    expect(serverFnsSrc).toContain(
-      "const eventLimit = isAuthenticatedUser ? 30 : useCaptchaBurstAllowance ? 120 : 60;",
-    );
-    expect(serverFnsSrc).toContain(
-      "const globalLimit = isAuthenticatedUser ? 60 : useCaptchaBurstAllowance ? 240 : 120;",
-    );
+    expect(serverFnsSrc).toContain("resolveEventRegistrationRateLimits({");
+
+    expect(
+      resolveEventRegistrationRateLimits({
+        isAuthenticated: true,
+        isPublished: true,
+        captchaRequired: false,
+      }),
+    ).toEqual({ eventLimit: 30, globalLimit: 60, windowSeconds: 600 });
+    expect(
+      resolveEventRegistrationRateLimits({
+        isAuthenticated: false,
+        isPublished: true,
+        captchaRequired: false,
+      }),
+    ).toEqual({ eventLimit: 60, globalLimit: 120, windowSeconds: 600 });
+    expect(
+      resolveEventRegistrationRateLimits({
+        isAuthenticated: false,
+        isPublished: true,
+        captchaRequired: true,
+      }),
+    ).toEqual({ eventLimit: 120, globalLimit: 240, windowSeconds: 600 });
   });
 });

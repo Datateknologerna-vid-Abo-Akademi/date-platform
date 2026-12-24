@@ -82,6 +82,7 @@ import {
   EventRegistrationInputSchema,
   isEventPublished,
   RequestManagementLinkInputSchema,
+  resolveEventRegistrationRateLimits,
 } from "./validation";
 
 function getClientRateLimitKey(headers: { get(name: string): string | null }): string {
@@ -330,20 +331,21 @@ export const registerForEventFn = createServerFn({ method: "POST" })
     // headroom (60/event, 120/global; 120/event, 240/global when CAPTCHA-protected).
     const isAuthenticatedUser = Boolean(current?.actor.id);
     const rateLimitSubject = isAuthenticatedUser ? `user:${current?.actor.id}` : clientKey;
-    const useCaptchaBurstAllowance =
-      !isAuthenticatedUser && isPublished && Boolean(prefetchedEvent?.captchaRequired);
-    const eventLimit = isAuthenticatedUser ? 30 : useCaptchaBurstAllowance ? 120 : 60;
-    const globalLimit = isAuthenticatedUser ? 60 : useCaptchaBurstAllowance ? 240 : 120;
+    const { eventLimit, globalLimit, windowSeconds } = resolveEventRegistrationRateLimits({
+      isAuthenticated: isAuthenticatedUser,
+      isPublished,
+      captchaRequired: Boolean(prefetchedEvent?.captchaRequired),
+    });
     const [eventRate, globalRate] = await consumeD1RateLimitsBatch(env, [
       {
         key: `events:register:${data.eventSlug}:${rateLimitSubject}`,
         limit: eventLimit,
-        windowSeconds: 10 * 60,
+        windowSeconds,
       },
       {
         key: `events:register:global:${rateLimitSubject}`,
         limit: globalLimit,
-        windowSeconds: 10 * 60,
+        windowSeconds,
       },
     ]);
     if (!eventRate?.allowed || !globalRate?.allowed) {
