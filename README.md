@@ -4,7 +4,7 @@ DaTe Platform is a multi-association student organization web platform built on 
 
 ## Multi-association architecture
 
-Each association runs as its own isolated Cloudflare Worker with a dedicated EU-jurisdiction D1 database, KV namespace, Queue, Backblaze B2 storage buckets, and an external association configuration (`config.json` + static branding `assets/`) validated against [`associations/schema.ts`](./associations/schema.ts).
+Each association runs as its own isolated Cloudflare Worker with a dedicated EU-jurisdiction D1 database, Queue, Backblaze B2 storage buckets, and an external association configuration (`config.json` + static branding `assets/`) validated against [`associations/schema.ts`](./associations/schema.ts).
 
 The repository itself ships only the schema, reusable homepage/hero presets, and one generic built-in `default` demo association ([`associations/default.ts`](./associations/default.ts)). Real association configs, logos, favicons, and hero artwork live outside this repository (for example in an infrastructure repo) and are staged into the built Worker bundle at deploy time with `scripts/build-deploy-config.mjs`.
 
@@ -27,7 +27,7 @@ The repository itself ships only the schema, reusable homepage/hero presets, and
 | Authentication | Better Auth (Drizzle adapter, 2FA, passkeys, Django `pbkdf2_sha256` migration) |
 | Live updates | Cloudflare Durable Objects (`EventRegistrationRoom` with Hibernatable WebSockets) |
 | Async jobs | Cloudflare Queues + Cron Triggers |
-| Media and caching | Backblaze B2 (S3v4 via `aws4fetch`) + Cloudflare Workers Caching + KV |
+| Media and caching | Backblaze B2 (S3v4 via `aws4fetch`) + Cloudflare Workers Caching + D1 `app_cache` |
 | Admin UI | React + Tailwind CSS |
 | Translations | Paraglide JS (`sv`, `en`, `fi`) + localized D1 columns |
 | Testing and linting | Vitest + `@cloudflare/vitest-plugin` + Playwright + Biome + TypeScript |
@@ -116,7 +116,7 @@ pnpm exec cf d1 migrations apply <d1-database-id> --dir ./migrations
 pnpm exec cf deploy --prebuilt --no-provision
 ```
 
-See [`docs/cutover-runbook.md`](./docs/cutover-runbook.md) for provisioning Cloudflare D1, KV, Queues, Turnstile, Email Sending, Backblaze B2 keys, Worker secrets, and DNS cutover.
+See [`docs/cutover-runbook.md`](./docs/cutover-runbook.md) for provisioning Cloudflare D1, Queues, Turnstile, Email Sending, Backblaze B2 keys, Worker secrets, and DNS cutover.
 
 ## Migrating from `date-website`
 

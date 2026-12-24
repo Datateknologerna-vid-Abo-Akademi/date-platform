@@ -14,10 +14,9 @@ Roll out one association (or small wave) at a time and soak with board feedback 
 
 Replace `<assoc>` with the association ID from its deployment target config:
 
-1. **Create EU D1, KV, and Queues**:
+1. **Create EU D1 and Queues**:
    ```sh
    pnpm exec cf d1 create --name date-platform-<assoc> --jurisdiction eu
-   pnpm exec cf kv namespaces create --title date-platform-<assoc>-cache
    pnpm exec cf queues create --queue-name date-platform-<assoc>-jobs
    pnpm exec cf queues create --queue-name date-platform-<assoc>-jobs-dlq
    ```
