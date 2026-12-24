@@ -19,6 +19,7 @@ import { getFeatureFlags } from "@/platform/features";
 import { readCookieValue } from "@/platform/security/cookies";
 import { resolveBackgroundImageUrlFromConfig } from "@/platform/security/css-url";
 import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
+import { verifyAccessGrantToken } from "@/platform/security/grants";
 import { normalizeHexColor } from "../dominant-color";
 import { type PublicAttendeePreferences, parsePublicPreferences } from "../public-preferences";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
@@ -555,8 +556,10 @@ async function verifyEventPasscodeCookie(
   }
   const cookieName = eventPasscodeCookieName(event.slug);
   const token = readCookieValue(cookieHeader, cookieName);
-  if (!token) return false;
-  const storedHash = await env.CACHE.get(`event:passcode:grant:${event.slug}:${token}`);
+  const storedHash = await verifyAccessGrantToken(env, token, {
+    scope: "event_passcode",
+    resource: event.slug,
+  });
   if (!storedHash) return false;
   const expectedHash = await hashEventPasscode(event.passcode);
   return constantTimeEqualHashedStrings(storedHash, expectedHash);

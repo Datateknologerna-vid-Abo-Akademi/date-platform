@@ -4,6 +4,7 @@ import type { AuthActor } from "@/platform/permissions";
 export const EXAM_BANK_PASSWORD_ATTEMPT_LIMIT = 5;
 export const EXAM_BANK_PASSWORD_LOCKOUT_SECONDS = 15 * 60;
 export const EXAM_BANK_GRANT_COOKIE = "exambank_unlock";
+export const EXAM_BANK_GRANT_RESOURCE = "default";
 export const EXAM_BANK_GRANT_TTL_SECONDS = 60 * 60;
 
 const UNSAFE_SLUG_RE = /[\s/\\?#]|%(?:2e|2f|5c|00)/i;

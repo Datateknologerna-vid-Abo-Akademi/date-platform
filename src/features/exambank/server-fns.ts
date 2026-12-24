@@ -7,6 +7,7 @@ import { getCurrentActor, requireAnyPermission, requirePermission } from "@/plat
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
+import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
 import { hasB2Credentials, isSafeStorageKey } from "@/platform/storage";
 import { consumeVerifiedUpload } from "@/platform/storage/uploads";
 import { verifyExamBankPassword } from "./password";
@@ -34,6 +35,7 @@ import {
 } from "./service";
 import {
   EXAM_BANK_GRANT_COOKIE,
+  EXAM_BANK_GRANT_RESOURCE,
   EXAM_BANK_GRANT_TTL_SECONDS,
   EXAM_BANK_PASSWORD_ATTEMPT_LIMIT,
   evaluateExamBankAccess,
@@ -51,8 +53,10 @@ const nativeFetchReference = globalThis.fetch;
 
 async function readGrant(env: ReturnType<typeof getEnv>): Promise<string | null> {
   const token = getCookie(EXAM_BANK_GRANT_COOKIE);
-  if (!token) return null;
-  return env.CACHE.get(`exambank:grant:${token}`);
+  return verifyAccessGrantToken(env, token, {
+    scope: "exambank",
+    resource: EXAM_BANK_GRANT_RESOURCE,
+  });
 }
 
 async function readGrantToken(): Promise<string | null> {
@@ -159,9 +163,11 @@ export const unlockExamBankFn = createServerFn({ method: "POST" })
 
     await clearExamBankPasswordAttempts(env, clientKey);
 
-    const token = crypto.randomUUID();
-    await env.CACHE.put(`exambank:grant:${token}`, policy.passwordHash, {
-      expirationTtl: EXAM_BANK_GRANT_TTL_SECONDS,
+    const token = await signAccessGrantToken(env, {
+      scope: "exambank",
+      resource: EXAM_BANK_GRANT_RESOURCE,
+      passwordHash: policy.passwordHash,
+      ttlSeconds: EXAM_BANK_GRANT_TTL_SECONDS,
     });
     setCookie(EXAM_BANK_GRANT_COOKIE, token, {
       httpOnly: true,

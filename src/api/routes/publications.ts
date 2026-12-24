@@ -16,6 +16,7 @@ import { getCurrentActor } from "@/platform/auth/session";
 import { applyPublicCacheHeaders, PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { readCookieValue } from "@/platform/security/cookies";
+import { verifyAccessGrantToken } from "@/platform/security/grants";
 import {
   buildPublicMediaUrl,
   createPresignedDownloadUrl,
@@ -197,9 +198,10 @@ export const publicationsApiRoutes = new Hono<{ Bindings: PlatformEnv }>().on(
       c.req.header("cookie") ?? null,
       publicationCookieNameForSlug(collectionSlug),
     );
-    const sessionPasswordHash = cookieToken
-      ? await c.env.CACHE.get(`pub:grant:${collectionSlug}:${cookieToken}`)
-      : null;
+    const sessionPasswordHash = await verifyAccessGrantToken(c.env, cookieToken, {
+      scope: "publication",
+      resource: collectionSlug,
+    });
 
     const access = await resolvePublicationIssueFileAccess(
       c.env,

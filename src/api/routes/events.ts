@@ -8,6 +8,7 @@ import {
 import { getCurrentActor } from "@/platform/auth/session";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { readCookieValue } from "@/platform/security/cookies";
+import { verifyAccessGrantToken } from "@/platform/security/grants";
 
 export const eventsApiRoutes = new Hono<{ Bindings: PlatformEnv }>()
   .use("*", async (c, next) => {
@@ -47,9 +48,10 @@ export const eventsApiRoutes = new Hono<{ Bindings: PlatformEnv }>()
       eventPasscodeCookieName(slug),
     );
     const [sessionPasscodeHash, current] = await Promise.all([
-      cookieToken
-        ? c.env.CACHE.get(`event:passcode:grant:${slug}:${cookieToken}`)
-        : Promise.resolve(null),
+      verifyAccessGrantToken(c.env, cookieToken, {
+        scope: "event_passcode",
+        resource: slug,
+      }),
       getCurrentActor(c.env, c.req.raw.headers).catch(() => null),
     ]);
     const isAuthenticated = Boolean(current);

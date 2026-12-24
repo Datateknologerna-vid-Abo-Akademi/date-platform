@@ -5,16 +5,16 @@ import { isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { randomHex } from "@/platform/security/encoding";
 import { isSafeOauthRedirectUri, parseAgentScope } from "../policy";
-import { agentAccessTokens, agentAuditLogs, agentOauthClients } from "../schema";
+import { agentAccessTokens, agentAuditLogs, agentOauthClients, agentSettings } from "../schema";
 import { registerOauthClient } from "./oauth";
 import {
-  DCR_ENABLED_KV_KEY,
-  DCR_TOKEN_KV_PREFIX,
+  AGENT_SETTINGS_ROW_ID,
   generateOauthClientSecret,
   getOauthClientByClientId,
   hashOauthClientSecret,
   isDynamicClientRegistrationEnabled,
   oauthClientRefreshPrefixWhere,
+  oauthDcrTokenIdentifier,
   parseJsonStringArray,
   revokeOauthRefreshTokensForUserClient,
 } from "./shared";
@@ -25,7 +25,19 @@ export async function setDynamicClientRegistrationEnabled(
   env: PlatformEnv,
   enabled: boolean,
 ): Promise<{ enabled: boolean }> {
-  await env.CACHE.put(DCR_ENABLED_KV_KEY, enabled ? "1" : "0");
+  const db = createDb(env.DB);
+  const updatedAt = new Date();
+  await db
+    .insert(agentSettings)
+    .values({
+      id: AGENT_SETTINGS_ROW_ID,
+      dcrEnabled: enabled,
+      updatedAt,
+    })
+    .onConflictDoUpdate({
+      target: agentSettings.id,
+      set: { dcrEnabled: enabled, updatedAt },
+    });
   return { enabled };
 }
 
@@ -332,10 +344,16 @@ export async function deleteOauthClientAdmin(
       .where(
         and(eq(agentAccessTokens.clientId, existing.clientId), isNull(agentAccessTokens.revokedAt)),
       ),
-    db.delete(verification).where(oauthClientRefreshPrefixWhere(existing.clientId)),
+    db
+      .delete(verification)
+      .where(
+        or(
+          oauthClientRefreshPrefixWhere(existing.clientId),
+          eq(verification.identifier, oauthDcrTokenIdentifier(existing.clientId)),
+        ),
+      ),
     db.delete(agentOauthClients).where(eq(agentOauthClients.id, id)),
   ]);
-  await env.CACHE.delete(`${DCR_TOKEN_KV_PREFIX}${existing.clientId}`);
   return { ok: true, clientId: existing.clientId };
 }
 

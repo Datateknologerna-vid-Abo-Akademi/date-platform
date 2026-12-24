@@ -29,6 +29,13 @@
       "when": 1797770549487,
       "tag": "0003_event_attendees_idempotency_key",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798116987943,
+      "tag": "0004_agent_settings",
+      "breakpoints": true
     }
   ]
 }
