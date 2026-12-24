@@ -179,9 +179,11 @@ function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId }) {
   return workerConfigPath;
 }
 
-async function waitForHealth(url, token, timeoutMs = 20_000) {
+async function waitForHealth(url, token, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs;
   let lastError = "no response";
+  let consecutiveOk = 0;
+  let lastData = null;
   while (Date.now() < deadline) {
     try {
       const response = await fetch(`${url}/bench/health`, {
@@ -190,16 +192,26 @@ async function waitForHealth(url, token, timeoutMs = 20_000) {
       if (response.ok) {
         const data = await response.json();
         if (data?.ok) {
-          return data;
+          consecutiveOk += 1;
+          lastData = data;
+          if (consecutiveOk >= 4) {
+            await new Promise((resolve) => setTimeout(resolve, 3000));
+            return lastData;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          continue;
         }
+        consecutiveOk = 0;
         lastError = `unexpected payload: ${JSON.stringify(data)}`;
       } else {
+        consecutiveOk = 0;
         lastError = `HTTP ${response.status}`;
       }
     } catch (error) {
+      consecutiveOk = 0;
       lastError = error instanceof Error ? error.message : String(error);
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   throw new Error(`Timed out waiting for ${url}/bench/health (${lastError})`);
 }

@@ -127,28 +127,46 @@ async function benchRequest(baseUrl, token, method, routePath, body) {
 }
 
 async function seedCell(baseUrl, token, options) {
-  const res = await benchRequest(baseUrl, token, "POST", "/bench/seed", {
-    runId: options.runId,
-    standaloneMax: options.standaloneMax ?? 50,
-    parentMax: options.parentMax ?? 500,
-    childMax: options.childMax ?? DEFAULT_CHILD_CAP,
-    reset: options.reset ?? true,
-  });
-  if (!res.ok || !res.data?.ok) {
-    throw new Error(`Seed failed (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
+  let lastRes = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const res = await benchRequest(baseUrl, token, "POST", "/bench/seed", {
+      runId: options.runId,
+      standaloneMax: options.standaloneMax ?? 50,
+      parentMax: options.parentMax ?? 500,
+      childMax: options.childMax ?? DEFAULT_CHILD_CAP,
+      reset: options.reset ?? true,
+    });
+    if (res.ok && res.data?.ok) {
+      return res.data;
+    }
+    lastRes = res;
+    if (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503) {
+      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+      continue;
+    }
+    break;
   }
-  return res.data;
+  throw new Error(`Seed failed (HTTP ${lastRes?.status}): ${JSON.stringify(lastRes?.data)}`);
 }
 
 async function verifyCell(baseUrl, token, { storageEventId, childEventId, maxChild }) {
   const params = new URLSearchParams({ storageEventId });
   if (childEventId) params.set("childEventId", childEventId);
   if (typeof maxChild === "number" && maxChild > 0) params.set("maxChild", String(maxChild));
-  const res = await benchRequest(baseUrl, token, "GET", `/bench/verify?${params.toString()}`);
-  if (!res.ok || !res.data) {
-    throw new Error(`Verify failed (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
+  let lastRes = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const res = await benchRequest(baseUrl, token, "GET", `/bench/verify?${params.toString()}`);
+    if (res.ok && res.data) {
+      return res.data;
+    }
+    lastRes = res;
+    if (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503) {
+      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+      continue;
+    }
+    break;
   }
-  return res.data;
+  throw new Error(`Verify failed (HTTP ${lastRes?.status}): ${JSON.stringify(lastRes?.data)}`);
 }
 
 function summarizeOutcomes(responses, wallMs) {
@@ -636,14 +654,19 @@ export async function runSuiteAgainstTarget({
   }
 
   const cells = [];
+  const standardLevels = levels.filter((level) => level <= 250);
+  const stressLevels = levels.filter((level) => level > 250);
 
-  for (const level of levels) {
+  for (const level of standardLevels) {
     console.log(`[bench] Cell: standalone concurrency N=${level} ...`);
     const cell = await runCellWithRetry(`standalone-${level}`, () =>
       runStandaloneConcurrencyCell(cleanUrl, token, level),
     );
     cells.push(cell);
     logCellSummary(cell);
+    if (level >= 100) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
   }
 
   for (const level of childBurstLevels) {
@@ -653,6 +676,7 @@ export async function runSuiteAgainstTarget({
     );
     cells.push(cell);
     logCellSummary(cell);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 
   console.log("[bench] Cell: mixed simultaneous registrations + cancellations ...");
@@ -668,6 +692,17 @@ export async function runSuiteAgainstTarget({
   );
   cells.push(idemCell);
   logCellSummary(idemCell);
+
+  // Run extreme stress levels (>250) last so D1 overload cooldown cannot affect earlier cells.
+  for (const level of stressLevels) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    console.log(`[bench] Cell: standalone concurrency N=${level} ...`);
+    const cell = await runCellWithRetry(`standalone-${level}`, () =>
+      runStandaloneConcurrencyCell(cleanUrl, token, level),
+    );
+    cells.push(cell);
+    logCellSummary(cell);
+  }
 
   const armResult = {
     label,
