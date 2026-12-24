@@ -17,6 +17,11 @@
   --border: #3a3531;
   --ring: var(--assoc-admin-accent, #f2c65c);
   --input-bg: #24211f;
+  --input-border: #4a443f;
+  --admin-surface-tint: rgba(41, 37, 36, 0.72);
+  --admin-ink-strong: #fafaf9;
+  --admin-ink-body: #e7e5e4;
+  --admin-ink-subtle: #d6d3d1;
   color-scheme: dark;
 }
 
@@ -26,12 +31,12 @@
 
 .admin-shell[data-theme="dark"] .admin-topbar {
   background: rgba(15, 14, 13, 0.9);
-  border-color: #3a3531;
+  border-color: var(--border);
 }
 
 .admin-shell[data-theme="dark"] .admin-primary-button {
-  background: var(--assoc-admin-accent, #f2c65c);
-  color: var(--assoc-admin-accent-fg, #1c1917);
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 .admin-shell[data-theme="dark"] .admin-primary-button:hover {
@@ -39,128 +44,125 @@
 }
 
 .admin-shell[data-theme="dark"] .admin-secondary-button {
-  border-color: #3a3531;
-  background: #1a1918;
-  color: #e7e5e4;
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--admin-ink-body);
 }
 
 .admin-shell[data-theme="dark"] .admin-secondary-button:hover {
-  background: #292524;
+  background: var(--secondary);
 }
 
-.admin-shell[data-theme="dark"] .admin-input {
-  border-color: #4a443f;
-  background: #24211f;
-  color: #f5f5f4;
+.admin-shell[data-theme="dark"] .admin-help-trigger {
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--admin-ink-subtle);
+}
+
+.admin-shell[data-theme="dark"] .admin-help-trigger:hover {
+  border-color: #57534e;
+  background: var(--secondary);
+  color: var(--admin-ink-strong);
+}
+
+/* Dark form controls (covers .admin-input and native inputs/textareas/selects) */
+.admin-shell[data-theme="dark"] .admin-input,
+.admin-shell[data-theme="dark"]
+  input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not(
+    [type="file"]
+  ),
+.admin-shell[data-theme="dark"] textarea,
+.admin-shell[data-theme="dark"] select {
+  border-color: var(--input-border);
+  background-color: var(--input-bg);
+  color: var(--foreground);
   color-scheme: dark;
 }
 
-.admin-shell[data-theme="dark"] .admin-input::placeholder {
-  color: #a8a29e;
+.admin-shell[data-theme="dark"] .admin-input::placeholder,
+.admin-shell[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"])::placeholder,
+.admin-shell[data-theme="dark"] textarea::placeholder {
+  color: var(--muted-foreground);
 }
 
-/* Public dark surfaces keep their canvas, but form fields stay readable on white. */
-html[data-surface="dark"]
-  :where(
-    input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not(
-      [type="file"]
-    ):not([data-dark-input="true"]),
-    textarea,
-    select
+.admin-shell[data-theme="dark"] select option {
+  background-color: var(--input-bg);
+  color: var(--foreground);
+}
+
+/* Semantic surface, text, border, and status tone remapping for admin utilities */
+.admin-shell[data-theme="dark"] :is(.bg-white, .bg-white\/90) {
+  background-color: var(--card);
+}
+
+.admin-shell[data-theme="dark"] :is(.bg-stone-50, .bg-stone-100) {
+  background-color: var(--secondary);
+}
+
+.admin-shell[data-theme="dark"]
+  :is(
+    .bg-stone-50\/80,
+    .bg-stone-50\/70,
+    .bg-stone-50\/60,
+    .bg-stone-50\/50,
+    .bg-stone-50\/40,
+    .bg-stone-50\/30,
+    .bg-stone-100\/80
   ) {
-  border-color: #d6d1c4;
-  background-color: #ffffff;
-  color: #1c1917;
-  color-scheme: light;
-}
-
-html[data-surface="dark"]
-  :where(
-    input:not([type="checkbox"]):not([type="radio"]):not([data-dark-input="true"]),
-    textarea
-  )::placeholder {
-  color: #78716c;
-}
-
-html[data-surface="dark"] :where(select option) {
-  background-color: #ffffff;
-  color: #1c1917;
-}
-
-.admin-shell[data-theme="dark"] .bg-white,
-.admin-shell[data-theme="dark"] .bg-white\/90 {
-  background-color: #1a1918;
-}
-
-.admin-shell[data-theme="dark"] .bg-stone-50,
-.admin-shell[data-theme="dark"] .bg-stone-100 {
-  background-color: #292524;
-}
-
-.admin-shell[data-theme="dark"] .bg-stone-50\/80,
-.admin-shell[data-theme="dark"] .bg-stone-50\/70,
-.admin-shell[data-theme="dark"] .bg-stone-50\/60,
-.admin-shell[data-theme="dark"] .bg-stone-50\/50,
-.admin-shell[data-theme="dark"] .bg-stone-50\/40,
-.admin-shell[data-theme="dark"] .bg-stone-50\/30,
-.admin-shell[data-theme="dark"] .bg-stone-100\/80 {
-  background-color: rgba(41, 37, 36, 0.72);
+  background-color: var(--admin-surface-tint);
 }
 
 .admin-shell[data-theme="dark"] .bg-stone-200 {
-  background-color: #3a3531;
+  background-color: var(--border);
 }
 
 .admin-shell[data-theme="dark"] .text-stone-900 {
-  color: #fafaf9;
+  color: var(--admin-ink-strong);
 }
 
-.admin-shell[data-theme="dark"] .text-stone-800,
-.admin-shell[data-theme="dark"] .text-stone-700 {
-  color: #e7e5e4;
+.admin-shell[data-theme="dark"] :is(.text-stone-800, .text-stone-700) {
+  color: var(--admin-ink-body);
 }
 
 .admin-shell[data-theme="dark"] .text-stone-600 {
-  color: #d6d3d1;
+  color: var(--admin-ink-subtle);
 }
 
-.admin-shell[data-theme="dark"] .text-stone-500,
-.admin-shell[data-theme="dark"] .text-stone-400,
-.admin-shell[data-theme="dark"] .text-stone-300 {
-  color: #a8a29e;
+.admin-shell[data-theme="dark"] :is(.text-stone-500, .text-stone-400, .text-stone-300) {
+  color: var(--muted-foreground);
 }
 
-.admin-shell[data-theme="dark"] .border-stone-200,
-.admin-shell[data-theme="dark"] .border-stone-300 {
-  border-color: #3a3531;
+.admin-shell[data-theme="dark"] :is(.border-stone-200, .border-stone-300) {
+  border-color: var(--border);
 }
 
 .admin-shell[data-theme="dark"] .divide-stone-200 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #3a3531;
+  border-color: var(--border);
 }
 
-.admin-shell[data-theme="dark"] .hover\:bg-stone-50:hover,
-.admin-shell[data-theme="dark"] .hover\:bg-stone-50\/80:hover,
-.admin-shell[data-theme="dark"] .hover\:bg-stone-100:hover,
-.admin-shell[data-theme="dark"] .hover\:bg-stone-200:hover {
-  background-color: #292524;
+.admin-shell[data-theme="dark"]
+  :is(
+    .hover\:bg-stone-50,
+    .hover\:bg-stone-50\/80,
+    .hover\:bg-stone-100,
+    .hover\:bg-stone-200
+  ):hover {
+  background-color: var(--secondary);
 }
 
 .admin-shell[data-theme="dark"] .hover\:text-stone-900:hover {
-  color: #fafaf9;
+  color: var(--admin-ink-strong);
 }
 
 .admin-shell[data-theme="dark"] .bg-amber-50 {
   background-color: #3a2c0e;
 }
 
-.admin-shell[data-theme="dark"] .border-amber-200,
-.admin-shell[data-theme="dark"] .border-amber-300 {
+.admin-shell[data-theme="dark"] :is(.border-amber-200, .border-amber-300) {
   border-color: #6b531c;
 }
 
-.admin-shell[data-theme="dark"] .bg-amber-50\/70,
-.admin-shell[data-theme="dark"] .bg-amber-50\/60 {
+.admin-shell[data-theme="dark"] :is(.bg-amber-50\/70, .bg-amber-50\/60) {
   background-color: rgba(58, 44, 14, 0.68);
 }
 
@@ -168,10 +170,8 @@ html[data-surface="dark"] :where(select option) {
   background-color: #4f3b14;
 }
 
-.admin-shell[data-theme="dark"] .text-amber-950,
-.admin-shell[data-theme="dark"] .text-amber-800,
-.admin-shell[data-theme="dark"] .text-amber-900,
-.admin-shell[data-theme="dark"] .text-amber-700 {
+.admin-shell[data-theme="dark"]
+  :is(.text-amber-950, .text-amber-900, .text-amber-800, .text-amber-700) {
   color: #f5d78e;
 }
 
@@ -183,8 +183,7 @@ html[data-surface="dark"] :where(select option) {
   border-color: #1f5c4b;
 }
 
-.admin-shell[data-theme="dark"] .text-emerald-700,
-.admin-shell[data-theme="dark"] .text-emerald-800 {
+.admin-shell[data-theme="dark"] :is(.text-emerald-700, .text-emerald-800) {
   color: #8ee0c2;
 }
 
@@ -200,8 +199,7 @@ html[data-surface="dark"] :where(select option) {
   color: #8fd3f4;
 }
 
-.admin-shell[data-theme="dark"] .bg-red-50,
-.admin-shell[data-theme="dark"] .bg-red-50\/60 {
+.admin-shell[data-theme="dark"] :is(.bg-red-50, .bg-red-50\/60) {
   background-color: #3a1717;
 }
 
@@ -209,34 +207,78 @@ html[data-surface="dark"] :where(select option) {
   background-color: #4c1d1d;
 }
 
-.admin-shell[data-theme="dark"] .border-red-200,
-.admin-shell[data-theme="dark"] .border-red-300 {
+.admin-shell[data-theme="dark"] :is(.border-red-200, .border-red-300) {
   border-color: #6b2525;
 }
 
-.admin-shell[data-theme="dark"] .text-red-800,
-.admin-shell[data-theme="dark"] .text-red-700,
-.admin-shell[data-theme="dark"] .text-red-600 {
+.admin-shell[data-theme="dark"] :is(.text-red-800, .text-red-700, .text-red-600) {
   color: #fca5a5;
 }
 
-/* CKEditor dark theme */
+/* Rich content & CKEditor dark theme */
+.admin-shell[data-theme="dark"] :is(.rich-content, .ckeditor-field .ck-content) {
+  color: var(--admin-ink-body);
+}
+
+.admin-shell[data-theme="dark"] .rich-content a {
+  color: color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 68%, white);
+}
+
 .admin-shell[data-theme="dark"] .ckeditor-field .ckeditor-shell {
-  border-color: #3a3531;
-  background: #1a1918;
+  border-color: var(--border);
+  background: var(--card);
 }
 
 .admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-editor__top .ck-sticky-panel .ck-toolbar {
-  border-bottom-color: #3a3531;
-  background: #24211f;
+  border-bottom-color: var(--border);
+  background: var(--input-bg);
 }
 
-.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-editor__main > .ck-editor__editable {
-  background: #1a1918;
-  color: #f5f5f4;
+.admin-shell[data-theme="dark"]
+  :is(
+    .ckeditor-field .ck.ck-editor__main > .ck-editor__editable,
+    .ckeditor-field .ck.ck-editor__editable_inline
+  ) {
+  background: var(--card);
+  color: var(--foreground);
 }
 
 .admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-editor__editable.ck-focused {
   border: 0;
   box-shadow: none;
+}
+
+.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-toolbar,
+html[data-admin-theme="dark"] .ck-body-wrapper {
+  --ck-color-base-background: #24211f;
+  --ck-color-base-border: #3a3531;
+  --ck-color-base-text: #f5f5f4;
+  --ck-color-base-foreground: #24211f;
+  --ck-color-text: #f5f5f4;
+  --ck-color-dropdown-panel-background: #24211f;
+  --ck-color-dropdown-panel-border: #3a3531;
+  --ck-color-list-background: #24211f;
+  --ck-color-list-button-hover-background: #3a3531;
+  --ck-color-list-button-on-background: #3f3a35;
+  --ck-color-list-button-on-text: color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 68%, white);
+  --ck-color-input-background: #1a1918;
+  --ck-color-input-border: #4a443f;
+  --ck-color-input-text: #f5f5f4;
+  --ck-button-default-text-color: #f5f5f4;
+  --ck-button-default-hover-text-color: #ffffff;
+  --ck-color-button-default-background: transparent;
+  --ck-color-button-default-hover-background: #3a3531;
+  --ck-color-button-default-active-background: #3a3531;
+  --ck-color-button-on-background: #3f3a35;
+  --ck-color-button-on-color: color-mix(in srgb, var(--assoc-admin-accent, #f2c65c) 68%, white);
+  --ck-color-button-on-hover-background: #4a443f;
+  --ck-color-base-focus: var(--assoc-admin-accent, #f2c65c);
+}
+
+.admin-shell[data-theme="dark"] .ckeditor-field .ck.ck-toolbar,
+.admin-shell[data-theme="dark"]
+  .ckeditor-field
+  .ck.ck-toolbar
+  :is(.ck-button, .ck-button__label, .ck-button__icon) {
+  color: var(--foreground);
 }

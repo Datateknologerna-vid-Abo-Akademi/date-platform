@@ -49,7 +49,7 @@ function formatMemberClaimBadge(
 ): { label: string; variant: "default" | "destructive" | "secondary" | "outline" } {
   if (claim.paidAt) {
     return {
-      label: locale === "en" ? "Paid" : locale === "fi" ? "Maksettu" : "Betald",
+      label: m.expenses_paid({}, { locale }),
       variant: "outline",
     };
   }
@@ -83,11 +83,7 @@ function ExpensesPage() {
                 className="inline-flex items-center gap-1.5 rounded-md border border-current/25 px-3 py-2 text-sm font-medium transition-colors hover:bg-current/10"
               >
                 <Shield className="h-4 w-4" />
-                {locale === "en"
-                  ? "Review in admin"
-                  : locale === "fi"
-                    ? "Käsittele hallinnassa"
-                    : "Hantera i admin"}
+                {m.expenses_review_in_admin()}
               </Link>
             ) : null}
             <Link
@@ -100,11 +96,7 @@ function ExpensesPage() {
           </div>
         </div>
         <p className="text-sm text-[var(--assoc-canvas-muted,var(--muted-foreground))]">
-          {locale === "en"
-            ? "Here you can see your submitted claims and their status. Receipts and bank account details are only visible to the board and site administrators."
-            : locale === "fi"
-              ? "Täällä näet omat kulukorvaushakemuksesi ja niiden tilan. Kuitit ja tilinumerot näkyvät vain hallitukselle ja ylläpitäjille."
-              : "Här ser du dina inskickade utlägg och deras status. Kvittona och kontonumret går bara till styrelsen och webbplatsens administratörer."}
+          {m.expenses_intro()}
         </p>
       </div>
 
@@ -152,9 +144,7 @@ function ExpensesPage() {
 
       {totalPages > 1 ? (
         <nav
-          aria-label={
-            locale === "en" ? "Pagination" : locale === "fi" ? "Sivunavigointi" : "Sidnavigering"
-          }
+          aria-label={m.common_pagination()}
           className="flex items-center justify-center gap-3 pt-2 text-sm"
         >
           {page > 1 ? (
@@ -162,13 +152,7 @@ function ExpensesPage() {
               to="/expenses"
               search={{ page: page - 1 }}
               rel="prev"
-              aria-label={
-                locale === "en"
-                  ? "Previous page"
-                  : locale === "fi"
-                    ? "Edellinen sivu"
-                    : "Föregående sida"
-              }
+              aria-label={m.common_previous_page()}
               className="font-semibold text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
             >
               &laquo;
@@ -189,9 +173,7 @@ function ExpensesPage() {
               to="/expenses"
               search={{ page: page + 1 }}
               rel="next"
-              aria-label={
-                locale === "en" ? "Next page" : locale === "fi" ? "Seuraava sivu" : "Nästa sida"
-              }
+              aria-label={m.common_next_page()}
               className="font-semibold text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
             >
               &raquo;

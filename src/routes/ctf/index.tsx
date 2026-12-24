@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Flag, LogIn, Trophy } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listCtfEventsFn } from "@/features/ctf/server-fns";
+import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
@@ -14,25 +15,6 @@ export const Route = createFileRoute("/ctf/")({
 function CtfIndexPage() {
   const result = Route.useLoaderData();
   const locale = getActiveLocale();
-  const text = {
-    signInIntro:
-      locale === "en"
-        ? "Sign in to see the association's capture-the-flag events."
-        : locale === "fi"
-          ? "Kirjaudu sisään nähdäksesi yhdistyksen capture-the-flag-tapahtumat."
-          : "Logga in för att se föreningens capture-the-flag-evenemang.",
-    signIn: locale === "en" ? "Sign in" : locale === "fi" ? "Kirjaudu sisään" : "Logga in",
-    noEvents:
-      locale === "en"
-        ? "No published CTF events yet."
-        : locale === "fi"
-          ? "Ei vielä julkaistuja CTF-tapahtumia."
-          : "Inga publicerade CTF-evenemang ännu.",
-    open: locale === "en" ? "Open" : locale === "fi" ? "Avoin" : "Öppen",
-    closed: locale === "en" ? "Closed" : locale === "fi" ? "Suljettu" : "Stängd",
-    postMortemsLink:
-      locale === "en" ? "Post-mortems" : locale === "fi" ? "Jälkianalyysit" : "Post-mortem",
-  };
 
   if (!result.authenticated) {
     return (
@@ -42,7 +24,7 @@ function CtfIndexPage() {
             <Flag className="h-5 w-5" />
             CTF
           </CardTitle>
-          <CardDescription>{text.signInIntro}</CardDescription>
+          <CardDescription>{m.ctf_sign_in_intro()}</CardDescription>
         </CardHeader>
         <CardContent>
           <Link
@@ -51,7 +33,7 @@ function CtfIndexPage() {
             className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--assoc-link)] hover:underline"
           >
             <LogIn className="h-4 w-4" />
-            {text.signIn}
+            {m.nav_login()}
           </Link>
         </CardContent>
       </Card>
@@ -70,13 +52,13 @@ function CtfIndexPage() {
           className="inline-flex items-center gap-1.5 rounded-md border border-current/25 px-3 py-1.5 text-sm font-medium transition-colors hover:bg-current/10"
         >
           <Trophy className="h-4 w-4" />
-          {text.postMortemsLink}
+          {m.ctf_post_mortems_link()}
         </Link>
       </div>
 
       {result.events.length === 0 ? (
         <p className="rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)] py-12 text-center text-sm text-[var(--muted-foreground)]">
-          {text.noEvents}
+          {m.ctf_no_events()}
         </p>
       ) : (
         <div className="space-y-3">
@@ -105,7 +87,7 @@ function CtfIndexPage() {
                       </CardDescription>
                     </div>
                     <span className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
-                      {open ? text.open : text.closed}
+                      {open ? m.ctf_open() : m.ctf_closed()}
                     </span>
                   </CardHeader>
                 </Card>

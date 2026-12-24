@@ -1,0 +1,3125 @@
+{
+  "/{slug} · Edit the event, its registration window, and the public page.": [
+    "/{slug} · Redigera evenemanget, dess anmälningsperiod och den publika sidan.",
+    "/{slug} · Muokkaa tapahtumaa, sen ilmoittautumisaikaa ja julkista sivua."
+  ],
+  "/{slug} · Manage custom registration questions.": [
+    "/{slug} · Hantera egna anmälningsfrågor.",
+    "/{slug} · Hallitse mukautettuja ilmoittautumiskysymyksiä."
+  ],
+  "/{slug} · Manage registrations for this event.": [
+    "/{slug} · Hantera anmälningarna till det här evenemanget.",
+    "/{slug} · Hallitse tämän tapahtuman ilmoittautumisia."
+  ],
+  "0 means no capacity limit.": [
+    "0 betyder ingen kapacitetsgräns.",
+    "0 tarkoittaa, ettei kapasiteettirajaa ole."
+  ],
+  "0 means unlimited.": ["0 betyder obegränsat.", "0 tarkoittaa rajoittamatonta."],
+  "2FA": ["2FA", "2FA"],
+  "A collection with this slug already exists. Choose another slug.": [
+    "En samling med denna slug finns redan. Välj en annan slug.",
+    "Kokoelma tällä tunnisteella on jo olemassa. Valitse toinen tunniste."
+  ],
+  "A flag with the slug \"{slug}\" already exists in this CTF. Choose a different slug.": [
+    "Det finns redan en flagga med sluggen \"{slug}\" i den här CTF:en. Välj en annan slug.",
+    "Tässä CTF:ssä on jo lippu tunnisteella \"{slug}\". Valitse toinen tunniste."
+  ],
+  "A membership type with that name already exists.": [
+    "Det finns redan en medlemstyp med det namnet.",
+    "Jäsenyystyyppi samalla nimellä on jo olemassa."
+  ],
+  "A public write-up of the CTF, shown after the event ends.": [
+    "En publik genomgång av CTF:en som visas efter att evenemanget har slutat.",
+    "Julkinen läpikäynti CTF:stä, näytetään tapahtuman päätyttyä."
+  ],
+  "A whole number between 1 and 100.": [
+    "Ett heltal mellan 1 och 100.",
+    "Kokonaisluku välillä 1 ja 100."
+  ],
+  "Access": ["Åtkomst", "Käyttöoikeus"],
+  "Access mode": ["Åtkomstläge", "Käyttötapa"],
+  "Access settings": ["Åtkomstinställningar", "Käyttöoikeusasetukset"],
+  "Action": ["Åtgärd", "Toiminto"],
+  "Actions": ["Åtgärder", "Toiminnot"],
+  "Active": ["Aktiv", "Käytössä"],
+  "Active (visible on homepage)": ["Aktiv (syns på startsidan)", "Käytössä (näkyy etusivulla)"],
+  "Active recipients receive a redacted notification when a new report is submitted.": [
+    "Aktiva e-postmottagare får ett maskerat meddelande när en ny rapport skickas in.",
+    "Aktiiviset vastaanottajat saavat pelkistetyn ilmoituksen, kun uusi ilmoitus lähetetään."
+  ],
+  "Active recipients receive an email when new feedback is submitted.": [
+    "Aktiva e-postmottagare får ett mejl när ny feedback skickas in.",
+    "Aktiiviset vastaanottajat saavat sähköpostin, kun uusi palaute lähetetään."
+  ],
+  "Active signature": ["Aktiv signatur", "Aktiivinen allekirjoitus"],
+  "Add": ["Lägg till", "Lisää"],
+  "Add a board, tutor, or committee role that can be assigned for each year.": [
+    "Lägg till en styrelse-, tutor- eller utskottsroll som kan tilldelas för varje år.",
+    "Lisää hallitus-, tuutori- tai toimikuntarooli, joka voidaan myöntää vuosittain."
+  ],
+  "Add a bookable room with its public name, description, and bookable hours.": [
+    "Lägg till ett bokningsbart rum med publikt namn, beskrivning och bokningsbara tider.",
+    "Lisää varattava tila sekä sen julkinen nimi, kuvaus ja varattavat ajat."
+  ],
+  "Add a closure when the room is unavailable for a holiday, renovation, or other reason.": [
+    "Lägg till en stängning när rummet inte är tillgängligt på grund av helgdag, renovering eller annan orsak.",
+    "Lisää sulku, kun tila ei ole käytettävissä juhlapyhän, remontin tai muun syyn vuoksi."
+  ],
+  "Add a membership fee plan with its price and renewal period.": [
+    "Lägg till en medlemsavgiftsplan med pris och förnyelseperiod.",
+    "Lisää jäsenmaksusuunnitelma, sen hinta ja uusiutumiskausi."
+  ],
+  "Add a partner logo and link for the homepage.": [
+    "Lägg till en partnerlogotyp och en länk för startsidan.",
+    "Lisää partnerilogo ja linkki etusivulle."
+  ],
+  "Add a partner logo to show it on the homepage.": [
+    "Lägg till en partnerlogotyp för att visa den på startsidan.",
+    "Lisää partnerilogo näyttääksesi sen etusivulla."
+  ],
+  "Add a public Instagram post URL to feature it on the homepage.": [
+    "Lägg till en publik länk till ett Instagraminlägg för att visa det på startsidan.",
+    "Lisää julkisen Instagram-julkaisun URL-osoite näyttääksesi sen etusivulla."
+  ],
+  "Add a question to collect extra information during sign-up.": [
+    "Lägg till en fråga för att samla in extra information under anmälan.",
+    "Lisää kysymys kerätäksesi lisätietoja ilmoittautumisen aikana."
+  ],
+  "Add address": ["Lägg till adress", "Lisää osoite"],
+  "Add assignment": ["Lägg till uppdrag", "Lisää tehtävä"],
+  "Add attendee": ["Lägg till anmäld", "Lisää ilmoittautunut"],
+  "Add field": ["Lägg till fält", "Lisää kenttä"],
+  "Add flag": ["Lägg till flagga", "Lisää lippu"],
+  "Add issues, upload PDFs and covers, and control who can open each issue.": [
+    "Lägg till utgåvor, ladda upp PDF-filer och omslag och styr vem som kan öppna varje utgåva.",
+    "Lisää numeroita, lataa PDF-tiedostoja ja kansikuvia sekä hallitse, kuka voi avata kunkin numeron."
+  ],
+  "Add item": ["Lägg till objekt", "Lisää kohde"],
+  "Add links and dropdown groups to build the site header menu.": [
+    "Lägg till länkar och rullgardinsgrupper för att bygga webbplatsens huvudmeny.",
+    "Lisää linkkejä ja pudotusvalikkoryhmiä rakentaaksesi sivuston ylätunnisteen valikon."
+  ],
+  "Add manual attendance entry": [
+    "Lägg till manuell närvaropost",
+    "Lisää manuaalinen läsnäolomerkintä"
+  ],
+  "Add recipient": ["Lägg till mottagare", "Lisää vastaanottaja"],
+  "Add signature": ["Lägg till signatur", "Lisää allekirjoitus"],
+  "Add sponsor": ["Lägg till sponsor", "Lisää sponsori"],
+  "Add sub-item": ["Lägg till underobjekt", "Lisää alakohta"],
+  "Add the addresses that should receive alumni notifications.": [
+    "Lägg till adresserna som ska få meddelanden om alumner.",
+    "Lisää osoitteet, jotka saavat alumnitiedotteet."
+  ],
+  "Add the first attendee, or share the public event page to open registration.": [
+    "Lägg till den första anmälda eller dela evenemangets publika sida för att öppna anmälan.",
+    "Lisää ensimmäinen ilmoittautunut tai jaa tapahtuman julkinen sivu avataksesi ilmoittautumisen."
+  ],
+  "Add the first flag so participants can start solving this CTF.": [
+    "Lägg till den första flaggan så att deltagarna kan börja lösa CTF:en.",
+    "Lisää ensimmäinen lippu, jotta osallistujat voivat alkaa ratkaista CTF:ää."
+  ],
+  "Add to header menu": ["Lägg till i huvudmenyn", "Lisää päävalikkoon"],
+  "Add to menu": ["Lägg till i menyn", "Lisää valikkoon"],
+  "Added": ["Tillagd", "Lisätty"],
+  "Added to header menu.": ["Tillagd i huvudmenyn.", "Lisättiin päävalikkoon."],
+  "Added {date}": ["Tillagd {date}", "Lisätty {date}"],
+  "Adding a sub-item inside {parent}.": [
+    "Lägger till ett underobjekt i {parent}.",
+    "Lisätään alakohta kohteeseen {parent}."
+  ],
+  "Adding...": ["Lägger till...", "Lisätään..."],
+  "Address": ["Adress", "Osoite"],
+  "Address \"{email}\" removed.": [
+    "Adressen \"{email}\" togs bort.",
+    "Osoite \"{email}\" poistettiin."
+  ],
+  "Adjust signature settings and preview the result on a sample reimbursement PDF.": [
+    "Justera signaturinställningarna och förhandsgranska resultatet på en exempelblankett i PDF-format.",
+    "Säädä allekirjoituksen asetuksia ja esikatsele lopputulos mallilomakkeen PDF-tiedostossa."
+  ],
+  "Admin audit log": ["Ändringslogg", "Hallinnan tarkastusloki"],
+  "Agent access": ["Agentåtkomst", "Agentin käyttöoikeus"],
+  "Agent audit log": ["Agentlogg", "Agentin tarkastusloki"],
+  "Agent tokens": ["Agenttoken", "Agenttitunnukset"],
+  "Album": ["Album", "Albumi"],
+  "Album details": ["Albumdetaljer", "Albumin tiedot"],
+  "Albums": ["Album", "Albumit"],
+  "All": ["Alla", "Kaikki"],
+  "All CTF events": ["Alla CTF-evenemang", "Kaikki CTF-tapahtumat"],
+  "All CTFs": ["Alla CTF", "Kaikki CTF:t"],
+  "All albums": ["Alla album", "Kaikki albumit"],
+  "All audiences": ["Alla målgrupper", "Kaikki kohdeyleisöt"],
+  "All bookings": ["Alla bokningar", "Kaikki tilaukset"],
+  "All candidates": ["Alla kandidater", "Kaikki ehdokkaat"],
+  "All categories": ["Alla kategorier", "Kaikki kategoriat"],
+  "All changes saved.": ["Alla ändringar sparade.", "Kaikki muutokset tallennettu."],
+  "All claims": ["Alla utlägg", "Kaikki kulukorvaukset"],
+  "All collections": ["Alla samlingar", "Kaikki kokoelmat"],
+  "All configurations": ["Alla konfigurationer", "Kaikki asetukset"],
+  "All embeds": ["Alla inbäddningar", "Kaikki upotukset"],
+  "All events": ["Alla evenemang", "Kaikki tapahtumat"],
+  "All items": ["Alla objekt", "Kaikki kohteet"],
+  "All members": ["Alla medlemmar", "Kaikki jäsenet"],
+  "All membership types": ["Alla medlemstyper", "Kaikki jäsenyystyypit"],
+  "All news": ["Alla nyheter", "Kaikki uutiset"],
+  "All pages": ["Alla sidor", "Kaikki sivut"],
+  "All payments": ["Alla betalningar", "Kaikki maksut"],
+  "All plans": ["Alla planer", "Kaikki tilaussuunnitelmat"],
+  "All polls": ["Alla omröstningar", "Kaikki kyselyt"],
+  "All posts": ["Alla inlägg", "Kaikki postaukset"],
+  "All profiles": ["Alla profiler", "Kaikki profiilit"],
+  "All reports": ["Alla rapporter", "Kaikki ilmoitukset"],
+  "All roles": ["Alla roller", "Kaikki roolit"],
+  "All rooms": ["Alla rum", "Kaikki tilat"],
+  "All sponsors": ["Alla sponsorer", "Kaikki sponsorit"],
+  "All stages": ["Alla skeden", "Kaikki vaiheet"],
+  "All statuses": ["Alla statusar", "Kaikki tilat"],
+  "All submissions": ["Alla inlämningar", "Kaikki vastaukset"],
+  "All subscription plans": ["Alla prenumerationsplaner", "Kaikki tilaussuunnitelmat"],
+  "All subscriptions": ["Alla prenumerationer", "Kaikki tilaukset"],
+  "All sync states": ["Alla synkroniseringsstatusar", "Kaikki synkronointitilat"],
+  "All types": ["Alla typer", "Kaikki tyypit"],
+  "Allow avec": ["Tillåt avec", "Salli avec"],
+  "Allow self-service cancelling": ["Tillåt egen avbokning", "Salli oma peruutus"],
+  "Allowed": ["Tillåtet", "Sallittu"],
+  "Alumni": ["Alumner", "Alumnit"],
+  "Alumni address added.": ["Alumnadressen tillagd.", "Alumniosoite lisätty."],
+  "Alumni newsletter": ["Alumnnyhetsbrev", "Alumnitiedote"],
+  "Alumni sections": ["Alumnavsnitt", "Alumni-osiot"],
+  "Alumni submission": ["Alumnsvar", "Alumnivastaus"],
+  "Alumni submissions": ["Alumnsvar", "Alumnivastaukset"],
+  "Amount": ["Belopp", "Summa"],
+  "Amount is too large.": ["Beloppet är för stort.", "Summa on liian suuri."],
+  "Amount paid": ["Betalt belopp", "Maksettu summa"],
+  "Amount paid (EUR)": ["Betalt belopp (EUR)", "Maksettu summa (EUR)"],
+  "Anonymous": ["Anonym", "Nimetön"],
+  "Another attendee on this event already uses that email.": [
+    "En annan anmäld i det här evenemanget använder redan den e-postadressen.",
+    "Toinen tämän tapahtuman ilmoittautunut käyttää jo samaa sähköpostiosoitetta."
+  ],
+  "Another registration field on this event already uses that name.": [
+    "Ett annat anmälningsfält för det här evenemanget använder redan det namnet.",
+    "Toinen ilmoittautumiskenttä tässä tapahtumassa käyttää jo tätä nimeä."
+  ],
+  "Any": ["Alla", "Kaikki"],
+  "Any freshman access": ["All gulisåtkomst", "Mikä tahansa ensimmäisen vuoden käyttöoikeus"],
+  "Approve": ["Godkänn", "Hyväksy"],
+  "Approved": ["Godkänd", "Hyväksytty"],
+  "Archive": ["Arkiv", "Arkisto"],
+  "Archive allowed (with eligibility), members polls only.": [
+    "Arkiv tillåtet (med behörighetskrav), endast medlemsomröstningar.",
+    "Arkisto sallittu (kelpoisuuden täyttyessä), vain jäsenäänestykset."
+  ],
+  "Archive allowed, members polls only.": [
+    "Arkiv tillåtet, endast medlemsomröstningar.",
+    "Arkisto sallittu, vain jäsenäänestykset."
+  ],
+  "Archive allowed, ordinary polls allowed, voting polls with active subscription.": [
+    "Arkiv tillåtet, omröstningar för ordinarie medlemmar tillåtna, omröstningar för röstberättigade medlemmar med aktiv prenumeration.",
+    "Arkisto sallittu, varsinaisten jäsenten äänestykset sallitaan, äänioikeutettujen jäsenten äänestykset edellyttävät voimassa olevaa tilausta."
+  ],
+  "Archive and ordinary publications allowed, excluded from ordinary/voting polls.": [
+    "Arkiv och vanliga publikationer tillåtna, utesluts från omröstningar för ordinarie och röstberättigade medlemmar.",
+    "Arkisto ja tavalliset julkaisut sallitaan, mutta käyttäjä ei voi osallistua varsinaisten tai äänioikeutettujen jäsenten äänestyksiin."
+  ],
+  "Archive collection": ["Arkivsamling", "Arkistokokoelma"],
+  "Archive denied, members polls only.": [
+    "Arkiv ej tillåtet, endast medlemsomröstningar.",
+    "Arkistokäyttö estetty, vain jäsenäänestykset."
+  ],
+  "Archived": ["Arkiverad", "Arkistoitu"],
+  "Assignment": ["Uppdrag", "Tehtävä"],
+  "Assignment details": ["Uppdragsdetaljer", "Tehtävän tiedot"],
+  "Assignments": ["Uppdrag", "Tehtävät"],
+  "Attendance": ["Närvaro", "Läsnäolo"],
+  "Attendance event": ["Närvarohändelse", "Läsnäolotapahtuma"],
+  "Attendance polls": ["Närvaro-omröstningar", "Läsnäoloäänestykset"],
+  "Attendance summary, chronological log, and linked poll results.": [
+    "Närvarosammanfattning, kronologisk logg och resultat från kopplade omröstningar.",
+    "Läsnäoloyhteenveto, aikajärjestyksessä oleva loki ja liitettyjen äänestysten tulokset."
+  ],
+  "Attendee added.": ["Anmäld tillagd.", "Ilmoittautunut lisätty."],
+  "Attendee and linked invoice removed.": [
+    "Deltagaren och den kopplade fakturan togs bort.",
+    "Osallistuja ja liitetty lasku poistettiin."
+  ],
+  "Attendee has an invoice that will also be deleted. Delete?": [
+    "Deltagaren har en faktura som också kommer att tas bort. Ta bort?",
+    "Osallistujalla on lasku, joka myös poistetaan. Poistetaanko?"
+  ],
+  "Attendee not found.": ["Anmäld hittades inte.", "Ilmoittautunutta ei löytynyt."],
+  "Attendee removed.": ["Anmäld borttagen.", "Ilmoittautunut poistettu."],
+  "Attendee updated.": ["Anmäld uppdaterad.", "Ilmoittautunut päivitetty."],
+  "Attendees": ["Anmälda", "Ilmoittautuneet"],
+  "Attendees ({count} / {max})": ["Anmälda ({count} / {max})", "Ilmoittautuneet ({count} / {max})"],
+  "Attendees ({count})": ["Anmälda ({count})", "Ilmoittautuneet ({count})"],
+  "Audience": ["Målgrupp", "Kohdeyleisö"],
+  "Audience: {audience}": ["Målgrupp: {audience}", "Kohdeyleisö: {audience}"],
+  "Audit log": ["Ändringslogg", "Tarkastusloki"],
+  "Author": ["Författare", "Kirjoittaja"],
+  "Available": ["Tillgänglig", "Saatavilla"],
+  "Avec": ["Avec", "Avec"],
+  "Avec for": ["Avec till", "Avec henkilölle"],
+  "Back to events": ["Tillbaka till evenemang", "Takaisin tapahtumiin"],
+  "Back to navigation": ["Tillbaka till navigering", "Takaisin navigaatioon"],
+  "Back to overview": ["Tillbaka till översikten", "Takaisin yleiskuvaan"],
+  "Background image": ["Bakgrundsbild", "Taustakuva"],
+  "Background image key": ["Bakgrundsbildens nyckel", "Taustakuvan avain"],
+  "Background layout": ["Bakgrundslayout", "Taustan asettelu"],
+  "Bank account": ["Kontonummer", "Tilinumero"],
+  "Bank transfer": ["Banköverföring", "Tilisiirto"],
+  "Billing": ["Fakturering", "Laskutus"],
+  "Billing configuration": ["Faktureringsinställningar", "Laskutusasetukset"],
+  "Block dates when the room cannot be booked, such as holidays or renovations.": [
+    "Spärra datum när rummet inte kan bokas, till exempel under helgdagar eller renoveringar.",
+    "Estä päivät, jolloin tilaa ei voi varata, esimerkiksi juhlapyhinä tai remontin aikana."
+  ],
+  "Board": ["Styrelse", "Hallitus"],
+  "Body ({language})": ["Brödtext ({language})", "Sisältö ({language})"],
+  "Booking": ["Bokning", "Tilavaraus"],
+  "Booking code instructions": ["Bokningskodinstruktioner", "Tilauskoodin ohjeet"],
+  "Booking details": ["Bokningsdetaljer", "Tilauksen tiedot"],
+  "Booking settings": ["Bokningsinställningar", "Tilausasetukset"],
+  "Bookings": ["Bokningar", "Tilaukset"],
+  "Bundle permissions into editable groups. Changes take effect on the next request.": [
+    "Samla behörigheter i redigerbara grupper. Ändringar träder i kraft vid nästa begäran.",
+    "Kokoa käyttöoikeudet muokattaviin ryhmiin. Muutokset tulevat voimaan seuraavalla pyynnöllä."
+  ],
+  "CTF": ["CTF", "CTF"],
+  "CTF details": ["CTF-detaljer", "CTF:n tiedot"],
+  "CTF details saved.": ["CTF-detaljerna sparades.", "CTF:n tiedot tallennettu."],
+  "CTF not found": ["CTF hittades inte", "CTF:tä ei löytynyt"],
+  "CTF published.": ["CTF:en publicerades.", "CTF julkaistiin."],
+  "CTF unpublished.": ["CTF:en avpublicerades.", "CTF:n julkaisu peruttiin."],
+  "CTFs": ["CTF:er", "CTF:t"],
+  "Cancel": ["Avbryt", "Peruuta"],
+  "Cancelling closes": ["Avbokning stänger", "Peruutus sulkeutuu"],
+  "Candidate": ["Kandidat", "Ehdokas"],
+  "Cannot delete attendee because an invoice has already been issued.": [
+    "Det går inte att ta bort deltagaren eftersom en faktura redan har utfärdats.",
+    "Osallistujaa ei voi poistaa, koska lasku on jo luotu."
+  ],
+  "Cannot delete: {count} member still uses this membership type. Reassign them first.": [
+    "Det går inte att ta bort: {count} medlem använder fortfarande den här medlemstypen. Tilldela medlemmen en annan typ först.",
+    "Poistaminen ei onnistu: {count} jäsen käyttää yhä tätä jäsenyystyyppiä. Siirrä jäsen toiseen tyyppiin ensin."
+  ],
+  "Cannot delete: {count} members still use this membership type. Reassign them first.": [
+    "Det går inte att ta bort: {count} medlemmar använder fortfarande den här medlemstypen. Tilldela medlemmarna en annan typ först.",
+    "Poistaminen ei onnistu: {count} jäsentä käyttää yhä tätä jäsenyystyyppiä. Siirrä jäsenet toiseen tyyppiin ensin."
+  ],
+  "Cannot delete: {count} payment references this subscription.": [
+    "Går inte att ta bort: {count} betalning refererar till den här prenumerationen.",
+    "Ei voi poistaa: {count} maksu viittaa tähän tilaukseen."
+  ],
+  "Cannot delete: {count} payments reference this subscription.": [
+    "Går inte att ta bort: {count} betalningar refererar till den här prenumerationen.",
+    "Ei voi poistaa: {count} maksua viittaa tähän tilaukseen."
+  ],
+  "Capabilities": ["Behörigheter", "Oikeudet"],
+  "Capacity": ["Kapacitet", "Kapasiteetti"],
+  "Capacity, sign-up windows, cancelling, and participant options.": [
+    "Kapacitet, anmälningsperioder, avbokning och deltagaralternativ.",
+    "Kapasiteetti, ilmoittautumisjaksot, peruuttaminen ja osallistujavalinnat."
+  ],
+  "Captcha on sign-up": ["Captcha vid anmälan", "Captcha ilmoittautumisessa"],
+  "Caption": ["Bildtext", "Kuvateksti"],
+  "Cash": ["Kontant", "Käteinen"],
+  "Category": ["Kategori", "Kategoria"],
+  "Category details": ["Kategoridetaljer", "Kategorian tiedot"],
+  "Changes to the slug change the public URL.": [
+    "Ändringar av sluggen ändrar den publika URL:en.",
+    "Tunnisteen muuttaminen muuttaa julkista URL-osoitetta."
+  ],
+  "Check the labels, order, and destination. Use a complete URL, a site path starting with /, or a fragment starting with #.": [
+    "Kontrollera etiketter, ordning och mål. Använd en fullständig URL, en webbplatsadress som börjar med / eller ett fragment som börjar med #.",
+    "Tarkista nimikkeet, järjestys ja osoite. Käytä täydellistä URL-osoitetta, /-merkillä alkavaa sivustopolkua tai #-merkillä alkavaa fragmenttia."
+  ],
+  "Check-in code secret": ["Hemlighet för incheckningskod", "Kirjautumiskoodin salaisuus"],
+  "Checkbox": ["Kryssruta", "Valintaruutu"],
+  "Choice": ["Val", "Valinta"],
+  "Choice fields must include at least one choice.": [
+    "Valfält måste innehålla minst ett alternativ.",
+    "Valintakentissä on oltava vähintään yksi vaihtoehto."
+  ],
+  "Choice options must be unique.": [
+    "Valalternativen måste vara unika.",
+    "Valintavaihtoehtojen on oltava yksilöllisiä."
+  ],
+  "Choices": ["Val", "Vaihtoehdot"],
+  "Choose a group to place this item inside the menu.": [
+    "Välj en grupp för att placera objektet i menyn.",
+    "Valitse ryhmä sijoittaaksesi kohteen valikkoon."
+  ],
+  "Choose a member to see every recorded functionary role.": [
+    "Välj en medlem för att se alla registrerade funktionärsroller.",
+    "Valitse jäsen nähdäksesi kaikki kirjatut toimihenkilöroolit."
+  ],
+  "Choose a name, year, visibility, and where the album should lead.": [
+    "Välj namn, år, synlighet och vart albumet ska leda.",
+    "Valitse nimi, vuosi, näkyvyys ja mihin albumi johtaa."
+  ],
+  "Choose a page or section...": ["Välj en sida eller avdelning...", "Valitse sivu tai osio..."],
+  "Choose a parent outside this item's group.": [
+    "Välj ett överordnat objekt utanför objektets grupp.",
+    "Valitse yläkohde tämän kohteen ryhmän ulkopuolelta."
+  ],
+  "Choose a valid start and end time. The end must be after the start.": [
+    "Välj en giltig start- och sluttid. Slutet måste vara efter starten.",
+    "Valitse kelvollinen alku- ja loppuaika. Lopun on oltava alun jälkeen."
+  ],
+  "Choose an attendance event and an unlinked poll.": [
+    "Välj en närvarohändelse och en okopplad omröstning.",
+    "Valitse läsnäolotapahtuma ja liittämätön äänestys."
+  ],
+  "Choose an event and configure its invoice pricing and due date.": [
+    "Välj ett evenemang och konfigurera dess fakturapris och förfallodag.",
+    "Valitse tapahtuma ja määritä sen laskuhinta ja eräpäivä."
+  ],
+  "Choose the date the payment was made.": [
+    "Välj datumet då betalningen gjordes.",
+    "Valitse päivä, jolloin maksu suoritettiin."
+  ],
+  "Choose which links and dropdown groups appear in the site header.": [
+    "Välj vilka länkar och rullgardinsgrupper som visas i webbplatsens sidhuvud.",
+    "Valitse, mitkä linkit ja pudotusvalikkoryhmät näkyvät sivuston ylätunnisteessa."
+  ],
+  "Choose who can see this link in the site header.": [
+    "Välj vem som kan se länken i webbplatsens sidhuvud.",
+    "Valitse, kuka näkee linkin sivuston ylätunnisteessa."
+  ],
+  "Chronological timeline": ["Kronologisk tidslinje", "Aikajana"],
+  "City": ["Stad", "Kaupunki"],
+  "Claim": ["Utlägg", "Korvaus"],
+  "Claim details": ["Utläggsdetaljer", "Kulukorvauksen tiedot"],
+  "Claims": ["Utlägg", "Korvaukset"],
+  "Claims appear here when members submit expenses through the public form.": [
+    "Ersättningar visas här när medlemmar skickar in utlägg via formuläret.",
+    "Kulukorvaukset näkyvät täällä, kun jäsenet lähettävät niitä lomakkeella."
+  ],
+  "Clear": ["Rensa", "Tyhjennä"],
+  "Clear filters": ["Rensa filter", "Tyhjennä suodattimet"],
+  "Clear image": ["Rensa bild", "Tyhjennä kuva"],
+  "Clear search": ["Rensa sökning", "Tyhjennä haku"],
+  "Clear selection": ["Rensa urval", "Tyhjennä valinta"],
+  "Closed": ["Stängd", "Suljettu"],
+  "Closure": ["Stängning", "Sulku"],
+  "Closures": ["Stängningar", "Sulut"],
+  "Clues": ["Ledtrådar", "Vihjeet"],
+  "Collapse all": ["Fäll ihop alla", "Sulje kaikki"],
+  "Collection": ["Samling", "Kokoelma"],
+  "Collection details": ["Samlingsdetaljer", "Kokoelman tiedot"],
+  "Collection not found": ["Samlingen hittades inte", "Kokoelmaa ei löytynyt"],
+  "Collection saved.": ["Samlingen sparades.", "Kokoelma tallennettu."],
+  "Collection sections": ["Samlingsavsnitt", "Kokoelman osiot"],
+  "Collection title": ["Samlingens titel", "Kokoelman otsikko"],
+  "Collection type": ["Samlingstyp", "Kokoelmatyyppi"],
+  "Collection type cannot be changed while documents are stored in this collection.": [
+    "Samlingstypen kan inte ändras medan dokument finns lagrade i samlingen.",
+    "Kokoelman tyyppiä ei voi muuttaa, kun kokoelmassa on tallennettuja asiakirjoja."
+  ],
+  "Comma-separated, only used for choice fields.": [
+    "Kommaseparerat, används bara för valfält.",
+    "Pilkulla erotettu, käytetään vain valintakentissä."
+  ],
+  "Confidential reports submitted through the public form. Report content stays in admin.": [
+    "Konfidentiella rapporter som skickats in via det publika formuläret. Innehållet stannar i admin.",
+    "Julkisen lomakkeen kautta lähetetyt luottamukselliset ilmoitukset. Ilmoituksen sisältö pysyy hallinnassa."
+  ],
+  "Configuration": ["Konfiguration", "Asetukset"],
+  "Configure event invoice pricing, Finnish 7-3-1 reference number billing, and CSV exports.": [
+    "Konfigurera fakturapriser för evenemang, finska 7-3-1-referensnummer och CSV-exporter.",
+    "Määritä tapahtumien laskuhinnat, suomalaiset 7-3-1-viitenumerot ja CSV-viennit."
+  ],
+  "Confirm": ["Bekräfta", "Vahvista"],
+  "Confirm delete": ["Bekräfta borttagning", "Vahvista poisto"],
+  "Confirm payment": ["Bekräfta utbetalning", "Vahvista maksu"],
+  "Confirm remove": ["Bekräfta borttagning", "Vahvista poisto"],
+  "Confirm signing": ["Bekräfta signering", "Vahvista allekirjoitus"],
+  "Confirm unlink": ["Bekräfta bortkoppling", "Vahvista liitoksen poisto"],
+  "Contact": ["Kontakt", "Yhteystiedot"],
+  "Contact and submission time.": [
+    "Kontaktuppgifter och tidpunkt för inlämning.",
+    "Yhteystiedot ja lähetysaika."
+  ],
+  "Contact and submission time. Notification emails contain only a redacted label and an admin link.": [
+    "Kontaktuppgifter och tidpunkt för inlämning. E-postaviseringar innehåller bara en maskerad etikett och en adminlänk.",
+    "Yhteystiedot ja lähetysaika. Ilmoitussähköpostit sisältävät vain pelkistetyn tunnisteen ja hallintalinkin."
+  ],
+  "Contact, operation, and sheet sync status.": [
+    "Kontakt, åtgärd och status för kalkylbladssynkronisering.",
+    "Yhteystiedot, toimenpide ja taulukkosynkronoinnin tila."
+  ],
+  "Content": ["Innehåll", "Sisältö"],
+  "Content language": ["Innehållsspråk", "Sisällön kieli"],
+  "Continue to client": ["Fortsätt till klienten", "Jatka asiakkaaseen"],
+  "Control dynamic client registration (RFC 7591) for public PKCE clients.": [
+    "Styr dynamisk klientregistrering (RFC 7591) för publika PKCE-klienter.",
+    "Hallitse dynaamista asiakasrekisteröintiä (RFC 7591) julkisille PKCE-asiakkaille."
+  ],
+  "Control member-facing permission profiles for polls, archives, and publications.": [
+    "Styr medlemmarnas behörighetsprofiler för omröstningar, arkiv och publikationer.",
+    "Hallinnoi jäsenten käyttöoikeusprofiileja äänestyksiä, arkistoa ja julkaisuja varten."
+  ],
+  "Control the public feedback form intro copy and who receives feedback notifications.": [
+    "Styr inledningstexten på det publika feedbackformuläret och vilka e-postmottagare som får feedback.",
+    "Hallitse julkisen palautelomakkeen johdantotekstiä ja sitä, ketkä saavat palauteilmoitukset."
+  ],
+  "Control who can open the exam bank and manage the shared password.": [
+    "Styr vem som kan öppna tentbanken och hantera det gemensamma lösenordet.",
+    "Hallitse, kuka voi avata tenttipankin, ja hallitse yhteistä salasanaa."
+  ],
+  "Copied": ["Kopierad", "Kopioitu"],
+  "Copy public URL": ["Kopiera publik URL", "Kopioi julkinen URL"],
+  "Copy the generated client secret now. It will not be shown again.": [
+    "Kopiera den skapade klienthemligheten nu. Den visas inte igen.",
+    "Kopioi luotu asiakassalaisuus nyt. Sitä ei näytetä uudelleen."
+  ],
+  "Correct": ["Rätt", "Oikein"],
+  "Correct claim values before signing. Changing financial fields on an approved claim resets it to pending.": [
+    "Korrigera utläggets uppgifter före signering. Om ekonomiska fält ändras på ett godkänt utlägg återställs det till väntande.",
+    "Korjaa korvauksen tiedot ennen allekirjoitusta. Taloustietojen muuttaminen hyväksytyssä korvauksessa palauttaa sen odottavaksi."
+  ],
+  "Could not add attendee.": [
+    "Det gick inte att lägga till anmäld.",
+    "Ilmoittautuneen lisääminen epäonnistui."
+  ],
+  "Could not add the alumni address.": [
+    "Det gick inte att lägga till alumnadressen.",
+    "Alumniosoitteen lisääminen epäonnistui."
+  ],
+  "Could not add the registration field.": [
+    "Det gick inte att lägga till anmälningsfältet.",
+    "Ilmoittautumiskentän lisääminen epäonnistui."
+  ],
+  "Could not add this page to the header menu.": [
+    "Det gick inte att lägga till sidan i huvudmenyn.",
+    "Sivun lisääminen päävalikkoon epäonnistui."
+  ],
+  "Could not confirm the background image upload.": [
+    "Det gick inte att bekräfta uppladdningen av bakgrundsbilden.",
+    "Taustakuvan latausta ei voitu vahvistaa."
+  ],
+  "Could not confirm the document upload.": [
+    "Det gick inte att bekräfta dokumentuppladdningen.",
+    "Dokumentin latauksen vahvistaminen epäonnistui."
+  ],
+  "Could not confirm the image upload.": [
+    "Det gick inte att bekräfta bilduppladdningen.",
+    "Kuvan latausta ei voitu vahvistaa."
+  ],
+  "Could not copy the URL.": [
+    "Det gick inte att kopiera URL:en.",
+    "URL-osoitetta ei voitu kopioida."
+  ],
+  "Could not create the CTF. Check that the slug is unique and try again.": [
+    "Det gick inte att skapa CTF:en. Kontrollera att sluggen är unik och försök igen.",
+    "CTF:n luominen epäonnistui. Varmista, että tunniste on yksilöllinen, ja yritä uudelleen."
+  ],
+  "Could not create the collection. Check that the slug is unique and review the fields.": [
+    "Det gick inte att skapa samlingen. Kontrollera att sluggen är unik och granska fälten.",
+    "Kokoelman luominen epäonnistui. Varmista, että tunniste on yksilöllinen, ja tarkista kentät."
+  ],
+  "Could not create the event. Check that the slug is unique and review the required fields.": [
+    "Det gick inte att skapa evenemanget. Kontrollera att sluggen är unik och granska de obligatoriska fälten.",
+    "Tapahtuman luominen epäonnistui. Varmista, että tunniste on yksilöllinen, ja tarkista pakolliset kentät."
+  ],
+  "Could not create the membership type.": [
+    "Det gick inte att skapa medlemstypen.",
+    "Jäsenystyypin luominen epäonnistui."
+  ],
+  "Could not create the page. Check that the slug is unique and review the fields.": [
+    "Det gick inte att skapa sidan. Kontrollera att sluggen är unik och granska fälten.",
+    "Sivun luominen epäonnistui. Varmista, että tunniste on yksilöllinen, ja tarkista kentät."
+  ],
+  "Could not create the subscription plan.": [
+    "Det gick inte att skapa prenumerationsplanen.",
+    "Tilaussuunnitelman luominen epäonnistui."
+  ],
+  "Could not delete attendee.": [
+    "Det gick inte att ta bort anmäld.",
+    "Ilmoittautuneen poistaminen epäonnistui."
+  ],
+  "Could not delete the CTF.": [
+    "Det gick inte att ta bort CTF:en.",
+    "CTF:n poistaminen epäonnistui."
+  ],
+  "Could not delete the collection.": [
+    "Det gick inte att ta bort samlingen.",
+    "Kokoelman poistaminen epäonnistui."
+  ],
+  "Could not delete the document.": [
+    "Det gick inte att ta bort dokumentet.",
+    "Dokumentin poistaminen epäonnistui."
+  ],
+  "Could not delete the event.": [
+    "Det gick inte att ta bort evenemanget.",
+    "Tapahtuman poistaminen epäonnistui."
+  ],
+  "Could not delete the flag.": [
+    "Det gick inte att ta bort flaggan.",
+    "Lipun poistaminen epäonnistui."
+  ],
+  "Could not delete the membership type.": [
+    "Det gick inte att ta bort medlemstypen.",
+    "Jäsenystyypin poistaminen epäonnistui."
+  ],
+  "Could not delete the page.": [
+    "Det gick inte att ta bort sidan.",
+    "Sivun poistaminen epäonnistui."
+  ],
+  "Could not delete the payment.": [
+    "Det gick inte att ta bort betalningen.",
+    "Maksun poistaminen epäonnistui."
+  ],
+  "Could not delete the post-mortem.": [
+    "Det gick inte att ta bort efteranalysen.",
+    "Jälkianalyysin poistaminen epäonnistui."
+  ],
+  "Could not delete the registration field.": [
+    "Det gick inte att ta bort anmälningsfältet.",
+    "Ilmoittautumiskentän poistaminen epäonnistui."
+  ],
+  "Could not delete the sponsor banner.": [
+    "Det gick inte att ta bort sponsorbannern.",
+    "Sponsoribannerin poistaminen epäonnistui."
+  ],
+  "Could not delete the subscription plan.": [
+    "Det gick inte att ta bort prenumerationsplanen.",
+    "Tilaussuunnitelman poistaminen epäonnistui."
+  ],
+  "Could not enqueue Google Sheets sync retry.": [
+    "Det gick inte att köa omförsök för Google Sheets-synkroniseringen.",
+    "Google Sheets -synkronoinnin uudelleenyritystä ei voitu asettaa jonoon."
+  ],
+  "Could not export attendee CSV.": [
+    "Kunde inte exportera deltagar-CSV.",
+    "Osallistuja-CSV:n vienti epäonnistui."
+  ],
+  "Could not finalize logo upload.": [
+    "Det gick inte att slutföra logotypuppladdningen.",
+    "Logon latausta ei voitu viimeistellä."
+  ],
+  "Could not mark the submission synced.": [
+    "Det gick inte att markera inlämningen som synkroniserad.",
+    "Vastauksen merkitseminen synkronoiduksi epäonnistui."
+  ],
+  "Could not prepare logo upload.": [
+    "Det gick inte att förbereda logotypuppladdningen.",
+    "Logon lataamista ei voitu valmistella."
+  ],
+  "Could not prepare the background image upload.": [
+    "Det gick inte att förbereda uppladdningen av bakgrundsbilden.",
+    "Taustakuvan lataamista ei voitu valmistella."
+  ],
+  "Could not prepare the document upload.": [
+    "Det gick inte att förbereda dokumentuppladdningen.",
+    "Dokumentin latauksen valmistelu epäonnistui."
+  ],
+  "Could not prepare the image upload.": [
+    "Det gick inte att förbereda bilduppladdningen.",
+    "Kuvan lataamista ei voitu valmistella."
+  ],
+  "Could not record the payment.": [
+    "Det gick inte att registrera betalningen.",
+    "Maksun kirjaaminen epäonnistui."
+  ],
+  "Could not remove the alumni address.": [
+    "Det gick inte att ta bort alumnadressen.",
+    "Alumniosoitteen poistaminen epäonnistui."
+  ],
+  "Could not remove this item. Try again.": [
+    "Det gick inte att ta bort objektet. Försök igen.",
+    "Kohteen poistaminen epäonnistui. Yritä uudelleen."
+  ],
+  "Could not rename the document.": [
+    "Det gick inte att byta namn på dokumentet.",
+    "Asiakirjaa ei voitu nimetä uudelleen."
+  ],
+  "Could not reorder attendee.": [
+    "Det gick inte att ändra ordning på deltagaren.",
+    "Osallistujan järjestystä ei voitu muuttaa."
+  ],
+  "Could not reorder registration fields.": [
+    "Det gick inte att ändra ordningen på anmälningsfälten.",
+    "Ilmoittautumiskenttien järjestyksen muuttaminen epäonnistui."
+  ],
+  "Could not save the CTF details.": [
+    "Det gick inte att spara CTF-detaljerna.",
+    "CTF:n tietojen tallentaminen epäonnistui."
+  ],
+  "Could not save the collection. Check the fields and try again.": [
+    "Det gick inte att spara samlingen. Kontrollera fälten och försök igen.",
+    "Kokoelman tallentaminen epäonnistui. Tarkista kentät ja yritä uudelleen."
+  ],
+  "Could not save the document.": [
+    "Det gick inte att spara dokumentet.",
+    "Asiakirjaa ei voitu tallentaa."
+  ],
+  "Could not save the flag.": [
+    "Det gick inte att spara flaggan.",
+    "Lipun tallentaminen epäonnistui."
+  ],
+  "Could not save the membership type.": [
+    "Det gick inte att spara medlemstypen.",
+    "Jäsenystyypin tallentaminen epäonnistui."
+  ],
+  "Could not save the page. Check the slug and required fields.": [
+    "Det gick inte att spara sidan. Kontrollera sluggen och obligatoriska fält.",
+    "Sivun tallentaminen epäonnistui. Tarkista tunniste ja pakolliset kentät."
+  ],
+  "Could not save the payment.": [
+    "Det gick inte att spara betalningen.",
+    "Maksun tallentaminen epäonnistui."
+  ],
+  "Could not save the post-mortem.": [
+    "Det gick inte att spara efteranalysen.",
+    "Jälkianalyysin tallentaminen epäonnistui."
+  ],
+  "Could not save the registration field.": [
+    "Det gick inte att spara anmälningsfältet.",
+    "Ilmoittautumiskentän tallentaminen epäonnistui."
+  ],
+  "Could not save the sponsor banner.": [
+    "Det gick inte att spara sponsorbannern.",
+    "Sponsoribannerin tallentaminen epäonnistui."
+  ],
+  "Could not save the sponsor banner. Check the URLs and try again.": [
+    "Det gick inte att spara sponsorbannern. Kontrollera webbadresserna och försök igen.",
+    "Sponsoribannerin tallentaminen epäonnistui. Tarkista osoitteet ja yritä uudelleen."
+  ],
+  "Could not save the subscription plan.": [
+    "Det gick inte att spara prenumerationsplanen.",
+    "Tilaussuunnitelman tallentaminen epäonnistui."
+  ],
+  "Could not save this item. Try again.": [
+    "Det gick inte att spara objektet. Försök igen.",
+    "Kohteen tallentaminen epäonnistui. Yritä uudelleen."
+  ],
+  "Could not update attendee.": [
+    "Det gick inte att uppdatera anmäld.",
+    "Ilmoittautuneen päivittäminen epäonnistui."
+  ],
+  "Could not update the navigation order.": [
+    "Det gick inte att uppdatera navigeringsordningen.",
+    "Navigaatiojärjestyksen päivittäminen epäonnistui."
+  ],
+  "Could not update the publication status.": [
+    "Det gick inte att uppdatera publiceringsstatusen.",
+    "Julkaisutilan päivittäminen epäonnistui."
+  ],
+  "Could not update the selected events.": [
+    "Det gick inte att uppdatera de valda evenemangen.",
+    "Valittujen tapahtumien päivittäminen epäonnistui."
+  ],
+  "Could not upload image.": [
+    "Det gick inte att ladda upp bilden.",
+    "Kuvan lataaminen epäonnistui."
+  ],
+  "Could not upload logo to storage.": [
+    "Det gick inte att ladda upp logotypen till lagringen.",
+    "Logoa ei voitu ladata tallennustilaan."
+  ],
+  "Could not upload the background image.": [
+    "Det gick inte att ladda upp bakgrundsbilden.",
+    "Taustakuvan lataaminen epäonnistui."
+  ],
+  "Could not upload the document.": [
+    "Det gick inte att ladda upp dokumentet.",
+    "Dokumentin lataaminen epäonnistui."
+  ],
+  "Could not upload the documents.": [
+    "Det gick inte att ladda upp dokumenten.",
+    "Dokumenttien lataaminen epäonnistui."
+  ],
+  "Could not upload the image to storage.": [
+    "Det gick inte att ladda upp bilden till lagringen.",
+    "Kuvan lataaminen tallennustilaan epäonnistui."
+  ],
+  "Could not upload the image.": [
+    "Det gick inte att ladda upp bilden.",
+    "Kuvan lataaminen epäonnistui."
+  ],
+  "Could not upload the logo.": [
+    "Det gick inte att ladda upp logotypen.",
+    "Logon lataaminen epäonnistui."
+  ],
+  "Country": ["Land", "Maa"],
+  "Cover": ["Omslag", "Kansikuva"],
+  "Create": ["Skapa", "Luo"],
+  "Create CTF": ["Skapa CTF", "Luo CTF"],
+  "Create a CTF event to start adding flags and clues.": [
+    "Skapa ett CTF-evenemang för att börja lägga till flaggor och ledtrådar.",
+    "Luo CTF-tapahtuma aloittaaksesi lippujen ja vihjeiden lisäämisen."
+  ],
+  "Create a candidate profile for the public Lucia page.": [
+    "Skapa en kandidatprofil för den publika Lucia-sidan.",
+    "Luo ehdokasprofiili julkiselle Lucia-sivulle."
+  ],
+  "Create a collection, then upload documents into it.": [
+    "Skapa en samling och ladda sedan upp dokument i den.",
+    "Luo kokoelma ja lataa sitten dokumentteja siihen."
+  ],
+  "Create a collection, then upload its documents on the collection page.": [
+    "Skapa en samling och ladda sedan upp dess dokument på samlingssidan.",
+    "Luo kokoelma ja lataa sen dokumentit kokoelmasivulla."
+  ],
+  "Create a group, then choose its permissions and members on the change page.": [
+    "Skapa en grupp och välj sedan dess behörigheter och medlemmar på redigeringssidan.",
+    "Luo ryhmä ja valitse sitten sen käyttöoikeudet ja jäsenet muokkaussivulla."
+  ],
+  "Create a meeting event with a check-in code and optional guest check-ins.": [
+    "Skapa en möteshändelse med incheckningskod och valfri gästincheckning.",
+    "Luo kokoustapahtuma kirjautumiskoodilla ja valinnaisella vieraiden kirjautumisella."
+  ],
+  "Create a member category and choose its permission profile.": [
+    "Skapa en medlemskategori och välj dess behörighetsprofil.",
+    "Luo jäsenluokka ja valitse sille käyttöoikeusprofiili."
+  ],
+  "Create a page for association information, rules, or registration terms.": [
+    "Skapa en sida för föreningsinformation, regler eller anmälningsvillkor.",
+    "Luo sivu yhdistystietoja, sääntöjä tai ilmoittautumisehtoja varten."
+  ],
+  "Create accounts, activate membership, and grant board capabilities.": [
+    "Skapa konton, aktivera medlemskap och tilldela styrelsebehörigheter.",
+    "Luo tilejä, aktivoi jäsenyyksiä ja myönnä hallituksen oikeuksia."
+  ],
+  "Create an archive for a course, then upload its exam files.": [
+    "Skapa ett arkiv för en kurs och ladda sedan upp dess tentfiler.",
+    "Luo arkisto kurssille ja lataa sitten sen tenttitiedostot."
+  ],
+  "Create collection": ["Skapa samling", "Luo kokoelma"],
+  "Create event": ["Skapa evenemang", "Luo tapahtuma"],
+  "Create informational pages such as registration terms and association info.": [
+    "Skapa informationssidor som anmälningsvillkor och föreningsinformation.",
+    "Luo tietosivuja, kuten ilmoittautumisehdot ja yhdistystiedot."
+  ],
+  "Create it so visitors clicking this menu link see content instead of a 404.": [
+    "Skapa den så att besökare som klickar på menylänken ser innehåll istället för 404.",
+    "Luo se, jotta linkkiä klikkaavat kävijät näkevät sisällön 404-sivun sijaan."
+  ],
+  "Create membership type": ["Skapa medlemstyp", "Luo jäsenyystyyppi"],
+  "Create membership types so signup can offer the right member categories.": [
+    "Skapa medlemstyper så att registreringen kan erbjuda rätt medlemskategorier.",
+    "Luo jäsenyystyyppejä, jotta rekisteröitymisessä voidaan tarjota sopivat jäsenluokat."
+  ],
+  "Create page": ["Skapa sida", "Luo sivu"],
+  "Create plans so members can pay membership fees and renewals.": [
+    "Skapa planer så att medlemmar kan betala medlemsavgifter och förnya sina prenumerationer.",
+    "Luo tilaussuunnitelmia, jotta jäsenet voivat maksaa jäsenmaksunsa ja uusia tilauksensa."
+  ],
+  "Create subscription": ["Skapa prenumeration", "Luo tilaus"],
+  "Create the album first, then add photos on the album page.": [
+    "Skapa albumet först och lägg sedan till foton på albumsidan.",
+    "Luo albumi ensin ja lisää sitten kuvia albumisivulla."
+  ],
+  "Create the collection, set its access rules, then add issues on the collection page.": [
+    "Skapa samlingen, ange dess åtkomstregler och lägg sedan till utgåvor på samlingssidan.",
+    "Luo kokoelma, aseta sen käyttöoikeussäännöt ja lisää sitten numeroita kokoelmasivulla."
+  ],
+  "Create the event first, then shape registration, translations, and presentation on the event page.": [
+    "Skapa evenemanget först och utforma sedan anmälan, översättningar och utseende på evenemangssidan.",
+    "Luo tapahtuma ensin ja muokkaa sitten ilmoittautumista, käännöksiä ja esitystapaa tapahtumasivulla."
+  ],
+  "Create the event first. Flags and the post-mortem are managed on the CTF page.": [
+    "Skapa evenemanget först. Flaggor och efteranalys hanteras på CTF-sidan.",
+    "Luo tapahtuma ensin. Lippuja ja jälkianalyysia hallitaan CTF-sivulla."
+  ],
+  "Create the first event to open registration and publish it on the public site.": [
+    "Skapa det första evenemanget för att öppna anmälan och publicera det på den publika webbplatsen.",
+    "Luo ensimmäinen tapahtuma avataksesi ilmoittautumisen ja julkaise se julkisella sivustolla."
+  ],
+  "Create, publish, and manage Lucia candidates shown on `/lucia`.": [
+    "Skapa, publicera och hantera Lucia-kandidater som visas på `/lucia`.",
+    "Luo, julkaise ja hallitse sivulla `/lucia` näkyviä Lucia-ehdokkaita."
+  ],
+  "Creating...": ["Skapar...", "Luodaan..."],
+  "Currency": ["Valuta", "Valuutta"],
+  "Custom questions shown after the participant enters their details.": [
+    "Egna frågor som visas efter att deltagaren har angett sina uppgifter.",
+    "Mukautetut kysymykset, jotka näytetään, kun osallistuja on syöttänyt tietonsa."
+  ],
+  "Date expires": ["Utgångsdatum", "Vanhenemispäivä"],
+  "Date paid": ["Betaldatum", "Maksupäivä"],
+  "Decision date": ["Beslutsdatum", "Päätöspäivä"],
+  "Defaults to the Swedish page title": [
+    "Använder sidans svenska titel som standard",
+    "Käyttää oletuksena sivun ruotsinkielistä otsikkoa"
+  ],
+  "Delete": ["Ta bort", "Poista"],
+  "Delete CTF": ["Ta bort CTF", "Poista CTF"],
+  "Delete album": ["Ta bort album", "Poista albumi"],
+  "Delete archive": ["Ta bort arkiv", "Poista arkisto"],
+  "Delete assignment?": ["Ta bort uppdrag?", "Poistetaanko tehtävä?"],
+  "Delete candidate": ["Ta bort kandidat", "Poista ehdokas"],
+  "Delete category": ["Ta bort kategori", "Poista kategoria"],
+  "Delete claim": ["Radera utlägg", "Poista korvaus"],
+  "Delete client": ["Ta bort klient", "Poista asiakas"],
+  "Delete collection": ["Ta bort samling", "Poista kokoelma"],
+  "Delete configuration": ["Ta bort konfiguration", "Poista asetus"],
+  "Delete embed": ["Ta bort inbäddning", "Poista upotus"],
+  "Delete event": ["Ta bort evenemang", "Poista tapahtuma"],
+  "Delete guest?": ["Ta bort gäst?", "Poistetaanko vieras?"],
+  "Delete item": ["Ta bort objekt", "Poista kohde"],
+  "Delete membership type": ["Ta bort medlemstyp", "Poista jäsenyystyyppi"],
+  "Delete page": ["Ta bort sida", "Poista sivu"],
+  "Delete payment": ["Ta bort betalning", "Poista maksu"],
+  "Delete poll": ["Ta bort omröstning", "Poista äänestys"],
+  "Delete post": ["Ta bort inlägg", "Poista postaus"],
+  "Delete post-mortem": ["Ta bort efteranalys", "Poista jälkianalyysi"],
+  "Delete report": ["Ta bort anmälan", "Poista ilmoitus"],
+  "Delete role": ["Ta bort roll", "Poista rooli"],
+  "Delete signature": ["Radera signatur", "Poista allekirjoitus"],
+  "Delete sponsor": ["Ta bort sponsor", "Poista sponsori"],
+  "Delete submission": ["Ta bort svar", "Poista vastaus"],
+  "Delete subscription": ["Ta bort prenumeration", "Poista tilaus"],
+  "Delete the post-mortem for this CTF? This cannot be undone.": [
+    "Ta bort efteranalysen för den här CTF:en? Detta kan inte ångras.",
+    "Poistetaanko tämän CTF:n jälkianalyysi? Tätä ei voi perua."
+  ],
+  "Delete this category? Posts in it become uncategorized. This cannot be undone.": [
+    "Ta bort den här kategorin? Inlägg i den blir okategoriserade. Detta kan inte ångras.",
+    "Poistetaanko tämä kategoria? Sen postaukset muuttuvat luokittelemattomiksi. Tätä ei voi perua."
+  ],
+  "Delete with invoice": ["Ta bort med faktura", "Poista laskun kanssa"],
+  "Delete?": ["Ta bort?", "Poista?"],
+  "Deleting a CTF also removes its flags, guesses, and post-mortem.": [
+    "När en CTF tas bort försvinner även flaggor, gissningar och efteranalys.",
+    "CTF:n poistaminen poistaa myös liput, arvaukset ja jälkianalyysin."
+  ],
+  "Deleting a Lucia candidate removes it from the public Lucia page.": [
+    "När en Lucia-kandidat tas bort försvinner den från den publika Lucia-sidan.",
+    "Lucia-ehdokkaan poistaminen poistaa hänet julkiselta Lucia-sivulta."
+  ],
+  "Deleting a billing configuration removes pricing settings for this event. Issued invoices stay.": [
+    "När en faktureringsinställning tas bort försvinner prisinställningarna för evenemanget. Utfärdade fakturor finns kvar.",
+    "Laskutusasetuksen poistaminen poistaa tämän tapahtuman hinta-asetukset. Luodut laskut säilyvät."
+  ],
+  "Deleting a category keeps its posts and removes their category.": [
+    "När en kategori tas bort behålls dess inlägg men de blir okategoriserade.",
+    "Kategorian poistaminen säilyttää sen postaukset ja poistaa niistä kategorian."
+  ],
+  "Deleting a collection also removes all document records from this collection.": [
+    "När en samling tas bort försvinner även alla dokumentposter från samlingen.",
+    "Kokoelman poistaminen poistaa myös kaikki tämän kokoelman dokumenttitietueet."
+  ],
+  "Deleting a collection removes its access rules and public page. Collections with issues cannot be deleted.": [
+    "När en samling tas bort försvinner dess åtkomstregler och publika sida. Samlingar med utgåvor kan inte tas bort.",
+    "Kokoelman poistaminen poistaa sen käyttöoikeussäännöt ja julkisen sivun. Numeroita sisältäviä kokoelmia ei voi poistaa."
+  ],
+  "Deleting a feedback submission permanently removes it from the admin workbench.": [
+    "När en feedbackinlämning tas bort raderas den permanent från administrationen.",
+    "Palautevastauksen poistaminen poistaa sen pysyvästi hallintapaneelista."
+  ],
+  "Deleting a harassment report permanently removes it from the admin workbench.": [
+    "När en trakasserirapport tas bort raderas den permanent från administrationen.",
+    "Häirintäilmoituksen poistaminen poistaa sen pysyvästi hallintapaneelista."
+  ],
+  "Deleting a membership type cannot be undone.": [
+    "Borttagning av en medlemstyp kan inte ångras.",
+    "Jäsenystyypin poistamista ei voi perua."
+  ],
+  "Deleting a navigation item removes it from the site header.": [
+    "När ett navigeringsobjekt tas bort försvinner det från webbplatsens sidhuvud.",
+    "Navigaatiokohteen poistaminen poistaa sen sivuston ylätunnisteesta."
+  ],
+  "Deleting a page removes it from the public site and cannot be undone.": [
+    "När en sida tas bort försvinner den från den publika webbplatsen och det går inte att ångra.",
+    "Sivun poistaminen poistaa sen julkiselta sivustolta, eikä sitä voi perua."
+  ],
+  "Deleting a payment removes it from voting eligibility records.": [
+    "När en betalning tas bort försvinner den från underlaget för röstberättigande.",
+    "Maksun poistaminen poistaa sen äänioikeuden kirjauksista."
+  ],
+  "Deleting a poll removes its question, choices, and votes. This cannot be undone.": [
+    "När en omröstning tas bort försvinner frågan, svarsalternativen och rösterna. Detta kan inte ångras.",
+    "Äänestyksen poistaminen poistaa kysymyksen, vaihtoehdot ja äänet. Tätä ei voi perua."
+  ],
+  "Deleting a post removes it from the public Klotterplanket board.": [
+    "När ett inlägg tas bort försvinner det från det publika Klotterplanket.",
+    "Postauksen poistaminen poistaa sen julkiselta Klotterplanket-taululta."
+  ],
+  "Deleting a post removes it from the public news pages and feeds.": [
+    "När ett inlägg tas bort försvinner det från de publika nyhetssidorna och flödena.",
+    "Postauksen poistaminen poistaa sen julkisilta uutissivuilta ja syötteistä."
+  ],
+  "Deleting a sponsor banner removes it from the homepage.": [
+    "När en sponsorbanner tas bort försvinner den från startsidan.",
+    "Sponsoribannerin poistaminen poistaa sen etusivulta."
+  ],
+  "Deleting a subscription plan cannot be undone.": [
+    "Det går inte att ångra när en prenumerationsplan tas bort.",
+    "Tilaussuunnitelman poistamista ei voi perua."
+  ],
+  "Deleting an Instagram embed removes it from the homepage.": [
+    "När en Instagraminbäddning tas bort försvinner den från startsidan.",
+    "Instagram-upotuksen poistaminen poistaa sen etusivulta."
+  ],
+  "Deleting an OAuth client revokes its active tokens and cannot be undone.": [
+    "När en OAuth-klient tas bort återkallas dess aktiva token och det går inte att ångra.",
+    "OAuth-asiakkaan poistaminen mitätöi sen aktiiviset tunnukset, eikä sitä voi perua."
+  ],
+  "Deleting an album removes all its photos from the gallery and cannot be undone.": [
+    "När ett album tas bort försvinner alla dess foton från galleriet och det går inte att ångra.",
+    "Albumin poistaminen poistaa kaikki sen kuvat galleriasta, eikä sitä voi perua."
+  ],
+  "Deleting an archive also removes all exam file records from this archive.": [
+    "När ett arkiv tas bort försvinner även alla tentfiler från arkivet.",
+    "Arkiston poistaminen poistaa myös kaikki tämän arkiston tenttitiedostotietueet."
+  ],
+  "Deleting an event also removes registrations and linked billing records.": [
+    "När ett evenemang tas bort försvinner även anmälningar och kopplade faktureringsposter.",
+    "Tapahtuman poistaminen poistaa myös ilmoittautumiset ja niihin liittyvät laskutustiedot."
+  ],
+  "Deleting an event removes its check-in history. Unlink any attendance polls before deleting.": [
+    "När en händelse tas bort försvinner dess incheckningshistorik. Koppla bort eventuella närvaro-omröstningar före borttagning.",
+    "Tapahtuman poistaminen poistaa sen kirjautumishistorian. Poista mahdollisten läsnäoloäänestysten liitos ennen poistoa."
+  ],
+  "Deleting an unsigned expense claim permanently removes its record and uploaded receipts.": [
+    "När ett osignerat utlägg raderas tas både posten och uppladdade kvitton bort permanent.",
+    "Allekirjoittamattoman kulukorvauksen poistaminen poistaa pysyvästi sen tiedot ja ladatut kuitit."
+  ],
+  "Deleting this signature permanently removes its image from storage.": [
+    "När den här signaturen raderas tas dess bild bort permanent från lagringen.",
+    "Tämän allekirjoituksen poistaminen poistaa sen kuvan pysyvästi tallennustilasta."
+  ],
+  "Description": ["Beskrivning", "Kuvaus"],
+  "Description ({language})": ["Beskrivning ({language})", "Kuvaus ({language})"],
+  "Destination": ["Mål", "Osoite"],
+  "Details": ["Detaljer", "Tiedot"],
+  "Disabled": ["Inaktiverad", "Poissa käytöstä"],
+  "Display name": ["Visningsnamn", "Näyttönimi"],
+  "Do not know": ["Vet inte", "En tiedä"],
+  "Document": ["Dokument", "Dokumentti"],
+  "Document \"{title}\" deleted.": [
+    "Dokumentet \"{title}\" togs bort.",
+    "Dokumentti \"{title}\" poistettiin."
+  ],
+  "Document renamed.": ["Dokumentets namn ändrades.", "Asiakirja nimettiin uudelleen."],
+  "Document title": ["Dokumenttitel", "Asiakirjan otsikko"],
+  "Document uploaded.": ["Dokumentet laddades upp.", "Dokumentti ladattu."],
+  "Documents": ["Dokument", "Dokumentit"],
+  "Documents ({count})": ["Dokument ({count})", "Dokumentit ({count})"],
+  "Download": ["Ladda ner", "Lataa"],
+  "Draft": ["Utkast", "Luonnos"],
+  "Drag to reorder": ["Dra för att ändra ordning", "Vedä järjestääksesi uudelleen"],
+  "Drop inside": ["Släpp inuti", "Pudota sisään"],
+  "Drop inside {group}": ["Släpp inuti {group}", "Pudota ryhmään {group}"],
+  "Dropdown group": ["Rullgardinsgrupp", "Pudotusvalikkoryhmä"],
+  "Dropdown group heading": ["Rubrik för rullgardinsgrupp", "Pudotusvalikkoryhmän otsikko"],
+  "Dynamic client registration (RFC 7591)": [
+    "Dynamisk klientregistrering (RFC 7591)",
+    "Dynaaminen asiakasrekisteröinti (RFC 7591)"
+  ],
+  "EUR": ["EUR", "EUR"],
+  "Each flag has a public slug, a secret value, and optional clues and solution content.": [
+    "Varje flagga har en publik slug, ett hemligt värde och valfria ledtrådar och lösningsinnehåll.",
+    "Jokaisella lipulla on julkinen tunniste, salainen arvo sekä valinnaiset vihjeet ja ratkaisusisältö."
+  ],
+  "Edit": ["Redigera", "Muokkaa"],
+  "Edit claim": ["Redigera utlägg", "Muokkaa kulukorvausta"],
+  "Edit details": ["Redigera detaljer", "Muokkaa tietoja"],
+  "Edit flag": ["Redigera flagga", "Muokkaa lippua"],
+  "Edit page": ["Redigera sida", "Muokkaa sivua"],
+  "Edit post-mortem": ["Redigera efteranalys", "Muokkaa jälkianalyysia"],
+  "Edit registration field": ["Redigera anmälningsfält", "Muokkaa ilmoittautumiskenttää"],
+  "Edit signature": ["Redigera signatur", "Muokkaa allekirjoitusta"],
+  "Edit the candidate profile and publishing state.": [
+    "Redigera kandidatprofilen och publiceringsstatus.",
+    "Muokkaa ehdokasprofiilia ja julkaisutilaa."
+  ],
+  "Edit the pseudonym or text of this post, or remove it from the board.": [
+    "Redigera pseudonymen eller texten för det här inlägget, eller ta bort det från planket.",
+    "Muokkaa tämän postauksen nimimerkkiä tai tekstiä tai poista se taululta."
+  ],
+  "Edit the public Instagram post URL or caption for the homepage.": [
+    "Redigera den publika Instagram-inläggslänken eller bildtexten för startsidan.",
+    "Muokkaa etusivulle upotettavan julkisen Instagram-julkaisun osoitetta tai kuvatekstiä."
+  ],
+  "Email": ["E-post", "Sähköposti"],
+  "Employer": ["Arbetsgivare", "Työnantaja"],
+  "Empty dropdown group: hidden in the public header until sub-items are added.": [
+    "Tom rullgardinsgrupp: dold i den publika menyn tills underobjekt läggs till.",
+    "Tyhjä pudotusvalikkoryhmä: piilotettu julkisessa ylätunnisteessa kunnes alakohtia lisätään."
+  ],
+  "Empty follows the sign-up deadline.": [
+    "Tomt följer anmälningstiden.",
+    "Tyhjä noudattaa ilmoittautumisen määräaikaa."
+  ],
+  "Empty group": ["Tom grupp", "Tyhjä ryhmä"],
+  "Empty means immediately on save.": [
+    "Tomt betyder direkt när du sparar.",
+    "Tyhjä tarkoittaa heti tallennuksen yhteydessä."
+  ],
+  "Enabled": ["Aktiverad", "Käytössä"],
+  "End": ["Avsluta", "Päätä"],
+  "End date": ["Slutdatum", "Lopetuspäivä"],
+  "End time": ["Sluttid", "Lopetusaika"],
+  "Ended": ["Avslutat", "Päättynyt"],
+  "Ends": ["Slutar", "Päättyy"],
+  "English": ["Engelska", "Englanti"],
+  "Enter a document title before saving.": [
+    "Ange en dokumenttitel innan du sparar.",
+    "Anna asiakirjan otsikko ennen tallentamista."
+  ],
+  "Enter a field name.": ["Ange ett fältnamn.", "Anna kentän nimi."],
+  "Enter a site path starting with /, a full https:// URL, or a #fragment.": [
+    "Ange en sökväg som börjar med /, en fullständig https://-URL eller ett #fragment.",
+    "Anna sivuston polku, joka alkaa merkillä /, täysi https://-URL tai #ankkuri."
+  ],
+  "Enter a valid non-negative amount.": [
+    "Ange ett giltigt belopp som inte är negativt.",
+    "Anna kelvollinen ei-negatiivinen summa."
+  ],
+  "Enter a valid non-negative price.": [
+    "Ange ett giltigt pris som inte är negativt.",
+    "Anna kelvollinen ei-negatiivinen hinta."
+  ],
+  "Enter the Swedish collection title before creating the collection.": [
+    "Ange samlingens svenska titel innan du skapar samlingen.",
+    "Anna kokoelman ruotsinkielinen otsikko ennen kokoelman luomista."
+  ],
+  "Enter the Swedish collection title before saving.": [
+    "Ange samlingens svenska titel innan du sparar.",
+    "Anna kokoelman ruotsinkielinen otsikko ennen tallentamista."
+  ],
+  "Enter the Swedish page title before creating the page.": [
+    "Ange sidans svenska titel innan du skapar sidan.",
+    "Anna sivun ruotsinkielinen otsikko ennen sivun luomista."
+  ],
+  "Enter the Swedish page title before saving.": [
+    "Ange sidans svenska titel innan du sparar.",
+    "Anna sivun ruotsinkielinen otsikko ennen tallentamista."
+  ],
+  "Essentials": ["Grunderna", "Perustiedot"],
+  "Event": ["Evenemang", "Tapahtuma"],
+  "Event billing": ["Evenemangsfakturering", "Tapahtumalaskutus"],
+  "Event details": ["Evenemangsdetaljer", "Tapahtuman tiedot"],
+  "Event not found.": ["Evenemanget hittades inte.", "Tapahtumaa ei löytynyt."],
+  "Event sections": ["Evenemangsavsnitt", "Tapahtumaosiot"],
+  "Event template": ["Evenemangsmall", "Tapahtumapohja"],
+  "Event, integration, due date, base price, currency, and price selector.": [
+    "Evenemang, integration, förfallodag, grundpris, valuta och prisväljare.",
+    "Tapahtuma, integraatio, eräpäivä, perushinta, valuutta ja hintavalitsin."
+  ],
+  "Events": ["Evenemang", "Tapahtumat"],
+  "Everyone": ["Alla", "Kaikki"],
+  "Exam archive": ["Tentarkiv", "Tenttiarkisto"],
+  "Exam archive details": ["Tentarkivsdetaljer", "Tenttiarkiston tiedot"],
+  "Exam bank": ["Tentbank", "Tenttipankki"],
+  "Exam bank access": ["Åtkomst till tentbanken", "Tenttipankin käyttöoikeus"],
+  "Exam files": ["Tentfiler", "Tenttitiedostot"],
+  "Expand all": ["Expandera alla", "Laajenna kaikki"],
+  "Expense claims": ["Kostnadsersättningar", "Kulukorvaushakemukset"],
+  "Expenses": ["Utlägg", "Kulukorvaukset"],
+  "Expired": ["Utgången", "Vanhentunut"],
+  "Expires": ["Går ut", "Vanhenee"],
+  "Expires (uncheck for lifetime plans)": [
+    "Går ut (avmarkera för livstidsplaner)",
+    "Vanhenee (poista valinta, jos suunnitelma on elinikäinen)"
+  ],
+  "Expiring plans": ["Tidsbegränsade planer", "Määräaikaiset tilaussuunnitelmat"],
+  "Expiry": ["Utgång", "Voimassaolo"],
+  "Expiry date": ["Utgångsdatum", "Voimassaolon päättymispäivä"],
+  "Expiry: {expiry}": ["Utgång: {expiry}", "Voimassaolo: {expiry}"],
+  "Export CSV": ["Exportera CSV", "Vie CSV"],
+  "Export billing references for {title}": [
+    "Exportera faktureringsreferenser för {title}",
+    "Vie laskutusviitteet kohteelle {title}"
+  ],
+  "Feature disabled": ["Funktionen är avstängd", "Ominaisuus on poissa käytöstä"],
+  "Feedback": ["Feedback", "Palaute"],
+  "Feedback settings": ["Feedbackinställningar", "Palautteen asetukset"],
+  "Field": ["Fält", "Kenttä"],
+  "Field \"{label}\" added.": ["Fältet \"{label}\" lades till.", "Kenttä \"{label}\" lisättiin."],
+  "Field \"{label}\" deleted.": [
+    "Fältet \"{label}\" togs bort.",
+    "Kenttä \"{label}\" poistettiin."
+  ],
+  "Field \"{label}\" saved.": ["Fältet \"{label}\" sparades.", "Kenttä \"{label}\" tallennettiin."],
+  "Fields collected in the alumni form.": [
+    "Fält som samlas in i alumnformuläret.",
+    "Alumnilomakkeessa kerätyt kentät."
+  ],
+  "File": ["Fil", "Tiedosto"],
+  "Files": ["Filer", "Tiedostot"],
+  "Finance": ["Ekonomi", "Talous"],
+  "Finnish": ["Finska", "Suomi"],
+  "First name": ["Förnamn", "Etunimi"],
+  "Flag": ["Flagga", "Lippu"],
+  "Flag \"{title}\" added.": ["Flaggan \"{title}\" lades till.", "Lippu \"{title}\" lisättiin."],
+  "Flag \"{title}\" deleted.": ["Flaggan \"{title}\" togs bort.", "Lippu \"{title}\" poistettiin."],
+  "Flag \"{title}\" saved.": ["Flaggan \"{title}\" sparades.", "Lippu \"{title}\" tallennettiin."],
+  "Flag value": ["Flaggvärde", "Lipun arvo"],
+  "Flags": ["Flaggor", "Liput"],
+  "Flags ({count})": ["Flaggor ({count})", "Liput ({count})"],
+  "Form intro copy": ["Formulärinledning", "Lomakkeen johdantoteksti"],
+  "Freshman (Gulnäbb)": ["Gulnäbb", "Fuksi (Gulnäbb)"],
+  "Freshman access": ["Gulisåtkomst", "Ensimmäisen vuoden opiskelijoiden käyttöoikeus"],
+  "Freshmen": ["Gulisar", "Ensimmäisen vuoden opiskelijat"],
+  "Freshmen cannot see this collection in the member archive.": [
+    "Gulisar ser inte den här samlingen i medlemsarkivet.",
+    "Ensimmäisen vuoden opiskelijat eivät näe tätä kokoelmaa jäsenarkistossa."
+  ],
+  "Freshmen hidden": ["Dold för gulisar", "Piilotettu ensimmäisen vuoden opiskelijoilta"],
+  "Freshmen: {value}": ["Gulisar: {value}", "Ensimmäisen vuoden opiskelijat: {value}"],
+  "Full background": ["Hel bakgrund", "Koko tausta"],
+  "Full message submitted through the public feedback form.": [
+    "Hela meddelandet som skickades in via det publika feedbackformuläret.",
+    "Julkisen palautelomakkeen kautta lähetetty koko viesti."
+  ],
+  "Functionaries": ["Funktionärer", "Toimihenkilöt"],
+  "Functionary": ["Funktionär", "Toimihenkilö"],
+  "Functionary history": ["Funktionärshistorik", "Toimihenkilöhistoria"],
+  "Functionary role": ["Funktionärsroll", "Toimihenkilön rooli"],
+  "Gallery": ["Galleri", "Galleria"],
+  "Gallery album": ["Gallerialbum", "Galleria-albumi"],
+  "Google Sheets sync retry queued.": [
+    "Omförsök för Google Sheets-synkronisering har lagts i kö.",
+    "Google Sheets -synkronoinnin uudelleenyritys asetettu jonoon."
+  ],
+  "Graduation year": ["Inskrivningsår", "Aloitusvuosi"],
+  "Group": ["Grupp", "Ryhmä"],
+  "Group details": ["Gruppdetaljer", "Ryhmän tiedot"],
+  "Group heading": ["Grupprubrik", "Ryhmäotsikko"],
+  "Group posts so readers can follow a topic.": [
+    "Gruppera inlägg så att läsare kan följa ett ämne.",
+    "Ryhmittele postauksia, jotta lukijat voivat seurata aihetta."
+  ],
+  "Group related news posts under a short name.": [
+    "Gruppera relaterade nyhetsinlägg under ett kort namn.",
+    "Ryhmittele toisiinsa liittyvät uutispostaukset lyhyen nimen alle."
+  ],
+  "Groups": ["Grupper", "Ryhmät"],
+  "Guess": ["Gissning", "Arvaus"],
+  "Guesses ({count})": ["Gissningar ({count})", "Arvaukset ({count})"],
+  "Guest names remembered for non-member check-ins. Deleting a guest also removes their check-in records.": [
+    "Gästnamn som sparas för incheckning av icke-medlemmar. När en gäst tas bort försvinner även dess incheckningsposter.",
+    "Vieraiden nimet, jotka tallennetaan ei-jäsenten kirjautumisia varten. Vieraan poistaminen poistaa myös hänen kirjautumistietonsa."
+  ],
+  "Harassment": ["Trakasserier", "Häirintä"],
+  "Harassment contact recipients": ["Kontaktpersoner för trakasserier", "Häirinnän yhteyshenkilöt"],
+  "Harassment reports": ["Trakasserirapporter", "Häirintäilmoitukset"],
+  "Header menu": ["Huvudmeny", "Päävalikko"],
+  "Heading 1": ["Rubrik 1", "Otsikko 1"],
+  "Heading 2": ["Rubrik 2", "Otsikko 2"],
+  "Heading 3": ["Rubrik 3", "Otsikko 3"],
+  "Heading 4": ["Rubrik 4", "Otsikko 4"],
+  "Hidden": ["Dold", "Piilotettu"],
+  "Hidden banners stay in admin but are not shown on the public site.": [
+    "Dolda banners finns kvar i administrationen men visas inte på den publika sidan.",
+    "Piilotetut bannerit säilyvät hallinnassa, mutta niitä ei näytetä julkisella sivustolla."
+  ],
+  "Hidden from freshmen": ["Dold för gulisar", "Piilotettu ensimmäisen vuoden opiskelijoilta"],
+  "Hide for avec": ["Dölj för avec", "Piilota seuralaisilta"],
+  "Hide from freshmen": ["Dölj för gulisar", "Piilota ensimmäisen vuoden opiskelijoilta"],
+  "Hide name from the public attendee list": [
+    "Dölj namnet i den publika deltagarlistan",
+    "Piilota nimi julkisesta ilmoittautuneiden listasta"
+  ],
+  "History": ["Historik", "Historia"],
+  "How the event appears on the public site.": [
+    "Hur evenemanget visas på den publika webbplatsen.",
+    "Miten tapahtuma näkyy julkisella sivustolla."
+  ],
+  "Image on the sides": ["Bild vid sidorna", "Kuva sivuilla"],
+  "Immutable log of group, permission, and privilege changes.": [
+    "Oföränderlig ändringslogg över grupp-, behörighets- och rättighetsändringar.",
+    "Muuttumaton loki ryhmä-, käyttöoikeus- ja valtuusmuutoksista."
+  ],
+  "In header menu": ["I huvudmenyn", "Päävalikossa"],
+  "In menu": ["I menyn", "Valikossa"],
+  "Inactive": ["Inaktiv", "Ei käytössä"],
+  "Incorrect": ["Fel", "Väärin"],
+  "Inside {parent}": ["Under {parent}", "Ryhmässä {parent}"],
+  "Inspect all board, tutor, and committee roles for one member across years.": [
+    "Granska alla styrelse-, tutor- och utskottsroller för en medlem över åren.",
+    "Tarkastele yhden jäsenen kaikkia hallitus-, tuutori- ja toimikuntarooleja eri vuosilta."
+  ],
+  "Instagram": ["Instagram", "Instagram"],
+  "Instagram embed": ["Instagraminbäddning", "Instagram-upotus"],
+  "Instructions": ["Instruktioner", "Ohjeet"],
+  "Integration": ["Integration", "Integraatio"],
+  "Integration, due date, base price, currency, and price selector.": [
+    "Integration, förfallodag, grundpris, valuta och prisväljare.",
+    "Integraatio, eräpäivä, perushinta, valuutta ja hintavalitsin."
+  ],
+  "Internal identifier, for example dietary.": [
+    "Intern identifierare, till exempel dietary.",
+    "Sisäinen tunniste, esimerkiksi dietary."
+  ],
+  "Invalid avec pairing selection.": [
+    "Ogiltigt val för avec-koppling.",
+    "Virheellinen avec-parivalinta."
+  ],
+  "Invalid registration answers.": [
+    "Ogiltiga anmälningssvar.",
+    "Virheelliset ilmoittautumisvastaukset."
+  ],
+  "Invoiced": ["Fakturerad", "Laskutettu"],
+  "Invoices": ["Fakturor", "Laskut"],
+  "Issue": ["Utgåva", "Numero"],
+  "Issues": ["Utgåvor", "Numerot"],
+  "Issues in this collection": ["Utgåvor i den här samlingen", "Tämän kokoelman numerot"],
+  "Item": ["Objekt", "Kohde"],
+  "Item type": ["Objekttyp", "Kohteen tyyppi"],
+  "Item type, labels, destination, parent group, audience, and order.": [
+    "Objekttyp, etiketter, mål, föräldragrupp, målgrupp och ordning.",
+    "Kohteen tyyppi, nimikkeet, osoite, yläryhmä, kohdeyleisö ja järjestys."
+  ],
+  "Items with lower numbers appear first in their group.": [
+    "Objekt med lägre nummer visas först i sin grupp.",
+    "Pienemmät numerot näkyvät ensin ryhmässään."
+  ],
+  "Klotterplanket moderation": ["Klotterplanket-moderering", "Klotterplanketin moderointi"],
+  "Label": ["Etikett", "Nimike"],
+  "Label ({language})": ["Etikett ({language})", "Nimike ({language})"],
+  "Label language": ["Etikettspråk", "Nimikkeen kieli"],
+  "Label preview": ["Förhandsvisning av etikett", "Nimikkeen esikatselu"],
+  "Labels, parent group, destination, audience, and order.": [
+    "Etiketter, föräldragrupp, mål, målgrupp och ordning.",
+    "Nimikkeet, yläryhmä, osoite, kohdeyleisö ja järjestys."
+  ],
+  "Language": ["Språk", "Kieli"],
+  "Last name": ["Efternamn", "Sukunimi"],
+  "Leave blank to keep as a draft, or pick a future Europe/Helsinki time to schedule publishing.": [
+    "Lämna tomt för att behålla som utkast, eller välj en framtida tid i Europe/Helsinki för schemalagd publicering.",
+    "Jätä tyhjäksi säilyttääksesi luonnoksena tai valitse tuleva Europe/Helsinki-aika julkaisun ajastamiseksi."
+  ],
+  "Leave blank to keep as a draft, or pick a future date and time in Europe/Helsinki to schedule publishing.": [
+    "Lämna tomt för att behålla som utkast, eller välj ett framtida datum och klockslag i Europe/Helsinki för schemalagd publicering.",
+    "Jätä tyhjäksi säilyttääksesi luonnoksena tai valitse tuleva päivämäärä ja kellonaika (Europe/Helsinki) julkaisun ajastamiseksi."
+  ],
+  "Leave unchecked for a draft. Set a time to schedule publication.": [
+    "Låt rutan vara omarkerad för ett utkast. Ange en tid för att schemalägga publiceringen.",
+    "Jätä valitsematta luonnosta varten. Aseta aika ajastaaksesi julkaisun."
+  ],
+  "Leave unchecked for a standalone page that is not linked in the header menu.": [
+    "Lämna omarkerad för en fristående sida som inte länkas i huvudmenyn.",
+    "Jätä valitsematta erilliselle sivulle, jota ei linkitetä päävalikkoon."
+  ],
+  "Leave unchecked to save as a draft, or pick a future publish date above to schedule it.": [
+    "Lämna omarkerad för att spara som utkast, eller välj ett framtida publiceringsdatum ovan för att schemalägga.",
+    "Jätä valitsematta tallentaaksesi luonnoksena tai valitse tuleva julkaisupäivä yltä ajastaaksesi sen."
+  ],
+  "Leave unchecked to save the event as a draft and publish it from the event page.": [
+    "Låt rutan vara omarkerad för att spara evenemanget som utkast och publicera det från evenemangssidan.",
+    "Jätä valitsematta, niin tapahtuma tallentuu luonnoksena ja voit julkaista sen tapahtumasivulta."
+  ],
+  "Leave unchecked to save the page as a draft and publish it from the page view.": [
+    "Låt rutan vara omarkerad för att spara sidan som utkast och publicera den från sidvyn.",
+    "Jätä valitsematta, niin sivu tallentuu luonnoksena ja voit julkaista sen sivunäkymästä."
+  ],
+  "Lifetime": ["Livstid", "Elinikäinen"],
+  "Lifetime payments never expire and are always counted as active.": [
+    "Livstidsbetalningar löper aldrig ut och räknas alltid som aktiva.",
+    "Elinikäiset maksut eivät vanhene ja ne lasketaan aina voimassa oleviksi."
+  ],
+  "Lifetime plans": ["Livstidsplaner", "Elinikäiset tilaussuunnitelmat"],
+  "Link": ["Länk", "Linkki"],
+  "Link a poll to an event": [
+    "Koppla en omröstning till ett evenemang",
+    "Liitä äänestys tapahtumaan"
+  ],
+  "Linked in navigation:": ["Länkad i navigeringen:", "Linkitetty navigaatiossa:"],
+  "Linked meeting polls with ballot totals, voter counts, and share percentages.": [
+    "Kopplade mötesomröstningar med antal röster, antal röstande och procentandelar.",
+    "Liitetyt kokousäänestykset äänimäärineen, äänestäjämäärineen ja prosenttiosuuksineen."
+  ],
+  "Linked page": ["Länkad sida", "Linkitetty sivu"],
+  "Linked polls": ["Kopplade omröstningar", "Liitetyt äänestykset"],
+  "Listed in the member archive, where members can download its documents.": [
+    "Visas i medlemsarkivet, där medlemmar kan ladda ner dokumenten.",
+    "Näkyy jäsenarkistossa, jossa jäsenet voivat ladata dokumentit."
+  ],
+  "Live": ["Live", "Live"],
+  "Loading editor...": ["Laddar redigerare...", "Ladataan muokkainta..."],
+  "Location": ["Plats", "Paikka"],
+  "Logo": ["Logotyp", "Logo"],
+  "Logo image URL": ["URL till logotypbild", "Logokuvan URL"],
+  "Lower numbers appear first on the homepage.": [
+    "Lägre nummer visas först på startsidan.",
+    "Pienemmät numerot näkyvät ensin etusivulla."
+  ],
+  "Lower numbers appear first.": ["Lägre nummer visas först.", "Pienemmät numerot näkyvät ensin."],
+  "Lowercase letters, digits, and hyphens": [
+    "Små bokstäver, siffror och bindestreck",
+    "Pienet kirjaimet, numerot ja yhdysviivat"
+  ],
+  "Lowercase letters, digits, and hyphens.": [
+    "Små bokstäver, siffror och bindestreck.",
+    "Pienet kirjaimet, numerot ja yhdysviivat."
+  ],
+  "Lucia candidates": ["Lucia-kandidater", "Lucia-ehdokkaat"],
+  "Mailing list": ["Sändlista", "Postituslista"],
+  "Manage Instagram post embeds for the homepage.": [
+    "Hantera inbäddade Instagraminlägg för startsidan.",
+    "Hallitse etusivun Instagram-upotuksia."
+  ],
+  "Manage OAuth 2.1 PKCE clients, redirect URIs, and allowed scopes.": [
+    "Hantera OAuth 2.1 PKCE-klienter, omdirigerings-URI:er och tillåtna behörighetsomfång.",
+    "Hallitse OAuth 2.1 PKCE -asiakkaita, uudelleenohjaus-URI:ja ja sallittuja oikeusalueita."
+  ],
+  "Manage board, tutor, and committee roles, yearly assignments, and per-member functionary history.": [
+    "Hantera styrelse-, tutor- och utskottsroller, årliga uppdrag och funktionärshistorik per medlem.",
+    "Hallitse hallitus-, tuutori- ja toimikuntarooleja, vuosittaisia tehtäviä ja jäsenkohtaista toimihenkilöhistoriaa."
+  ],
+  "Manage bookable rooms, bookings, and public booking instructions.": [
+    "Hantera bokningsbara rum, bokningar och publika bokningsinstruktioner.",
+    "Hallitse varattavia tiloja, varauksia ja julkisia varausohjeita."
+  ],
+  "Manage homepage partner logos.": [
+    "Hantera partnerlogotyper på startsidan.",
+    "Hallitse etusivun partnerilogoja."
+  ],
+  "Manage in Assignments": ["Hantera i Uppdrag", "Hallitse tehtävissä"],
+  "Manage meeting attendance events, TOTP check-in rooms, and non-member guests.": [
+    "Hantera mötens närvarohändelser, TOTP-incheckningsrum och gäster (ej medlemmar).",
+    "Hallitse kokousten läsnäolotapahtumia, TOTP-kirjautumishuoneita ja ei-jäsenvieraita."
+  ],
+  "Manage membership fee plans and renewal periods.": [
+    "Hantera planer för medlemsavgifter och förnyelseperioder.",
+    "Hallinnoi jäsenmaksusuunnitelmia ja uusiutumiskausia."
+  ],
+  "Manage signature images stamped onto approved expense claim PDFs. Only one signature can be active at a time.": [
+    "Hantera signaturbilder som stämplas på godkända utläggsblanketter. Bara en signatur kan vara aktiv åt gången.",
+    "Hallitse hyväksyttyihin kulukorvauslomakkeisiin leimattavia allekirjoituskuvia. Vain yksi allekirjoitus voi olla aktiivinen kerrallaan."
+  ],
+  "Manage the alumni mailing list and review signup and update submissions.": [
+    "Hantera sändlistan för alumner och granska anmälningar och uppdateringar.",
+    "Hallitse alumnien postituslistaa ja tarkista ilmoittautumiset ja päivitykset."
+  ],
+  "Mark paid": ["Markera betald", "Merkitse maksetuksi"],
+  "Mark synced": ["Markera som synkroniserad", "Merkitse synkronoiduksi"],
+  "Marking...": ["Markerar...", "Merkitään..."],
+  "Meeting report": ["Mötesrapport", "Kokousraportti"],
+  "Meeting reports": ["Mötesrapporter", "Kokousraportit"],
+  "Meeting title, schedule, code validity, and guest check-in access.": [
+    "Mötestitel, schema, kodens giltighet och incheckning för gäster.",
+    "Kokouksen otsikko, aikataulu, koodin voimassaolo ja vieraiden kirjautumisoikeus."
+  ],
+  "Member": ["Medlem", "Jäsen"],
+  "Member archive: /archive/documents/{slug} · {count} document": [
+    "Medlemsarkiv: /archive/documents/{slug} · {count} dokument",
+    "Jäsenarkisto: /archive/documents/{slug} · {count} dokumentti"
+  ],
+  "Member archive: /archive/documents/{slug} · {count} documents": [
+    "Medlemsarkiv: /archive/documents/{slug} · {count} dokument",
+    "Jäsenarkisto: /archive/documents/{slug} · {count} dokumenttia"
+  ],
+  "Member functionary history": ["Medlemmens funktionärshistorik", "Jäsenen toimihenkilöhistoria"],
+  "Member, plan, paid date, expiry, and amount.": [
+    "Medlem, plan, betaldatum, utgång och belopp.",
+    "Jäsen, tilaus, maksupäivä, vanhenemispäivä ja summa."
+  ],
+  "Members": ["Medlemmar", "Jäsenet"],
+  "Members only": ["Endast medlemmar", "Vain jäsenille"],
+  "Members only content": ["Innehåll endast för medlemmar", "Sisältö vain jäsenille"],
+  "Members recorded as having voted in this poll. Choices are never linked to voters to preserve ballot secrecy.": [
+    "Medlemmar som registrerats som röstande i den här omröstningen. Val kopplas aldrig till röstande för att bevara valhemligheten.",
+    "Jäsenet, joiden on kirjattu äänestäneen tässä äänestyksessä. Valintoja ei koskaan yhdistetä äänestäjiin vaalisalaisuuden säilyttämiseksi."
+  ],
+  "Members using this type": [
+    "Medlemmar som använder den här typen",
+    "Tätä tyyppiä käyttävät jäsenet"
+  ],
+  "Membership": ["Medlemskap", "Jäsenyys"],
+  "Membership type": ["Medlemstyp", "Jäsenyystyyppi"],
+  "Membership type not found": ["Medlemstypen hittades inte", "Jäsenyystyyppiä ei löytynyt"],
+  "Membership type saved.": ["Medlemstypen sparades.", "Jäsenyystyyppi tallennettu."],
+  "Membership types": ["Medlemstyper", "Jäsenyystyypit"],
+  "Menu label (SV, optional)": ["Menyetikett (SV, valfri)", "Valikkonimi (SV, valinnainen)"],
+  "Menu: {menu}": ["Meny: {menu}", "Valikko: {menu}"],
+  "Message": ["Meddelande", "Viesti"],
+  "Missing parent": ["Saknad förälder", "Puuttuva yläkohde"],
+  "More options": ["Fler alternativ", "Lisää asetuksia"],
+  "Move down": ["Flytta ned", "Siirrä alas"],
+  "Move up": ["Flytta upp", "Siirrä ylös"],
+  "Move {label} down": ["Flytta {label} ned", "Siirrä {label} alas"],
+  "Move {label} up": ["Flytta {label} upp", "Siirrä {label} ylös"],
+  "Move {name} down": ["Flytta {name} nedåt", "Siirrä kohdetta {name} alas"],
+  "Move {name} up": ["Flytta {name} uppåt", "Siirrä kohdetta {name} ylös"],
+  "Name": ["Namn", "Nimi"],
+  "Name and description. Granting any action permission on the next screen gives members access to the control panel.": [
+    "Namn och beskrivning. Om någon åtgärdsbehörighet ges på nästa sida får medlemmarna åtkomst till kontrollpanelen.",
+    "Nimi ja kuvaus. Minkä tahansa toiminto-oikeuden myöntäminen seuraavassa näkymässä antaa jäsenille pääsyn hallintapaneeliin."
+  ],
+  "Name and the permission profile that controls member-facing access.": [
+    "Namn och den behörighetsprofil som styr åtkomsten för medlemmar.",
+    "Nimi ja käyttöoikeusprofiili, joka määrittää jäsenten käyttöoikeudet."
+  ],
+  "Name, description, and the hours when members may book the room.": [
+    "Namn, beskrivning och de tider då medlemmar får boka rummet.",
+    "Nimi, kuvaus ja kellonajat, jolloin jäsenet voivat varata tilan."
+  ],
+  "Name, price, expiry, and renewal period.": [
+    "Namn, pris, utgång och förnyelseperiod.",
+    "Nimi, hinta, voimassaolo ja uusiutumiskausi."
+  ],
+  "Name, redirect URIs, scopes, and client type.": [
+    "Namn, omdirigerings-URI:er, behörighetsomfång och klienttyp.",
+    "Nimi, uudelleenohjaus-URI:t, oikeusalueet ja asiakastyyppi."
+  ],
+  "Name, schedule, capacity, and the public description.": [
+    "Namn, tidpunkter, kapacitet och den publika beskrivningen.",
+    "Nimi, aikataulu, kapasiteetti ja julkinen kuvaus."
+  ],
+  "Name, slug, portrait, poll link, presentation text, and publishing state.": [
+    "Namn, slug, porträtt, omröstningslänk, presentationstext och publiceringsstatus.",
+    "Nimi, tunniste, muotokuva, äänestyslinkki, esittelyteksti ja julkaisutila."
+  ],
+  "Name, target link, logo, ordering, and homepage visibility.": [
+    "Namn, mållänk, logotyp, sortering och synlighet på startsidan.",
+    "Nimi, kohdelinkki, logo, järjestys ja näkyvyys etusivulla."
+  ],
+  "Names appear on the public news pages in the reader's language.": [
+    "Namnen visas på de publika nyhetssidorna på läsarens språk.",
+    "Nimet näkyvät julkisilla uutissivuilla lukijan kielellä."
+  ],
+  "Navigation": ["Navigering", "Navigaatio"],
+  "Navigation item": ["Navigeringsobjekt", "Navigaatiokohta"],
+  "Navigation item not found": [
+    "Navigeringsobjektet hittades inte",
+    "Navigaatiokohtaa ei löytynyt"
+  ],
+  "Navigation item saved.": ["Navigeringsobjektet sparades.", "Navigaatiokohde tallennettiin."],
+  "Navigation items": ["Navigeringsobjekt", "Navigaatiokohdat"],
+  "Navigation order updated.": [
+    "Navigeringsordningen uppdaterades.",
+    "Navigaatiojärjestys päivitettiin."
+  ],
+  "New CTF": ["Ny CTF", "Uusi CTF"],
+  "New Instagram embed": ["Ny Instagraminbäddning", "Uusi Instagram-upotus"],
+  "New Lucia candidate": ["Ny Lucia-kandidat", "Uusi Lucia-ehdokas"],
+  "New OAuth client": ["Ny OAuth-klient", "Uusi OAuth-asiakas"],
+  "New album": ["Nytt album", "Uusi albumi"],
+  "New attendance event": ["Ny närvarohändelse", "Uusi läsnäolotapahtuma"],
+  "New attendee": ["Ny anmäld", "Uusi ilmoittautunut"],
+  "New billing configuration": ["Ny faktureringsinställning", "Uusi laskutusasetus"],
+  "New category": ["Ny kategori", "Uusi kategoria"],
+  "New collection": ["Ny samling", "Uusi kokoelma"],
+  "New event": ["Nytt evenemang", "Uusi tapahtuma"],
+  "New exam archive": ["Nytt tentarkiv", "Uusi tenttiarkisto"],
+  "New flag": ["Ny flagga", "Uusi lippu"],
+  "New member": ["Ny medlem", "Uusi jäsen"],
+  "New membership type": ["Ny medlemstyp", "Uusi jäsenyystyyppi"],
+  "New navigation item": ["Nytt navigeringsobjekt", "Uusi navigaatiokohta"],
+  "New page": ["Ny sida", "Uusi sivu"],
+  "New poll": ["Ny omröstning", "Uusi äänestys"],
+  "New post": ["Nytt inlägg", "Uusi postaus"],
+  "New registration field": ["Nytt anmälningsfält", "Uusi ilmoittautumiskenttä"],
+  "New role": ["Ny roll", "Uusi rooli"],
+  "New room": ["Nytt rum", "Uusi tila"],
+  "New signature": ["Ny signatur", "Uusi allekirjoitus"],
+  "New sponsor": ["Ny sponsor", "Uusi sponsori"],
+  "New staff group": ["Ny admingrupp", "Uusi henkilöstöryhmä"],
+  "New subscription": ["Ny prenumeration", "Uusi tilaus"],
+  "News": ["Nyheter", "Uutiset"],
+  "News categories": ["Nyhetskategorier", "Uutiskategoriat"],
+  "News category": ["Nyhetskategori", "Uutiskategoria"],
+  "News post": ["Nyhetsinlägg", "Uutispostaus"],
+  "Next step": ["Nästa steg", "Seuraava vaihe"],
+  "No": ["Nej", "Ei"],
+  "No CTF events yet": ["Inga CTF-evenemang ännu", "Ei CTF-tapahtumia vielä"],
+  "No CTFs match these filters": [
+    "Inga CTF matchar dessa filter",
+    "Yksikään CTF ei vastaa suodattimia"
+  ],
+  "No addresses match this search": [
+    "Inga adresser matchar sökningen",
+    "Yksikään osoite ei vastaa hakua"
+  ],
+  "No alumni recipients yet": [
+    "Inga mottagare i sändlistan ännu",
+    "Postituslistalla ei ole vielä vastaanottajia"
+  ],
+  "No alumni submissions yet": ["Inga inlämningar från alumner ännu", "Ei vielä alumnivastauksia"],
+  "No archive collections yet": ["Inga arkivsamlingar ännu", "Ei arkistokokoelmia vielä"],
+  "No attendees match this search": [
+    "Inga anmälda matchar den här sökningen",
+    "Yksikään ilmoittautunut ei vastaa hakua"
+  ],
+  "No attendees yet": ["Inga anmälda ännu", "Ei ilmoittautuneita vielä"],
+  "No background image": ["Ingen bakgrundsbild", "Ei taustakuvaa"],
+  "No closures yet": ["Inga stängningar ännu", "Ei sulkuja vielä"],
+  "No collections match these filters": [
+    "Inga samlingar matchar dessa filter",
+    "Yksikään kokoelma ei vastaa näitä suodattimia"
+  ],
+  "No description yet. Add one so participants know what this CTF involves.": [
+    "Ingen beskrivning ännu. Lägg till en så att deltagarna vet vad CTF:en handlar om.",
+    "Kuvausta ei vielä ole. Lisää sellainen, jotta osallistujat tietävät, mitä CTF sisältää."
+  ],
+  "No destination URL is needed. Save this group and add sub-items under it so it appears as a dropdown in the site header.": [
+    "Ingen mål-URL behövs. Spara gruppen och lägg till underobjekt under den så visas den som en rullgardinsmeny i sidhuvudet.",
+    "Kohde-URL-osoitetta ei tarvita. Tallenna ryhmä ja lisää sen alle alakohtia, jotta se näkyy pudotusvalikkona sivuston ylätunnisteessa."
+  ],
+  "No documents match this search": [
+    "Inga dokument matchar den här sökningen",
+    "Yksikään dokumentti ei vastaa tätä hakua"
+  ],
+  "No documents yet": ["Inga dokument ännu", "Ei dokumentteja vielä"],
+  "No events match these filters": [
+    "Inga evenemang matchar dessa filter",
+    "Yksikään tapahtuma ei vastaa suodattimia"
+  ],
+  "No events yet": ["Inga evenemang ännu", "Ei tapahtumia vielä"],
+  "No expense claims match these filters": [
+    "Inga kostnadsersättningar matchar dessa filter",
+    "Yksikään kulukorvaus ei vastaa suodattimia"
+  ],
+  "No expense claims yet": ["Inga kostnadsersättningar ännu", "Ei vielä kulukorvauksia"],
+  "No extra fields were submitted.": [
+    "Inga extra fält skickades in.",
+    "Ylimääräisiä kenttiä ei lähetetty."
+  ],
+  "No flags yet": ["Inga flaggor ännu", "Ei lippuja vielä"],
+  "No logo": ["Ingen logotyp", "Ei logoa"],
+  "No member matched that solver username, email, or user ID.": [
+    "Ingen medlem matchade lösarens användarnamn, e-post eller användar-ID.",
+    "Yksikään jäsen ei vastannut ratkaisijan käyttäjätunnusta, sähköpostia tai käyttäjätunnistetta."
+  ],
+  "No membership types match these filters": [
+    "Inga medlemstyper matchar dessa filter",
+    "Yksikään jäsenyystyyppi ei vastaa suodattimia"
+  ],
+  "No membership types yet": ["Inga medlemstyper ännu", "Ei jäsenyystyyppejä vielä"],
+  "No navigation items match these filters": [
+    "Inga navigeringsobjekt matchar dessa filter",
+    "Yksikään navigaatiokohde ei vastaa suodattimia"
+  ],
+  "No navigation items yet": ["Inga navigeringsobjekt ännu", "Ei navigaatiokohteita vielä"],
+  "No pages match these filters": [
+    "Inga sidor matchar dessa filter",
+    "Yksikään sivu ei vastaa suodattimia"
+  ],
+  "No pages yet": ["Inga sidor ännu", "Ei sivuja vielä"],
+  "No paid expense claims yet": [
+    "Inga betalda kostnadsersättningar ännu",
+    "Ei vielä maksettuja kulukorvauksia"
+  ],
+  "No payments match these filters": [
+    "Inga betalningar matchar dessa filter",
+    "Yksikään maksu ei vastaa suodattimia"
+  ],
+  "No permissions match these filters": [
+    "Inga behörigheter matchar dessa filter",
+    "Yksikään käyttöoikeus ei vastaa näitä suodattimia"
+  ],
+  "No post-mortem yet. Write one after the CTF to share the solutions.": [
+    "Ingen efteranalys ännu. Skriv en efter CTF:en för att dela lösningarna.",
+    "Jälkianalyysia ei vielä ole. Kirjoita sellainen CTF:n jälkeen jakaaksesi ratkaisut."
+  ],
+  "No receipts attached.": ["Inga bifogade kvitton.", "Ei liitettyjä kuitteja."],
+  "No recorded functionary roles": [
+    "Inga registrerade funktionärsroller",
+    "Ei kirjattuja toimihenkilörooleja"
+  ],
+  "No registration fields yet": ["Inga anmälningsfält ännu", "Ei ilmoittautumiskenttiä vielä"],
+  "No sponsor banners yet": ["Inga sponsorbanners ännu", "Ei sponsoribannereita vielä"],
+  "No sponsors match these filters": [
+    "Inga sponsorer matchar dessa filter",
+    "Yksikään sponsori ei vastaa näitä suodattimia"
+  ],
+  "No static page exists at {path} yet.": [
+    "Det finns ingen statisk sida på {path} ännu.",
+    "Osoitteessa {path} ei ole vielä staattista sivua."
+  ],
+  "No submissions match these filters": [
+    "Inga inlämningar matchar dessa filter",
+    "Yksikään vastaus ei vastaa suodattimia"
+  ],
+  "No subscription payments yet": [
+    "Inga prenumerationsbetalningar ännu",
+    "Ei tilausten maksuja vielä"
+  ],
+  "No subscription plans match these filters": [
+    "Inga prenumerationsplaner matchar dessa filter",
+    "Yksikään tilaussuunnitelma ei vastaa suodattimia"
+  ],
+  "No subscription plans yet": ["Inga prenumerationsplaner ännu", "Ei tilaussuunnitelmia vielä"],
+  "No treasurer signatures yet": ["Inga kassörssignaturer ännu", "Ei vielä allekirjoituksia"],
+  "No unpaid expense claims": [
+    "Inga obetalda kostnadsersättningar",
+    "Ei maksamattomia kulukorvauksia"
+  ],
+  "Non-expiring / lifetime payment": ["Livstidsbetalning utan utgång", "Elinikäinen maksu"],
+  "Non-member guests": ["Gäster (ej medlemmar)", "Ei-jäsenvieraat"],
+  "Non-voting (Extra medlem)": ["Extra medlem", "Äänioikeudeton jäsen (Extra medlem)"],
+  "None": ["Inga", "Ei mitään"],
+  "None (primary attendee)": ["Ingen (huvuddeltagare)", "Ei mikään (pääosallistuja)"],
+  "Normal event page": ["Vanlig evenemangssida", "Normaali tapahtumasivu"],
+  "Not allowed": ["Inte tillåtet", "Ei sallittu"],
+  "Not paid": ["Inte betald", "Ei maksettu"],
+  "Not provided": ["Ej angivet", "Ei annettu"],
+  "Not recorded": ["Inte registrerat", "Ei kirjattu"],
+  "Not reviewed": ["Inte granskad", "Tarkistamaton"],
+  "Not reviewed yet": ["Inte behandlad ännu", "Ei vielä käsitelty"],
+  "Not set": ["Inte angivet", "Ei asetettu"],
+  "Not signed": ["Inte signerad", "Ei allekirjoitettu"],
+  "Not started": ["Inte startat", "Ei alkanut"],
+  "Not synced": ["Inte synkroniserad", "Ei synkronoitu"],
+  "Notes": ["Anteckningar", "Muistiinpanot"],
+  "Notification recipients": ["E-postmottagare", "Ilmoitusten vastaanottajat"],
+  "Number": ["Nummer", "Numero"],
+  "OAuth client": ["OAuth-klient", "OAuth-asiakas"],
+  "OAuth client created": ["OAuth-klient skapad", "OAuth-asiakas luotu"],
+  "OAuth clients": ["OAuth-klienter", "OAuth-asiakkaat"],
+  "Only redacted notification links are sent to these addresses; report content stays in admin.": [
+    "Endast maskerade länkar skickas till dessa adresser; rapportens innehåll stannar i admin.",
+    "Näihin osoitteisiin lähetetään vain pelkistetty ilmoituslinkki; ilmoituksen sisältö pysyy hallinnassa."
+  ],
+  "Only set this for child events.": [
+    "Ange bara detta för underevenemang.",
+    "Aseta vain alatapahtumille."
+  ],
+  "Only signed-in members can view this page.": [
+    "Endast inloggade medlemmar kan se den här sidan.",
+    "Vain kirjautuneet jäsenet voivat nähdä tämän sivun."
+  ],
+  "Open": ["Öppen", "Avoin"],
+  "Open a CTF to edit details, manage flags, and write its post-mortem.": [
+    "Öppna en CTF för att redigera detaljer, hantera flaggor och skriva dess efteranalys.",
+    "Avaa CTF muokataksesi tietoja, hallitaksesi lippuja ja kirjoittaaksesi sen jälkianalyysin."
+  ],
+  "Open a collection to edit its details or manage uploaded documents.": [
+    "Öppna en samling för att redigera dess uppgifter eller hantera uppladdade dokument.",
+    "Avaa kokoelma muokataksesi sen tietoja tai hallitaksesi ladattuja dokumentteja."
+  ],
+  "Open a page to edit its languages, background image, and visibility.": [
+    "Öppna en sida för att redigera dess språk, bakgrundsbild och synlighet.",
+    "Avaa sivu muokataksesi sen kieliä, taustakuvaa ja näkyvyyttä."
+  ],
+  "Open a payment to edit its paid date, expiry, and amount.": [
+    "Öppna en betalning för att redigera betaldatum, utgång och belopp.",
+    "Avaa maksu muokataksesi maksupäivää, vanhenemispäivää ja summaa."
+  ],
+  "Open a plan to edit its price, expiry, and renewal period.": [
+    "Öppna en plan för att redigera pris, utgång och förnyelseperiod.",
+    "Avaa tilaussuunnitelma muokataksesi sen hintaa, voimassaoloa ja uusiutumiskautta."
+  ],
+  "Open a sponsor to edit its logo, link, ordering, and homepage visibility.": [
+    "Öppna en sponsor för att redigera dess logotyp, länk, ordning och synlighet på startsidan.",
+    "Avaa sponsori muokataksesi sen logoa, linkkiä, järjestystä ja näkyvyyttä etusivulla."
+  ],
+  "Open a submission to review its details and mark it as synced.": [
+    "Öppna en inlämning för att granska dess detaljer och markera den som synkroniserad.",
+    "Avaa vastaus tarkistaaksesi sen tiedot ja merkitse se synkronoiduksi."
+  ],
+  "Open a type to change its name or permission profile.": [
+    "Öppna en typ för att ändra dess namn eller behörighetsprofil.",
+    "Avaa tyyppi muuttaaksesi sen nimeä tai käyttöoikeusprofiilia."
+  ],
+  "Open an event to edit its details, registration fields, and attendees.": [
+    "Öppna ett evenemang för att redigera dess uppgifter, anmälningsfält och anmälda.",
+    "Avaa tapahtuma muokataksesi sen tietoja, ilmoittautumiskenttiä ja ilmoittautuneita."
+  ],
+  "Open paid archive": ["Öppna betalda arkivet", "Avaa maksettujen arkisto"],
+  "Open receipt": ["Öppna kvitto", "Avaa kuitti"],
+  "Open sponsor site for {name}": [
+    "Öppna sponsorns webbplats för {name}",
+    "Avaa sponsorin sivusto kohteelle {name}"
+  ],
+  "Open the printable HTML meeting report or export Excel-safe CSV reports.": [
+    "Öppna den utskriftsvänliga HTML-mötesrapporten eller exportera Excel-kompatibla CSV-rapporter.",
+    "Avaa tulostettava HTML-kokousraportti tai vie Excel-yhteensopivia CSV-raportteja."
+  ],
+  "Operation": ["Åtgärd", "Toimenpide"],
+  "Optional": ["Valfritt", "Valinnainen"],
+  "Optional external URL (https://...) that visitors are redirected to instead of the event detail page.": [
+    "Valfri extern URL (https://...) som besökare omdirigeras till istället för evenemangets detaljsida.",
+    "Valinnainen ulkoinen URL (https://...), johon kävijät ohjataan tapahtuman tietosivun sijaan."
+  ],
+  "Optional image shown behind the page content. A wide landscape image works best.": [
+    "Valfri bild som visas bakom sidans innehåll. En bred landskapsbild fungerar bäst.",
+    "Valinnainen kuva sivun sisällön taustalla. Leveä vaakakuva toimii parhaiten."
+  ],
+  "Optional legacy gala/seasonal presentation shell.": [
+    "Valfritt äldre presentationsskal för galor och säsonger.",
+    "Valinnainen vanha esitysrunko gaaloihin ja kausitapahtumiin."
+  ],
+  "Optional note shown to the member": [
+    "Valfri kommentar som visas för medlemmen",
+    "Valinnainen perustelu jäsenelle"
+  ],
+  "Optional public-page password.": [
+    "Valfritt lösenord för den publika sidan.",
+    "Valinnainen salasana julkiselle sivulle."
+  ],
+  "Optional. Visitors open this address when they click the logo.": [
+    "Valfritt. Besökare öppnar den här adressen när de klickar på logotypen.",
+    "Valinnainen. Vierailijat avaavat tämän osoitteen klikatessaan logoa."
+  ],
+  "Order": ["Ordning", "Järjestys"],
+  "Order (lowest first)": ["Ordning (lägst först)", "Järjestys (pienin ensin)"],
+  "Order must be a whole number.": [
+    "Ordningen måste vara ett heltal.",
+    "Järjestyksen on oltava kokonaisluku."
+  ],
+  "Ordinary (Ordinarie)": ["Ordinarie medlem", "Varsinainen jäsen (Ordinarie)"],
+  "Organise photos into albums for the public gallery.": [
+    "Ordna foton i album för det publika galleriet.",
+    "Järjestä kuvia albumeihin julkista galleriaa varten."
+  ],
+  "Organize exam papers by course and control who can open the exam archive.": [
+    "Ordna tenter enligt kurs och styr vem som kan öppna tentarkivet.",
+    "Järjestä tentit kursseittain ja hallitse, kuka voi avata tenttiarkiston."
+  ],
+  "Organize member documents and public archive files into collections.": [
+    "Organisera medlemsdokument och offentliga arkivfiler i samlingar.",
+    "Järjestä jäsendokumentit ja julkiset arkistotiedostot kokoelmiin."
+  ],
+  "Overview": ["Översikt", "Yleiskuva"],
+  "Owner": ["Ägare", "Omistaja"],
+  "Page": ["Sida", "Sivu"],
+  "Page created, but adding it to the header menu failed. You can add it below.": [
+    "Sidan skapades, men det gick inte att lägga till den i huvudmenyn. Du kan lägga till den nedan.",
+    "Sivu luotiin, mutta sen lisääminen päävalikkoon epäonnistui. Voit lisätä sen alla."
+  ],
+  "Page details": ["Sidetaljer", "Sivun tiedot"],
+  "Page not found": ["Sidan hittades inte", "Sivua ei löytynyt"],
+  "Page published.": ["Sidan publicerades.", "Sivu julkaistiin."],
+  "Page saved.": ["Sidan sparades.", "Sivu tallennettu."],
+  "Page unpublished.": ["Sidan avpublicerades.", "Sivun julkaisu peruttiin."],
+  "Pages": ["Sidor", "Sivut"],
+  "Pages & menu": ["Sidor & meny", "Sivut & valikko"],
+  "Pages and menu sections": ["Sidor och meny", "Sivut ja valikko"],
+  "Paid": ["Betalda", "Maksetut"],
+  "Paid archive": ["Betalda arkiv", "Maksettujen arkisto"],
+  "Paid at": ["Betald", "Maksettu"],
+  "Paid date": ["Betaldatum", "Maksupäivä"],
+  "Paid date, expiry, and amount. The member and plan stay fixed once recorded.": [
+    "Betaldatum, utgång och belopp. Medlemmen och planen är fasta när betalningen har registrerats.",
+    "Maksupäivä, vanhenemispäivä ja summa. Jäsen ja tilaus pysyvät muuttumattomina kirjaamisen jälkeen."
+  ],
+  "Paragraph": ["Stycke", "Kappale"],
+  "Parent": ["Förälder", "Yläkohde"],
+  "Parent event": ["Överordnat evenemang", "Ylätapahtuma"],
+  "Participants can cancel their own registration.": [
+    "Deltagarna kan avboka sin egen anmälan.",
+    "Osallistujat voivat perua oman ilmoittautumisensa."
+  ],
+  "Participants may bring one accompanying guest.": [
+    "Deltagarna får ta med en avec.",
+    "Osallistujat voivat tuoda yhden seuralaisen."
+  ],
+  "Participants must accept the event registration terms.": [
+    "Deltagarna måste godkänna evenemangets anmälningsvillkor.",
+    "Osallistujien on hyväksyttävä tapahtuman ilmoittautumisehdot."
+  ],
+  "Partner banners": ["Partnerbanners", "Partneribannerit"],
+  "Partner name": ["Partnernamn", "Kumppanin nimi"],
+  "Passcode": ["Åtkomstkod", "Käyttökoodi"],
+  "Password": ["Lösenord", "Salasana"],
+  "Password protected": ["Lösenordsskyddad", "Salasanasuojattu"],
+  "Payment details": ["Betalningsdetaljer", "Maksun tiedot"],
+  "Payment method": ["Betalningsmetod", "Maksutapa"],
+  "Payment not found": ["Betalningen hittades inte", "Maksua ei löytynyt"],
+  "Payment saved.": ["Betalningen sparades.", "Maksu tallennettu."],
+  "Payments": ["Betalningar", "Maksut"],
+  "Payments recorded": ["Registrerade betalningar", "Kirjatut maksut"],
+  "Pending": ["Väntande", "Odottaa"],
+  "Pending sync": ["Väntar på synkronisering", "Odottaa synkronointia"],
+  "People who hold or have held this functionary role.": [
+    "Personer som har eller har haft den här funktionärsrollen.",
+    "Henkilöt, joilla on tai on ollut tämä toimihenkilörooli."
+  ],
+  "Permanently delete this CTF, its flags, guesses, and post-mortem? This cannot be undone.": [
+    "Ta bort den här CTF:en permanent, inklusive flaggor, gissningar och efteranalys? Detta kan inte ångras.",
+    "Poistetaanko tämä CTF pysyvästi liput, arvaukset ja jälkianalyysi mukaan lukien? Tätä ei voi perua."
+  ],
+  "Permanently delete this Instagram embed?": [
+    "Ta bort den här Instagraminbäddningen permanent?",
+    "Poistetaanko tämä Instagram-upotus pysyvästi?"
+  ],
+  "Permanently delete this Lucia candidate?": [
+    "Ta bort den här Lucia-kandidaten permanent?",
+    "Poistetaanko tämä Lucia-ehdokas pysyvästi?"
+  ],
+  "Permanently delete this OAuth client and revoke its active tokens?": [
+    "Ta bort den här OAuth-klienten permanent och återkalla dess aktiva token?",
+    "Poistetaanko tämä OAuth-asiakas pysyvästi ja mitätöidäänkö sen aktiiviset tunnukset?"
+  ],
+  "Permanently delete this album and all its photos? This cannot be undone.": [
+    "Ta bort det här albumet och alla dess foton permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä albumi ja kaikki sen kuvat pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this archive and its exam files? This cannot be undone.": [
+    "Ta bort det här arkivet och dess tentfiler permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä arkisto ja sen tenttitiedostot pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this billing configuration?": [
+    "Ta bort den här faktureringsinställningen permanent?",
+    "Poistetaanko tämä laskutusasetus pysyvästi?"
+  ],
+  "Permanently delete this collection and its documents? This cannot be undone.": [
+    "Ta bort den här samlingen och dess dokument permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä kokoelma ja sen dokumentit pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this collection? This cannot be undone.": [
+    "Ta bort den här samlingen permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä kokoelma pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this event and all its check-in history? This cannot be undone.": [
+    "Ta bort den här händelsen och all dess incheckningshistorik permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä tapahtuma ja koko sen kirjautumishistoria pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this event and all linked registration records? This cannot be undone.": [
+    "Ta bort det här evenemanget permanent och alla kopplade anmälningsposter? Detta kan inte ångras.",
+    "Poistetaanko tämä tapahtuma pysyvästi ja kaikki siihen liittyvät ilmoittautumistiedot? Tätä ei voi perua."
+  ],
+  "Permanently delete this expense claim and its receipts?": [
+    "Radera det här utlägget och dess kvitton permanent?",
+    "Poistetaanko tämä kulukorvaus ja sen kuitit pysyvästi?"
+  ],
+  "Permanently delete this feedback submission? This cannot be undone.": [
+    "Ta bort den här feedbackinlämningen permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä palautevastaus pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this harassment report? This cannot be undone.": [
+    "Ta bort den här trakasserirapporten permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä häirintäilmoitus pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this membership type?": [
+    "Ta bort den här medlemstypen permanent?",
+    "Poistetaanko tämä jäsenyystyyppi pysyvästi?"
+  ],
+  "Permanently delete this navigation item?": [
+    "Ta bort det här navigeringsobjektet permanent?",
+    "Poistetaanko tämä navigaatiokohde pysyvästi?"
+  ],
+  "Permanently delete this news post? This cannot be undone.": [
+    "Ta bort det här nyhetsinlägget permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä uutispostaus pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this page? This cannot be undone.": [
+    "Ta bort den här sidan permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä sivu pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this payment?": [
+    "Ta bort den här betalningen permanent?",
+    "Poistetaanko tämä maksu pysyvästi?"
+  ],
+  "Permanently delete this poll and all its votes? This cannot be undone.": [
+    "Ta bort den här omröstningen och alla dess röster permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä äänestys ja kaikki sen äänet pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this post?": [
+    "Ta bort det här inlägget permanent?",
+    "Poistetaanko tämä postaus pysyvästi?"
+  ],
+  "Permanently delete this role and all its assignments in every year? This cannot be undone.": [
+    "Ta bort den här rollen och alla dess uppdrag för samtliga år permanent? Detta kan inte ångras.",
+    "Poistetaanko tämä rooli ja kaikki sen tehtävät kaikilta vuosilta pysyvästi? Tätä ei voi perua."
+  ],
+  "Permanently delete this sponsor banner?": [
+    "Ta bort den här sponsorbannern permanent?",
+    "Poistetaanko tämä sponsoribanneri pysyvästi?"
+  ],
+  "Permanently delete this subscription plan?": [
+    "Ta bort den här prenumerationsplanen permanent?",
+    "Poistetaanko tämä tilaussuunnitelma pysyvästi?"
+  ],
+  "Permission": ["Behörighet", "Käyttöoikeus"],
+  "Permission catalogue": ["Behörighetskatalog", "Käyttöoikeusluettelo"],
+  "Permission profile": ["Behörighetsprofil", "Käyttöoikeusprofiili"],
+  "Permissions": ["Behörigheter", "Käyttöoikeudet"],
+  "Person": ["Person", "Henkilö"],
+  "Personal access tokens and OAuth bearer tokens issued across members.": [
+    "Personliga åtkomsttoken och OAuth-bärartoken som utfärdats för medlemmar.",
+    "Jäsenille myönnetyt henkilökohtaiset käyttötunnukset ja OAuth-tunnukset."
+  ],
+  "Phone": ["Telefon", "Puhelin"],
+  "Photo": ["Foto", "Kuva"],
+  "Photos": ["Foton", "Kuvat"],
+  "Pick an existing static page or built-in section to fill the destination automatically.": [
+    "Välj en befintlig statisk sida eller inbyggd avdelning för att fylla i destinationen automatiskt.",
+    "Valitse olemassa oleva staattinen sivu tai sisäänrakennettu osio täyttääksesi kohteen automaattisesti."
+  ],
+  "Plan": ["Plan", "Tilaus"],
+  "Poll": ["Omröstning", "Äänestys"],
+  "Poll details": ["Omröstningsdetaljer", "Äänestyksen tiedot"],
+  "Polls": ["Omröstningar", "Äänestykset"],
+  "Polls breakdown": ["Omröstningsöversikt", "Äänestysten erittely"],
+  "Polls linked to an attendance event require voters to be checked in.": [
+    "Omröstningar som kopplas till en närvarohändelse kräver att de röstande är incheckade.",
+    "Läsnäolotapahtumaan liitetyt äänestykset edellyttävät, että äänestäjä on kirjautunut läsnäolevaksi."
+  ],
+  "Polls that require a member to be checked in.": [
+    "Omröstningar som kräver att en medlem är incheckad.",
+    "Äänestykset, jotka edellyttävät jäsenen kirjautumista läsnäolevaksi."
+  ],
+  "Position": ["Position", "Tehtävä"],
+  "Post": ["Inlägg", "Postaus"],
+  "Post details": ["Inläggsdetaljer", "Postauksen tiedot"],
+  "Post-mortem": ["Efteranalys", "Jälkianalyysi"],
+  "Post-mortem deleted.": ["Efteranalysen borttagen.", "Jälkianalyysi poistettu."],
+  "Post-mortem saved.": ["Efteranalysen sparad.", "Jälkianalyysi tallennettu."],
+  "Postal code": ["Postnummer", "Postinumero"],
+  "Presentation": ["Utseende", "Ulkoasu"],
+  "Preview": ["Förhandsgranska", "Esikatsele"],
+  "Preview on form": ["Förhandsgranska på blankett", "Esikatsele lomakkeella"],
+  "Price": ["Pris", "Hinta"],
+  "Price (EUR)": ["Pris (EUR)", "Hinta (EUR)"],
+  "Price must be 100000 EUR or less.": [
+    "Priset får vara högst 100000 EUR.",
+    "Hinta saa olla enintään 100000 EUR."
+  ],
+  "Profile: {profile}": ["Profil: {profile}", "Profiili: {profile}"],
+  "Pseudonym and text shown on the public board.": [
+    "Pseudonym och text som visas på det publika planket.",
+    "Nimimerkki ja teksti, jotka näkyvät julkisella taululla."
+  ],
+  "Public": ["Publik", "Julkinen"],
+  "Public files": ["Offentliga filer", "Julkiset tiedostot"],
+  "Public files collection · {count} document": [
+    "Samling med offentliga filer · {count} dokument",
+    "Julkisten tiedostojen kokoelma · {count} dokumentti"
+  ],
+  "Public files collection · {count} documents": [
+    "Samling med offentliga filer · {count} dokument",
+    "Julkisten tiedostojen kokoelma · {count} dokumenttia"
+  ],
+  "Public instructions for obtaining the booking code.": [
+    "Publika instruktioner för hur man får bokningskoden.",
+    "Julkiset ohjeet tilauskoodin hankkimiseen."
+  ],
+  "Public page": ["Publik sida", "Julkinen sivu"],
+  "Public page: /ctf/{slug}": ["Publik sida: /ctf/{slug}", "Julkinen sivu: /ctf/{slug}"],
+  "Public page: /pages/{slug} · Updated {updated}": [
+    "Publik sida: /pages/{slug} · Uppdaterad {updated}",
+    "Julkinen sivu: /pages/{slug} · Päivitetty {updated}"
+  ],
+  "Public post URL and an optional caption.": [
+    "Publik länk till inlägget och en valfri bildtext.",
+    "Julkaisun julkinen URL-osoite ja valinnainen kuvateksti."
+  ],
+  "Public title, URL slug, schedule, and description.": [
+    "Publik titel, URL-slug, schema och beskrivning.",
+    "Julkinen otsikko, URL-tunniste, aikataulu ja kuvaus."
+  ],
+  "Publication": ["Publikation", "Julkaisu"],
+  "Publication collection": ["Publikationssamling", "Julkaisukokoelma"],
+  "Publications": ["Publikationer", "Julkaisut"],
+  "Publish": ["Publicera", "Julkaise"],
+  "Publish at": ["Publiceringstid", "Julkaisuaika"],
+  "Publish collections of issues with access rules, covers, and downloadable files.": [
+    "Publicera samlingar med utgåvor, åtkomstregler, omslag och nedladdningsbara filer.",
+    "Julkaise numerokokoelmia käyttöoikeussäännöillä, kansikuvilla ja ladattavilla tiedostoilla."
+  ],
+  "Publish date and time (Europe/Helsinki, optional)": [
+    "Publiceringsdatum och tid (Europe/Helsinki, valfritt)",
+    "Julkaisupäivä ja -aika (Europe/Helsinki, valinnainen)"
+  ],
+  "Publish events, shape the registration form, and follow capacity and billing.": [
+    "Publicera evenemang, utforma anmälningsformuläret och följ kapacitet och fakturering.",
+    "Julkaise tapahtumia, muokkaa ilmoittautumislomaketta ja seuraa kapasiteettia ja laskutusta."
+  ],
+  "Publish immediately": ["Publicera direkt", "Julkaise heti"],
+  "Publish post-mortem": ["Publicera efteranalys", "Julkaise jälkianalyysi"],
+  "Publish post-mortem immediately": [
+    "Publicera efteranalysen direkt",
+    "Julkaise jälkianalyysi heti"
+  ],
+  "Published": ["Publicerad", "Julkaistu"],
+  "Publishing": ["Publicering", "Julkaisu"],
+  "Question": ["Fråga", "Kysymys"],
+  "Question, voting rules, and answer choices.": [
+    "Fråga, röstningsregler och svarsalternativ.",
+    "Kysymys, äänestyssäännöt ja vastausvaihtoehdot."
+  ],
+  "Question, voting rules, answer choices, and vote counts.": [
+    "Fråga, röstningsregler, svarsalternativ och röstantal.",
+    "Kysymys, äänestyssäännöt, vastausvaihtoehdot ja äänimäärät."
+  ],
+  "Quick pick a page or section": [
+    "Snabbval av sida eller avdelning",
+    "Pikavalinta sivulle tai osiolle"
+  ],
+  "Read-only registry of all implemented permissions and which groups currently grant them.": [
+    "Skrivskyddat register över alla implementerade behörigheter och vilka grupper som ger dem.",
+    "Vain luettava luettelo kaikista toteutetuista käyttöoikeuksista ja niitä myöntävistä ryhmistä."
+  ],
+  "Reason / motivation": ["Motivering", "Perustelu"],
+  "Recalculate expiry from plan": [
+    "Beräkna utgångsdatum på nytt från planen",
+    "Laske vanhenemispäivä uudelleen suunnitelmasta"
+  ],
+  "Receipt unavailable": ["Kvitto otillgängligt", "Kuitti ei saatavilla"],
+  "Receipts": ["Kvitton", "Kuitit"],
+  "Receipts submitted with this claim open through short-lived download links.": [
+    "Kvitton som skickats in med det här utlägget öppnas via kortlivade nedladdningslänkar.",
+    "Tämän korvauksen mukana lähetetyt kuitit avautuvat lyhytaikaisten latauslinkkien kautta."
+  ],
+  "Recipient": ["Mottagare", "Vastaanottaja"],
+  "Recipients": ["Mottagare", "Vastaanottajat"],
+  "Record a paid membership subscription for voting eligibility.": [
+    "Registrera en betald medlemsprenumeration för röstberättigande.",
+    "Kirjaa maksettu jäsenyystilaus äänioikeutta varten."
+  ],
+  "Record a payment to grant membership voting eligibility.": [
+    "Registrera en betalning för att bevilja röstberättigande.",
+    "Kirjaa maksu myöntääksesi äänioikeuden."
+  ],
+  "Record an enter or leave entry for a member or guest with an optional custom Helsinki timestamp.": [
+    "Registrera en ankomst- eller avfärdspost för en medlem eller gäst med valfri tidpunkt (Helsingforstid).",
+    "Kirjaa saapumis- tai poistumismerkintä jäsenelle tai vieraalle valinnaisella Helsingin ajan aikaleimalla."
+  ],
+  "Record and manage paid membership subscriptions for voting eligibility.": [
+    "Registrera och hantera betalda medlemsprenumerationer för röstberättigande.",
+    "Kirjaa ja hallinnoi maksettuja jäsenyystilauksia äänioikeutta varten."
+  ],
+  "Record one person in one role for one year. Add the same role again in another year when it continues.": [
+    "Registrera en person i en roll för ett år. Lägg till samma roll igen för ett annat år om uppdraget fortsätter.",
+    "Kirjaa yksi henkilö yhteen rooliin yhdeksi vuodeksi. Lisää sama rooli uudelleen toiselle vuodelle, kun tehtävä jatkuu."
+  ],
+  "Record payment": ["Registrera betalning", "Kirjaa maksu"],
+  "Recorded voters": ["Registrerade röstande", "Kirjatut äänestäjät"],
+  "Redirect link": ["Omdirigeringslänk", "Uudelleenohjauslinkki"],
+  "Register an OAuth 2.1 PKCE client and choose its redirect URIs and scopes.": [
+    "Registrera en OAuth 2.1 PKCE-klient och välj dess omdirigerings-URI:er och behörighetsomfång.",
+    "Rekisteröi OAuth 2.1 PKCE -asiakas ja valitse sen uudelleenohjaus-URI:t ja oikeusalueet."
+  ],
+  "Registration": ["Anmälan", "Ilmoittautuminen"],
+  "Registration enabled": ["Anmälan aktiverad", "Ilmoittautuminen käytössä"],
+  "Registration fields": ["Anmälningsfält", "Ilmoittautumiskentät"],
+  "Registration settings": ["Registreringsinställningar", "Rekisteröintiasetukset"],
+  "Registration: {status}": ["Anmälan: {status}", "Ilmoittautuminen: {status}"],
+  "Reject": ["Neka", "Hylkää"],
+  "Rejected": ["Avslagen", "Hylätty"],
+  "Remove": ["Ta bort", "Poista"],
+  "Remove logo": ["Ta bort logotyp", "Poista logo"],
+  "Remove recipient?": ["Ta bort mottagare?", "Poistetaanko vastaanottaja?"],
+  "Remove selected": ["Ta bort valda", "Poista valitut"],
+  "Remove signature": ["Ta bort signatur", "Poista allekirjoitus"],
+  "Rename": ["Byt namn", "Nimeä uudelleen"],
+  "Renewal": ["Förnyelse", "Uusiutuminen"],
+  "Renewal period": ["Förnyelseperiod", "Uusiutumiskausi"],
+  "Renewal period must be a whole number between 1 and 100.": [
+    "Förnyelseperioden måste vara ett heltal mellan 1 och 100.",
+    "Uusiutumiskauden on oltava kokonaisluku välillä 1 ja 100."
+  ],
+  "Renews every": ["Förnyas varje", "Uusiutuu joka"],
+  "Reopen": ["Öppna igen", "Avaa uudelleen"],
+  "Report content stays in admin and is never sent by email.": [
+    "Rapportens innehåll stannar i admin och skickas aldrig via e-post.",
+    "Ilmoituksen sisältö pysyy hallinnassa eikä sitä koskaan lähetetä sähköpostitse."
+  ],
+  "Report details": ["Rapportdetaljer", "Ilmoituksen tiedot"],
+  "Require Turnstile for the registration form.": [
+    "Kräv Turnstile för anmälningsformuläret.",
+    "Vaadi Turnstile ilmoittautumislomakkeessa."
+  ],
+  "Require a signed-in member to view the event page.": [
+    "Kräv att en medlem är inloggad för att se evenemangssidan.",
+    "Vain kirjautunut jäsen voi katsoa tapahtumasivua."
+  ],
+  "Require registration terms": ["Kräv anmälningsvillkor", "Vaadi ilmoittautumisehdot"],
+  "Required": ["Obligatorisk", "Pakollinen"],
+  "Required when rejecting": ["Obligatorisk vid avslag", "Pakollinen hylättäessä"],
+  "Reserve": ["Reservplats", "Varapaikka"],
+  "Reset to pending": ["Återställ till väntande", "Palauta odottavaksi"],
+  "Restore": ["Återställ", "Palauta"],
+  "Result": ["Resultat", "Tulos"],
+  "Review": ["Granska", "Käsittele"],
+  "Review alumni signup and update submissions and track their sheet sync.": [
+    "Granska anmälningar och uppdateringar från alumner och följ synkroniseringen med kalkylbladet.",
+    "Tarkista alumnien ilmoittautumiset ja päivitykset sekä seuraa niiden synkronointia taulukkoon."
+  ],
+  "Review feedback messages submitted through the public form.": [
+    "Granska feedbackmeddelanden som skickats in via det publika formuläret.",
+    "Tarkista julkisen lomakkeen kautta lähetetyt palauteviestit."
+  ],
+  "Review member expense claims, receipts, and treasurer signatures.": [
+    "Granska medlemmars kostnadsersättningar, kvitton, signering och utbetalningar.",
+    "Tarkista jäsenten kulukorvaukset, kuitit, allekirjoitukset ja maksut."
+  ],
+  "Review room bookings, resolve overlaps, and cancel or restore reservations.": [
+    "Granska rumsbokningar, lös överlappningar och avboka eller återställ bokningar.",
+    "Tarkista tilavaraukset, ratkaise päällekkäisyydet sekä peru tai palauta varauksia."
+  ],
+  "Review, edit, and remove notes posted on Klotterplanket.": [
+    "Granska, redigera och ta bort inlägg på Klotterplanket.",
+    "Tarkista, muokkaa ja poista Klotterplanket-taululle lähetettyjä viestejä."
+  ],
+  "Reviewed": ["Granskad", "Tarkistettu"],
+  "Reviewed by": ["Behandlad av", "Käsittelijä"],
+  "Role": ["Roll", "Rooli"],
+  "Role details": ["Rolldetaljer", "Roolin tiedot"],
+  "Role, optional linked member, display name, and year.": [
+    "Roll, valfri kopplad medlem, visningsnamn och år.",
+    "Rooli, valinnainen liitetty jäsen, näyttönimi ja vuosi."
+  ],
+  "Roles": ["Roller", "Roolit"],
+  "Room": ["Rum", "Tila"],
+  "Room details": ["Rumsdetaljer", "Tilan tiedot"],
+  "Room, contact details, time window, and status.": [
+    "Rum, kontaktuppgifter, tidsperiod och status.",
+    "Tila, yhteystiedot, aikaväli ja tila."
+  ],
+  "Rooms": ["Rum", "Tilat"],
+  "Rotate the TOTP secret if a meeting check-in code has leaked. Active codes become invalid immediately.": [
+    "Rotera TOTP-hemligheten om en incheckningskod har läckt. Aktiva koder blir ogiltiga direkt.",
+    "Vaihda TOTP-salaisuus, jos kokouksen kirjautumiskoodi on vuotanut. Aktiiviset koodit lakkaavat toimimasta heti."
+  ],
+  "Run capture-the-flag events, manage flags and clues, and publish post-mortems.": [
+    "Ordna capture-the-flag-evenemang, hantera flaggor och ledtrådar och publicera efteranalyser.",
+    "Järjestä capture-the-flag-tapahtumia, hallitse lippuja ja vihjeitä sekä julkaise jälkianalyyseja."
+  ],
+  "Run member polls, control who can vote, and publish results when voting closes.": [
+    "Ordna medlemsomröstningar, styr vem som får rösta och publicera resultaten när omröstningen stänger.",
+    "Järjestä jäsenäänestyksiä, määritä äänioikeutetut ja julkaise tulokset äänestyksen sulkeuduttua."
+  ],
+  "Sanitized log of MCP tool invocations and administrative token actions.": [
+    "Sanerad logg över MCP-verktygsanrop och administrativa tokenåtgärder.",
+    "Suodatettu loki MCP-työkalukutsuista ja hallinnollisista tunnustoiminnoista."
+  ],
+  "Save": ["Spara", "Tallenna"],
+  "Save changes": ["Spara ändringar", "Tallenna muutokset"],
+  "Save claim": ["Spara utlägg", "Tallenna korvaus"],
+  "Save collection": ["Spara samling", "Tallenna kokoelma"],
+  "Save details": ["Spara detaljer", "Tallenna tiedot"],
+  "Save event": ["Spara evenemang", "Tallenna tapahtuma"],
+  "Save field": ["Spara fält", "Tallenna kenttä"],
+  "Save flag": ["Spara flagga", "Tallenna lippu"],
+  "Save item": ["Spara objekt", "Tallenna kohde"],
+  "Save member": ["Spara medlem", "Tallenna jäsen"],
+  "Save membership type": ["Spara medlemstyp", "Tallenna jäsenyystyyppi"],
+  "Save page": ["Spara sida", "Tallenna sivu"],
+  "Save payment": ["Spara betalning", "Tallenna maksu"],
+  "Save post-mortem": ["Spara efteranalys", "Tallenna jälkianalyysi"],
+  "Save signature": ["Spara signatur", "Tallenna allekirjoitus"],
+  "Save sponsor": ["Spara sponsor", "Tallenna sponsori"],
+  "Save subscription": ["Spara prenumeration", "Tallenna tilaus"],
+  "Saved": ["Sparat", "Tallennettu"],
+  "Saving order...": ["Sparar ordning...", "Tallennetaan järjestystä..."],
+  "Saving...": ["Sparar...", "Tallennetaan..."],
+  "Scale (%)": ["Skala (%)", "Skaala (%)"],
+  "Schedule": ["Schema", "Aikataulu"],
+  "Scheduled": ["Schemalagd", "Ajastettu"],
+  "Scopes": ["Behörighetsomfång", "Oikeusalueet"],
+  "Search": ["Sök", "Hae"],
+  "Search CTF title or slug": ["Sök CTF-titel eller slug", "Hae CTF:n otsikolla tai tunnisteella"],
+  "Search attendee": ["Sök anmäld", "Hae ilmoittautunutta"],
+  "Search collection title or slug": [
+    "Sök samlingstitel eller slug",
+    "Hae kokoelman otsikolla tai tunnisteella"
+  ],
+  "Search description, recipient, or submitter": [
+    "Sök beskrivning, mottagare eller inskickare",
+    "Hae kuvausta, saajaa tai lähettäjää"
+  ],
+  "Search document title or file key": [
+    "Sök dokumenttitel eller filnyckel",
+    "Hae dokumentin otsikolla tai tiedostoavaimella"
+  ],
+  "Search documents": ["Sök dokument", "Hae dokumentteja"],
+  "Search email address": ["Sök e-postadress", "Hae sähköpostiosoitetta"],
+  "Search event title or slug": [
+    "Sök evenemangstitel eller slug",
+    "Hae tapahtuman otsikolla tai tunnisteella"
+  ],
+  "Search guess, flag, or user": [
+    "Sök gissning, flagga eller användare",
+    "Hae arvausta, lippua tai käyttäjää"
+  ],
+  "Search issued invoices and export event billing data.": [
+    "Sök utfärdade fakturor och exportera evenemangets faktureringsdata.",
+    "Hae luotuja laskuja ja vie tapahtumien laskutustietoja."
+  ],
+  "Search label or destination": ["Sök etikett eller mål", "Hae nimikettä tai osoitetta"],
+  "Search member or subscription": ["Sök medlem eller prenumeration", "Hae jäsentä tai tilausta"],
+  "Search members...": ["Sök medlemmar...", "Hae jäseniä..."],
+  "Search membership type name": ["Sök efter medlemstypens namn", "Hae jäsenyystyypin nimellä"],
+  "Search name, email, operation, or details": [
+    "Sök namn, e-post, åtgärd eller uppgifter",
+    "Hae nimellä, sähköpostilla, toimenpiteellä tai tiedoilla"
+  ],
+  "Search name, email, or number": [
+    "Sök namn, e-post eller nummer",
+    "Hae nimeä, sähköpostia tai numeroa"
+  ],
+  "Search page title or slug": ["Sök sidtitel eller slug", "Hae sivun otsikolla tai tunnisteella"],
+  "Search sponsor name or target URL": [
+    "Sök sponsornamn eller mållänk",
+    "Hae sponsorin nimellä tai kohde-URL:lla"
+  ],
+  "Search subscription plan name": [
+    "Sök namn på prenumerationsplan",
+    "Hae tilaussuunnitelman nimellä"
+  ],
+  "Search: {query}": ["Sök: {query}", "Haku: {query}"],
+  "Searching...": ["Söker...", "Haetaan..."],
+  "Section": ["Avsnitt", "Osio"],
+  "Select": ["Välj", "Valitse"],
+  "Select a member and a subscription plan before recording a payment.": [
+    "Välj en medlem och en prenumerationsplan innan du registrerar en betalning.",
+    "Valitse jäsen ja tilaussuunnitelma ennen maksun kirjaamista."
+  ],
+  "Select all events on this page": [
+    "Välj alla evenemang på den här sidan",
+    "Valitse kaikki tämän sivun tapahtumat"
+  ],
+  "Select member...": ["Välj medlem...", "Valitse jäsen..."],
+  "Select page": ["Välj sida", "Valitse sivu"],
+  "Select plan...": ["Välj plan...", "Valitse tilaus..."],
+  "Select {title}": ["Välj {title}", "Valitse {title}"],
+  "Selected claims": ["Valda utlägg", "Valitut korvaukset"],
+  "Self-service cancelling": ["Egen avbokning", "Oma peruutus"],
+  "Senior (Seniormedlem)": ["Seniormedlem", "Seniorijäsen (Seniormedlem)"],
+  "Set an expiry date, or tick the lifetime checkbox for a non-expiring payment.": [
+    "Ange ett utgångsdatum eller markera livstidsrutan för en betalning som inte löper ut.",
+    "Aseta vanhenemispäivä tai valitse elinikäinen maksu, jos maksu ei vanhene."
+  ],
+  "Settings": ["Inställningar", "Asetukset"],
+  "Sheet reference": ["Kalkylbladsreferens", "Taulukkoviite"],
+  "Show in attendee list": ["Visa i deltagarlistan", "Näytä ilmoittautuneiden listalla"],
+  "Show the sign-up form on the public page.": [
+    "Visa anmälningsformuläret på den publika sidan.",
+    "Näytä ilmoittautumislomake julkisella sivulla."
+  ],
+  "Shown as the logo alternative text on the homepage.": [
+    "Visas som logotypens alt-text på startsidan.",
+    "Näytetään logon vaihtoehtoisena tekstinä etusivulla."
+  ],
+  "Shown at the top of the public feedback form in the selected language.": [
+    "Visas överst i det publika feedbackformuläret på valt språk.",
+    "Näytetään julkisen palautelomakkeen yläosassa valitulla kielellä."
+  ],
+  "Shown in member signup and admin member details.": [
+    "Visas vid medlemsregistreringen och i medlemsuppgifterna i administrationen.",
+    "Näytetään jäsenen rekisteröitymisessä ja jäsenen tiedoissa hallintapaneelissa."
+  ],
+  "Shown on member signup and renewal pages.": [
+    "Visas på sidorna för medlemsregistrering och förnyelse.",
+    "Näytetään jäsenen liittymis- ja uusiutumissivuilla."
+  ],
+  "Shown publicly when a visitor asks how to get the booking code.": [
+    "Visas publikt när en besökare frågar hur man får bokningskoden.",
+    "Näytetään julkisesti, kun kävijä kysyy, miten tilauskoodin saa."
+  ],
+  "Shown to participants on the sign-up form.": [
+    "Visas för deltagarna i anmälningsformuläret.",
+    "Näytetään osallistujille ilmoittautumislomakkeessa."
+  ],
+  "Sign": ["Signera", "Allekirjoita"],
+  "Sign claim": ["Signera utlägg", "Allekirjoita korvaus"],
+  "Sign-in requirement and shared unlock password.": [
+    "Inloggningskrav och gemensamt lösenord.",
+    "Kirjautumisvaatimus ja yhteinen salasana."
+  ],
+  "Sign-up closes": ["Anmälan stänger", "Ilmoittautuminen sulkeutuu"],
+  "Sign-up off": ["Anmälan stängd", "Ilmoittautuminen suljettu"],
+  "Sign-up open": ["Anmälan öppen", "Ilmoittautuminen auki"],
+  "Sign-up opens (members)": ["Anmälan öppnar (medlemmar)", "Ilmoittautuminen avautuu (jäsenet)"],
+  "Sign-up opens (others)": ["Anmälan öppnar (övriga)", "Ilmoittautuminen avautuu (muut)"],
+  "Signature image": ["Signaturbild", "Allekirjoituskuva"],
+  "Signature name": ["Signaturens namn", "Allekirjoituksen nimi"],
+  "Signed": ["Signerat", "Allekirjoitettu"],
+  "Signed-in": ["Inloggad", "Kirjautunut"],
+  "Signed-in visitors": ["Inloggade besökare", "Kirjautuneet kävijät"],
+  "Signing": ["Signering", "Allekirjoitus"],
+  "Site sections": ["Webbplatsens avdelningar", "Sivuston osiot"],
+  "Slug": ["Slug", "Tunniste"],
+  "Solution": ["Lösning", "Ratkaisu"],
+  "Solved": ["Löst", "Ratkaistu"],
+  "Solved date (optional)": ["Lösningsdatum (valfritt)", "Ratkaisupäivä (valinnainen)"],
+  "Solver (username, email, or user ID; blank to clear)": [
+    "Lösare (användarnamn, e-post eller användar-ID; lämna tomt för att rensa)",
+    "Ratkaisija (käyttäjätunnus, sähköposti tai käyttäjätunniste; jätä tyhjäksi tyhjentääksesi)"
+  ],
+  "Sort order": ["Sorteringsordning", "Järjestys"],
+  "Sort order must be a whole number between 0 and 10000.": [
+    "Sorteringsordningen måste vara ett heltal mellan 0 och 10000.",
+    "Järjestyksen on oltava kokonaisluku välillä 0 ja 10000."
+  ],
+  "Sponsor": ["Sponsor", "Sponsori"],
+  "Sponsor banner": ["Sponsorbanner", "Sponsoribanneri"],
+  "Sponsor logo": ["Sponsorlogotyp", "Sponsorilogo"],
+  "Sponsor name": ["Sponsorns namn", "Sponsorin nimi"],
+  "Sponsor not found": ["Sponsorn hittades inte", "Sponsoria ei löytynyt"],
+  "Sponsor saved.": ["Sponsorn sparades.", "Sponsori tallennettu."],
+  "Sponsors": ["Sponsorer", "Sponsorit"],
+  "Staff group": ["Admingrupp", "Henkilöstöryhmä"],
+  "Staff groups": ["Admingrupper", "Henkilöstöryhmät"],
+  "Stage": ["Skede", "Vaihe"],
+  "Standalone": ["Fristående", "Erillinen"],
+  "Standalone (not in menu)": ["Fristående (inte i menyn)", "Erillinen (ei valikossa)"],
+  "Standalone event": ["Fristående evenemang", "Itsenäinen tapahtuma"],
+  "Start time": ["Starttid", "Aloitusaika"],
+  "Start writing, or paste from another document...": [
+    "Börja skriva eller klistra in från ett annat dokument...",
+    "Aloita kirjoittaminen tai liitä toisesta asiakirjasta..."
+  ],
+  "Starts": ["Börjar", "Alkaa"],
+  "Starts after": ["Börjar efter", "Alkaa aikaisintaan"],
+  "Starts after: {date}": ["Börjar efter: {date}", "Alkaa aikaisintaan: {date}"],
+  "Starts before": ["Börjar före", "Alkaa viimeistään"],
+  "Starts before: {date}": ["Börjar före: {date}", "Alkaa viimeistään: {date}"],
+  "Static pages": ["Statiska sidor", "Staattiset sivut"],
+  "Status": ["Status", "Tila"],
+  "Status: {status}": ["Status: {status}", "Tila: {status}"],
+  "Steps are undone in reverse order: undo payment first, then remove signature, then reset to pending.": [
+    "Steg ångras i omvänd ordning: ångra utbetalning först, ta sedan bort signatur och återställ slutligen till väntande.",
+    "Vaiheet peruutetaan käänteisessä järjestyksessä: peru ensin maksu, poista sitten allekirjoitus ja palauta lopuksi odottavaksi."
+  ],
+  "Stored as public archive files instead of member archive documents.": [
+    "Lagras som offentliga arkivfiler istället för medlemsarkivsdokument.",
+    "Tallennetaan julkisina arkistotiedostoina jäsenarkistodokumenttien sijaan."
+  ],
+  "Stored in cents to avoid rounding drift.": [
+    "Sparas i cent för att undvika avrundningsfel.",
+    "Tallennetaan sentteinä pyöristysvirheiden välttämiseksi."
+  ],
+  "Subject": ["Ämne", "Aihe"],
+  "Submission details": ["Inlämningsdetaljer", "Vastauksen tiedot"],
+  "Submission marked synced.": [
+    "Inlämningen markerad som synkroniserad.",
+    "Vastaus merkitty synkronoiduksi."
+  ],
+  "Submission not found": ["Inlämningen hittades inte", "Vastausta ei löytynyt"],
+  "Submissions": ["Inlämningar", "Vastaukset"],
+  "Submissions appear here when someone fills in the alumni form.": [
+    "Inlämningar visas här när någon fyller i alumnformuläret.",
+    "Vastaukset näkyvät täällä, kun joku täyttää alumnilomakkeen."
+  ],
+  "Submitted": ["Inskickad", "Lähetetty"],
+  "Submitted at": ["Inskickad", "Lähetetty"],
+  "Submitted by": ["Inskickad av", "Lähettäjä"],
+  "Submitted details": ["Inskickade uppgifter", "Lähetetyt tiedot"],
+  "Submitted flag guesses from participants, newest first.": [
+    "Inskickade flaggissningar från deltagare, nyast först.",
+    "Osallistujien lähettämät lippuarvaukset, uusin ensin."
+  ],
+  "Subscription": ["Prenumeration", "Tilaus"],
+  "Subscription name is required.": [
+    "Prenumerationens namn krävs.",
+    "Tilauksen nimi on pakollinen."
+  ],
+  "Subscription not found": ["Prenumerationen hittades inte", "Tilausta ei löytynyt"],
+  "Subscription payments": ["Prenumerationsbetalningar", "Tilausten maksut"],
+  "Subscription plan": ["Prenumerationsplan", "Tilaussuunnitelma"],
+  "Subscription saved.": ["Prenumerationen sparades.", "Tilaus tallennettu."],
+  "Subscriptions": ["Prenumerationer", "Tilaukset"],
+  "Supporting (Stödjande)": ["Stödjande medlem", "Tukijäsen (Stödjande)"],
+  "Swedish": ["Svenska", "Ruotsi"],
+  "Swedish description. English and Finnish translations can be added on the event page.": [
+    "Svensk beskrivning. Engelska och finska översättningar kan läggas till på evenemangssidan.",
+    "Ruotsinkielinen kuvaus. Englannin- ja suomenkieliset käännökset voi lisätä tapahtumasivulla."
+  ],
+  "Swedish is required. English and Finnish are optional.": [
+    "Svenska krävs. Engelska och finska är valfria.",
+    "Ruotsi on pakollinen. Englanti ja suomi ovat valinnaisia."
+  ],
+  "Swedish is required; English and Finnish are optional.": [
+    "Svenska krävs; engelska och finska är valfria.",
+    "Ruotsi on pakollinen; englanti ja suomi ovat valinnaisia."
+  ],
+  "Swedish label is required.": ["Svensk etikett krävs.", "Ruotsinkielinen otsikko on pakollinen."],
+  "Switch language with the tabs. Swedish is required; English and Finnish are optional.": [
+    "Byt språk med flikarna. Svenska är obligatoriskt; engelska och finska är valfria.",
+    "Vaihda kieltä välilehdillä. Ruotsi on pakollinen; englanti ja suomi ovat valinnaisia."
+  ],
+  "Sync state": ["Synkroniseringsstatus", "Synkronointitila"],
+  "Sync state: {state}": ["Synkroniseringsstatus: {state}", "Synkronointitila: {state}"],
+  "Sync status": ["Synkroniseringsstatus", "Synkronointitila"],
+  "Synced": ["Synkroniserat", "Synkronoitu"],
+  "Synced at": ["Synkroniserad", "Synkronoitu"],
+  "TFiF membership": ["TFiF-medlemskap", "TFiF-jäsenyys"],
+  "Target URL": ["Mållänk", "Kohde-URL"],
+  "Target URL (optional)": ["Mål-URL (valfritt)", "Kohde-URL (valinnainen)"],
+  "Target: {url} · sort order {sortOrder}": [
+    "Mål: {url} · sorteringsordning {sortOrder}",
+    "Kohde: {url} · järjestys {sortOrder}"
+  ],
+  "Text": ["Text", "Teksti"],
+  "That email is already registered for this event.": [
+    "Den e-postadressen är redan registrerad för det här evenemanget.",
+    "Tällä sähköpostiosoitteella on jo ilmoittauduttu tähän tapahtumaan."
+  ],
+  "That field name is reserved by the registration form. Choose a different name.": [
+    "Det fältnamnet är reserverat av anmälningsformuläret. Välj ett annat namn.",
+    "Tämä kentän nimi on ilmoittautumislomakkeen varaama. Valitse toinen nimi."
+  ],
+  "The CTF will be published at the chosen Europe/Helsinki time.": [
+    "CTF:en publiceras vid den valda tidpunkten (Europe/Helsinki).",
+    "CTF julkaistaan valittuna Europe/Helsinki-aikana."
+  ],
+  "The address is stored in lowercase.": [
+    "Adressen sparas med små bokstäver.",
+    "Osoite tallennetaan pienillä kirjaimilla."
+  ],
+  "The alumni address could not be found.": [
+    "Alumnadressen hittades inte.",
+    "Alumniosoitetta ei löytynyt."
+  ],
+  "The collection could not be saved.": [
+    "Samlingen kunde inte sparas.",
+    "Kokoelmaa ei voitu tallentaa."
+  ],
+  "The document could not be found.": ["Dokumentet hittades inte.", "Dokumenttia ei löytynyt."],
+  "The document could not be updated.": [
+    "Dokumentet kunde inte uppdateras.",
+    "Asiakirjaa ei voitu päivittää."
+  ],
+  "The editor could not be loaded.": [
+    "Redigeraren kunde inte laddas.",
+    "Muokkainta ei voitu ladata."
+  ],
+  "The event could not be saved.": [
+    "Evenemanget kunde inte sparas.",
+    "Tapahtuman tallentaminen epäonnistui."
+  ],
+  "The event could not be saved. Check the required fields.": [
+    "Evenemanget kunde inte sparas. Kontrollera de obligatoriska fälten.",
+    "Tapahtuman tallentaminen epäonnistui. Tarkista pakolliset kentät."
+  ],
+  "The event is hidden from visitors.": [
+    "Evenemanget är dolt för besökare.",
+    "Tapahtuma on piilotettu kävijöiltä."
+  ],
+  "The event is saved as a draft until someone with publish permission publishes it.": [
+    "Evenemanget sparas som utkast tills någon med publiceringsbehörighet publicerar det.",
+    "Tapahtuma tallentuu luonnoksena, kunnes julkaisuoikeuden omaava henkilö julkaisee sen."
+  ],
+  "The event is visible according to its publish time.": [
+    "Evenemanget är synligt enligt publiceringstiden.",
+    "Tapahtuma näkyy julkaisuajankohdan mukaan."
+  ],
+  "The exact string participants must submit.": [
+    "Den exakta strängen som deltagarna måste skicka in.",
+    "Tarkka merkkijono, jonka osallistujat lähettävät."
+  ],
+  "The image upload did not return a public URL.": [
+    "Bilduppladdningen returnerade ingen publik URL.",
+    "Kuvan lataus ei palauttanut julkista URL-osoitetta."
+  ],
+  "The internal field name cannot be changed after attendees have registered.": [
+    "Det interna fältnamnet kan inte ändras efter att deltagare har anmält sig.",
+    "Sisäistä kentän nimeä ei voi muuttaa osallistujien ilmoittautumisen jälkeen."
+  ],
+  "The membership type could not be found.": [
+    "Medlemstypen kunde inte hittas.",
+    "Jäsenyystyyppiä ei löytynyt."
+  ],
+  "The payment could not be found.": ["Betalningen kunde inte hittas.", "Maksua ei löytynyt."],
+  "The permission profile controls polls, archive, and publications access for members with this membership type.": [
+    "Behörighetsprofilen styr åtkomsten till omröstningar, arkiv och publikationer för medlemmar med den här medlemstypen.",
+    "Käyttöoikeusprofiili määrittää tätä jäsenyystyyppiä käyttävien jäsenten pääsyn äänestyksiin, arkistoon ja julkaisuihin."
+  ],
+  "The post-mortem has no content yet.": [
+    "Efteranalysen har inget innehåll ännu.",
+    "Jälkianalyysissa ei ole vielä sisältöä."
+  ],
+  "The post-mortem is visible on the public page only after the CTF has ended.": [
+    "Efteranalysen syns på den publika sidan först efter att CTF:en har slutat.",
+    "Jälkianalyysi näkyy julkisella sivulla vasta CTF:n päätyttyä."
+  ],
+  "The post-mortem will be published at the chosen Europe/Helsinki time (and shown publicly once the CTF has ended).": [
+    "Efteranalysen publiceras vid den valda tidpunkten (Europe/Helsinki) och visas publikt när CTF:en har avslutats.",
+    "Jälkianalyysi julkaistaan valittuna Europe/Helsinki-aikana (ja näytetään julkisesti CTF:n päätyttyä)."
+  ],
+  "The public name, URL, and description.": [
+    "Det publika namnet, URL:en och beskrivningen.",
+    "Julkinen nimi, URL-osoite ja kuvaus."
+  ],
+  "The registration field could not be found.": [
+    "Anmälningsfältet hittades inte.",
+    "Ilmoittautumiskenttää ei löytynyt."
+  ],
+  "The slug /": ["Sluggen /", "Tunniste /"],
+  "The sponsor banner could not be found.": [
+    "Sponsorbannern kunde inte hittas.",
+    "Sponsoribanneria ei löytynyt."
+  ],
+  "The submission could not be found.": ["Inlämningen hittades inte.", "Vastausta ei löytynyt."],
+  "The subscription plan could not be found.": [
+    "Prenumerationsplanen kunde inte hittas.",
+    "Tilaussuunnitelmaa ei löytynyt."
+  ],
+  "These addresses receive alumni notification emails.": [
+    "Dessa adresser får e-postmeddelanden om alumner.",
+    "Nämä osoitteet saavat alumnitiedotteet sähköpostitse."
+  ],
+  "This CTF may have been deleted or the link is out of date.": [
+    "Den här CTF:en kan ha tagits bort eller så är länken gammal.",
+    "Tämä CTF on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "This app is not enabled for this association. Enable it in the association configuration if it should be available here.": [
+    "Den här appen är inte aktiverad för den här föreningen. Aktivera den i föreningskonfigurationen om den ska vara tillgänglig här.",
+    "Tätä sovellusta ei ole otettu käyttöön tässä yhdistyksessä. Ota se käyttöön yhdistysasetuksissa, jos sen pitäisi olla täällä käytettävissä."
+  ],
+  "This collection may have been deleted or the link is out of date.": [
+    "Samlingen kan ha tagits bort eller så är länken gammal.",
+    "Kokoelma on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "This item has children or no longer exists. Reload before trying again.": [
+    "Objektet har underobjekt eller finns inte längre. Ladda om sidan innan du försöker igen.",
+    "Kohteella on alakohteita tai sitä ei ole enää olemassa. Lataa sivu uudelleen ennen kuin yrität uudelleen."
+  ],
+  "This item has children. Move or delete its children before deleting this item.": [
+    "Objektet har underobjekt. Flytta eller ta bort dess underobjekt innan du tar bort objektet.",
+    "Kohteella on alakohteita. Siirrä tai poista sen alakohteet ennen tämän kohteen poistamista."
+  ],
+  "This item may have been deleted or the link is out of date.": [
+    "Objektet kan ha tagits bort eller så är länken gammal.",
+    "Kohde on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "This item no longer exists.": [
+    "Det här objektet finns inte längre.",
+    "Tätä kohdetta ei ole enää olemassa."
+  ],
+  "This member has not been assigned any functionary roles yet.": [
+    "Den här medlemmen har ännu inte tilldelats några funktionärsroller.",
+    "Tälle jäsenelle ei ole vielä kirjattu yhtään toimihenkilöroolia."
+  ],
+  "This membership type is used by {count} member. Reassign them before deleting it.": [
+    "Den här medlemstypen används av {count} medlem. Tilldela medlemmen en annan typ innan du tar bort den.",
+    "Tätä jäsenyystyyppiä käyttää {count} jäsen. Siirrä jäsen toiseen tyyppiin ennen poistamista."
+  ],
+  "This membership type is used by {count} members. Reassign them before deleting it.": [
+    "Den här medlemstypen används av {count} medlemmar. Tilldela medlemmarna en annan typ innan du tar bort den.",
+    "Tätä jäsenyystyyppiä käyttää {count} jäsentä. Siirrä jäsenet toiseen tyyppiin ennen poistamista."
+  ],
+  "This membership type may have been deleted or the link is out of date.": [
+    "Medlemstypen kan ha tagits bort eller så är länken gammal.",
+    "Jäsenyystyyppi on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "This page is not linked in the site header menu yet.": [
+    "Den här sidan är inte länkad i sidhuvudets meny ännu.",
+    "Tätä sivua ei ole vielä linkitetty sivuston ylätunnisteen valikkoon."
+  ],
+  "This page may have been deleted or the link is out of date.": [
+    "Sidan kan ha tagits bort eller så är länken gammal.",
+    "Sivu on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "This payment may have been deleted or the link is out of date.": [
+    "Betalningen kan ha tagits bort eller så är länken gammal.",
+    "Maksu on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "This sponsor banner may have been deleted or the link is out of date.": [
+    "Den här sponsorbannern kan ha tagits bort eller så är länken gammal.",
+    "Tämä sponsoribanneri on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "This submission may have been removed or the link is out of date.": [
+    "Inlämningen kan ha tagits bort eller så är länken gammal.",
+    "Vastaus on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "This subscription is referenced by {count} payment. Reassign or remove them before deleting it.": [
+    "Den här prenumerationen används av {count} betalning. Flytta eller ta bort betalningen innan du tar bort prenumerationen.",
+    "Tähän tilaukseen viittaa {count} maksu. Siirrä tai poista maksu ennen tilauksen poistamista."
+  ],
+  "This subscription is referenced by {count} payments. Reassign or remove them before deleting it.": [
+    "Den här prenumerationen används av {count} betalningar. Flytta eller ta bort betalningarna innan du tar bort prenumerationen.",
+    "Tähän tilaukseen viittaa {count} maksua. Siirrä tai poista maksut ennen tilauksen poistamista."
+  ],
+  "This subscription plan may have been deleted or the link is out of date.": [
+    "Prenumerationsplanen kan ha tagits bort eller så är länken gammal.",
+    "Tilaussuunnitelma on saatettu poistaa tai linkki on vanhentunut."
+  ],
+  "Title": ["Titel", "Otsikko"],
+  "Title ({language})": ["Titel ({language})", "Otsikko ({language})"],
+  "Title in each language, public section, and list order.": [
+    "Titel på respektive språk, publikt avsnitt och listordning.",
+    "Otsikko kullakin kielellä, julkinen osio ja listajärjestys."
+  ],
+  "Title language": ["Titelspråk", "Otsikon kieli"],
+  "Title shine": ["Titelglans", "Otsikon kiilto"],
+  "Title, URL slug, access rules, cover image, and public ordering.": [
+    "Titel, URL-slug, åtkomstregler, omslagsbild och publik ordning.",
+    "Otsikko, URL-tunniste, käyttöoikeussäännöt, kansikuva ja julkinen järjestys."
+  ],
+  "Title, URL slug, collection type, and freshman access.": [
+    "Titel, URL-slug, samlingstyp och gulisåtkomst.",
+    "Otsikko, URL-tunniste, kokoelmatyyppi ja ensimmäisen vuoden opiskelijoiden käyttöoikeus."
+  ],
+  "Title, URL slug, course code, and freshman access.": [
+    "Titel, URL-slug, kurskod och gulisåtkomst.",
+    "Otsikko, URL-tunniste, kurssikoodi ja ensimmäisen vuoden opiskelijoiden käyttöoikeus."
+  ],
+  "Title, schedule, and the description shown on the public page.": [
+    "Titel, schema och beskrivningen som visas på den publika sidan.",
+    "Otsikko, aikataulu ja julkinen kuvaus."
+  ],
+  "Title, year, visibility, and destination of this album.": [
+    "Titel, år, synlighet och destination för det här albumet.",
+    "Tämän albumin otsikko, vuosi, näkyvyys ja kohde."
+  ],
+  "Top level": ["Högsta nivå", "Ylin taso"],
+  "Treasurer signatures": ["Kassörssignaturer", "Rahastonhoitajan allekirjoitukset"],
+  "Try a different email address.": [
+    "Prova en annan e-postadress.",
+    "Kokeile toista sähköpostiosoitetta."
+  ],
+  "Try a different name, email, or attendee number.": [
+    "Prova ett annat namn, en annan e-post eller ett annat anmälningsnummer.",
+    "Kokeile toista nimeä, sähköpostia tai ilmoittautumisnumeroa."
+  ],
+  "Try a different search or clear the filters.": [
+    "Prova en annan sökning eller rensa filtren.",
+    "Kokeile toista hakua tai tyhjennä suodattimet."
+  ],
+  "Try a different title or file key.": [
+    "Prova en annan titel eller filnyckel.",
+    "Kokeile toista otsikkoa tai tiedostoavainta."
+  ],
+  "Tutor": ["Tutor", "Tuutori"],
+  "Type": ["Typ", "Tyyppi"],
+  "Type: {type}": ["Typ: {type}", "Tyyppi: {type}"],
+  "URL slug, title, body, visibility, and optional background image.": [
+    "URL-slug, titel, innehåll, synlighet och valfri bakgrundsbild.",
+    "URL-tunniste, otsikko, sisältö, näkyvyys ja valinnainen taustakuva."
+  ],
+  "Unavailable": ["Otillgänglig", "Ei saatavilla"],
+  "Unchecked plans never expire and do not ask for a renewal period.": [
+    "Avmarkerade planer går aldrig ut och kräver ingen förnyelseperiod.",
+    "Valitsemattomat suunnitelmat eivät vanhene eikä uusiutumiskautta tarvita."
+  ],
+  "Undo payment": ["Ångra utbetalning", "Peru maksu"],
+  "Undo steps": ["Ångra steg", "Peruuta vaiheita"],
+  "Unlimited": ["Obegränsat", "Rajoittamaton"],
+  "Unlink": ["Koppla bort", "Poista liitos"],
+  "Unlink?": ["Koppla bort?", "Poistetaanko liitos?"],
+  "Unpaid": ["Obetalda", "Maksamattomat"],
+  "Unpublish": ["Avpublicera", "Peru julkaisu"],
+  "Unsaved changes stay on this page until you save.": [
+    "Ej sparade ändringar finns kvar på sidan tills du sparar.",
+    "Tallentamattomat muutokset pysyvät tällä sivulla, kunnes tallennat."
+  ],
+  "Unsign": ["Avsignera", "Poista allekirjoitus"],
+  "Unsigned": ["Osignerat", "Allekirjoittamaton"],
+  "Unsolved": ["Olöst", "Ratkaisematta"],
+  "Untitled event": ["Namnlöst evenemang", "Nimetön tapahtuma"],
+  "Updated": ["Uppdaterad", "Päivitetty"],
+  "Updated at": ["Uppdaterad", "Päivitetty"],
+  "Updating...": ["Uppdaterar...", "Päivitetään..."],
+  "Upload": ["Ladda upp", "Lataa"],
+  "Upload PDFs, images, or other files to make them available in this collection.": [
+    "Ladda upp PDF-filer, bilder eller andra filer för att göra dem tillgängliga i den här samlingen.",
+    "Lataa PDF-tiedostoja, kuvia tai muita tiedostoja, jotta ne ovat saatavilla tässä kokoelmassa."
+  ],
+  "Upload a logo image or paste a public image URL.": [
+    "Ladda upp en logotypbild eller klistra in en publik bild-URL.",
+    "Lataa logokuva tai liitä julkinen kuvan URL-osoite."
+  ],
+  "Upload a signature image to stamp onto approved expense PDFs.": [
+    "Ladda upp en signaturbild för att stämpla godkända utläggsblanketter.",
+    "Lataa allekirjoituskuva hyväksyttyihin kulukorvauslomakkeisiin."
+  ],
+  "Upload a transparent PNG or clean JPEG scan of the treasurer signature and adjust its printed scale.": [
+    "Ladda upp en transparent PNG eller en ren JPEG-skanning av kassörens signatur och justera dess utskriftsskala.",
+    "Lataa läpinäkyvä PNG-kuva tai selkeä JPEG-skannaus rahastonhoitajan allekirjoituksesta ja säädä sen tulostusskaalaa."
+  ],
+  "Upload an image or enter a B2 object key (e.g. events/2027/arsfest.jpg).": [
+    "Ladda upp en bild eller ange en B2-objektnyckel (t.ex. events/2027/arsfest.jpg).",
+    "Lataa kuva tai anna B2-objektin avain (esim. events/2027/arsfest.jpg)."
+  ],
+  "Upload background": ["Ladda upp bakgrund", "Lataa taustakuva"],
+  "Upload did not return a public URL.": [
+    "Uppladdningen returnerade ingen publik URL.",
+    "Lataus ei palauttanut julkista URL-osoitetta."
+  ],
+  "Upload documents": ["Ladda upp dokument", "Lataa dokumentteja"],
+  "Upload exam papers and remove files you no longer need.": [
+    "Ladda upp tenter och ta bort filer du inte längre behöver.",
+    "Lataa tenttipapereita ja poista tiedostot, joita et enää tarvitse."
+  ],
+  "Upload files to this collection and remove documents you no longer need.": [
+    "Ladda upp filer till den här samlingen och ta bort dokument du inte längre behöver.",
+    "Lataa tiedostoja tähän kokoelmaan ja poista dokumentit, joita et enää tarvitse."
+  ],
+  "Upload image": ["Ladda upp bild", "Lataa kuva"],
+  "Upload logo": ["Ladda upp logotyp", "Lataa logo"],
+  "Uploading {index} of {total}: {name}": [
+    "Laddar upp {index} av {total}: {name}",
+    "Ladataan {index}/{total}: {name}"
+  ],
+  "Uploading...": ["Laddar upp...", "Ladataan..."],
+  "Use Preview on form to verify size and placement on a sample claim PDF before saving.": [
+    "Använd Förhandsgranska på blankett för att kontrollera storlek och placering på en exempelblankett innan du sparar.",
+    "Käytä Esikatsele lomakkeella -toimintoa koon ja sijainnin tarkistamiseen mallilomakkeessa ennen tallentamista."
+  ],
+  "Use the gold shine treatment on event titles.": [
+    "Använd guldglanseffekten på evenemangstitlar.",
+    "Käytä kultaista kiiltoa tapahtumien otsikoissa."
+  ],
+  "Used in the public URL: /archive/documents/<slug>.": [
+    "Används i den publika URL:en: /archive/documents/<slug>.",
+    "Käytetään julkisessa URL-osoitteessa: /archive/documents/<slug>."
+  ],
+  "Used in the public URL: /ctf/<slug>. Lowercase letters, digits, and hyphens.": [
+    "Används i den publika URL:en: /ctf/<slug>. Små bokstäver, siffror och bindestreck.",
+    "Käytetään julkisessa URL-osoitteessa: /ctf/<slug>. Pienet kirjaimet, numerot ja yhdysviivat."
+  ],
+  "Used in the public URL: /pages/<slug>.": [
+    "Används i den publika URL:en: /pages/<slug>.",
+    "Käytetään julkisessa URL-osoitteessa: /pages/<slug>."
+  ],
+  "Used on claims": ["Använd på utlägg", "Käytetty korvauksissa"],
+  "User": ["Användare", "Käyttäjä"],
+  "Username": ["Användarnamn", "Käyttäjätunnus"],
+  "Value": ["Värde", "Arvo"],
+  "Version": ["Version", "Versio"],
+  "View": ["Visa", "Näytä"],
+  "View public page": ["Visa publiksida", "Näytä julkinen sivu"],
+  "View public page for {title}": [
+    "Visa publiksida för {title}",
+    "Näytä julkinen sivu kohteelle {title}"
+  ],
+  "View, add, edit, or remove registrations. Changes sync with the live room seat count.": [
+    "Visa, lägg till, redigera eller ta bort anmälningar. Ändringar synkroniseras med rummets aktuella platsantal.",
+    "Tarkastele, lisää, muokkaa tai poista ilmoittautumisia. Muutokset synkronoituvat huoneen senhetkisen paikkamäärän kanssa."
+  ],
+  "Visibility": ["Synlighet", "Näkyvyys"],
+  "Visible": ["Synlig", "Näkyvä"],
+  "Visible on the public site": [
+    "Synligt på den publika webbplatsen",
+    "Näkyy julkisella sivustolla"
+  ],
+  "Visible to freshmen": ["Synlig för gulisar", "Näkyy ensimmäisen vuoden opiskelijoille"],
+  "Visit sponsor": ["Besök sponsorns webbplats", "Vieraile sponsorin sivustolla"],
+  "Visitors open this address when they click the logo.": [
+    "Besökare öppnar den här adressen när de klickar på logotypen.",
+    "Kävijät avaavat tämän osoitteen napsauttamalla logoa."
+  ],
+  "What was submitted, by whom, and its review, signing, and payment state.": [
+    "Vad som skickades in, av vem, samt status för granskning, signering och utbetalning.",
+    "Mitä lähetettiin, kenen toimesta sekä käsittely-, allekirjoitus- ja maksutila."
+  ],
+  "When enabled, MCP clients can register themselves and receive a client ID and registration access token.": [
+    "När detta är aktiverat kan MCP-klienter registrera sig själva och få ett klient-ID och en registreringstoken.",
+    "Kun käytössä, MCP-asiakkaat voivat rekisteröityä itse ja saada asiakastunnisteen sekä rekisteröintitunnuksen."
+  ],
+  "When the event happens and when it becomes visible.": [
+    "När evenemanget äger rum och när det blir synligt.",
+    "Milloin tapahtuma järjestetään ja milloin se tulee näkyviin."
+  ],
+  "Work title": ["Arbetsuppgift", "Työnimike"],
+  "Write post-mortem": ["Skriv efteranalys", "Kirjoita jälkianalyysi"],
+  "Write the page in Swedish, English, and Finnish, then publish it when ready.": [
+    "Skriv sidan på svenska, engelska och finska och publicera den sedan när den är klar.",
+    "Kirjoita sivu ruotsiksi, englanniksi ja suomeksi ja julkaise se, kun se on valmis."
+  ],
+  "Write the post and choose its language and category.": [
+    "Skriv inlägget och välj språk och kategori.",
+    "Kirjoita postaus ja valitse sen kieli ja kategoria."
+  ],
+  "Write the post in Swedish, English, and Finnish. Use the language tabs to switch.": [
+    "Skriv inlägget på svenska, engelska och finska. Använd språkflikarna för att byta.",
+    "Kirjoita postaus ruotsiksi, englanniksi ja suomeksi. Vaihda kieltä välilehdillä."
+  ],
+  "Write the question, choose who can vote, and add at least two choices.": [
+    "Skriv frågan, välj vem som får rösta och lägg till minst två alternativ.",
+    "Kirjoita kysymys, valitse äänioikeutetut ja lisää vähintään kaksi vaihtoehtoa."
+  ],
+  "Write, categorise, and publish association news.": [
+    "Skriv, kategorisera och publicera föreningsnyheter.",
+    "Kirjoita, luokittele ja julkaise yhdistyksen uutisia."
+  ],
+  "Year": ["År", "Vuosi"],
+  "Year of admission": ["Inskrivningsår", "Aloitusvuosi"],
+  "Yearly board, tutor, and committee assignments for members and other people.": [
+    "Årliga styrelse-, tutor- och utskottsuppdrag för medlemmar och övriga personer.",
+    "Vuosittaiset hallitus-, tuutori- ja toimikuntatehtävät jäsenille ja muille henkilöille."
+  ],
+  "Yes": ["Ja", "Kyllä"],
+  "You do not have permission to add navigation items.": [
+    "Du har inte behörighet att lägga till navigeringsobjekt.",
+    "Sinulla ei ole oikeutta lisätä navigaatiokohteita."
+  ],
+  "You do not have permission to create CTF events.": [
+    "Du har inte behörighet att skapa CTF-evenemang.",
+    "Sinulla ei ole oikeutta luoda CTF-tapahtumia."
+  ],
+  "You do not have permission to create archive collections.": [
+    "Du har inte behörighet att skapa arkivsamlingar.",
+    "Sinulla ei ole oikeutta luoda arkistokokoelmia."
+  ],
+  "You do not have permission to create events.": [
+    "Du har inte behörighet att skapa evenemang.",
+    "Sinulla ei ole oikeutta luoda tapahtumia."
+  ],
+  "You do not have permission to create membership types.": [
+    "Du har inte behörighet att skapa medlemstyper.",
+    "Sinulla ei ole oikeutta luoda jäsenyystyyppejä."
+  ],
+  "You do not have permission to create pages.": [
+    "Du har inte behörighet att skapa sidor.",
+    "Sinulla ei ole oikeutta luoda sivuja."
+  ],
+  "You do not have permission to create sponsor banners.": [
+    "Du har inte behörighet att skapa sponsorbanners.",
+    "Sinulla ei ole oikeutta luoda sponsoribannereita."
+  ],
+  "You do not have permission to create subscription plans.": [
+    "Du har inte behörighet att skapa prenumerationsplaner.",
+    "Sinulla ei ole oikeutta luoda tilaussuunnitelmia."
+  ],
+  "You do not have permission to record subscription payments.": [
+    "Du har inte behörighet att registrera prenumerationsbetalningar.",
+    "Sinulla ei ole oikeutta kirjata tilausten maksuja."
+  ],
+  "You do not have permission to view CTF events.": [
+    "Du har inte behörighet att se CTF-evenemang.",
+    "Sinulla ei ole oikeutta tarkastella CTF-tapahtumia."
+  ],
+  "You do not have permission to view alumni submissions.": [
+    "Du har inte behörighet att se alumninlämningar.",
+    "Sinulla ei ole oikeutta tarkastella alumnivastauksia."
+  ],
+  "You do not have permission to view archive collections.": [
+    "Du har inte behörighet att se arkivsamlingar.",
+    "Sinulla ei ole oikeutta tarkastella arkistokokoelmia."
+  ],
+  "You do not have permission to view archive documents.": [
+    "Du har inte behörighet att se arkivdokument.",
+    "Sinulla ei ole oikeutta tarkastella arkistodokumentteja."
+  ],
+  "You do not have permission to view events.": [
+    "Du har inte behörighet att visa evenemang.",
+    "Sinulla ei ole oikeutta tarkastella tapahtumia."
+  ],
+  "You do not have permission to view expense claims.": [
+    "Du har inte behörighet att visa kostnadsersättningar.",
+    "Sinulla ei ole oikeutta tarkastella kulukorvauksia."
+  ],
+  "You do not have permission to view membership types.": [
+    "Du har inte behörighet att visa medlemstyper.",
+    "Sinulla ei ole oikeutta tarkastella jäsenyystyyppejä."
+  ],
+  "You do not have permission to view navigation.": [
+    "Du har inte behörighet att visa navigering.",
+    "Sinulla ei ole oikeutta tarkastella navigaatiota."
+  ],
+  "You do not have permission to view pages.": [
+    "Du har inte behörighet att visa sidor.",
+    "Sinulla ei ole oikeutta tarkastella sivuja."
+  ],
+  "You do not have permission to view sponsors.": [
+    "Du har inte behörighet att se sponsorer.",
+    "Sinulla ei ole oikeutta tarkastella sponsoreita."
+  ],
+  "You do not have permission to view subscription payments.": [
+    "Du har inte behörighet att visa prenumerationsbetalningar.",
+    "Sinulla ei ole oikeutta tarkastella tilausten maksuja."
+  ],
+  "You do not have permission to view subscription plans.": [
+    "Du har inte behörighet att visa prenumerationsplaner.",
+    "Sinulla ei ole oikeutta tarkastella tilaussuunnitelmia."
+  ],
+  "You do not have permission to view the alumni mailing list.": [
+    "Du har inte behörighet att se sändlistan för alumner.",
+    "Sinulla ei ole oikeutta tarkastella alumnien postituslistaa."
+  ],
+  "You do not have permission to view the archive.": [
+    "Du har inte behörighet att se arkivet.",
+    "Sinulla ei ole oikeutta tarkastella arkistoa."
+  ],
+  "You do not have permission to view this CTF.": [
+    "Du har inte behörighet att se den här CTF:en.",
+    "Sinulla ei ole oikeutta tarkastella tätä CTF:ää."
+  ],
+  "You do not have permission to view this event.": [
+    "Du har inte behörighet att visa det här evenemanget.",
+    "Sinulla ei ole oikeutta tarkastella tätä tapahtumaa."
+  ],
+  "You do not have permission to view treasurer signatures.": [
+    "Du har inte behörighet att visa kassörssignaturer.",
+    "Sinulla ei ole oikeutta tarkastella rahastonhoitajan allekirjoituksia."
+  ],
+  "You have view access only.": ["Du har endast läsbehörighet.", "Sinulla on vain lukuoikeus."],
+  "You have view access only. Ask a staff member with event change permission to edit this event.": [
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra evenemang att redigera det här evenemanget.",
+    "Sinulla on vain lukuoikeus. Pyydä tapahtuman muokkausoikeuden omaavaa henkilökunnan jäsentä muokkaamaan tätä tapahtumaa."
+  ],
+  "You have view access only. Ask a staff member with membership type change permission to edit this type.": [
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra medlemstyper att redigera den här typen.",
+    "Sinulla on vain lukuoikeus. Pyydä jäsenyystyyppien muokkausoikeuden omaavaa henkilökunnan jäsentä muokkaamaan tätä tyyppiä."
+  ],
+  "You have view access only. Ask a staff member with navigation change permission to edit this item.": [
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra navigering att redigera det här objektet.",
+    "Sinulla on vain lukuoikeus. Pyydä navigaation muokkausoikeuden omaavaa henkilökunnan jäsentä muokkaamaan tätä kohdetta."
+  ],
+  "You have view access only. Ask a staff member with sponsor change permission to edit this banner.": [
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra sponsorer att redigera den här bannern.",
+    "Sinulla on vain lukuoikeus. Pyydä sponsorien muokkausoikeuden omaavaa henkilökunnan jäsentä muokkaamaan tätä banneria."
+  ],
+  "You have view access only. Ask a staff member with subscription change permission to edit this plan.": [
+    "Du har bara läsbehörighet. Be någon med behörighet att ändra prenumerationer att redigera den här planen.",
+    "Sinulla on vain lukuoikeus. Pyydä tilausten muokkausoikeuden omaavaa henkilökunnan jäsentä muokkaamaan tätä tilaussuunnitelmaa."
+  ],
+  "You have view access to this album.": [
+    "Du har läsbehörighet till det här albumet.",
+    "Sinulla on lukuoikeus tähän albumiin."
+  ],
+  "You have view access to this banner.": [
+    "Du har läsbehörighet till den här bannern.",
+    "Sinulla on lukuoikeus tähän banneriin."
+  ],
+  "You have view access to this candidate.": [
+    "Du har läsbehörighet till den här kandidaten.",
+    "Sinulla on lukuoikeus tähän ehdokkaaseen."
+  ],
+  "You have view access to this category.": [
+    "Du har läsbehörighet till den här kategorin.",
+    "Sinulla on lukuoikeus tähän kategoriaan."
+  ],
+  "You have view access to this client.": [
+    "Du har läsbehörighet till den här klienten.",
+    "Sinulla on lukuoikeus tähän asiakkaaseen."
+  ],
+  "You have view access to this collection.": [
+    "Du har läsbehörighet till den här samlingen.",
+    "Sinulla on lukuoikeus tähän kokoelmaan."
+  ],
+  "You have view access to this configuration.": [
+    "Du har läsbehörighet till den här konfigurationen.",
+    "Sinulla on lukuoikeus tähän asetukseen."
+  ],
+  "You have view access to this embed.": [
+    "Du har läsbehörighet till den här inbäddningen.",
+    "Sinulla on lukuoikeus tähän upotukseen."
+  ],
+  "You have view access to this exam archive.": [
+    "Du har läsbehörighet till det här tentarkivet.",
+    "Sinulla on lukuoikeus tähän tenttiarkistoon."
+  ],
+  "You have view access to this membership type.": [
+    "Du har läsbehörighet till den här medlemstypen.",
+    "Sinulla on lukuoikeus tähän jäsenyystyyppiin."
+  ],
+  "You have view access to this page.": [
+    "Du har läsbehörighet till den här sidan.",
+    "Sinulla on lukuoikeus tähän sivuun."
+  ],
+  "You have view access to this payment.": [
+    "Du har läsbehörighet till den här betalningen.",
+    "Sinulla on lukuoikeus tähän maksuun."
+  ],
+  "You have view access to this plan.": [
+    "Du har läsbehörighet till den här planen.",
+    "Sinulla on lukuoikeus tähän tilaussuunnitelmaan."
+  ],
+  "You have view access to this post.": [
+    "Du har läsbehörighet till det här inlägget.",
+    "Sinulla on lukuoikeus tähän postaukseen."
+  ],
+  "You have view access to this post. Ask a staff member with news change permission to edit it.": [
+    "Du har läsbehörighet till det här inlägget. Be någon med behörighet att ändra nyheter att redigera det.",
+    "Sinulla on lukuoikeus tähän postaukseen. Pyydä uutisten muokkausoikeuden omaavaa ylläpitäjää muokkaamaan sitä."
+  ],
+  "You have view access to this role.": [
+    "Du har läsbehörighet till den här rollen.",
+    "Sinulla on lukuoikeus tähän rooliin."
+  ],
+  "You have view access to this room.": [
+    "Du har läsbehörighet till det här rummet.",
+    "Sinulla on lukuoikeus tähän tilaan."
+  ],
+  "addresses": ["adresser", "osoitetta"],
+  "attendees": ["anmälda", "ilmoittautunutta"],
+  "by {solver}": ["av {solver}", "käyttäjältä {solver}"],
+  "collections": ["samlingar", "kokoelmia"],
+  "day(s)": ["dag", "päivä"],
+  "documents": ["dokument", "dokumenttia"],
+  "e.g. Ordinarie medlem, Gulnäbb, Evig SF:are": [
+    "t.ex. Ordinarie medlem, Gulnäbb, Evig SF:are",
+    "esim. Ordinarie medlem, Gulnäbb, Evig SF:are"
+  ],
+  "e.g. alice or leave blank": ["t.ex. alice eller lämna tomt", "esim. alice tai jätä tyhjäksi"],
+  "e.g. Årsmedlemskap 2026": ["t.ex. Årsmedlemskap 2026", "esim. Vuosijäsenyys 2026"],
+  "empty": ["tom", "tyhjä"],
+  "events": ["evenemang", "tapahtumaa"],
+  "flag": ["flagga", "lippu"],
+  "flags": ["flaggor", "lippua"],
+  "guesses": ["gissningar", "arvausta"],
+  "https://... or upload above": ["https://... eller ladda upp ovan", "https://... tai lataa yllä"],
+  "inside {parent}": ["under {parent}", "ryhmässä {parent}"],
+  "items": ["objekt", "kohdetta"],
+  "members": ["medlemmar", "jäsentä"],
+  "month(s)": ["månad", "kuukausi"],
+  "order {order}": ["ordning {order}", "järjestys {order}"],
+  "pages": ["sidor", "sivua"],
+  "payments": ["betalningar", "maksua"],
+  "plans": ["planer", "tilaussuunnitelmaa"],
+  "selected": ["valda", "valittu"],
+  "sponsors": ["sponsorer", "sponsoria"],
+  "stays fixed once the CTF exists.": [
+    "är fast när CTF:en finns.",
+    "on kiinteä, kun CTF on olemassa."
+  ],
+  "submissions": ["inlämningar", "vastausta"],
+  "submitted {date}": ["inskickad {date}", "lähetetty {date}"],
+  "types": ["typer", "tyyppiä"],
+  "unknown error": ["okänt fel", "tuntematon virhe"],
+  "year(s)": ["år", "vuosi"],
+  "{count} address": ["{count} adress", "{count} osoite"],
+  "{count} addresses": ["{count} adresser", "{count} osoitetta"],
+  "{count} attendee": ["{count} anmäld", "{count} ilmoittautunut"],
+  "{count} attendees": ["{count} anmälda", "{count} ilmoittautunutta"],
+  "{count} collection": ["{count} samling", "{count} kokoelma"],
+  "{count} collections": ["{count} samlingar", "{count} kokoelmaa"],
+  "{count} document": ["{count} dokument", "{count} dokumentti"],
+  "{count} document uploaded, then the upload failed: {error}": [
+    "{count} dokument laddades upp, sedan misslyckades uppladdningen: {error}",
+    "{count} dokumentti ladattiin, ja sitten lataus epäonnistui: {error}"
+  ],
+  "{count} documents": ["{count} dokument", "{count} dokumenttia"],
+  "{count} documents uploaded, then the upload failed: {error}": [
+    "{count} dokument laddades upp, sedan misslyckades uppladdningen: {error}",
+    "{count} dokumenttia ladattiin, ja sitten lataus epäonnistui: {error}"
+  ],
+  "{count} documents uploaded.": ["{count} dokument laddades upp.", "{count} dokumenttia ladattu."],
+  "{count} event": ["{count} evenemang", "{count} tapahtuma"],
+  "{count} event published.": ["{count} evenemang publicerades.", "{count} tapahtuma julkaistiin."],
+  "{count} event unpublished.": [
+    "{count} evenemang avpublicerades.",
+    "{count} tapahtuman julkaisu peruttiin."
+  ],
+  "{count} events": ["{count} evenemang", "{count} tapahtumaa"],
+  "{count} events published.": [
+    "{count} evenemang publicerades.",
+    "{count} tapahtumaa julkaistiin."
+  ],
+  "{count} events unpublished.": [
+    "{count} evenemang avpublicerades.",
+    "{count} tapahtuman julkaisut peruttiin."
+  ],
+  "{count} item": ["{count} objekt", "{count} kohde"],
+  "{count} items": ["{count} objekt", "{count} kohdetta"],
+  "{count} member": ["{count} medlem", "{count} jäsen"],
+  "{count} member uses this membership type": [
+    "{count} medlem använder den här medlemstypen",
+    "{count} jäsen käyttää tätä jäsenyystyyppiä"
+  ],
+  "{count} members": ["{count} medlemmar", "{count} jäsentä"],
+  "{count} members use this membership type": [
+    "{count} medlemmar använder den här medlemstypen",
+    "{count} jäsentä käyttää tätä jäsenyystyyppiä"
+  ],
+  "{count} page": ["{count} sida", "{count} sivu"],
+  "{count} pages": ["{count} sidor", "{count} sivua"],
+  "{count} payment": ["{count} betalning", "{count} maksu"],
+  "{count} payment recorded": ["{count} betalning registrerad", "{count} maksu kirjattu"],
+  "{count} payments": ["{count} betalningar", "{count} maksua"],
+  "{count} payments recorded": ["{count} betalningar registrerade", "{count} maksua kirjattu"],
+  "{count} plan": ["{count} plan", "{count} tilaussuunnitelma"],
+  "{count} plans": ["{count} planer", "{count} tilaussuunnitelmaa"],
+  "{count} selected": ["{count} valda", "{count} valittua"],
+  "{count} sponsor": ["{count} sponsor", "{count} sponsori"],
+  "{count} sponsors": ["{count} sponsorer", "{count} sponsoria"],
+  "{count} submission": ["{count} inlämning", "{count} vastaus"],
+  "{count} submissions": ["{count} inlämningar", "{count} vastausta"],
+  "{count} type": ["{count} typ", "{count} tyyppi"],
+  "{count} types": ["{count} typer", "{count} tyyppiä"],
+  "{language} label": ["{language}-etikett", "{language}-nimike"],
+  "{language} title": ["{language}-titel", "{language}-otsikko"],
+  "{period} day": ["{period} dag", "{period} päivä"],
+  "{period} days": ["{period} dagar", "{period} päivää"],
+  "{period} month": ["{period} månad", "{period} kuukausi"],
+  "{period} months": ["{period} månader", "{period} kuukautta"],
+  "{period} year": ["{period} år", "{period} vuosi"],
+  "{period} years": ["{period} år", "{period} vuotta"],
+  "Årsfest 2027": ["Årsfest 2027", "Årsfest 2027"]
+}

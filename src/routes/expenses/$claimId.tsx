@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getExpenseClaimFn } from "@/features/expenses/server-fns";
 import { formatExpenseStatus, formatPaymentMethod } from "@/features/expenses/validation";
+import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
 import { formatHelsinkiLocaleDate } from "@/platform/i18n/helsinki-time";
 import {
@@ -39,14 +40,8 @@ export const Route = createFileRoute("/expenses/$claimId")({
         { noIndex: true },
       );
     }
-    const locale = getActiveLocale();
-    const ref = loaderData.claim.legacyId ?? loaderData.claim.id.slice(0, 8);
-    const title =
-      locale === "en"
-        ? `Expense claim #${ref}`
-        : locale === "fi"
-          ? `Kulukorvaus #${ref}`
-          : `Kostnadsersättning #${ref}`;
+    const ref = String(loaderData.claim.legacyId ?? loaderData.claim.id.slice(0, 8));
+    const title = m.expenses_claim_title({ ref });
     return {
       meta: [
         ...buildOgMetaTags({
@@ -66,13 +61,7 @@ function ExpenseClaimPage() {
   const locale = getActiveLocale();
   const isPaid = claim.paidAt !== null;
 
-  const badgeLabel = isPaid
-    ? locale === "en"
-      ? "Paid"
-      : locale === "fi"
-        ? "Maksettu"
-        : "Betald"
-    : formatExpenseStatus(claim.status, locale);
+  const badgeLabel = isPaid ? m.expenses_paid() : formatExpenseStatus(claim.status, locale);
   const badgeVariant = isPaid
     ? "outline"
     : claim.status === "approved"
@@ -89,11 +78,7 @@ function ExpenseClaimPage() {
           className="inline-flex items-center gap-1 text-sm font-medium text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
         >
           <ArrowLeft className="h-4 w-4" />
-          {locale === "en"
-            ? "All claims"
-            : locale === "fi"
-              ? "Kaikki kulukorvaukset"
-              : "Alla kostnadsersättningar"}
+          {m.expenses_all_claims()}
         </Link>
         {canReview ? (
           <Link
@@ -102,11 +87,7 @@ function ExpenseClaimPage() {
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
           >
             <Shield className="h-4 w-4" />
-            {locale === "en"
-              ? "Open in admin"
-              : locale === "fi"
-                ? "Avaa hallinnassa"
-                : "Öppna i admin"}
+            {m.expenses_open_in_admin()}
           </Link>
         ) : null}
       </div>
@@ -114,11 +95,7 @@ function ExpenseClaimPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[var(--border)] pb-3">
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <Receipt className="h-6 w-6" />
-          {locale === "en"
-            ? `Expense claim #${claim.legacyId ?? claim.id.slice(0, 8)}`
-            : locale === "fi"
-              ? `Kulukorvaus #${claim.legacyId ?? claim.id.slice(0, 8)}`
-              : `Kostnadsersättning #${claim.legacyId ?? claim.id.slice(0, 8)}`}
+          {m.expenses_claim_title({ ref: String(claim.legacyId ?? claim.id.slice(0, 8)) })}
         </h1>
         <Badge variant={badgeVariant}>{badgeLabel}</Badge>
       </div>
@@ -128,13 +105,7 @@ function ExpenseClaimPage() {
           role="status"
           className="rounded-lg border border-red-300/70 bg-red-950/10 p-4 text-sm dark:border-red-800/70"
         >
-          <p className="font-semibold text-[var(--destructive)]">
-            {locale === "en"
-              ? "The board has rejected this expense claim."
-              : locale === "fi"
-                ? "Hallitus on hylännyt kulukorvauksen."
-                : "Styrelsen har nekat kostnadsersättningen."}
-          </p>
+          <p className="font-semibold text-[var(--destructive)]">{m.expenses_rejected_banner()}</p>
           {claim.decisionNote ? (
             <p className="mt-1 whitespace-pre-wrap">{claim.decisionNote}</p>
           ) : null}
@@ -144,33 +115,22 @@ function ExpenseClaimPage() {
           role="status"
           className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 text-sm"
         >
-          {locale === "en"
-            ? `This expense claim was paid on ${formatHelsinkiDate(claim.paidAt, locale)}.`
-            : locale === "fi"
-              ? `Kulukorvaus maksettiin ${formatHelsinkiDate(claim.paidAt, locale)}.`
-              : `Kostnadsersättningen betalades ut ${formatHelsinkiDate(claim.paidAt, locale)}.`}
+          {m.expenses_paid_banner({ date: formatHelsinkiDate(claim.paidAt, locale) })}
         </div>
       ) : claim.status === "approved" ? (
         <div
           role="status"
           className="rounded-lg border border-emerald-400/50 bg-emerald-950/10 p-4 text-sm"
         >
-          {locale === "en"
-            ? "The board has approved this expense claim. The amount will be paid using your chosen payment method."
-            : locale === "fi"
-              ? "Hallitus on hyväksynyt kulukorvauksen. Summa maksetaan valitsemallasi maksutavalla."
-              : "Styrelsen har godkänt kostnadsersättningen. Beloppet betalas ut enligt den valda betalningsmetoden."}
+          {m.expenses_approved_banner()}
         </div>
       ) : null}
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            {locale === "en" ? "Details" : locale === "fi" ? "Tiedot" : "Uppgifter"}
-          </CardTitle>
+          <CardTitle className="text-base">{m.common_details()}</CardTitle>
           <CardDescription>
-            {locale === "en" ? "Submitted" : locale === "fi" ? "Lähetetty" : "Inskickad"}{" "}
-            {formatHelsinkiDate(claim.createdAt, locale)}
+            {m.expenses_submitted_label()} {formatHelsinkiDate(claim.createdAt, locale)}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
@@ -178,13 +138,13 @@ function ExpenseClaimPage() {
           <dl className="grid gap-x-6 gap-y-3 border-t border-[var(--border)] pt-4 sm:grid-cols-2">
             <div>
               <dt className="text-xs font-medium text-[var(--muted-foreground)]">
-                {locale === "en" ? "Recipient" : locale === "fi" ? "Saaja" : "Mottagare"}
+                {m.expenses_recipient()}
               </dt>
               <dd className="mt-0.5 font-medium">{claim.recipientName}</dd>
             </div>
             <div>
               <dt className="text-xs font-medium text-[var(--muted-foreground)]">
-                {locale === "en" ? "Amount" : locale === "fi" ? "Summa" : "Belopp"}
+                {m.expenses_amount()}
               </dt>
               <dd className="mt-0.5 font-medium tabular-nums">
                 {(claim.amountCents / 100).toFixed(2)} EUR
@@ -192,7 +152,7 @@ function ExpenseClaimPage() {
             </div>
             <div className="sm:col-span-2">
               <dt className="text-xs font-medium text-[var(--muted-foreground)]">
-                {locale === "en" ? "Payment" : locale === "fi" ? "Maksutapa" : "Betalning"}
+                {m.expenses_payment()}
               </dt>
               <dd className="mt-0.5">
                 {formatPaymentMethod(claim.paymentMethod, locale)}
@@ -202,11 +162,7 @@ function ExpenseClaimPage() {
             {claim.reviewedAt ? (
               <div>
                 <dt className="text-xs font-medium text-[var(--muted-foreground)]">
-                  {locale === "en"
-                    ? "Decision date"
-                    : locale === "fi"
-                      ? "Päätöspäivä"
-                      : "Beslutsdatum"}
+                  {m.expenses_decision_date()}
                 </dt>
                 <dd className="mt-0.5 tabular-nums">
                   {formatHelsinkiDate(claim.reviewedAt, locale)}
@@ -216,11 +172,7 @@ function ExpenseClaimPage() {
             {reviewedByName ? (
               <div>
                 <dt className="text-xs font-medium text-[var(--muted-foreground)]">
-                  {locale === "en"
-                    ? "Reviewed by"
-                    : locale === "fi"
-                      ? "Käsittelijä"
-                      : "Behandlad av"}
+                  {m.expenses_reviewed_by()}
                 </dt>
                 <dd className="mt-0.5">{reviewedByName}</dd>
               </div>
@@ -228,7 +180,7 @@ function ExpenseClaimPage() {
             {claim.paidAt ? (
               <div>
                 <dt className="text-xs font-medium text-[var(--muted-foreground)]">
-                  {locale === "en" ? "Paid" : locale === "fi" ? "Maksettu" : "Betald"}
+                  {m.expenses_paid()}
                 </dt>
                 <dd className="mt-0.5 tabular-nums">{formatHelsinkiDate(claim.paidAt, locale)}</dd>
               </div>
@@ -236,7 +188,7 @@ function ExpenseClaimPage() {
             {claim.decisionNote && claim.status !== "rejected" ? (
               <div className="sm:col-span-2">
                 <dt className="text-xs font-medium text-[var(--muted-foreground)]">
-                  {locale === "en" ? "Note" : locale === "fi" ? "Perustelu" : "Motivering"}
+                  {m.expenses_note()}
                 </dt>
                 <dd className="mt-0.5 whitespace-pre-wrap">{claim.decisionNote}</dd>
               </div>
@@ -249,18 +201,12 @@ function ExpenseClaimPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <FileText className="h-4 w-4" />
-            {locale === "en" ? "Receipts" : locale === "fi" ? "Kuitit" : "Kvitton"}
+            {m.expenses_receipts()}
           </CardTitle>
         </CardHeader>
         <CardContent>
           {receipts.length === 0 ? (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              {locale === "en"
-                ? "No receipts attached."
-                : locale === "fi"
-                  ? "Ei liitettyjä kuitteja."
-                  : "Inga bifogade kvitton."}
-            </p>
+            <p className="text-sm text-[var(--muted-foreground)]">{m.expenses_no_receipts()}</p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               {receipts.map((receipt, idx) => (
@@ -279,13 +225,7 @@ function ExpenseClaimPage() {
                   ) : (
                     <div className="flex items-center gap-2 py-4 text-sm font-medium">
                       <FileText className="h-5 w-5" />
-                      <span>
-                        {locale === "en"
-                          ? `Receipt ${idx + 1} (PDF)`
-                          : locale === "fi"
-                            ? `Kuitti ${idx + 1} (PDF)`
-                            : `Kvitto ${idx + 1} (PDF)`}
-                      </span>
+                      <span>{m.expenses_receipt_pdf({ index: String(idx + 1) })}</span>
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
@@ -297,20 +237,10 @@ function ExpenseClaimPage() {
                         rel="noopener noreferrer"
                         className="font-semibold text-[var(--assoc-link)] hover:underline"
                       >
-                        {locale === "en"
-                          ? "Open receipt"
-                          : locale === "fi"
-                            ? "Avaa kuitti"
-                            : "Öppna kvitto"}
+                        {m.expenses_open_receipt()}
                       </a>
                     ) : (
-                      <span>
-                        {locale === "en"
-                          ? "Unavailable"
-                          : locale === "fi"
-                            ? "Ei saatavilla"
-                            : "Ej tillgänglig"}
-                      </span>
+                      <span>{m.common_unavailable()}</span>
                     )}
                   </div>
                 </div>

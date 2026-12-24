@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { getEqualityPlanFn } from "@/features/pages/server-fns";
-import { getActiveLocale } from "@/platform/i18n";
+import { m } from "@/paraglide/messages";
 import {
   buildLocalizedRouteHead,
   buildOgMetaTags,
@@ -42,14 +42,6 @@ export const Route = createFileRoute("/equality-plan")({
 
 function EqualityPlanPage() {
   const doc = Route.useLoaderData();
-  const locale = getActiveLocale();
-  const backLabel = locale === "en" ? "Back" : locale === "fi" ? "Takaisin" : "Tillbaka";
-  const githubLabel =
-    locale === "en"
-      ? "Open original document on GitHub"
-      : locale === "fi"
-        ? "Avaa alkuperäinen asiakirja GitHubissa"
-        : "Öppna originaldokumentet på GitHub";
 
   return (
     <div className="mx-auto max-w-[50rem]">
@@ -58,7 +50,7 @@ function EqualityPlanPage() {
         className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        {backLabel}
+        {m.common_back()}
       </Link>
       <article className="mt-4 rounded-md border border-[var(--border)] bg-[var(--assoc-surface)] p-5 text-[var(--foreground)] sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -69,7 +61,7 @@ function EqualityPlanPage() {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--assoc-link)] hover:underline"
           >
-            {githubLabel}
+            {m.equality_open_github()}
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>

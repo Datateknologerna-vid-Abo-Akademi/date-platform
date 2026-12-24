@@ -14,50 +14,23 @@ import {
 } from "@/platform/seo/og-meta";
 
 function formatPollError(code: string, requiredCount: number, locale: "sv" | "en" | "fi"): string {
+  const opts = { locale };
   switch (code) {
     case "not_present":
-      return locale === "en"
-        ? "You must be checked in at the meeting to vote in this poll."
-        : locale === "fi"
-          ? "Sinun täytyy olla kirjautuneena kokoukseen voidaksesi äänestää."
-          : "Du måste vara incheckad på mötet för att rösta i denna omröstning.";
+      return m.polls_err_not_present({}, opts);
     case "wrong_choice_count":
-      return locale === "en"
-        ? `Please select exactly ${requiredCount} options.`
-        : locale === "fi"
-          ? `Valitse täsmälleen ${requiredCount} vaihtoehtoa.`
-          : `Välj exakt ${requiredCount} alternativ.`;
+      return m.polls_err_wrong_choice_count({ count: String(requiredCount) }, opts);
     case "already_voted":
-      return locale === "en"
-        ? "You have already voted in this poll."
-        : locale === "fi"
-          ? "Olet jo äänestänyt tässä äänestyksessä."
-          : "Du har redan röstat i denna omröstning.";
+      return m.polls_already_voted({}, opts);
     case "poll_ended":
     case "poll_closed":
-      return locale === "en"
-        ? "This poll has ended."
-        : locale === "fi"
-          ? "Äänestys on päättynyt."
-          : "Omröstningen är avslutad.";
+      return m.polls_err_ended({}, opts);
     case "not_authorized":
-      return locale === "en"
-        ? "You are not eligible to vote in this poll."
-        : locale === "fi"
-          ? "Sinulla ei ole äänioikeutta tässä äänestyksessä."
-          : "Du har inte rösträtt i denna omröstning.";
+      return m.polls_err_not_authorized({}, opts);
     case "rate_limited":
-      return locale === "en"
-        ? "Too many votes right now. Please try again later."
-        : locale === "fi"
-          ? "Liian monta ääntä juuri nyt. Yritä myöhemmin uudelleen."
-          : "För många röster just nu. Försök igen senare.";
+      return m.polls_err_rate_limited({}, opts);
     default:
-      return locale === "en"
-        ? "Your vote could not be recorded."
-        : locale === "fi"
-          ? "Ääntäsi ei voitu tallentaa."
-          : "Din röst kunde inte registreras.";
+      return m.polls_err_generic({}, opts);
   }
 }
 
@@ -136,12 +109,7 @@ function PollDetailPage() {
       if (res.ok) {
         setMessage({
           kind: "ok",
-          text:
-            locale === "en"
-              ? "Your vote has been recorded."
-              : locale === "fi"
-                ? "Äänesi on tallennettu."
-                : "Din röst har registrerats.",
+          text: m.polls_vote_recorded(),
         });
         await router.invalidate();
       } else {
@@ -180,17 +148,13 @@ function PollDetailPage() {
             {resultsVisible ? (
               <>
                 {" · "}
-                {locale === "en"
-                  ? `${totalVotes} ${totalVotes === 1 ? "vote" : "votes"}`
-                  : locale === "fi"
-                    ? `${totalVotes} ${totalVotes === 1 ? "ääni" : "ääntä"}`
-                    : `${totalVotes} ${totalVotes === 1 ? "röst" : "röster"}`}
+                {totalVotes === 1
+                  ? m.polls_votes_one()
+                  : m.polls_votes_other({ count: String(totalVotes) })}
                 {recordedVoters > 0
-                  ? locale === "en"
-                    ? ` · ${recordedVoters} ${recordedVoters === 1 ? "voter" : "voters"}`
-                    : locale === "fi"
-                      ? ` · ${recordedVoters} ${recordedVoters === 1 ? "äänestäjä" : "äänestäjää"}`
-                      : ` · ${recordedVoters} röstande`
+                  ? recordedVoters === 1
+                    ? m.polls_voters_one()
+                    : m.polls_voters_other({ count: String(recordedVoters) })
                   : ""}
               </>
             ) : null}
@@ -200,13 +164,7 @@ function PollDetailPage() {
           {resultsVisible && (isClosed || hasVoted || question.showResults) ? (
             <div className="space-y-2">
               {hasVoted ? (
-                <p className="text-xs text-[var(--muted-foreground)]">
-                  {locale === "en"
-                    ? "You have already voted in this poll."
-                    : locale === "fi"
-                      ? "Olet jo äänestänyt tässä äänestyksessä."
-                      : "Du har redan röstat i denna omröstning."}
-                </p>
+                <p className="text-xs text-[var(--muted-foreground)]">{m.polls_already_voted()}</p>
               ) : null}
               {choices.map((choice) => (
                 <div
@@ -235,22 +193,8 @@ function PollDetailPage() {
             </div>
           ) : !resultsVisible && (isClosed || hasVoted) ? (
             <div className="space-y-1 text-sm text-[var(--muted-foreground)]">
-              {hasVoted ? (
-                <p>
-                  {locale === "en"
-                    ? "You have already voted in this poll."
-                    : locale === "fi"
-                      ? "Olet jo äänestänyt tässä äänestyksessä."
-                      : "Du har redan röstat i denna omröstning."}
-                </p>
-              ) : null}
-              <p>
-                {locale === "en"
-                  ? "Results are hidden for this poll."
-                  : locale === "fi"
-                    ? "Tämän äänestyksen tulokset on piilotettu."
-                    : "Resultaten är gömda för denna omröstning."}
-              </p>
+              {hasVoted ? <p>{m.polls_already_voted()}</p> : null}
+              <p>{m.polls_results_hidden()}</p>
             </div>
           ) : null}
 
@@ -258,11 +202,11 @@ function PollDetailPage() {
             blockedByAttendance ? (
               <div className="space-y-2 rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-4 text-sm">
                 <p className="font-medium">
-                  {locale === "en"
-                    ? `This poll requires room check-in${attendanceRequirement.eventTitle ? ` (${attendanceRequirement.eventTitle})` : ""}.`
-                    : locale === "fi"
-                      ? `Tämä äänestys vaatii läsnäolokirjautumisen${attendanceRequirement.eventTitle ? ` (${attendanceRequirement.eventTitle})` : ""}.`
-                      : `Denna omröstning kräver närvaroincheckning${attendanceRequirement.eventTitle ? ` (${attendanceRequirement.eventTitle})` : ""}.`}
+                  {m.polls_requires_checkin({
+                    event: attendanceRequirement.eventTitle
+                      ? ` (${attendanceRequirement.eventTitle})`
+                      : "",
+                  })}
                 </p>
                 {!attendanceRequirement.isLoggedIn ? (
                   <Link
@@ -270,11 +214,7 @@ function PollDetailPage() {
                     search={{ redirect: `/polls/${question.id}` }}
                     className="inline-block font-semibold text-[var(--assoc-link)] hover:underline"
                   >
-                    {locale === "en"
-                      ? "Log in to check in and vote"
-                      : locale === "fi"
-                        ? "Kirjaudu sisään äänestääksesi"
-                        : "Logga in för att checka in och rösta"}
+                    {m.polls_login_to_checkin()}
                   </Link>
                 ) : attendanceRequirement.eventSlug ? (
                   <Link
@@ -283,11 +223,7 @@ function PollDetailPage() {
                     search={{ next: `/polls/${encodeURIComponent(question.id)}` }}
                     className="inline-block font-semibold text-[var(--assoc-link)] hover:underline"
                   >
-                    {locale === "en"
-                      ? "Check in at the meeting"
-                      : locale === "fi"
-                        ? "Kirjaudu kokoukseen"
-                        : "Checka in på mötet"}
+                    {m.polls_checkin_at_meeting()}
                   </Link>
                 ) : null}
               </div>
@@ -295,11 +231,10 @@ function PollDetailPage() {
               <form onSubmit={handleSubmit} className="space-y-3">
                 {question.allowMultiple && requiredChoiceCount > 0 ? (
                   <p className="text-xs font-medium text-[var(--muted-foreground)]">
-                    {locale === "en"
-                      ? `Select exactly ${requiredChoiceCount} options (${selected.length} / ${requiredChoiceCount} selected).`
-                      : locale === "fi"
-                        ? `Valitse täsmälleen ${requiredChoiceCount} vaihtoehtoa (${selected.length} / ${requiredChoiceCount} valittu).`
-                        : `Välj exakt ${requiredChoiceCount} alternativ (${selected.length} / ${requiredChoiceCount} valda).`}
+                    {m.polls_select_exact_progress({
+                      required: String(requiredChoiceCount),
+                      selected: String(selected.length),
+                    })}
                   </p>
                 ) : null}
                 <fieldset className="space-y-2">
@@ -348,13 +283,7 @@ function PollDetailPage() {
                       selected.length !== requiredChoiceCount)
                   }
                 >
-                  {busy
-                    ? "..."
-                    : locale === "en"
-                      ? "Cast vote"
-                      : locale === "fi"
-                        ? "Äänestä"
-                        : "Rösta"}
+                  {busy ? "..." : m.polls_cast_vote()}
                 </Button>
               </form>
             )

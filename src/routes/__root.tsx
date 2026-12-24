@@ -134,9 +134,6 @@ export const Route = createRootRoute({
 });
 
 function NotFoundPage() {
-  const locale = getActiveLocale();
-  const homeLabel =
-    locale === "en" ? "Back to home" : locale === "fi" ? "Takaisin etusivulle" : "Till startsidan";
   return (
     <div className="mx-auto max-w-xl px-4 py-20 text-center">
       <p className="text-sm font-semibold tracking-[0.18em] text-[var(--assoc-canvas-muted,var(--muted-foreground))] uppercase">
@@ -150,7 +147,7 @@ function NotFoundPage() {
         to="/"
         className="mt-6 inline-flex items-center justify-center rounded-md border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-semibold text-[var(--card-foreground)] hover:opacity-90"
       >
-        {homeLabel}
+        {m.root_back_home()}
       </Link>
     </div>
   );
@@ -158,29 +155,12 @@ function NotFoundPage() {
 
 function RouteErrorPage({ reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
-  const locale = getActiveLocale();
-  const title =
-    locale === "en"
-      ? "Something went wrong"
-      : locale === "fi"
-        ? "Jokin meni pieleen"
-        : "Något gick fel";
-  const description =
-    locale === "en"
-      ? "The page could not be loaded right now. Try reloading or returning to the home page."
-      : locale === "fi"
-        ? "Sivua ei voitu ladata juuri nyt. Yritä ladata uudelleen tai palaa etusivulle."
-        : "Sidan kunde inte laddas just nu. Försök ladda om eller gå tillbaka till startsidan.";
-  const retryLabel =
-    locale === "en" ? "Try again" : locale === "fi" ? "Yritä uudelleen" : "Försök igen";
-  const homeLabel =
-    locale === "en" ? "Back to home" : locale === "fi" ? "Takaisin etusivulle" : "Till startsidan";
 
   return (
     <div className="mx-auto max-w-xl px-4 py-20 text-center">
-      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{m.root_error_title()}</h1>
       <p className="mt-2 text-sm text-[var(--assoc-canvas-muted,var(--muted-foreground))]">
-        {description}
+        {m.root_error_description()}
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <button
@@ -191,13 +171,13 @@ function RouteErrorPage({ reset }: { error: unknown; reset: () => void }) {
           }}
           className="cursor-pointer rounded-md bg-[var(--assoc-button-bg)] px-4 py-2 text-sm font-semibold text-[var(--assoc-button-fg)] hover:opacity-90"
         >
-          {retryLabel}
+          {m.root_error_retry()}
         </button>
         <Link
           to="/"
           className="inline-flex items-center justify-center rounded-md border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-semibold text-[var(--card-foreground)] hover:opacity-90"
         >
-          {homeLabel}
+          {m.root_back_home()}
         </Link>
       </div>
     </div>
@@ -256,12 +236,7 @@ function RootDocument() {
       !pathname.endsWith("/events/") &&
       !pathname.includes("/change")) ||
     (pathname.startsWith("/publications/") && !pathname.endsWith("/publications/"));
-  const skipLabel =
-    locale === "en"
-      ? "Skip to main content"
-      : locale === "fi"
-        ? "Siirry pääsisältöön"
-        : "Hoppa till huvudinnehållet";
+  const skipLabel = m.root_skip_to_main({}, { locale });
 
   return (
     <html

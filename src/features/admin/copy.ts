@@ -1,10 +1,7 @@
 import type { SupportedLocale } from "@associations/schema";
 import { getActiveLocale } from "@/platform/i18n";
-import { COMMON_FI, COMMON_SV } from "./copy/common";
-import { TITLE_FI, TITLE_SV } from "./copy/titles";
-import { APP_FI, APP_SV } from "./lexicon";
+import phrasesJson from "./copy/phrases.json";
 
-export { COMMON_FI, COMMON_SV } from "./copy/common";
 export {
   type AdminPhrasePair,
   type AdminPhraseTable,
@@ -17,14 +14,16 @@ export {
   adminCancelLabel,
   getAdminCopy,
 } from "./copy/shell";
-export { TITLE_FI, TITLE_SV } from "./copy/titles";
+
+export const ADMIN_PHRASES: Readonly<Record<string, readonly [sv: string, fi: string]>> =
+  phrasesJson as unknown as Record<string, readonly [string, string]>;
 
 export function translateAdminPhrase(
   text: string,
   locale: SupportedLocale = getActiveLocale(),
 ): string {
-  if (locale === "sv") return TITLE_SV[text] ?? COMMON_SV[text] ?? APP_SV[text] ?? text;
-  if (locale === "fi") return TITLE_FI[text] ?? COMMON_FI[text] ?? APP_FI[text] ?? text;
+  if (locale === "sv") return ADMIN_PHRASES[text]?.[0] ?? text;
+  if (locale === "fi") return ADMIN_PHRASES[text]?.[1] ?? text;
   return text;
 }
 

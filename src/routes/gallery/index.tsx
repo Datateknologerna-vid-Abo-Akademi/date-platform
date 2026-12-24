@@ -63,13 +63,9 @@ function formatAlbumDate(value: Date | string | null, year: number, locale: stri
 }
 
 function formatPhotoCount(count: number, locale: ReturnType<typeof getActiveLocale>): string {
-  if (locale === "en") {
-    return count === 1 ? "1 Photo" : `${count} Photos`;
-  }
-  if (locale === "fi") {
-    return count === 1 ? "1 kuva" : `${count} kuvaa`;
-  }
-  return count === 1 ? "1 Bild" : `${count} Bilder`;
+  return count === 1
+    ? m.gallery_photo_count_one({}, { locale })
+    : m.gallery_photo_count_other({ count: String(count) }, { locale });
 }
 
 function GalleryIndexPage() {
@@ -84,8 +80,7 @@ function GalleryIndexPage() {
     throw notFound();
   }
 
-  const allYearsLabel =
-    locale === "en" ? "All years" : locale === "fi" ? "Kaikki vuodet" : "Alla år";
+  const allYearsLabel = m.gallery_all_years();
 
   const gridResetKey = `${selectedYear ?? "all"}:${totalCount}:${albums[0]?.id ?? "empty"}`;
 
@@ -101,24 +96,14 @@ function GalleryIndexPage() {
               to="/gallery/upload"
               className="inline-flex items-center gap-1.5 rounded-[5px] border border-current/30 px-3 py-1 text-sm font-semibold text-[var(--assoc-canvas-foreground)] hover:border-[var(--assoc-link)] hover:text-[var(--assoc-link)]"
             >
-              {locale === "en"
-                ? "Create new album"
-                : locale === "fi"
-                  ? "Luo uusi albumi"
-                  : "Skapa nytt album"}
+              {m.gallery_create_album()}
             </Link>
           </div>
         ) : null}
 
         {years.length > 1 || (selectedYear !== null && years.length > 0) ? (
           <nav
-            aria-label={
-              locale === "en"
-                ? "Filter by year"
-                : locale === "fi"
-                  ? "Suodata vuoden mukaan"
-                  : "Filtrera efter år"
-            }
+            aria-label={m.gallery_filter_by_year()}
             className="mt-4 flex flex-wrap items-center justify-center gap-1.5"
           >
             <button
@@ -160,11 +145,7 @@ function GalleryIndexPage() {
                 search={{ redirect: "/gallery" }}
                 className="font-semibold text-[var(--assoc-link)] hover:underline"
               >
-                {locale === "en"
-                  ? "Log in to view members-only albums"
-                  : locale === "fi"
-                    ? "Kirjaudu sisään nähdäksesi jäsenalbumit"
-                    : "Logga in för att se medlemsalbum"}
+                {m.gallery_login_members_albums()}
               </Link>
             </p>
           ) : null}
@@ -256,13 +237,7 @@ function GalleryAlbumsGrid({
         setHasNext(next.hasNext);
       } catch {
         if (!mountedRef.current) return;
-        setLoadMoreError(
-          locale === "en"
-            ? "Could not load more albums."
-            : locale === "fi"
-              ? "Lisää albumeita ei voitu ladata."
-              : "Kunde inte ladda fler album.",
-        );
+        setLoadMoreError(m.gallery_load_more_albums_error({}, { locale }));
       } finally {
         if (mountedRef.current) {
           setLoadingMore(false);
@@ -296,10 +271,8 @@ function GalleryAlbumsGrid({
     ? "bg-[var(--assoc-primary-light)] text-[#eaeaea]"
     : "bg-white text-zinc-900 shadow-xs";
 
-  const loadMoreLabel =
-    locale === "en" ? "Load more" : locale === "fi" ? "Lataa lisää" : "Ladda fler";
-  const loadingLabel =
-    locale === "en" ? "Loading..." : locale === "fi" ? "Ladataan..." : "Laddar...";
+  const loadMoreLabel = m.common_load_more({}, { locale });
+  const loadingLabel = m.common_loading({}, { locale });
 
   return (
     <>

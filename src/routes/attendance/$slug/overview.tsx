@@ -49,16 +49,9 @@ export const Route = createFileRoute("/attendance/$slug/overview")({
         matches,
       );
     }
-    const locale = getActiveLocale();
-    const suffix =
-      locale === "en"
-        ? "Attendance overview"
-        : locale === "fi"
-          ? "Läsnäolokooste"
-          : "Närvaroöversikt";
     return {
       meta: buildOgMetaTags({
-        title: `${loaderData.event.title} - ${suffix}`,
+        title: `${loaderData.event.title} - ${m.meeting_overview_title()}`,
         siteName: siteNameFromMatches(matches),
         type: "website",
       }),

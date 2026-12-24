@@ -57,6 +57,34 @@ html[data-surface="dark"] {
   --success: #4ade80;
 }
 
+/* Public dark surfaces keep their canvas, but form fields stay readable on white. */
+html[data-surface="dark"]
+  :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not(
+      [type="file"]
+    ):not([data-dark-input="true"]),
+    textarea,
+    select
+  ) {
+  border-color: #d6d1c4;
+  background-color: #ffffff;
+  color: #1c1917;
+  color-scheme: light;
+}
+
+html[data-surface="dark"]
+  :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([data-dark-input="true"]),
+    textarea
+  )::placeholder {
+  color: #78716c;
+}
+
+html[data-surface="dark"] :where(select option) {
+  background-color: #ffffff;
+  color: #1c1917;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;

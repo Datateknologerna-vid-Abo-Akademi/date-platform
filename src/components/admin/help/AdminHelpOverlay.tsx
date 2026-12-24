@@ -15,6 +15,7 @@ import {
 } from "@/features/admin/help";
 import type { VisibleAdminNavGroup } from "@/features/admin/nav";
 import type { PermissionKey } from "@/platform/permissions";
+import "@/styles/admin-help.css";
 import { AdminHelpDirectoryPanel } from "./AdminHelpDirectoryPanel";
 import { AdminHelpGuidePanel } from "./AdminHelpGuidePanel";
 import { AdminHelpSpotlightCard } from "./AdminHelpSpotlightCard";

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { m } from "@/paraglide/messages";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -19,9 +20,10 @@ describe("Gallery index infinite-scroll and server slicing invariants", () => {
     expect(galleryIndex).toContain("data: { year: deps.year, page: 1 }");
     expect(galleryIndex).toContain("new IntersectionObserver(");
     expect(galleryIndex).toContain('rootMargin: "300px"');
-    expect(galleryIndex).toContain("Load more");
-    expect(galleryIndex).toContain("Ladda fler");
-    expect(galleryIndex).toContain("Lataa lisää");
+    expect(galleryIndex).toContain("m.common_load_more(");
+    expect(m.common_load_more({}, { locale: "en" })).toBe("Load more");
+    expect(m.common_load_more({}, { locale: "sv" })).toBe("Ladda fler");
+    expect(m.common_load_more({}, { locale: "fi" })).toBe("Lataa lisää");
     expect(galleryIndex).toContain('loading="lazy"');
     expect(galleryIndex).toContain('decoding="async"');
     expect(galleryIndex).not.toContain("search.page");

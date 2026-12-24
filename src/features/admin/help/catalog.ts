@@ -2,12 +2,7 @@ import type { AssociationConfig, SupportedLocale } from "@associations/schema";
 import type { PermissionKey } from "@/platform/permissions";
 import { getAdminCopy } from "../copy/shell";
 import type { VisibleAdminNavGroup } from "../nav";
-import { COMMUNITY_HELP_ENTRIES } from "./catalog-community";
-import { CONTENT_HELP_ENTRIES } from "./catalog-content";
-import { FINANCE_HELP_ENTRIES } from "./catalog-finance";
-import { MEDIA_HELP_ENTRIES } from "./catalog-media";
-import { SETTINGS_HELP_ENTRIES } from "./catalog-settings";
-import { WORKSPACE_HELP_ENTRIES } from "./catalog-workspace";
+import catalogData from "./catalog-data.json";
 import type {
   AdminHelpEntry,
   AdminPageKind,
@@ -16,14 +11,8 @@ import type {
 } from "./types";
 import { COMMON_PAGE_TOUR_STEPS, SHELL_TOUR_STEPS } from "./ui-copy";
 
-export const ADMIN_HELP_CATALOG: readonly AdminHelpEntry[] = [
-  ...WORKSPACE_HELP_ENTRIES,
-  ...CONTENT_HELP_ENTRIES,
-  ...MEDIA_HELP_ENTRIES,
-  ...COMMUNITY_HELP_ENTRIES,
-  ...FINANCE_HELP_ENTRIES,
-  ...SETTINGS_HELP_ENTRIES,
-];
+export const ADMIN_HELP_CATALOG: readonly AdminHelpEntry[] =
+  catalogData as readonly AdminHelpEntry[];
 
 const KNOWN_SUBPAGE_SEGMENTS = new Set([
   "bookings",

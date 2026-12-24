@@ -5,6 +5,7 @@ import type {
   SupportedLocale,
 } from "@associations/schema";
 import type * as React from "react";
+import { m } from "@/paraglide/messages";
 import { toSafeLinkHref } from "./PartnerCarousel";
 
 export interface HomepageInstagramItem {
@@ -12,12 +13,6 @@ export interface HomepageInstagramItem {
   embedUrl: string;
   imageUrl?: string;
   caption: string;
-}
-
-function instagramHeading(locale: SupportedLocale): string {
-  if (locale === "fi") return "Uusimmat Instagram-julkaisut";
-  if (locale === "en") return "Latest Instagram posts";
-  return "Senaste Instagram-inlägg";
 }
 
 function renderInstagramCard(
@@ -123,7 +118,7 @@ export function InstagramSection({
   if (validItems.length === 0) return null;
 
   const isSidebar = placement === "sidebar";
-  const heading = instagramHeading(locale);
+  const heading = m.home_instagram_heading({}, { locale });
   // Ensure the seamless conveyor track always has enough items to fill wide viewports cleanly.
   const minTrackItems = isSidebar ? 4 : 8;
   const repeatFactor =

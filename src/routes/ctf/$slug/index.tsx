@@ -4,6 +4,7 @@ import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCtfFn } from "@/features/ctf/server-fns";
+import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import {
   buildLocalizedRouteHead,
@@ -71,11 +72,7 @@ function CtfDetailPage() {
         className="inline-flex items-center gap-1 text-sm font-medium text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
       >
         <ArrowLeft className="h-4 w-4" />
-        {locale === "en"
-          ? "All CTF events"
-          : locale === "fi"
-            ? "Kaikki CTF-tapahtumat"
-            : "Alla CTF-evenemang"}
+        {m.ctf_all_events()}
       </Link>
 
       <div className="border-b-2 border-[var(--border)] pb-3">
@@ -94,22 +91,14 @@ function CtfDetailPage() {
           <CardContent className="flex items-center justify-between gap-3 py-4">
             <span className="flex items-center gap-2 text-sm font-medium">
               <Trophy className="h-4 w-4" />
-              {locale === "en"
-                ? "Post-mortem & solutions are available"
-                : locale === "fi"
-                  ? "Post-mortem ja ratkaisut ovat julkaistu"
-                  : "Post-mortem och lösningar finns tillgängliga"}
+              {m.ctf_post_mortem_available()}
             </span>
             <Link
               to="/ctf/post-mortem/$slug"
               params={{ slug: ctf.slug }}
               className="text-sm font-semibold text-[var(--assoc-link)] hover:underline"
             >
-              {locale === "en"
-                ? "Read post-mortem"
-                : locale === "fi"
-                  ? "Lue post-mortem"
-                  : "Läs post-mortem"}
+              {m.ctf_read_post_mortem()}
             </Link>
           </CardContent>
         </Card>
@@ -126,32 +115,20 @@ function CtfDetailPage() {
       {!isOpen ? (
         <Card>
           <CardContent className="py-8 text-center text-sm font-medium text-[var(--muted-foreground)]">
-            {locale === "en"
-              ? "This CTF has not opened yet."
-              : locale === "fi"
-                ? "CTF ei ole vielä avautunut."
-                : "CTF:n har inte öppnat än."}
+            {m.ctf_not_open_yet()}
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
           {isEnded ? (
             <p className="rounded-md border border-[var(--border)] bg-[var(--muted)]/50 px-4 py-2.5 text-sm font-medium">
-              {locale === "en"
-                ? "This CTF has ended. You can still view challenges and practice submitting flags."
-                : locale === "fi"
-                  ? "CTF on päättynyt. Voit edelleen tarkastella haasteita ja harjoitella."
-                  : "CTF:n är avslutad."}
+              {m.ctf_ended_practice()}
             </p>
           ) : null}
 
           {flags.length === 0 ? (
             <p className="rounded-md border border-dashed p-6 text-center text-sm text-[var(--muted-foreground)]">
-              {locale === "en"
-                ? "No challenges published yet."
-                : locale === "fi"
-                  ? "Ei vielä julkaistuja haasteita."
-                  : "Inga utmaningar publicerade ännu."}
+              {m.ctf_no_challenges()}
             </p>
           ) : (
             flags.map((challenge) => (
@@ -167,12 +144,10 @@ function CtfDetailPage() {
                     {challenge.solverId ? (
                       <Badge variant="secondary" className="gap-1">
                         <CheckCircle2 className="h-3 w-3" />
-                        {locale === "en" ? "Solved" : locale === "fi" ? "Ratkaistu" : "Löst"}
+                        {m.ctf_solved()}
                       </Badge>
                     ) : (
-                      <Badge variant="outline">
-                        {locale === "en" ? "Open" : locale === "fi" ? "Avoin" : "Öppen"}
-                      </Badge>
+                      <Badge variant="outline">{m.ctf_open()}</Badge>
                     )}
                   </CardHeader>
                 </Card>

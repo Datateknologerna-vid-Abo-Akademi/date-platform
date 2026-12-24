@@ -8,15 +8,22 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { ChevronRight, ExternalLink, HelpCircle, LogOut, Menu, Moon, Sun, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
-import { AdminHelpOverlay } from "@/components/admin/help/AdminHelpOverlay";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { clearAdminAccessCache, resolveAdminAccess } from "@/features/admin/access-cache";
 import { getAdminCopy } from "@/features/admin/copy";
-import { ADMIN_HELP_UI_COPY } from "@/features/admin/help";
+import { ADMIN_HELP_TRIGGER_COPY } from "@/features/admin/help/trigger-copy";
 import { buildAdminNavGroups } from "@/features/admin/nav";
 import { authClient } from "@/platform/auth/client";
 import { getAdminAccessFn } from "@/platform/auth/server-fns";
 import { ADMIN_LOCALES, getAdminLocale, LOCALE_LABELS, switchAdminLocale } from "@/platform/i18n";
+import adminCss from "@/styles/admin.css?url";
+import adminDarkCss from "@/styles/admin-dark.css?url";
+
+const LazyAdminHelpOverlay = lazy(() =>
+  import("@/components/admin/help/AdminHelpOverlay").then((mod) => ({
+    default: mod.AdminHelpOverlay,
+  })),
+);
 
 export function safeDecodeUriComponent(value: string): string {
   try {
@@ -49,6 +56,12 @@ export const Route = createFileRoute("/admin")({
     return { adminAccess: access };
   },
   loader: async ({ context }) => context.adminAccess,
+  head: () => ({
+    links: [
+      { rel: "stylesheet", href: adminCss },
+      { rel: "stylesheet", href: adminDarkCss },
+    ],
+  }),
   component: AdminLayout,
 });
 
@@ -76,9 +89,10 @@ function AdminLayout() {
   const activePathname = useRouterState({
     select: (s) => s.location.pathname,
   });
-  const helpCopy = ADMIN_HELP_UI_COPY[locale];
+  const helpCopy = ADMIN_HELP_TRIGGER_COPY[locale];
   const [mobileOpen, setMobileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [helpMounted, setHelpMounted] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => access.initialTheme ?? "light");
 
   useIsomorphicLayoutEffect(() => {
@@ -342,7 +356,10 @@ function AdminLayout() {
             <button
               type="button"
               data-admin-tour="help-button"
-              onClick={() => setHelpOpen(true)}
+              onClick={() => {
+                setHelpMounted(true);
+                setHelpOpen(true);
+              }}
               aria-label={helpCopy.buttonTitle}
               title={helpCopy.buttonTitle}
               className="admin-help-trigger"
@@ -372,16 +389,20 @@ function AdminLayout() {
           <Outlet />
         </main>
       </div>
-      <AdminHelpOverlay
-        open={helpOpen}
-        onClose={() => setHelpOpen(false)}
-        pathname={pathname}
-        locale={locale}
-        navGroups={groups}
-        permissions={access.permissions}
-        association={association}
-        onRequestMobileSidebar={setMobileOpen}
-      />
+      {helpMounted ? (
+        <Suspense fallback={null}>
+          <LazyAdminHelpOverlay
+            open={helpOpen}
+            onClose={() => setHelpOpen(false)}
+            pathname={pathname}
+            locale={locale}
+            navGroups={groups}
+            permissions={access.permissions}
+            association={association}
+            onRequestMobileSidebar={setMobileOpen}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

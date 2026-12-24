@@ -8,16 +8,9 @@ import { Input } from "@/components/ui/input";
 import { submitHarassmentReportFn } from "@/features/harassment/server-fns";
 import { HARASSMENT_MAX_LENGTH } from "@/features/harassment/validation";
 import { m } from "@/paraglide/messages";
-import { getActiveLocale } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
 const rootRouteApi = getRouteApi("__root__");
-
-function harassmentRateLimitedMessage(locale: string): string {
-  if (locale === "en") return "Too many submissions. Please try again later.";
-  if (locale === "fi") return "Liian monta ilmoitusta. Yritä uudelleen myöhemmin.";
-  return "För många inskickade anmälningar. Försök igen senare.";
-}
 
 export const Route = createFileRoute("/social/harassment")({
   head: ({ matches }) =>
@@ -30,7 +23,6 @@ export const Route = createFileRoute("/social/harassment")({
 
 function HarassmentReportPage() {
   const { association, turnstileSiteKey } = rootRouteApi.useLoaderData();
-  const locale = getActiveLocale();
   const [email, setEmail] = React.useState("");
   const [message, setMessage] = React.useState("");
   const [consent, setConsent] = React.useState(false);
@@ -55,7 +47,7 @@ function HarassmentReportPage() {
       if (!result.ok) {
         setError(
           result.code === "rate_limited"
-            ? harassmentRateLimitedMessage(locale)
+            ? m.harassment_rate_limited()
             : result.code === "captcha_failed"
               ? m.form_captcha_failed()
               : result.code === "validation_failed"

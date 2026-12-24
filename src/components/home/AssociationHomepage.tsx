@@ -1,18 +1,17 @@
 import {
   type AssociationConfig,
   type HomepageBottomSectionKey,
-  type HomepagePartnerCta,
   type HomepageSidebarSectionKey,
-  type PartnersDisplayStyle,
   resolveHomepageVisibility,
   type SupportedLocale,
 } from "@associations/schema";
 import { Link } from "@tanstack/react-router";
 import type * as React from "react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { AssociationHero } from "@/components/heroes/AssociationHero";
 import type { getHomepageDataFn } from "@/features/events/server-fns";
+import { m } from "@/paraglide/messages";
 import { pickLocalizedText } from "@/platform/i18n";
 import { buildRichHtmlExcerpt } from "@/platform/security/rich-excerpt";
 import { EventCalendar } from "./EventCalendar";
@@ -36,75 +35,6 @@ export interface HomepageLayoutProps {
   quickLinks: readonly HomepageQuickLink[];
 }
 
-const HOME_COPY: Record<
-  SupportedLocale,
-  {
-    aboutUs: string;
-    news: string;
-    noNews: string;
-    readMore: string;
-    moreNews: string;
-    events: string;
-    noEvents: string;
-    moreEvents: string;
-    bookings: string;
-    viewAvailability: string;
-    bookableRooms: string;
-    other: string;
-    harassmentContact: string;
-    partners: string;
-  }
-> = {
-  sv: {
-    aboutUs: "Om oss",
-    news: "Nyheter",
-    noNews: "Inga nyheter hittades...",
-    readMore: "Läs mera",
-    moreNews: "Mera nyheter",
-    events: "Evenemang",
-    noEvents: "Inga aktiva evenemang hittades...",
-    moreEvents: "Mera evenemang",
-    bookings: "Bokningar",
-    viewAvailability: "Se tillgänglighet och boka",
-    bookableRooms: "bokningsbara rum",
-    other: "Annat",
-    harassmentContact: "Trakasseriombud",
-    partners: "Samarbetspartners",
-  },
-  en: {
-    aboutUs: "About us",
-    news: "News",
-    noNews: "No news found...",
-    readMore: "Read more",
-    moreNews: "More news",
-    events: "Events",
-    noEvents: "No upcoming events found...",
-    moreEvents: "More events",
-    bookings: "Bookings",
-    viewAvailability: "View availability and book",
-    bookableRooms: "bookable rooms",
-    other: "Other",
-    harassmentContact: "Harassment contact",
-    partners: "Partners",
-  },
-  fi: {
-    aboutUs: "Meistä",
-    news: "Uutiset",
-    noNews: "Uutisia ei löytynyt...",
-    readMore: "Lue lisää",
-    moreNews: "Lisää uutisia",
-    events: "Tapahtumat",
-    noEvents: "Aktiivisia tapahtumia ei löytynyt...",
-    moreEvents: "Lisää tapahtumia",
-    bookings: "Varaukset",
-    viewAvailability: "Katso saatavuus ja varaa",
-    bookableRooms: "varattavaa tilaa",
-    other: "Muuta",
-    harassmentContact: "Häirintäyhdyshenkilö",
-    partners: "Yhteistyökumppanit",
-  },
-};
-
 function capitalizeFirst(value: string): string {
   if (!value) return value;
   return value.charAt(0).toUpperCase() + value.slice(1);
@@ -121,11 +51,11 @@ function HomepageNews({
   titleShine: boolean;
   limit: number;
 }) {
-  const copy = HOME_COPY[locale];
+  const opts = { locale };
   return (
     <section className="assoc-home__news">
       <h2 className="assoc-home__section-title">
-        <Link to="/news">{copy.news}</Link>
+        <Link to="/news">{m.nav_news({}, opts)}</Link>
       </h2>
       {news.length > 0 ? (
         <div className="assoc-home__posts">
@@ -166,18 +96,18 @@ function HomepageNews({
                   params={{ slug: post.slug }}
                 >
                   <i className="fas fa-book-open mr-1" aria-hidden="true" />
-                  {copy.readMore}...
+                  {m.common_read_more({}, opts)}...
                 </Link>
               </article>
             );
           })}
         </div>
       ) : (
-        <p className="assoc-home__news-empty">{copy.noNews}</p>
+        <p className="assoc-home__news-empty">{m.news_no_posts({}, opts)}</p>
       )}
       <Link to="/news" className="assoc-home__text-link">
         <i className="far fa-newspaper mr-1" aria-hidden="true" />
-        {copy.moreNews}...
+        {m.home_more_news({}, opts)}...
       </Link>
     </section>
   );
@@ -198,12 +128,12 @@ function HomepageEvents({
   limit: number;
   showCalendar: boolean;
 }) {
-  const copy = HOME_COPY[locale];
+  const opts = { locale };
   const upcomingEvents = events.filter((event) => new Date(event.eventDateEnd).getTime() >= nowMs);
   return (
     <section className="assoc-home__events">
       <h2 className="assoc-home__section-title">
-        <Link to="/events">{copy.events}</Link>
+        <Link to="/events">{m.nav_events({}, opts)}</Link>
       </h2>
       {showCalendar ? (
         <EventCalendar
@@ -291,250 +221,13 @@ function HomepageEvents({
           })}
         </div>
       ) : (
-        <p className="assoc-home__event-list">{copy.noEvents}</p>
+        <p className="assoc-home__event-list">{m.home_no_events_active({}, opts)}</p>
       )}
       {upcomingEvents.length >= limit ? (
         <Link to="/events" className="assoc-home__text-link">
           <i className="far fa-calendar-alt mr-1" aria-hidden="true" />
-          {copy.moreEvents}...
+          {m.home_more_events({}, opts)}...
         </Link>
-      ) : null}
-    </section>
-  );
-}
-
-const CAROUSEL_VISIBLE_SLOTS = 4;
-const CAROUSEL_SLOT_HEIGHT_PX = 116;
-const CAROUSEL_STEP_MS = 3000;
-
-function PartnerLogoItem({
-  ad,
-  eager = false,
-  hidden = false,
-}: {
-  ad: HomepageData["ads"][number];
-  eager?: boolean;
-  hidden?: boolean;
-}) {
-  const safeHref = toSafeLinkHref(ad.targetUrl);
-  const safeImageUrl = toSafeLinkHref(ad.imageUrl);
-  const img = safeImageUrl ? (
-    <img
-      src={safeImageUrl}
-      alt={hidden ? "" : ad.name}
-      loading={eager ? "eager" : "lazy"}
-      decoding="async"
-    />
-  ) : (
-    ad.name
-  );
-  if (!safeHref) {
-    return <span className="assoc-home__logo">{img}</span>;
-  }
-  return (
-    <a
-      href={safeHref}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="assoc-home__logo"
-      tabIndex={hidden ? -1 : undefined}
-    >
-      {img}
-    </a>
-  );
-}
-
-/**
- * Port of legacy `templates/common/date/partials/partner_carousel.html`
- * (`jCarouselLite({ circular: true, vertical: true, auto: 1500, speed: 1500, pause: true, visible: 4 })`).
- */
-function SidebarPartnerCarousel({ ads }: { ads: HomepageData["ads"] }) {
-  const visibleCount = Math.min(ads.length, CAROUSEL_VISIBLE_SLOTS);
-  const canLoop = ads.length > 1;
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
-  const [animate, setAnimate] = useState(true);
-  const [paused, setPaused] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node) return;
-    const pause = () => setPaused(true);
-    const resume = () => setPaused(false);
-    const onFocusOut = (event: FocusEvent) => {
-      if (!node.contains(event.relatedTarget as Node | null)) {
-        setPaused(false);
-      }
-    };
-    node.addEventListener("mouseenter", pause);
-    node.addEventListener("mouseleave", resume);
-    node.addEventListener("focusin", pause);
-    node.addEventListener("focusout", onFocusOut);
-    return () => {
-      node.removeEventListener("mouseenter", pause);
-      node.removeEventListener("mouseleave", resume);
-      node.removeEventListener("focusin", pause);
-      node.removeEventListener("focusout", onFocusOut);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!canLoop || paused || reducedMotion) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      setAnimate(true);
-      setIndex((current) => (current >= ads.length ? 0 : current + 1));
-    }, CAROUSEL_STEP_MS);
-    return () => window.clearInterval(timer);
-  }, [ads.length, canLoop, paused, reducedMotion]);
-
-  const items = canLoop
-    ? [
-        ...ads.map((ad) => ({ ad, key: ad.id, clone: false })),
-        ...ads
-          .slice(0, visibleCount)
-          .map((ad, idx) => ({ ad, key: `${ad.id}-clone-${idx}`, clone: true })),
-      ]
-    : ads.map((ad) => ({ ad, key: ad.id, clone: false }));
-
-  return (
-    <div
-      ref={containerRef}
-      className="assoc-home__partner-carousel"
-      style={
-        {
-          "--carousel-height": `${visibleCount * CAROUSEL_SLOT_HEIGHT_PX}px`,
-        } as CSSProperties
-      }
-    >
-      <ul
-        className="assoc-home__carousel-track"
-        style={{
-          transform: reducedMotion ? "none" : `translateY(-${index * CAROUSEL_SLOT_HEIGHT_PX}px)`,
-          transition: animate && !reducedMotion ? "transform 1500ms ease-in-out" : "none",
-        }}
-        onTransitionEnd={() => {
-          if (index >= ads.length) {
-            setAnimate(false);
-            setIndex(0);
-          }
-        }}
-      >
-        {items.map((item) => (
-          <li
-            key={item.key}
-            className={
-              item.clone
-                ? "assoc-home__carousel-slide assoc-home__carousel-clone"
-                : "assoc-home__carousel-slide"
-            }
-            aria-hidden={item.clone || undefined}
-          >
-            <PartnerLogoItem ad={item.ad} eager hidden={item.clone} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function HomepagePartners({
-  ads,
-  locale,
-  placement,
-  style,
-  cta,
-}: {
-  ads: HomepageData["ads"];
-  locale: SupportedLocale;
-  placement: "sidebar" | "bottom";
-  style: PartnersDisplayStyle;
-  cta?: HomepagePartnerCta;
-}) {
-  const copy = HOME_COPY[locale];
-  if (ads.length === 0 && !cta) {
-    return null;
-  }
-  const isSidebar = placement === "sidebar";
-  const isSidebarCarousel = isSidebar && style === "carousel";
-  if (!isSidebar && style === "carousel" && ads.length > 1) {
-    return (
-      <div className="assoc-home__partners assoc-home__partners--full">
-        <PartnersSection ads={ads} locale={locale} placement="bottom" style="carousel" cta={cta} />
-      </div>
-    );
-  }
-
-  const safeCtaHref = cta ? toSafeLinkHref(cta.href) : null;
-  const ctaLabel = cta
-    ? pickLocalizedText(
-        {
-          sv: cta.labelSv,
-          en: cta.labelEn ?? cta.labelSv,
-          fi: cta.labelFi ?? cta.labelSv,
-        },
-        locale,
-      )
-    : null;
-
-  return (
-    <section
-      className={
-        isSidebar
-          ? "assoc-home__partners assoc-home__partners--sidebar"
-          : "assoc-home__partners assoc-home__partners--full"
-      }
-      aria-label={copy.partners}
-    >
-      <h2
-        className={
-          isSidebarCarousel
-            ? "assoc-home__section-title assoc-home__section-title--plain"
-            : "assoc-home__section-title"
-        }
-      >
-        {copy.partners}
-      </h2>
-      {ads.length > 0 ? (
-        isSidebarCarousel ? (
-          <SidebarPartnerCarousel ads={ads} />
-        ) : (
-          <div
-            className="assoc-home__logos"
-            data-partner-layout={isSidebar ? "sidebar-grid" : "bottom-grid"}
-          >
-            {ads.map((ad) => (
-              <PartnerLogoItem key={ad.id} ad={ad} />
-            ))}
-          </div>
-        )
-      ) : null}
-      {safeCtaHref && ctaLabel ? (
-        <p className="assoc-home__partners-cta">
-          {isInternalPath(safeCtaHref) ? (
-            <Link className="assoc-home__text-link" to={safeCtaHref as string}>
-              {ctaLabel}
-            </Link>
-          ) : (
-            <a
-              className="assoc-home__text-link"
-              href={safeCtaHref}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {ctaLabel}
-            </a>
-          )}
-        </p>
       ) : null}
     </section>
   );
@@ -547,38 +240,14 @@ function HarassmentNotice({
   associationName: string;
   locale: SupportedLocale;
 }) {
-  if (locale === "en") {
-    return (
-      <p>
-        If you experience harassment during {associationName} activities, please{" "}
-        <Link className="assoc-home__text-link" to="/social/harassment">
-          report it
-        </Link>{" "}
-        through the website. We take all forms of harassment seriously and work to maintain a safe
-        and respectful environment for all members.
-      </p>
-    );
-  }
-  if (locale === "fi") {
-    return (
-      <p>
-        Jos koet häirintää yhdistyksen ({associationName}) toiminnassa, voit{" "}
-        <Link className="assoc-home__text-link" to="/social/harassment">
-          ilmoittaa siitä
-        </Link>{" "}
-        verkkosivujen kautta. Suhtaudumme kaikkiin häirintätapauksiin vakavasti ja huolehdimme
-        turvallisesta ympäristöstä kaikille jäsenille.
-      </p>
-    );
-  }
+  const opts = { locale };
   return (
     <p>
-      Om du upplever trakasserier i samband med föreningens ({associationName}) verksamhet, vänligen{" "}
+      {m.home_harassment_prefix({ association: associationName }, opts)}
       <Link className="assoc-home__text-link" to="/social/harassment">
-        rapportera
-      </Link>{" "}
-      detta via hemsidan. Vi tar alla former av trakasserier på allvar och kommer att vidta åtgärder
-      för att upprätthålla en trygg och respektfull miljö för alla medlemmar.
+        {m.home_harassment_link({}, opts)}
+      </Link>
+      {m.home_harassment_suffix({}, opts)}
     </p>
   );
 }
@@ -590,7 +259,7 @@ export function AssociationHomepage({
   aboutParagraphs,
   quickLinks,
 }: HomepageLayoutProps) {
-  const copy = HOME_COPY[locale];
+  const opts = { locale };
   const { news, events, rooms, ads, instagram } = data;
   const { features, homepage } = association;
   const visibility = resolveHomepageVisibility(association);
@@ -599,11 +268,11 @@ export function AssociationHomepage({
   const renderExtras = () =>
     features.harassment || otherLinks.length > 0 ? (
       <section className="assoc-home__extras">
-        <h2 className="assoc-home__section-title">{copy.other}</h2>
+        <h2 className="assoc-home__section-title">{m.home_extras({}, opts)}</h2>
         {features.harassment ? (
           <>
             <h3>
-              <Link to="/social/harassment">{copy.harassmentContact}</Link>
+              <Link to="/social/harassment">{m.nav_harassment({}, opts)}</Link>
             </h3>
             <HarassmentNotice associationName={association.name} locale={locale} />
           </>
@@ -636,15 +305,13 @@ export function AssociationHomepage({
     bookings: visibility.showBookings ? (
       <section className="assoc-home__booking">
         <h2 className="assoc-home__section-title">
-          <Link to="/booking">{copy.bookings}</Link>
+          <Link to="/booking">{m.home_room_booking({}, opts)}</Link>
         </h2>
         <Link to="/booking" className="assoc-home__text-link">
-          {copy.viewAvailability}
+          {m.home_room_booking_fallback({}, opts)}
         </Link>
         {rooms.length > 0 ? (
-          <p>
-            {rooms.length} {copy.bookableRooms}
-          </p>
+          <p>{m.home_room_booking_count({ count: String(rooms.length) }, opts)}</p>
         ) : null}
       </section>
     ) : null,
@@ -655,11 +322,12 @@ export function AssociationHomepage({
     extras: visibility.extrasPlacement === "sidebar" ? renderExtras() : null,
     partners:
       visibility.partnersPlacement === "sidebar" ? (
-        <HomepagePartners
+        <PartnersSection
           ads={ads}
           locale={locale}
           placement="sidebar"
           style={homepage.partners.style}
+          appearance="editorial"
           cta={homepage.partners.cta}
         />
       ) : null,
@@ -697,11 +365,12 @@ export function AssociationHomepage({
       ) : null,
     partners:
       visibility.partnersPlacement === "bottom" ? (
-        <HomepagePartners
+        <PartnersSection
           ads={ads}
           locale={locale}
           placement="bottom"
           style={homepage.partners.style}
+          appearance="editorial"
           cta={homepage.partners.cta}
         />
       ) : null,
@@ -729,7 +398,7 @@ export function AssociationHomepage({
         {visibility.showAbout && aboutParagraphs.length > 0 ? (
           <section className="assoc-home__about assoc-light-panel">
             <div>
-              <h2>{copy.aboutUs}</h2>
+              <h2>{m.home_about_us({}, opts)}</h2>
               {aboutParagraphs.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
