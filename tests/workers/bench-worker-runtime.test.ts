@@ -1,5 +1,6 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
+import { resolveEventRegistrationRateLimits } from "@/features/events/validation";
 import type { PlatformEnv } from "@/platform/env";
 import benchWorker from "../../scripts/bench/registration-bench-worker";
 
@@ -185,21 +186,49 @@ describe("Registration benchmark Worker runtime", () => {
   });
 
   it("exercises full production path via /bench/register-prod with seeded auth session, D1 rate limiting, and simulated queue delay", async () => {
+    expect(
+      resolveEventRegistrationRateLimits({
+        isAuthenticated: true,
+        isPublished: true,
+        captchaRequired: false,
+      }),
+    ).toEqual({ eventLimit: 30, globalLimit: 60, windowSeconds: 600 });
+    expect(
+      resolveEventRegistrationRateLimits({
+        isAuthenticated: false,
+        isPublished: true,
+        captchaRequired: false,
+      }),
+    ).toEqual({ eventLimit: 60, globalLimit: 120, windowSeconds: 600 });
+    expect(
+      resolveEventRegistrationRateLimits({
+        isAuthenticated: false,
+        isPublished: true,
+        captchaRequired: true,
+      }),
+    ).toEqual({ eventLimit: 120, globalLimit: 240, windowSeconds: 600 });
+
     const seeded = await callBench("POST", "/bench/seed", {
       token: TOKEN,
-      body: { runId: "prod1", standaloneMax: 10, childMax: 5, reset: true, seedAuthUser: true },
+      body: { runId: "prod1", standaloneMax: 10, childMax: 5, reset: true, seedAuthUsers: 2 },
     });
     expect(seeded.status).toBe(200);
     expect(seeded.data.ok).toBe(true);
 
     const standalone = seeded.data.standalone as { id: string; slug: string };
-    const authUser = seeded.data.authUser as {
+    const authUsers = seeded.data.authUsers as Array<{
       userId: string;
       email: string;
       sessionToken: string;
       sessionCookie: string;
-    };
+    }>;
+    const authUser = authUsers[0];
+    const rlAuthUser = authUsers[1];
+    if (!authUser || !rlAuthUser) {
+      throw new Error("Expected two seeded auth users");
+    }
     expect(authUser.sessionCookie).toContain("better-auth.session_token=");
+    expect(rlAuthUser.sessionCookie).toContain("better-auth.session_token=");
 
     // Authenticated registration through Cookie header + simulated queue latency.
     const authReg = await callBench("POST", "/bench/register-prod", {
@@ -233,8 +262,47 @@ describe("Registration benchmark Worker runtime", () => {
     expect(typeof timings.rateLimitMs).toBe("number");
     expect(typeof timings.registerMs).toBe("number");
 
-    // Exhaust the 30-request per-event D1 rate limit for an anonymous clientKey and confirm 31st is rejected.
+    // Exhaust the 30-request per-event D1 rate limit for an authenticated user and confirm 31st is rejected.
     for (let i = 0; i < 30; i++) {
+      const attempt = await callBench("POST", "/bench/register-prod", {
+        token: TOKEN,
+        headers: { Cookie: rlAuthUser.sessionCookie },
+        body: {
+          eventSlug: standalone.slug,
+          firstName: "Auth",
+          lastName: `Probe${i}`,
+          email: "prod-auth@example.org",
+          anonymous: false,
+          preferences: {},
+        },
+      });
+      expect(attempt.status).toBe(200);
+      expect(attempt.data.code).toBe("duplicate_email");
+      expect(attempt.data.authenticated).toBe(true);
+    }
+
+    const authRateLimited = await callBench("POST", "/bench/register-prod", {
+      token: TOKEN,
+      headers: { Cookie: rlAuthUser.sessionCookie },
+      body: {
+        eventSlug: standalone.slug,
+        firstName: "Auth",
+        lastName: "Blocked",
+        email: "prod-auth-rl-blocked@example.org",
+        anonymous: false,
+        preferences: {},
+      },
+    });
+    expect(authRateLimited.status).toBe(200);
+    expect(authRateLimited.data).toMatchObject({
+      ok: false,
+      code: "rate_limited",
+      authenticated: true,
+      mode: "pure-d1",
+    });
+
+    // Exhaust the 60-request per-event D1 rate limit for an anonymous no-CAPTCHA clientKey and confirm 61st is rejected.
+    for (let i = 0; i < 60; i++) {
       const attempt = await callBench("POST", "/bench/register-prod", {
         token: TOKEN,
         body: {
@@ -283,6 +351,107 @@ describe("Registration benchmark Worker runtime", () => {
       fkErrorCount: 0,
       counterConsistent: true,
     });
+  });
+
+  it("seeds active billing configurations and verifies billing.create_event_invoice outbox dispatch when enableBilling is true", async () => {
+    const seeded = await callBench("POST", "/bench/seed", {
+      token: TOKEN,
+      body: {
+        runId: "bill1",
+        standaloneMax: 20,
+        childMax: 10,
+        reset: true,
+        enableBilling: true,
+        seedAuthUser: true,
+      },
+    });
+    expect(seeded.status).toBe(200);
+    expect(seeded.data).toMatchObject({
+      ok: true,
+      billingEnabled: true,
+    });
+
+    const standalone = seeded.data.standalone as { id: string; slug: string };
+    const authUser = seeded.data.authUser as { sessionCookie: string };
+
+    const billingConfigs = await testEnv.DB.prepare(
+      "SELECT id, event_id, integration_type, base_price_cents, currency FROM event_billing_configurations WHERE id LIKE 'bench_bill_bill1_%'",
+    ).all();
+    expect(billingConfigs.results.length).toBe(3);
+    for (const row of billingConfigs.results as Array<Record<string, unknown>>) {
+      expect(row.integration_type).toBe("invoice");
+      expect(row.base_price_cents).toBe(1500);
+      expect(row.currency).toBe("EUR");
+    }
+
+    const reg = await callBench("POST", "/bench/register-prod", {
+      token: TOKEN,
+      headers: { Cookie: authUser.sessionCookie },
+      body: {
+        eventSlug: standalone.slug,
+        firstName: "Billed",
+        lastName: "Attendee",
+        email: "billed-attendee@example.org",
+        anonymous: false,
+        preferences: {},
+      },
+    });
+    expect(reg.status).toBe(200);
+    expect(reg.data).toMatchObject({
+      ok: true,
+      authenticated: true,
+      attendeeNr: 10,
+    });
+
+    const verified = await callBench(
+      "GET",
+      `/bench/verify?storageEventId=${encodeURIComponent(standalone.id)}&expectBillingOutbox=1`,
+      { token: TOKEN },
+    );
+    expect(verified.status).toBe(200);
+    expect(verified.data.ok).toBe(true);
+    expect(verified.data.invariants).toMatchObject({
+      totalAttendees: 1,
+      expectBillingOutbox: true,
+      billingOutboxOk: true,
+      invoiceOutbox: {
+        total: 1,
+        dispatched: 1,
+        pending: 0,
+        failed: 0,
+      },
+    });
+    expect(verified.data.outbox).toMatchObject({
+      invoiceTotal: 1,
+      invoiceDispatched: 1,
+      invoicePending: 0,
+      invoiceFailed: 0,
+    });
+
+    // Negative check: deleting outbox rows causes expectBillingOutbox=1 verification to fail.
+    await testEnv.DB.prepare("DELETE FROM job_outbox").run();
+    const missingOutbox = await callBench(
+      "GET",
+      `/bench/verify?storageEventId=${encodeURIComponent(standalone.id)}&expectBillingOutbox=1`,
+      { token: TOKEN },
+    );
+    expect(missingOutbox.status).toBe(200);
+    expect(missingOutbox.data.ok).toBe(false);
+    expect(missingOutbox.data.invariants).toMatchObject({
+      billingOutboxOk: false,
+    });
+
+    // Resetting seed without billing cleans up synthetic event_billing_configurations rows.
+    const resetSeed = await callBench("POST", "/bench/seed", {
+      token: TOKEN,
+      body: { runId: "bill2", standaloneMax: 10, reset: true },
+    });
+    expect(resetSeed.status).toBe(200);
+    expect(resetSeed.data.billingEnabled).toBe(false);
+    const remainingConfigs = await testEnv.DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM event_billing_configurations WHERE id LIKE 'bench_%'",
+    ).first<{ cnt: number }>();
+    expect(Number(remainingConfigs?.cnt ?? 0)).toBe(0);
   });
 
   it("bulk-populates attendees in D1-safe batches and toggles composite index with EXPLAIN QUERY PLAN inspection", async () => {

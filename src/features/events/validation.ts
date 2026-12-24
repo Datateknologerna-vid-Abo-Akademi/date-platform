@@ -58,6 +58,33 @@ export function isEventPublished(event: Pick<EventRow, "publishedAt">, now = new
   return event.publishedAt !== null && event.publishedAt.getTime() <= now.getTime();
 }
 
+export interface EventRegistrationRateLimits {
+  eventLimit: number;
+  globalLimit: number;
+  windowSeconds: number;
+}
+
+/**
+ * Resolves the per-event and global registration rate limits (10-minute window):
+ * - Authenticated users (keyed by userId): 30 per event, 60 global
+ * - Anonymous visitors on published CAPTCHA-protected events: 120 per event, 240 global
+ * - Anonymous visitors on events without CAPTCHA (shared NAT allowance): 60 per event, 120 global
+ */
+export function resolveEventRegistrationRateLimits(options: {
+  isAuthenticated: boolean;
+  isPublished: boolean;
+  captchaRequired: boolean;
+}): EventRegistrationRateLimits {
+  const windowSeconds = 10 * 60;
+  if (options.isAuthenticated) {
+    return { eventLimit: 30, globalLimit: 60, windowSeconds };
+  }
+  if (options.isPublished && options.captchaRequired) {
+    return { eventLimit: 120, globalLimit: 240, windowSeconds };
+  }
+  return { eventLimit: 60, globalLimit: 120, windowSeconds };
+}
+
 /**
  * Parity rule (`docs/dev/events.md`):
  * Change deadline is the earlier of `signUpDeadline` and `eventDateEnd`.

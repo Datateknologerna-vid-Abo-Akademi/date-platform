@@ -1,6 +1,7 @@
 import { makeSignature } from "better-auth/crypto";
 import { eq, getTableName } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { eventBillingConfigurations, eventInvoices } from "@/features/billing/schema";
 import { EventRegistrationRoom } from "@/features/events/room.do";
 import { eventAttendees, events } from "@/features/events/schema";
 import {
@@ -10,11 +11,8 @@ import {
   signSignupManagementToken,
 } from "@/features/events/service";
 import { registerEventSignup } from "@/features/events/services/registration";
-import {
-  type EventRegistrationInput,
-  EventRegistrationInputSchema,
-  isEventPublished,
-} from "@/features/events/validation";
+import type { EventRegistrationInput } from "@/features/events/validation";
+import * as validationModule from "@/features/events/validation";
 import {
   memberProfiles,
   membershipTypes,
@@ -46,9 +44,38 @@ type BatchRateLimitFn = (
   optionsList: readonly D1RateLimitConsumeOptions[],
 ) => Promise<D1RateLimitConsumeResult[]>;
 
+type ResolveEventRegistrationRateLimitsFn = (options: {
+  isAuthenticated: boolean;
+  isPublished: boolean;
+  captchaRequired: boolean;
+}) => { eventLimit: number; globalLimit: number; windowSeconds: number };
+
 const consumeRateLimitsBatch = (
   rateLimitModule as unknown as { consumeD1RateLimitsBatch?: BatchRateLimitFn }
 ).consumeD1RateLimitsBatch;
+
+const resolveEventRegistrationRateLimitsFn = (
+  validationModule as unknown as {
+    resolveEventRegistrationRateLimits?: ResolveEventRegistrationRateLimitsFn;
+  }
+).resolveEventRegistrationRateLimits;
+
+function resolveBenchRegistrationRateLimits(options: {
+  isAuthenticated: boolean;
+  isPublished: boolean;
+  captchaRequired: boolean;
+}): { eventLimit: number; globalLimit: number; windowSeconds: number } {
+  if (typeof resolveEventRegistrationRateLimitsFn === "function") {
+    return resolveEventRegistrationRateLimitsFn(options);
+  }
+  if (options.isAuthenticated) {
+    return { eventLimit: 30, globalLimit: 60, windowSeconds: 600 };
+  }
+  if (options.isPublished && options.captchaRequired) {
+    return { eventLimit: 120, globalLimit: 240, windowSeconds: 600 };
+  }
+  return { eventLimit: 60, globalLimit: 120, windowSeconds: 600 };
+}
 
 const roomProto = EventRegistrationRoom.prototype as unknown as Record<string, unknown>;
 const BENCH_MODE: "do-d1" | "pure-d1" =
@@ -64,6 +91,8 @@ const POPULATE_STATEMENTS_PER_BATCH = 10;
 
 const EVENTS_TABLE = getTableName(events);
 const ATTENDEES_TABLE = getTableName(eventAttendees);
+const BILLING_CONFIGS_TABLE = getTableName(eventBillingConfigurations);
+const BILLING_INVOICES_TABLE = getTableName(eventInvoices);
 const OUTBOX_TABLE = getTableName(jobOutbox);
 const RATE_LIMIT_TABLE = getTableName(authRateLimit);
 const USER_TABLE = getTableName(user);
@@ -220,6 +249,7 @@ interface SeedBody {
   parentMax?: number;
   childMax?: number;
   reset?: boolean;
+  enableBilling?: boolean;
   seedAuthUser?: boolean;
   seedAuthUsers?: number;
 }
@@ -366,6 +396,10 @@ async function handleSeed(request: Request, env: BenchEnv): Promise<Response> {
 
   if (body.reset) {
     await env.DB.batch([
+      env.DB.prepare(`DELETE FROM ${BILLING_INVOICES_TABLE} WHERE event_id LIKE 'bench_%'`),
+      env.DB.prepare(
+        `DELETE FROM ${BILLING_CONFIGS_TABLE} WHERE id LIKE 'bench_%' OR event_id LIKE 'bench_%'`,
+      ),
       env.DB.prepare(`DELETE FROM ${ATTENDEES_TABLE} WHERE ${ATT.eventId} LIKE 'bench_%'`),
       env.DB.prepare(`DELETE FROM ${OUTBOX_TABLE}`),
       env.DB.prepare(`DELETE FROM ${EVENTS_TABLE} WHERE ${EV.id} LIKE 'bench_%'`),
@@ -407,8 +441,10 @@ async function handleSeed(request: Request, env: BenchEnv): Promise<Response> {
   const standalone = { id: `bench_${runId}_standalone`, slug: `bench-${runId}-standalone` };
   const parent = { id: `bench_${runId}_parent`, slug: `bench-${runId}-parent` };
   const child = { id: `bench_${runId}_child`, slug: `bench-${runId}-child` };
+  const billingEnabled = body.enableBilling === true;
+  const billingDueDate = new Date(now.getTime() + 14 * 86_400_000);
 
-  await db.batch([
+  const seedBatch: [BatchItem<"sqlite">, ...Array<BatchItem<"sqlite">>] = [
     db.insert(events).values({
       ...baseEvent,
       id: standalone.id,
@@ -433,7 +469,31 @@ async function handleSeed(request: Request, env: BenchEnv): Promise<Response> {
       signUpMaxParticipants: childMax,
       parentEventId: parent.id,
     }),
-  ]);
+  ];
+
+  if (billingEnabled) {
+    for (const target of [
+      { suffix: "standalone", eventId: standalone.id },
+      { suffix: "parent", eventId: parent.id },
+      { suffix: "child", eventId: child.id },
+    ]) {
+      seedBatch.push(
+        db.insert(eventBillingConfigurations).values({
+          id: `bench_bill_${runId}_${target.suffix}`,
+          eventId: target.eventId,
+          integrationType: "invoice",
+          dueDate: billingDueDate,
+          basePriceCents: 1500,
+          priceSelector: null,
+          selectionPricesJson: "{}",
+          currency: "EUR",
+          createdAt: now,
+        }),
+      );
+    }
+  }
+
+  await db.batch(seedBatch);
 
   let authUsers: SeededAuthUser[] | undefined;
   const requestedAuthCount =
@@ -455,6 +515,7 @@ async function handleSeed(request: Request, env: BenchEnv): Promise<Response> {
     parent,
     child,
     limits: { standaloneMax, parentMax, childMax },
+    billingEnabled,
     ...(authUsers
       ? {
           authUser: authUsers[0] ?? null,
@@ -516,7 +577,7 @@ async function handleRegisterProd(
   try {
     const rawBody = (await request.json()) as ProdRegisterBody;
     const { simulateQueueMs, sessionCookie, clientKey: explicitClientKey, ...rawInput } = rawBody;
-    const input = EventRegistrationInputSchema.parse(rawInput);
+    const input = validationModule.EventRegistrationInputSchema.parse(rawInput);
 
     const { platformEnv, queueMode } = createBenchPlatformEnv(env, { simulateQueueMs });
     const effectiveHeaders = new Headers(request.headers);
@@ -543,22 +604,26 @@ async function handleRegisterProd(
     const preloadMs = Number((performance.now() - preloadStart).toFixed(2));
 
     const prefetchedEvent = eventRow[0] ?? null;
-    const isPublished = Boolean(prefetchedEvent && isEventPublished(prefetchedEvent));
+    const isAuthenticated = Boolean(current?.actor.id);
+    const isPublished = Boolean(
+      prefetchedEvent && validationModule.isEventPublished(prefetchedEvent),
+    );
     const rateLimitSubject = current?.actor.id ? `user:${current.actor.id}` : clientKey;
-    const useCaptchaBurstAllowance =
-      !current?.actor.id && isPublished && prefetchedEvent?.captchaRequired;
-    const eventLimit = useCaptchaBurstAllowance ? 120 : 30;
-    const globalLimit = useCaptchaBurstAllowance ? 240 : 60;
+    const { eventLimit, globalLimit, windowSeconds } = resolveBenchRegistrationRateLimits({
+      isAuthenticated,
+      isPublished,
+      captchaRequired: Boolean(prefetchedEvent?.captchaRequired),
+    });
 
     const eventRule: D1RateLimitConsumeOptions = {
       key: `events:register:${input.eventSlug}:${rateLimitSubject}`,
       limit: eventLimit,
-      windowSeconds: 10 * 60,
+      windowSeconds,
     };
     const globalRule: D1RateLimitConsumeOptions = {
       key: `events:register:global:${rateLimitSubject}`,
       limit: globalLimit,
-      windowSeconds: 10 * 60,
+      windowSeconds,
     };
 
     const rateLimitStart = performance.now();
@@ -933,6 +998,9 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
   const childEventId = url.searchParams.get("childEventId")?.trim() || null;
   const maxChildRaw = url.searchParams.get("maxChild");
   const maxChild = maxChildRaw ? Number.parseInt(maxChildRaw, 10) : 0;
+  const expectBillingOutboxParam = url.searchParams.get("expectBillingOutbox");
+  const expectBillingOutbox =
+    expectBillingOutboxParam === "1" || expectBillingOutboxParam === "true";
 
   if (!storageEventId) {
     return jsonResponse({ ok: false, error: "storageEventId query param is required" }, 400);
@@ -1033,6 +1101,12 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
   const maxAttendeeNr = attendees.length > 0 ? prevNr : 0;
   const counterConsistent = persistedCounter >= maxAttendeeNr;
   const oversubscribed = Boolean(childEventId && maxChild > 0 && childAttendees > maxChild);
+  const invoiceOutboxTotal = Number(outboxStats.total_outbox ?? 0);
+  const invoiceOutboxDispatched = Number(outboxStats.dispatched_outbox ?? 0);
+  const invoiceOutboxPending = Number(outboxStats.pending_outbox ?? 0);
+  const invoiceOutboxFailed = Number(outboxStats.failed_outbox ?? 0);
+  const billingOutboxInsufficient = expectBillingOutbox && invoiceOutboxTotal < totalAttendees;
+  const billingOutboxFailed = expectBillingOutbox && invoiceOutboxFailed > 0;
 
   const failures: string[] = [];
   if (fkErrors.length > 0) failures.push(`foreign_key_check returned ${fkErrors.length} errors`);
@@ -1048,6 +1122,14 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
   }
   if (oversubscribed) {
     failures.push(`child event oversubscribed: ${childAttendees} > ${maxChild}`);
+  }
+  if (billingOutboxInsufficient) {
+    failures.push(
+      `billing invoice outbox count (${invoiceOutboxTotal}) < totalAttendees (${totalAttendees})`,
+    );
+  }
+  if (billingOutboxFailed) {
+    failures.push(`billing invoice outbox failed count: ${invoiceOutboxFailed}`);
   }
 
   return jsonResponse({
@@ -1067,12 +1149,20 @@ async function handleVerify(url: URL, env: BenchEnv): Promise<Response> {
       persistedCounter,
       maxAttendeeNr,
       counterConsistent,
+      expectBillingOutbox,
+      billingOutboxOk: !billingOutboxInsufficient && !billingOutboxFailed,
       invoiceOutbox: {
-        total: Number(outboxStats.total_outbox ?? 0),
-        dispatched: Number(outboxStats.dispatched_outbox ?? 0),
-        pending: Number(outboxStats.pending_outbox ?? 0),
-        failed: Number(outboxStats.failed_outbox ?? 0),
+        total: invoiceOutboxTotal,
+        dispatched: invoiceOutboxDispatched,
+        pending: invoiceOutboxPending,
+        failed: invoiceOutboxFailed,
       },
+    },
+    outbox: {
+      invoiceTotal: invoiceOutboxTotal,
+      invoiceDispatched: invoiceOutboxDispatched,
+      invoicePending: invoiceOutboxPending,
+      invoiceFailed: invoiceOutboxFailed,
     },
     failures,
   });
