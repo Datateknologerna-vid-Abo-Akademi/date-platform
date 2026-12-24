@@ -614,7 +614,7 @@ describe("Queue + transactional outbox resilience and single-hop email delivery"
     expect(sentEmails).toHaveLength(1);
   });
 
-  it("cleanly acks stale legacy event.reconcile_room and booking.confirmation payloads without throwing or retrying into DLQ", async () => {
+  it("cleanly acks stale legacy event.reconcile_room payloads without throwing or retrying into DLQ", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const alertSpy = vi.fn();
     const batchResult = makeQueueBatch([
@@ -624,19 +624,6 @@ describe("Queue + transactional outbox resilience and single-hop email delivery"
           type: "event.reconcile_room",
           storageEventId: "evt-retired-1",
           dropAttendeeNrs: [10],
-        },
-      },
-      {
-        id: "legacy-booking-1",
-        body: {
-          type: "booking.confirmation",
-          bookingId: "bk-retired-1",
-          roomName: "Klubblokalen",
-          bookerEmail: "retired@example.org",
-          title: "Old Booking",
-          startsAtIso: "2027-01-01T10:00:00Z",
-          endsAtIso: "2027-01-01T11:00:00Z",
-          icsContent: "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
         },
       },
     ]);
@@ -649,11 +636,61 @@ describe("Queue + transactional outbox resilience and single-hop email delivery"
 
     expect(batchResult.acks[0]).toHaveBeenCalledOnce();
     expect(batchResult.retries[0]).not.toHaveBeenCalled();
-    expect(batchResult.acks[1]).toHaveBeenCalledOnce();
-    expect(batchResult.retries[1]).not.toHaveBeenCalled();
     expect(alertSpy).not.toHaveBeenCalled();
-    expect(errorSpy).toHaveBeenCalledTimes(2);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
     expect(String(errorSpy.mock.calls[0]?.[0])).toContain("queue.invalid_payload");
-    expect(String(errorSpy.mock.calls[1]?.[0])).toContain("queue.invalid_payload");
+  });
+
+  it("still delivers transitional in-flight booking.confirmation payloads directly in one hop during rollout", async () => {
+    const sentEmails: Array<{
+      to: string;
+      subject: string;
+      attachments?: Array<{ filename: string; type: string; content: string }>;
+    }> = [];
+    const secondaryEnqueue = vi.fn();
+    const deliveryEnv = {
+      ...testEnv,
+      EMAIL_API_KEY: undefined,
+      EMAIL_FROM: "DaTe <no-reply@example.org>",
+      EMAIL: {
+        send: async (mail: {
+          to: string;
+          subject: string;
+          attachments?: Array<{ filename: string; type: string; content: string }>;
+        }) => {
+          sentEmails.push(mail);
+          return { messageId: "cf-transitional-booking-1" };
+        },
+      },
+      JOBS: {
+        send: secondaryEnqueue,
+      },
+    } as unknown as PlatformEnv;
+
+    const batchResult = makeQueueBatch([
+      {
+        id: "transitional-booking-1",
+        body: {
+          type: "booking.confirmation",
+          bookingId: "bk-inflight-1",
+          roomName: "Klubblokalen",
+          bookerEmail: "inflight@example.org",
+          title: "In-Flight Booking",
+          startsAtIso: "2027-01-01T10:00:00Z",
+          endsAtIso: "2027-01-01T11:00:00Z",
+          icsContent: "BEGIN:VCALENDAR\r\nSUMMARY:In-Flight Booking\r\nEND:VCALENDAR",
+          locale: "sv",
+        },
+      },
+    ]);
+
+    await handleQueueBatch(batchResult.batch, deliveryEnv, {} as ExecutionContext);
+
+    expect(batchResult.acks[0]).toHaveBeenCalledOnce();
+    expect(batchResult.retries[0]).not.toHaveBeenCalled();
+    expect(secondaryEnqueue).not.toHaveBeenCalled();
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0]?.to).toBe("inflight@example.org");
+    expect(sentEmails[0]?.attachments?.[0]?.filename).toBe("booking-bk-inflight-1.ics");
   });
 });

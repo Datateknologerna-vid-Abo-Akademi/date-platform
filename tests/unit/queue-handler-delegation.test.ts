@@ -82,7 +82,7 @@ describe("Queue handler delegation architecture", () => {
 
   it("only imports feature queue handlers from feature jobs entrypoints", () => {
     const featureImports = imports.filter((specifier) => specifier.startsWith("@/features/"));
-    expect(featureImports.length).toBeGreaterThanOrEqual(4);
+    expect(featureImports.length).toBeGreaterThanOrEqual(5);
     const nonJobFeatureImports = featureImports.filter(
       (specifier) => !/^@\/features\/[^/]+\/jobs$/.test(specifier),
     );
