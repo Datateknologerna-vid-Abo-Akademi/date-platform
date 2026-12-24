@@ -17,7 +17,7 @@ import {
   listRecentInstagramEmbeds,
   loadNavigationItemsForVisitor,
 } from "@/features/pages/service";
-import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
+import { consumeD1RateLimitsBatch } from "@/platform/auth/rate-limit";
 import { ForbiddenError, getCurrentActor, requirePermission } from "@/platform/auth/session";
 import { eventCacheTag, PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
@@ -324,24 +324,27 @@ export const registerForEventFn = createServerFn({ method: "POST" })
     const isPublished = Boolean(prefetchedEvent && isEventPublished(prefetchedEvent));
     // Key authenticated users by userId so students on shared campus NAT Wi-Fi
     // do not share one IP rate-limit bucket or contend on the same D1 rows.
-    const rateLimitSubject = current?.actor.id ? `user:${current.actor.id}` : clientKey;
+    // Anonymous requests share a campus NAT Wi-Fi IP, so allow higher shared-IP
+    // headroom (60/event, 120/global; 120/event, 240/global when CAPTCHA-protected).
+    const isAuthenticatedUser = Boolean(current?.actor.id);
+    const rateLimitSubject = isAuthenticatedUser ? `user:${current?.actor.id}` : clientKey;
     const useCaptchaBurstAllowance =
-      !current?.actor.id && isPublished && prefetchedEvent?.captchaRequired;
-    const eventLimit = useCaptchaBurstAllowance ? 120 : 30;
-    const globalLimit = useCaptchaBurstAllowance ? 240 : 60;
-    const [eventRate, globalRate] = await Promise.all([
-      consumeD1RateLimit(env, {
+      !isAuthenticatedUser && isPublished && Boolean(prefetchedEvent?.captchaRequired);
+    const eventLimit = isAuthenticatedUser ? 30 : useCaptchaBurstAllowance ? 120 : 60;
+    const globalLimit = isAuthenticatedUser ? 60 : useCaptchaBurstAllowance ? 240 : 120;
+    const [eventRate, globalRate] = await consumeD1RateLimitsBatch(env, [
+      {
         key: `events:register:${data.eventSlug}:${rateLimitSubject}`,
         limit: eventLimit,
         windowSeconds: 10 * 60,
-      }),
-      consumeD1RateLimit(env, {
+      },
+      {
         key: `events:register:global:${rateLimitSubject}`,
         limit: globalLimit,
         windowSeconds: 10 * 60,
-      }),
+      },
     ]);
-    if (!eventRate.allowed || !globalRate.allowed) {
+    if (!eventRate?.allowed || !globalRate?.allowed) {
       return { ok: false as const, code: "rate_limited" as const };
     }
     if (isPublished && prefetchedEvent?.captchaRequired) {

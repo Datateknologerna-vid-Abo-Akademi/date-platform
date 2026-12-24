@@ -1154,9 +1154,20 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
       authorId: "event_admin_test",
     });
 
+    await db.insert(eventBillingConfigurations).values({
+      id: "durability_sitz_billing_cfg",
+      eventId: created.id,
+      integrationType: "invoice",
+      dueDate: new Date(now.getTime() + 14 * 86_400_000),
+      basePriceCents: 1500,
+      currency: "EUR",
+      createdAt: now,
+    });
+
     // Simulate Queue outage AFTER D1 commit: registration must still succeed cleanly
     const brokenQueueEnv = {
       ...testEnv,
+      ASSOCIATION_ID: "kk",
       JOBS: {
         send: async () => {
           throw new Error("Queue temporarily unavailable");

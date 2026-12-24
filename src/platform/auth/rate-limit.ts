@@ -28,33 +28,25 @@ export interface D1RateLimitConsumeResult {
   resetAtMs: number;
 }
 
-/**
- * Atomically increments a shared D1 rate-limit bucket keyed by `key`, resetting the
- * window when the stored reset timestamp has elapsed. All Workers isolates share the
- * same counter, so concurrent attempts cannot bypass the limit.
- */
-export async function consumeD1RateLimit(
-  env: Pick<PlatformEnv, "DB">,
-  options: D1RateLimitConsumeOptions,
-): Promise<D1RateLimitConsumeResult> {
-  const currentMs = options.now ?? Date.now();
-  const resetAt = currentMs + options.windowSeconds * 1000;
-  const row = await env.DB.prepare(
-    `INSERT INTO auth_rate_limits (key, count, reset_at)
+const RATE_LIMIT_UPSERT_SQL = `INSERT INTO auth_rate_limits (key, count, reset_at)
      VALUES (?, 1, ?)
      ON CONFLICT(key) DO UPDATE SET
        count = CASE WHEN auth_rate_limits.reset_at <= ? THEN 1 ELSE auth_rate_limits.count + 1 END,
        reset_at = CASE WHEN auth_rate_limits.reset_at <= ? THEN ? ELSE auth_rate_limits.reset_at END
-     RETURNING count, reset_at`,
-  )
-    .bind(options.key, resetAt, currentMs, currentMs, resetAt)
-    .first<{ count: number; reset_at: number }>();
+     RETURNING count, reset_at`;
+
+function toRateLimitResult(
+  row: { count: number; reset_at: number } | null | undefined,
+  options: D1RateLimitConsumeOptions,
+  currentMs: number,
+  fallbackResetAtMs: number,
+): D1RateLimitConsumeResult {
   if (!row) {
     return {
       allowed: false,
       count: options.limit + 1,
       retryAfterSeconds: Math.max(1, options.windowSeconds),
-      resetAtMs: resetAt,
+      resetAtMs: fallbackResetAtMs,
     };
   }
   const count = Number(row.count);
@@ -66,6 +58,55 @@ export async function consumeD1RateLimit(
     retryAfterSeconds,
     resetAtMs,
   };
+}
+
+/**
+ * Atomically increments a shared D1 rate-limit bucket keyed by `key`, resetting the
+ * window when the stored reset timestamp has elapsed. All Workers isolates share the
+ * same counter, so concurrent attempts cannot bypass the limit.
+ */
+export async function consumeD1RateLimit(
+  env: Pick<PlatformEnv, "DB">,
+  options: D1RateLimitConsumeOptions,
+): Promise<D1RateLimitConsumeResult> {
+  const currentMs = options.now ?? Date.now();
+  const resetAt = currentMs + options.windowSeconds * 1000;
+  const row = await env.DB.prepare(RATE_LIMIT_UPSERT_SQL)
+    .bind(options.key, resetAt, currentMs, currentMs, resetAt)
+    .first<{ count: number; reset_at: number }>();
+  return toRateLimitResult(row, options, currentMs, resetAt);
+}
+
+/**
+ * Atomically increments multiple shared D1 rate-limit buckets in a single
+ * `env.DB.batch([...])` round trip. Returns one result per rule in input order.
+ */
+export async function consumeD1RateLimitsBatch(
+  env: Pick<PlatformEnv, "DB">,
+  rules: readonly D1RateLimitConsumeOptions[],
+): Promise<D1RateLimitConsumeResult[]> {
+  if (rules.length === 0) return [];
+  const defaultNow = Date.now();
+  const prepared = rules.map((rule) => {
+    const currentMs = rule.now ?? defaultNow;
+    const resetAt = currentMs + rule.windowSeconds * 1000;
+    const stmt = env.DB.prepare(RATE_LIMIT_UPSERT_SQL).bind(
+      rule.key,
+      resetAt,
+      currentMs,
+      currentMs,
+      resetAt,
+    );
+    return { rule, currentMs, resetAt, stmt };
+  });
+
+  const batchResults = await env.DB.batch<{ count: number; reset_at: number }>(
+    prepared.map((item) => item.stmt),
+  );
+
+  return prepared.map((item, idx) =>
+    toRateLimitResult(batchResults[idx]?.results?.[0], item.rule, item.currentMs, item.resetAt),
+  );
 }
 
 /** Clears a shared D1 rate-limit bucket, for example after a successful passcode entry. */

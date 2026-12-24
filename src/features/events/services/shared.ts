@@ -88,23 +88,40 @@ export async function deleteEventBackgroundBestEffort(
   }
 }
 
+export async function resolveEventBillingSummary(
+  db: ReturnType<typeof createDb>,
+  eventId: string,
+  parentEventId: string | null,
+): Promise<{ hasInvoiceBilling: boolean; priceSelector: string | null }> {
+  const lookupIds = parentEventId ? [eventId, parentEventId] : [eventId];
+  const rows = await db
+    .select({
+      eventId: eventBillingConfigurations.eventId,
+      integrationType: eventBillingConfigurations.integrationType,
+      priceSelector: eventBillingConfigurations.priceSelector,
+    })
+    .from(eventBillingConfigurations)
+    .where(inArray(eventBillingConfigurations.eventId, lookupIds));
+  const config =
+    rows.find((row) => row.eventId === eventId) ??
+    (parentEventId ? rows.find((row) => row.eventId === parentEventId) : undefined);
+  if (!config) {
+    return { hasInvoiceBilling: false, priceSelector: null };
+  }
+  const selector = config.priceSelector?.trim();
+  return {
+    hasInvoiceBilling: config.integrationType === "invoice",
+    priceSelector: selector ? selector : null,
+  };
+}
+
 export async function resolveEventBillingPriceSelector(
   db: ReturnType<typeof createDb>,
   eventId: string,
   parentEventId: string | null,
 ): Promise<string | null> {
-  let config = await db.query.eventBillingConfigurations.findFirst({
-    where: eq(eventBillingConfigurations.eventId, eventId),
-    columns: { priceSelector: true },
-  });
-  if (!config && parentEventId) {
-    config = await db.query.eventBillingConfigurations.findFirst({
-      where: eq(eventBillingConfigurations.eventId, parentEventId),
-      columns: { priceSelector: true },
-    });
-  }
-  const selector = config?.priceSelector?.trim();
-  return selector ? selector : null;
+  const summary = await resolveEventBillingSummary(db, eventId, parentEventId);
+  return summary.priceSelector;
 }
 
 export async function getEventSlugById(env: PlatformEnv, eventId: string): Promise<string | null> {
