@@ -83,8 +83,9 @@ function parseDeployedWorkerUrl(rawOutput, workerName) {
   );
 }
 
-async function bundleBenchWorker({ worktreePath, bundleDir }) {
+async function bundleBenchWorker({ worktreePath, bundleDir, workerEntry = BENCH_WORKER_ENTRY }) {
   const resolvedWorktree = path.resolve(worktreePath);
+  const resolvedEntry = path.resolve(workerEntry);
   const viteModulePath = path.join(HARNESS_ROOT, "node_modules/vite/dist/node/index.js");
   if (!fs.existsSync(viteModulePath)) {
     throw new Error(`Vite module not found at ${viteModulePath}. Run pnpm install first.`);
@@ -102,7 +103,7 @@ async function bundleBenchWorker({ worktreePath, bundleDir }) {
       },
     },
     build: {
-      ssr: BENCH_WORKER_ENTRY,
+      ssr: resolvedEntry,
       outDir: bundleDir,
       emptyOutDir: true,
       target: "esnext",
@@ -234,11 +235,18 @@ export async function provisionBenchWorker({
   label = "arm",
   dryRun = false,
   profile,
+  workerEntry = BENCH_WORKER_ENTRY,
+  prefix = SAFE_BENCH_PREFIX,
 } = {}) {
   const resolvedWorktree = path.resolve(worktreePath ?? HARNESS_ROOT);
   const migrationsDir = path.join(resolvedWorktree, "migrations");
   if (!fs.existsSync(migrationsDir)) {
     throw new Error(`Migrations directory not found in worktree: ${migrationsDir}`);
+  }
+  if (!prefix.startsWith(SAFE_BENCH_PREFIX)) {
+    throw new Error(
+      `Refusing to provision benchmark resources with prefix "${prefix}" (must start with "${SAFE_BENCH_PREFIX}").`,
+    );
   }
 
   const sanitizedLabel =
@@ -247,8 +255,8 @@ export async function provisionBenchWorker({
       .replace(/[^a-z0-9-]/g, "")
       .slice(0, 12) || "arm";
   const suffix = `${sanitizedLabel}-${crypto.randomBytes(4).toString("hex")}`;
-  const workerName = `${SAFE_BENCH_PREFIX}${suffix}`;
-  const dbName = `${SAFE_BENCH_PREFIX}db-${suffix}`;
+  const workerName = `${prefix}${suffix}`;
+  const dbName = `${prefix}db-${suffix}`;
 
   if (!workerName.startsWith(SAFE_BENCH_PREFIX) || !dbName.startsWith(SAFE_BENCH_PREFIX)) {
     throw new Error("Refusing to provision benchmark resources without safe ephemeral prefix.");
@@ -301,7 +309,11 @@ export async function provisionBenchWorker({
   try {
     console.log(`[bench] Bundling benchmark Worker from ${resolvedWorktree} ...`);
     const bundleDir = path.join(tempDir, ".cloudflare/output/v1/workers/default/bundle");
-    const bundlePath = await bundleBenchWorker({ worktreePath: resolvedWorktree, bundleDir });
+    const bundlePath = await bundleBenchWorker({
+      worktreePath: resolvedWorktree,
+      bundleDir,
+      workerEntry,
+    });
 
     if (dryRun) {
       writePrebuiltOutputConfig({

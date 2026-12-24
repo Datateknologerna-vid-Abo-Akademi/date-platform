@@ -9,7 +9,7 @@ import {
   generateAttendanceTotp,
   timeUntilNextAttendanceCode,
 } from "@/features/attendance/validation";
-import { session as authSessions } from "@/platform/auth/schema";
+import { session as authSessions, user as authUsers } from "@/platform/auth/schema";
 import { loadActorByUserId } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
@@ -20,8 +20,17 @@ import { isEventPublished } from "./validation";
 
 const MAX_WS_LIFETIME_MS = 12 * 60 * 60 * 1000;
 const WS_REVERIFY_INTERVAL_MS = 60 * 1000;
+export const WS_REVERIFY_MIN_MS = 45 * 1000;
+export const WS_REVERIFY_MAX_MS = 75 * 1000;
+export const WS_VERIFY_CACHE_TTL_MS = 5 * 1000;
+const WS_VERIFY_CACHE_MAX_ENTRIES = 512;
 const MIN_CODE_REQUEST_INTERVAL_MS = 1000;
 const WS_VERIFY_CONCURRENCY = 10;
+
+export function computeReverifyIntervalMs(randomValue = Math.random()): number {
+  const clamped = Number.isFinite(randomValue) ? Math.min(1, Math.max(0, randomValue)) : 0.5;
+  return Math.round(WS_REVERIFY_MIN_MS + clamped * (WS_REVERIFY_MAX_MS - WS_REVERIFY_MIN_MS));
+}
 
 interface AttendanceWsAttachment {
   kind: "attendance";
@@ -41,6 +50,7 @@ interface EventWsAttachment {
   passcodeHash: string | null;
   connectedAt: number;
   lastVerifiedAt: number;
+  nextVerifyAt?: number;
 }
 
 export interface LiveAttendeeBroadcast {
@@ -60,13 +70,64 @@ export interface RoomInvalidateBroadcast {
   timestamp: string;
 }
 
-interface BroadcastVerifyCaches {
-  eventStateCache: Map<
-    string,
-    { publishedAt: Date | null; passcode: string | null; signUpMembersOnly: boolean } | null
-  >;
-  sessionValidCache: Map<string, Promise<boolean>>;
-  actorActiveCache: Map<string, Promise<boolean>>;
+interface CacheEntry<T> {
+  value: T;
+  cachedAt: number;
+  expiresAt: number;
+}
+
+interface EventVerifyState {
+  publishedAt: Date | null;
+  passcodeHash: string | null;
+  signUpMembersOnly: boolean;
+}
+
+interface MemberAccessResult {
+  sessionValid: boolean;
+  userActive: boolean;
+}
+
+function getValidCacheEntry<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+  nowMs: number,
+): T | undefined {
+  const entry = cache.get(key);
+  if (!entry) return undefined;
+  if (nowMs >= entry.expiresAt || nowMs < entry.cachedAt) {
+    cache.delete(key);
+    return undefined;
+  }
+  return entry.value;
+}
+
+function setBoundedCacheEntry<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+  value: T,
+  nowMs: number,
+  ttlMs: number,
+  maxEntries: number,
+): void {
+  if (ttlMs <= 0) {
+    cache.delete(key);
+    return;
+  }
+  cache.delete(key);
+  cache.set(key, { value, cachedAt: nowMs, expiresAt: nowMs + ttlMs });
+  if (cache.size <= maxEntries) {
+    return;
+  }
+  for (const [entryKey, entry] of cache) {
+    if (nowMs >= entry.expiresAt || nowMs < entry.cachedAt) {
+      cache.delete(entryKey);
+    }
+  }
+  while (cache.size > maxEntries) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
 }
 
 /**
@@ -78,25 +139,238 @@ interface BroadcastVerifyCaches {
  * duplicated registration state.
  */
 export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
+  private readonly eventStateCache = new Map<string, CacheEntry<EventVerifyState>>();
+  private readonly eventStateInFlight = new Map<string, Promise<EventVerifyState | null>>();
+  private readonly sessionValidCache = new Map<string, CacheEntry<true>>();
+  private readonly sessionValidInFlight = new Map<string, Promise<boolean>>();
+  private readonly userActiveCache = new Map<string, CacheEntry<true>>();
+  private readonly memberAccessInFlight = new Map<string, Promise<MemberAccessResult>>();
+
   private async isSessionStillValid(
     sessionId: string | null | undefined,
     userId: string,
     nowMs: number,
   ): Promise<boolean> {
     if (!sessionId) return true;
-    const db = createDb(this.env.DB);
-    const rows = await db
-      .select({ id: authSessions.id })
-      .from(authSessions)
-      .where(
-        and(
-          eq(authSessions.id, sessionId),
-          eq(authSessions.userId, userId),
-          gt(authSessions.expiresAt, new Date(nowMs)),
-        ),
-      )
-      .limit(1);
-    return rows.length > 0;
+    const cacheKey = `${userId}:${sessionId}`;
+    if (getValidCacheEntry(this.sessionValidCache, cacheKey, nowMs) === true) {
+      return true;
+    }
+    const existing = this.sessionValidInFlight.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+    const pending = (async () => {
+      try {
+        const db = createDb(this.env.DB);
+        const rows = await db
+          .select({ id: authSessions.id, expiresAt: authSessions.expiresAt })
+          .from(authSessions)
+          .where(
+            and(
+              eq(authSessions.id, sessionId),
+              eq(authSessions.userId, userId),
+              gt(authSessions.expiresAt, new Date(nowMs)),
+            ),
+          )
+          .limit(1);
+        const row = rows[0];
+        if (!row) {
+          this.sessionValidCache.delete(cacheKey);
+          return false;
+        }
+        const expiresAtMs =
+          row.expiresAt instanceof Date ? row.expiresAt.getTime() : Number(row.expiresAt);
+        const ttlMs = Number.isFinite(expiresAtMs)
+          ? Math.min(WS_VERIFY_CACHE_TTL_MS, Math.max(0, expiresAtMs - nowMs))
+          : WS_VERIFY_CACHE_TTL_MS;
+        setBoundedCacheEntry(
+          this.sessionValidCache,
+          cacheKey,
+          true,
+          nowMs,
+          ttlMs,
+          WS_VERIFY_CACHE_MAX_ENTRIES,
+        );
+        return true;
+      } catch {
+        this.sessionValidCache.delete(cacheKey);
+        return false;
+      } finally {
+        this.sessionValidInFlight.delete(cacheKey);
+      }
+    })();
+    this.sessionValidInFlight.set(cacheKey, pending);
+    return pending;
+  }
+
+  private async getEventVerifyState(
+    eventId: string,
+    nowMs: number,
+  ): Promise<EventVerifyState | null> {
+    const cached = getValidCacheEntry(this.eventStateCache, eventId, nowMs);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const existing = this.eventStateInFlight.get(eventId);
+    if (existing) {
+      return existing;
+    }
+    const pending = (async () => {
+      try {
+        const db = createDb(this.env.DB);
+        const rows = await db
+          .select({
+            publishedAt: events.publishedAt,
+            passcode: events.passcode,
+            signUpMembersOnly: events.signUpMembersOnly,
+          })
+          .from(events)
+          .where(eq(events.id, eventId))
+          .limit(1);
+        const row = rows[0];
+        if (!row || !isEventPublished(row, new Date(nowMs))) {
+          this.eventStateCache.delete(eventId);
+          return null;
+        }
+        const passcodeHash =
+          row.passcode && row.passcode.length > 0 ? await sha256Hex(row.passcode) : null;
+        const state: EventVerifyState = {
+          publishedAt: row.publishedAt,
+          passcodeHash,
+          signUpMembersOnly: row.signUpMembersOnly,
+        };
+        setBoundedCacheEntry(
+          this.eventStateCache,
+          eventId,
+          state,
+          nowMs,
+          WS_VERIFY_CACHE_TTL_MS,
+          WS_VERIFY_CACHE_MAX_ENTRIES,
+        );
+        return state;
+      } catch {
+        this.eventStateCache.delete(eventId);
+        return null;
+      } finally {
+        this.eventStateInFlight.delete(eventId);
+      }
+    })();
+    this.eventStateInFlight.set(eventId, pending);
+    return pending;
+  }
+
+  private async checkMemberSocketAccess(
+    userId: string,
+    sessionId: string | null | undefined,
+    nowMs: number,
+  ): Promise<MemberAccessResult> {
+    const normalizedSessionId = sessionId || null;
+    const sessionKey = normalizedSessionId ? `${userId}:${normalizedSessionId}` : null;
+    const userActiveCached = getValidCacheEntry(this.userActiveCache, userId, nowMs) === true;
+    const sessionValidCached =
+      !sessionKey || getValidCacheEntry(this.sessionValidCache, sessionKey, nowMs) === true;
+    if (userActiveCached && sessionValidCached) {
+      return { sessionValid: true, userActive: true };
+    }
+
+    const inFlightKey = `${userId}:${normalizedSessionId ?? ""}`;
+    const existing = this.memberAccessInFlight.get(inFlightKey);
+    if (existing) {
+      return existing;
+    }
+
+    const pending = (async (): Promise<MemberAccessResult> => {
+      try {
+        const db = createDb(this.env.DB);
+        if (normalizedSessionId && sessionKey) {
+          const rows = await db
+            .select({
+              userIsActive: authUsers.isActive,
+              sessionId: authSessions.id,
+              sessionExpiresAt: authSessions.expiresAt,
+            })
+            .from(authUsers)
+            .leftJoin(
+              authSessions,
+              and(
+                eq(authSessions.id, normalizedSessionId),
+                eq(authSessions.userId, authUsers.id),
+                gt(authSessions.expiresAt, new Date(nowMs)),
+              ),
+            )
+            .where(eq(authUsers.id, userId))
+            .limit(1);
+          const row = rows[0];
+          const sessionValid = Boolean(row?.sessionId);
+          const userActive = Boolean(row?.userIsActive);
+          if (!userActive) {
+            this.userActiveCache.delete(userId);
+            this.sessionValidCache.delete(sessionKey);
+            return { sessionValid, userActive: false };
+          }
+          if (!sessionValid) {
+            this.sessionValidCache.delete(sessionKey);
+            return { sessionValid: false, userActive: true };
+          }
+          const expiresAtMs =
+            row?.sessionExpiresAt instanceof Date
+              ? row.sessionExpiresAt.getTime()
+              : Number(row?.sessionExpiresAt);
+          const sessionTtlMs = Number.isFinite(expiresAtMs)
+            ? Math.min(WS_VERIFY_CACHE_TTL_MS, Math.max(0, expiresAtMs - nowMs))
+            : WS_VERIFY_CACHE_TTL_MS;
+          setBoundedCacheEntry(
+            this.sessionValidCache,
+            sessionKey,
+            true,
+            nowMs,
+            sessionTtlMs,
+            WS_VERIFY_CACHE_MAX_ENTRIES,
+          );
+          setBoundedCacheEntry(
+            this.userActiveCache,
+            userId,
+            true,
+            nowMs,
+            WS_VERIFY_CACHE_TTL_MS,
+            WS_VERIFY_CACHE_MAX_ENTRIES,
+          );
+          return { sessionValid: true, userActive: true };
+        }
+
+        const rows = await db
+          .select({ isActive: authUsers.isActive })
+          .from(authUsers)
+          .where(eq(authUsers.id, userId))
+          .limit(1);
+        const userActive = Boolean(rows[0]?.isActive);
+        if (!userActive) {
+          this.userActiveCache.delete(userId);
+          return { sessionValid: true, userActive: false };
+        }
+        setBoundedCacheEntry(
+          this.userActiveCache,
+          userId,
+          true,
+          nowMs,
+          WS_VERIFY_CACHE_TTL_MS,
+          WS_VERIFY_CACHE_MAX_ENTRIES,
+        );
+        return { sessionValid: true, userActive: true };
+      } catch {
+        this.userActiveCache.delete(userId);
+        if (sessionKey) {
+          this.sessionValidCache.delete(sessionKey);
+        }
+        return { sessionValid: !normalizedSessionId, userActive: false };
+      } finally {
+        this.memberAccessInFlight.delete(inFlightKey);
+      }
+    })();
+
+    this.memberAccessInFlight.set(inFlightKey, pending);
+    return pending;
   }
 
   private async verifyAttendanceSocket(
@@ -158,19 +432,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
     };
   }
 
-  private createBroadcastVerifyCaches(): BroadcastVerifyCaches {
-    return {
-      eventStateCache: new Map(),
-      sessionValidCache: new Map(),
-      actorActiveCache: new Map(),
-    };
-  }
-
-  private async verifyEventSocket(
-    ws: WebSocket,
-    nowMs: number,
-    caches: BroadcastVerifyCaches,
-  ): Promise<boolean> {
+  private async verifyEventSocket(ws: WebSocket, nowMs: number): Promise<boolean> {
     if (typeof ws.deserializeAttachment !== "function") {
       return true;
     }
@@ -183,36 +445,25 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       return false;
     }
     const lastVerifiedAt = attachment.lastVerifiedAt ?? 0;
-    if (nowMs - lastVerifiedAt < WS_REVERIFY_INTERVAL_MS) {
+    const nextVerifyAt =
+      typeof attachment.nextVerifyAt === "number" && Number.isFinite(attachment.nextVerifyAt)
+        ? attachment.nextVerifyAt
+        : lastVerifiedAt + WS_REVERIFY_INTERVAL_MS;
+    if (nowMs < nextVerifyAt) {
       return true;
     }
     if (attachment.eventId) {
-      let ev = caches.eventStateCache.get(attachment.eventId);
-      if (ev === undefined) {
-        const db = createDb(this.env.DB);
-        const rows = await db
-          .select({
-            publishedAt: events.publishedAt,
-            passcode: events.passcode,
-            signUpMembersOnly: events.signUpMembersOnly,
-          })
-          .from(events)
-          .where(eq(events.id, attachment.eventId))
-          .limit(1);
-        ev = rows[0] ?? null;
-        caches.eventStateCache.set(attachment.eventId, ev);
-      }
+      const ev = await this.getEventVerifyState(attachment.eventId, nowMs);
       if (!ev || !isEventPublished(ev, new Date(nowMs))) {
         ws.close(4404, "Event unavailable");
         return false;
       }
-      if (ev.passcode && ev.passcode.length > 0) {
+      if (ev.passcodeHash) {
         if (!attachment.passcodeHash) {
           ws.close(4403, "Passcode required");
           return false;
         }
-        const expectedHash = await sha256Hex(ev.passcode);
-        if (!(await constantTimeEqualHashedStrings(attachment.passcodeHash, expectedHash))) {
+        if (!(await constantTimeEqualHashedStrings(attachment.passcodeHash, ev.passcodeHash))) {
           ws.close(4403, "Passcode changed");
           return false;
         }
@@ -222,30 +473,16 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
           ws.close(4401, "Authentication required");
           return false;
         }
-        const sessionCacheKey = `${attachment.userId}:${attachment.sessionId ?? ""}`;
-        let sessionOkPromise = caches.sessionValidCache.get(sessionCacheKey);
-        if (!sessionOkPromise) {
-          sessionOkPromise = this.isSessionStillValid(
-            attachment.sessionId,
-            attachment.userId,
-            nowMs,
-          ).catch(() => false);
-          caches.sessionValidCache.set(sessionCacheKey, sessionOkPromise);
-        }
-        if (!(await sessionOkPromise)) {
+        const access = await this.checkMemberSocketAccess(
+          attachment.userId,
+          attachment.sessionId,
+          nowMs,
+        );
+        if (!access.sessionValid) {
           ws.close(4401, "Session revoked");
           return false;
         }
-        let actorActivePromise = caches.actorActiveCache.get(sessionCacheKey);
-        if (!actorActivePromise) {
-          actorActivePromise = loadActorByUserId(this.env, attachment.userId, {
-            sessionId: attachment.sessionId ?? null,
-          })
-            .then((current) => Boolean(current?.actor?.isActive))
-            .catch(() => false);
-          caches.actorActiveCache.set(sessionCacheKey, actorActivePromise);
-        }
-        if (!(await actorActivePromise)) {
+        if (!access.userActive) {
           ws.close(4403, "Forbidden");
           return false;
         }
@@ -260,6 +497,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       passcodeHash: attachment.passcodeHash ?? null,
       connectedAt: attachment.connectedAt,
       lastVerifiedAt: nowMs,
+      nextVerifyAt: nowMs + computeReverifyIntervalMs(),
     } satisfies EventWsAttachment);
     return true;
   }
@@ -272,14 +510,13 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       return 0;
     }
     const nowMs = Date.now();
-    const caches = this.createBroadcastVerifyCaches();
     let delivered = 0;
 
     for (let i = 0; i < matchingSockets.length; i += WS_VERIFY_CONCURRENCY) {
       const batch = matchingSockets.slice(i, i + WS_VERIFY_CONCURRENCY);
       const results = await Promise.all(
         batch.map(async (socket) => {
-          if (!(await this.verifyEventSocket(socket, nowMs, caches))) {
+          if (!(await this.verifyEventSocket(socket, nowMs))) {
             return 0;
           }
           try {
@@ -318,6 +555,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
    * admin/GDPR mutations change the attendee list so connected pages resync from D1.
    */
   async broadcastRoomInvalidate(eventSlugs?: Array<string | null | undefined>): Promise<number> {
+    this.eventStateCache.clear();
     const normalizedSlugs = Array.from(
       new Set(
         (eventSlugs ?? []).filter((slug): slug is string => Boolean(slug && slug.length > 0)),
@@ -478,6 +716,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       passcodeHash: request.headers.get("x-ws-passcode-hash")?.trim() || null,
       connectedAt: nowMs,
       lastVerifiedAt: nowMs,
+      nextVerifyAt: nowMs + computeReverifyIntervalMs(),
     } satisfies EventWsAttachment);
     this.ctx.acceptWebSocket(server, socketTags);
 
