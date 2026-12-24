@@ -6,6 +6,7 @@ const LUNCHMENU_ORIGIN = "https://lunchmenu.fi";
 export const LUNCH_CACHE_TTL_SECONDS = 300;
 export const LUNCH_ERROR_CACHE_TTL_SECONDS = 60;
 export const LUNCH_KV_RETENTION_TTL_SECONDS = 60 * 60;
+export const LUNCH_MAX_STALE_AGE_MS = LUNCH_KV_RETENTION_TTL_SECONDS * 1000;
 export const LUNCH_COLD_MISS_TIMEOUT_MS = 1200;
 export const LUNCH_BACKGROUND_REFRESH_TIMEOUT_MS = 3000;
 const MAX_UPSTREAM_COUNT = 10;
@@ -351,22 +352,46 @@ export function filterLunchWidgetData(
 
 export interface LoadAssociationLunchMenuOptions {
   waitUntil?: ((promise: Promise<unknown>) => void) | null;
+  now?: number;
 }
 
 interface CachedLunchEnvelope {
   data: LunchWidgetData | null;
-  fetchedAt: number;
-  failed?: boolean;
+  dataFetchedAt: number | null;
+  failedAt: number | null;
+}
+
+interface CachedLunchFallback {
+  data: LunchWidgetData | null;
+  dataFetchedAt: number | null;
 }
 
 function isCachedLunchEnvelope(raw: unknown): raw is CachedLunchEnvelope {
   if (!raw || typeof raw !== "object") return false;
-  const candidate = raw as { data?: unknown; fetchedAt?: unknown; failed?: unknown };
-  if (typeof candidate.fetchedAt !== "number" || !Number.isFinite(candidate.fetchedAt)) {
+  const candidate = raw as {
+    data?: unknown;
+    dataFetchedAt?: unknown;
+    failedAt?: unknown;
+  };
+  if (!("data" in candidate)) return false;
+  if (
+    candidate.data !== null &&
+    (typeof candidate.data !== "object" || Array.isArray(candidate.data))
+  ) {
     return false;
   }
-  if (!("data" in candidate)) return false;
-  if (candidate.failed !== undefined && typeof candidate.failed !== "boolean") return false;
+  if (
+    candidate.dataFetchedAt !== null &&
+    (typeof candidate.dataFetchedAt !== "number" || !Number.isFinite(candidate.dataFetchedAt))
+  ) {
+    return false;
+  }
+  if (
+    candidate.failedAt !== null &&
+    (typeof candidate.failedAt !== "number" || !Number.isFinite(candidate.failedAt))
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -378,7 +403,7 @@ async function writeLunchCacheEnvelope(
 ): Promise<void> {
   try {
     await env.CACHE.put(cacheKey, JSON.stringify(envelope), {
-      expirationTtl: Math.max(60, ttlSeconds),
+      expirationTtl: Math.max(LUNCH_ERROR_CACHE_TTL_SECONDS, Math.ceil(ttlSeconds)),
     });
   } catch {
     // Cache writes are best-effort so KV errors never break homepage rendering.
@@ -439,34 +464,57 @@ async function refreshLunchMenuCache(
   cacheKey: string,
   association: AssociationConfig,
   locale: SupportedLocale,
-  fallbackData: LunchWidgetData | null,
+  fallback: CachedLunchFallback,
   timeoutMs: number,
+  getNow: () => number,
 ): Promise<LunchWidgetData | null> {
   try {
     const fresh = await fetchAssociationLunchMenuFromUpstream(association, locale, timeoutMs);
     await writeLunchCacheEnvelope(
       env,
       cacheKey,
-      { data: fresh, fetchedAt: Date.now() },
+      { data: fresh, dataFetchedAt: getNow(), failedAt: null },
       LUNCH_KV_RETENTION_TTL_SECONDS,
     );
     return fresh;
   } catch {
+    const now = getNow();
+    if (
+      fallback.data !== null &&
+      fallback.dataFetchedAt !== null &&
+      now - fallback.dataFetchedAt < LUNCH_MAX_STALE_AGE_MS
+    ) {
+      const remainingStaleSec = Math.ceil(
+        (fallback.dataFetchedAt + LUNCH_MAX_STALE_AGE_MS - now) / 1000,
+      );
+      const boundedTtl = Math.max(
+        LUNCH_ERROR_CACHE_TTL_SECONDS,
+        Math.min(LUNCH_KV_RETENTION_TTL_SECONDS, remainingStaleSec),
+      );
+      await writeLunchCacheEnvelope(
+        env,
+        cacheKey,
+        { data: fallback.data, dataFetchedAt: fallback.dataFetchedAt, failedAt: now },
+        boundedTtl,
+      );
+      return fallback.data;
+    }
+
     await writeLunchCacheEnvelope(
       env,
       cacheKey,
-      { data: fallbackData, fetchedAt: Date.now(), failed: true },
-      fallbackData !== null ? LUNCH_KV_RETENTION_TTL_SECONDS : LUNCH_ERROR_CACHE_TTL_SECONDS,
+      { data: null, dataFetchedAt: null, failedAt: now },
+      LUNCH_ERROR_CACHE_TTL_SECONDS,
     );
-    return fallbackData;
+    return null;
   }
 }
 
 /**
  * Loads student lunch menus from `lunchmenu.fi`'s public JSON API server-side
- * with stale-while-revalidate KV caching, 60-second negative caching on upstream
- * errors, and a bounded cold-miss timeout so homepage SSR remains fast and
- * available while keeping visible crawlable links on `/`.
+ * with stale-while-revalidate KV caching, a hard 1-hour stale ceiling, 60-second
+ * negative caching on upstream errors, and a bounded cold-miss timeout so homepage
+ * SSR remains fast and available while keeping visible crawlable links on `/`.
  */
 export async function loadAssociationLunchMenu(
   env: Pick<PlatformEnv, "CACHE">,
@@ -481,6 +529,10 @@ export async function loadAssociationLunchMenu(
     return null;
   }
 
+  const fixedNow = options?.now;
+  const getNow = fixedNow !== undefined ? () => fixedNow : () => Date.now();
+  const now = getNow();
+
   const { lat, lng, count, includeRestaurants, excludeRestaurants } = association.lunch;
   const normalizedInclude = normalizeRestaurantMatchers(includeRestaurants).sort();
   const normalizedExclude = normalizeRestaurantMatchers(excludeRestaurants).sort();
@@ -488,7 +540,7 @@ export async function loadAssociationLunchMenu(
   const filterKey = hasFilter
     ? `:in=${normalizedInclude.join(",")}:ex=${normalizedExclude.join(",")}`
     : "";
-  const cacheKey = `lunch:student:v3:${association.id}:${locale}:${lat}:${lng}:${count}${filterKey}`;
+  const cacheKey = `lunch:student:v4:${association.id}:${locale}:${lat}:${lng}:${count}${filterKey}`;
 
   let cached: CachedLunchEnvelope | null = null;
   try {
@@ -501,14 +553,22 @@ export async function loadAssociationLunchMenu(
   }
 
   if (cached !== null) {
-    const ageMs = Math.max(0, Date.now() - cached.fetchedAt);
-    if (!cached.failed && cached.data !== null && ageMs < LUNCH_CACHE_TTL_SECONDS * 1000) {
-      return cached.data;
-    }
-    if (cached.failed && ageMs < LUNCH_ERROR_CACHE_TTL_SECONDS * 1000) {
-      return cached.data;
-    }
-    if (cached.data !== null) {
+    const usableData =
+      cached.data !== null &&
+      cached.dataFetchedAt !== null &&
+      now - cached.dataFetchedAt < LUNCH_MAX_STALE_AGE_MS
+        ? { data: cached.data, dataFetchedAt: cached.dataFetchedAt }
+        : null;
+    const inErrorBackoff =
+      cached.failedAt !== null && now - cached.failedAt < LUNCH_ERROR_CACHE_TTL_SECONDS * 1000;
+
+    if (usableData !== null) {
+      if (now - usableData.dataFetchedAt < LUNCH_CACHE_TTL_SECONDS * 1000) {
+        return usableData.data;
+      }
+      if (inErrorBackoff) {
+        return usableData.data;
+      }
       if (options?.waitUntil) {
         options.waitUntil(
           refreshLunchMenuCache(
@@ -516,20 +576,26 @@ export async function loadAssociationLunchMenu(
             cacheKey,
             association,
             locale,
-            cached.data,
+            usableData,
             LUNCH_BACKGROUND_REFRESH_TIMEOUT_MS,
+            getNow,
           ),
         );
-        return cached.data;
+        return usableData.data;
       }
       return refreshLunchMenuCache(
         env,
         cacheKey,
         association,
         locale,
-        cached.data,
+        usableData,
         LUNCH_COLD_MISS_TIMEOUT_MS,
+        getNow,
       );
+    }
+
+    if (inErrorBackoff) {
+      return null;
     }
   }
 
@@ -538,7 +604,8 @@ export async function loadAssociationLunchMenu(
     cacheKey,
     association,
     locale,
-    null,
+    { data: null, dataFetchedAt: null },
     LUNCH_COLD_MISS_TIMEOUT_MS,
+    getNow,
   );
 }
