@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ExternalLink, FileText, Lock, Plus, Search } from "lucide-react";
+import { ExternalLink, FileText, Lock, Plus } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import {
   ADMIN_COUNT_LINK_CLASS,
   AdminClearFiltersButton,
@@ -7,12 +8,10 @@ import {
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listExamArchivesAdminPageFn } from "@/features/exambank/server-fns";
 
@@ -67,9 +66,10 @@ function AdminExamListPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">You do not have permission to view the exam bank.</p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view the exam bank."
+      />
     );
   }
 
@@ -124,22 +124,13 @@ function AdminExamListPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="exam-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="exam-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search title, slug, or course code"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="exam-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search title, slug, or course code"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "archive" : "archives"}`}
         filters={

@@ -1,20 +1,19 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { MessageSquare, Search } from "lucide-react";
+import { MessageSquare } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { FeedbackSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminClearFiltersButton,
   AdminEmptyState,
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { FeedbackSectionNav } from "@/features/feedback/FeedbackSectionNav";
 import { listFeedbackSubmissionsAdminPageFn } from "@/features/feedback/server-fns";
 
 type FeedbackListSearch = {
@@ -67,11 +66,10 @@ function AdminFeedbackSubmissionsPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          You do not have permission to view feedback submissions.
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view feedback submissions."
+      />
     );
   }
 
@@ -113,22 +111,13 @@ function AdminFeedbackSubmissionsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="feedback-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="feedback-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search message or email"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="feedback-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search message or email"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "message" : "messages"}`}
         filters={

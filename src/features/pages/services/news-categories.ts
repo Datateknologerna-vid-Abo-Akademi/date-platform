@@ -2,6 +2,7 @@ import { and, asc, count, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { newsCategories, newsPosts } from "../schema";
@@ -30,8 +31,6 @@ export async function listNewsCategoriesAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "news");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -42,36 +41,32 @@ export async function listNewsCategoriesAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [countRow] = await db.select({ total: count() }).from(newsCategories).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const rows = await db
-    .select({
-      id: newsCategories.id,
-      slug: newsCategories.slug,
-      nameSv: newsCategories.nameSv,
-      nameEn: newsCategories.nameEn,
-      nameFi: newsCategories.nameFi,
-      postCount: count(newsPosts.id),
-    })
-    .from(newsCategories)
-    .leftJoin(newsPosts, eq(newsPosts.categoryId, newsCategories.id))
-    .where(whereClause)
-    .groupBy(newsCategories.id)
-    .orderBy(asc(newsCategories.nameSv))
-    .limit(pageSize)
-    .offset(offset);
-
-  return {
-    items: rows.map((row) => ({ ...row, postCount: Number(row.postCount) })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(newsCategories).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select({
+          id: newsCategories.id,
+          slug: newsCategories.slug,
+          nameSv: newsCategories.nameSv,
+          nameEn: newsCategories.nameEn,
+          nameFi: newsCategories.nameFi,
+          postCount: count(newsPosts.id),
+        })
+        .from(newsCategories)
+        .leftJoin(newsPosts, eq(newsPosts.categoryId, newsCategories.id))
+        .where(whereClause)
+        .groupBy(newsCategories.id)
+        .orderBy(asc(newsCategories.nameSv))
+        .limit(limit)
+        .offset(offset);
+      return rows.map((row) => ({ ...row, postCount: Number(row.postCount) }));
+    },
+  });
 }
 
 export async function getNewsCategoryAdmin(env: PlatformEnv, id: string) {

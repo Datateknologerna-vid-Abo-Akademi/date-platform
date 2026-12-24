@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, CreditCard } from "lucide-react";
+import { CreditCard } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -9,6 +14,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -46,37 +52,18 @@ export const Route = createFileRoute("/admin/subscriptions/$subscriptionId")({
     };
   },
   component: AdminSubscriptionPage,
-  notFoundComponent: SubscriptionNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Subscription not found",
+    description: "This subscription plan may have been deleted or the link is out of date.",
+    backTo: "/admin/subscriptions",
+    backLabel: "All subscriptions",
+  }),
 });
-
-function SubscriptionNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Subscription not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase(
-          "This subscription plan may have been deleted or the link is out of date.",
-        )}
-      </p>
-      <Link to="/admin/subscriptions" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All subscriptions")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminSubscriptionPage() {
   const data = Route.useLoaderData();
   if (!data) {
-    return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to view subscription plans.")}
-        </AdminNotice>
-      </div>
-    );
+    return <AdminAccessDenied message="You do not have permission to view subscription plans." />;
   }
   return <SubscriptionDetailView data={data} />;
 }
@@ -92,12 +79,14 @@ function SubscriptionDetailView({ data }: { data: SubscriptionDetailData }) {
     renewalScale: (plan.renewalScale as SubscriptionScale | null) ?? "year",
     renewalPeriod: String(plan.renewalPeriod ?? 1),
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
 
   function patchDraft(patch: Partial<SubscriptionDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -113,45 +102,48 @@ function SubscriptionDetailView({ data }: { data: SubscriptionDetailData }) {
       setError(translateAdminPhrase(payload.error));
       return;
     }
-    setSaving(true);
-    try {
-      const result = await updateSubscriptionAdminFn({
-        data: { id: plan.id, ...payload },
-      });
-      if (!result.ok) {
-        setError(translateAdminPhrase("The subscription plan could not be found."));
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: translateAdminPhrase("Subscription saved.") });
-    } catch {
-      setError(translateAdminPhrase("Could not save the subscription plan."));
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await updateSubscriptionAdminFn({
+          data: { id: plan.id, ...payload },
+        });
+        if (!result.ok) {
+          setError(translateAdminPhrase("The subscription plan could not be found."));
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? translateAdminPhrase("Subscription saved.") : null),
+        errorMessage: translateAdminPhrase("Could not save the subscription plan."),
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    try {
-      const result = await deleteSubscriptionAdminFn({ data: { id: plan.id } });
-      if (!result.ok) {
-        setError(
-          result.code === "in_use"
-            ? translateAdminPhrase(
-                result.paymentCount === 1
-                  ? "Cannot delete: {count} payment references this subscription."
-                  : "Cannot delete: {count} payments reference this subscription.",
-              ).replace("{count}", String(result.paymentCount))
-            : translateAdminPhrase("The subscription plan could not be found."),
-        );
-        return;
-      }
-      await navigate({ to: "/admin/subscriptions" });
-    } catch {
-      setError(translateAdminPhrase("Could not delete the subscription plan."));
-    }
+    await run(
+      async () => {
+        const result = await deleteSubscriptionAdminFn({ data: { id: plan.id } });
+        if (!result.ok) {
+          setError(
+            result.code === "in_use"
+              ? translateAdminPhrase(
+                  result.paymentCount === 1
+                    ? "Cannot delete: {count} payment references this subscription."
+                    : "Cannot delete: {count} payments reference this subscription.",
+                ).replace("{count}", String(result.paymentCount))
+              : translateAdminPhrase("The subscription plan could not be found."),
+          );
+          return;
+        }
+        await navigate({ to: "/admin/subscriptions" });
+      },
+      {
+        trackBusy: false,
+        errorMessage: translateAdminPhrase("Could not delete the subscription plan."),
+      },
+    );
   }
 
   return (
@@ -168,14 +160,7 @@ function SubscriptionDetailView({ data }: { data: SubscriptionDetailData }) {
         description={`${(plan.priceCents / 100).toFixed(2)} ${translateAdminPhrase("EUR")} · ${translateAdminPhrase(
           plan.paymentCount === 1 ? "{count} payment recorded" : "{count} payments recorded",
         ).replace("{count}", String(plan.paymentCount))}`}
-        back={
-          <Link
-            to="/admin/subscriptions"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All subscriptions")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/subscriptions" label="All subscriptions" />}
       />
 
       {notice ? (

@@ -1,15 +1,8 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  Check,
-  Search,
-  ShieldAlert,
-  Trash2,
-  UserMinus,
-  UserPlus,
-  X,
-} from "lucide-react";
+import { Check, Search, ShieldAlert, Trash2, UserMinus, UserPlus, X } from "lucide-react";
 import * as React from "react";
+import { AdminBackLink } from "@/components/admin/admin-chrome";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { clearAdminAccessCache } from "@/features/admin/access-cache";
@@ -89,9 +82,10 @@ function AdminStaffGroupDetailPage() {
   const [memberSearchDone, setMemberSearchDone] = React.useState(false);
   const [moveToGroupId, setMoveToGroupId] = React.useState("");
   const [confirmDelete, setConfirmDelete] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   if (!data) {
     return (
@@ -132,43 +126,41 @@ function AdminStaffGroupDetailPage() {
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
     setSaved(false);
-    setError(null);
-    try {
-      await updateStaffGroupFn({
-        data: {
-          groupId: detail.group.id,
-          name: name.trim(),
-          description: description.trim(),
-          permissionKeys: [...selectedKeys],
-        },
-      });
-      setSaved(true);
-      clearAdminAccessCache();
-      await router.invalidate();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save changes.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        await updateStaffGroupFn({
+          data: {
+            groupId: detail.group.id,
+            name: name.trim(),
+            description: description.trim(),
+            permissionKeys: [...selectedKeys],
+          },
+        });
+        setSaved(true);
+        clearAdminAccessCache();
+      },
+      {
+        invalidate: true,
+        errorMessage: (err) => (err instanceof Error ? err.message : "Could not save changes."),
+      },
+    );
   }
 
   async function handleAddMember(userId: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await addMemberToGroupFn({ data: { userId, groupId: detail.group.id } });
-      setCandidateMembers([]);
-      setMemberSearchDone(false);
-      setMemberQuery("");
-      clearAdminAccessCache();
-      await router.invalidate();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add member.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        await addMemberToGroupFn({ data: { userId, groupId: detail.group.id } });
+        setCandidateMembers([]);
+        setMemberSearchDone(false);
+        setMemberQuery("");
+        clearAdminAccessCache();
+      },
+      {
+        invalidate: true,
+        errorMessage: (err) => (err instanceof Error ? err.message : "Could not add member."),
+      },
+    );
   }
 
   async function handleSearchMembers() {
@@ -178,54 +170,51 @@ function AdminStaffGroupDetailPage() {
       setMemberSearchDone(false);
       return;
     }
-    setBusy(true);
-    setError(null);
     setSearchingMembers(true);
     setMemberSearchDone(false);
-    try {
-      const results = await searchGroupCandidateMembersFn({
-        data: { groupId: detail.group.id, query, limit: 8 },
-      });
-      setCandidateMembers(results);
-      setMemberSearchDone(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not search members.");
-    } finally {
-      setSearchingMembers(false);
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const results = await searchGroupCandidateMembersFn({
+          data: { groupId: detail.group.id, query, limit: 8 },
+        });
+        setCandidateMembers(results);
+        setMemberSearchDone(true);
+      },
+      {
+        errorMessage: (err) => (err instanceof Error ? err.message : "Could not search members."),
+        onAfter: () => setSearchingMembers(false),
+      },
+    );
   }
 
   async function handleRemoveMember(userId: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await removeMemberFromGroupFn({ data: { userId, groupId: detail.group.id } });
-      clearAdminAccessCache();
-      await router.invalidate();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not remove member.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        await removeMemberFromGroupFn({ data: { userId, groupId: detail.group.id } });
+        clearAdminAccessCache();
+      },
+      {
+        invalidate: true,
+        errorMessage: (err) => (err instanceof Error ? err.message : "Could not remove member."),
+      },
+    );
   }
 
   async function handleDelete() {
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteStaffGroupFn({
-        data: {
-          groupId: detail.group.id,
-          moveMembersToGroupId: moveToGroupId || null,
-        },
-      });
-      await navigate({ to: "/admin/settings/groups" });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete group.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        await deleteStaffGroupFn({
+          data: {
+            groupId: detail.group.id,
+            moveMembersToGroupId: moveToGroupId || null,
+          },
+        });
+        await navigate({ to: "/admin/settings/groups" });
+      },
+      {
+        errorMessage: (err) => (err instanceof Error ? err.message : "Could not delete group."),
+      },
+    );
   }
 
   // Group non-scope catalogue entries by area and apply the live permission filter
@@ -253,12 +242,7 @@ function AdminStaffGroupDetailPage() {
     <form onSubmit={handleSave} className="space-y-6 pb-20">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <Link
-            to="/admin/settings/groups"
-            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to groups
-          </Link>
+          <AdminBackLink to="/admin/settings/groups" label="Back to groups" />
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight text-stone-900">
               {detail.group.name}

@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -21,56 +23,45 @@ function AdminStaffGroupNewPage() {
   const navigate = useNavigate();
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, busy, run } = useAdminFormAction();
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const created = await createStaffGroupFn({
-        data: {
-          name: name.trim(),
-          description: description.trim(),
-          permissionKeys: [],
-        },
-      });
-      await navigate({
-        to: "/admin/settings/groups/$groupId",
-        params: { groupId: created.id },
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create group.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const created = await createStaffGroupFn({
+          data: {
+            name: name.trim(),
+            description: description.trim(),
+            permissionKeys: [],
+          },
+        });
+        await navigate({
+          to: "/admin/settings/groups/$groupId",
+          params: { groupId: created.id },
+        });
+      },
+      {
+        errorMessage: (err) => (err instanceof Error ? err.message : "Could not create group."),
+      },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/settings/groups"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> All groups
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/settings/groups" label="All groups" />;
 
   if (!data?.canManage) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Settings"
-          icon={<Users className="h-7 w-7" />}
-          title="New staff group"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          {data
+      <AdminAccessDenied
+        eyebrow="Settings"
+        icon={<Users className="h-7 w-7" />}
+        title="New staff group"
+        back={back}
+        message={
+          data
             ? "You do not have permission to create staff groups."
-            : "You do not have permission to view staff groups."}
-        </AdminNotice>
-      </div>
+            : "You do not have permission to view staff groups."
+        }
+      />
     );
   }
 

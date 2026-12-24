@@ -1,11 +1,15 @@
 import { Upload } from "lucide-react";
 import * as React from "react";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { uploadFileToStorage } from "@/lib/uploads";
+import { uploadScopedAsset } from "@/lib/uploads";
 
 export type StaticPageDraft = {
   slug: string;
@@ -31,12 +35,6 @@ export const EMPTY_STATIC_PAGE_DRAFT: StaticPageDraft = {
   backgroundImageKey: "",
 };
 
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
-};
-
 const BODY_BY_LANGUAGE: Record<AdminLanguage, "bodySv" | "bodyEn" | "bodyFi"> = {
   sv: "bodySv",
   en: "bodyEn",
@@ -50,14 +48,12 @@ const LANGUAGE_LABEL: Record<AdminLanguage, string> = {
 };
 
 async function uploadStaticPageBackground(file: File): Promise<string> {
-  const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : "jpg";
-  const relativeKey = `pages/${crypto.randomUUID()}.${extension ?? "jpg"}`;
-  const contentType = file.type || "image/jpeg";
-  const finalized = await uploadFileToStorage({
+  const finalized = await uploadScopedAsset({
     scope: "staticpages",
-    relativeKey,
-    contentType,
+    keyPrefix: "pages/",
     file,
+    fallbackExtension: "jpg",
+    fallbackContentType: "image/jpeg",
     errors: {
       presign: translateAdminPhrase("Could not prepare the background image upload."),
       put: translateAdminPhrase("Could not upload the background image."),

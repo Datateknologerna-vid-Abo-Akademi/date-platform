@@ -1,10 +1,12 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
+import { adminCancelLabel } from "@/features/admin/copy";
 import { getExamBankPolicyAdminFn, updateExamBankPolicyFn } from "@/features/exambank/server-fns";
 
 export const Route = createFileRoute("/admin/exams/settings")({
@@ -26,12 +28,9 @@ function AdminExamSettingsPage() {
   const [requireSignIn, setRequireSignIn] = React.useState(data?.policy.requireSignIn ?? true);
   const [password, setPassword] = React.useState("");
   const [clearPassword, setClearPassword] = React.useState(false);
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   React.useEffect(() => {
     if (data?.policy) {
@@ -42,28 +41,17 @@ function AdminExamSettingsPage() {
     }
   }, [data?.policy]);
 
-  const back = (
-    <Link
-      to="/admin/exams"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Exam bank")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/exams" label="Exam bank" />;
 
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Lock className="h-7 w-7" />}
-          title="Access settings"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          You do not have permission to view exam bank access settings.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Lock className="h-7 w-7" />}
+        title="Access settings"
+        back={back}
+        message="You do not have permission to view exam bank access settings."
+      />
     );
   }
 
@@ -71,31 +59,28 @@ function AdminExamSettingsPage() {
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const nextPassword = clearPassword ? "" : password === "" ? undefined : password;
-      await updateExamBankPolicyFn({
-        data: {
-          requireSignIn,
-          password: nextPassword,
+    const wasClearing = clearPassword;
+    const nextPassword = wasClearing ? "" : password === "" ? undefined : password;
+    await run(
+      () =>
+        updateExamBankPolicyFn({
+          data: {
+            requireSignIn,
+            password: nextPassword,
+          },
+        }),
+      {
+        invalidate: true,
+        onSuccess: () => {
+          setPassword("");
+          setClearPassword(false);
         },
-      });
-      await router.invalidate();
-      setPassword("");
-      setClearPassword(false);
-      setNotice({
-        tone: "success",
-        message: clearPassword
+        successMessage: wasClearing
           ? "Access settings saved. Shared password cleared."
           : "Access settings saved.",
-      });
-    } catch {
-      setError("Could not save the exam bank access settings.");
-    } finally {
-      setBusy(false);
-    }
+        errorMessage: "Could not save the exam bank access settings.",
+      },
+    );
   }
 
   return (

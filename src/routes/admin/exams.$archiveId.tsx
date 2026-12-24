@@ -1,6 +1,12 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Eye, FileText } from "lucide-react";
+import { ExternalLink, Eye, FileText } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  AdminSubNav,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -9,6 +15,8 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { parseAdminPageParam } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import { type ExamArchiveDraft, ExamArchiveFields } from "@/features/exambank/ExamArchiveFields";
@@ -49,13 +57,8 @@ export const Route = createFileRoute("/admin/exams/$archiveId")({
     if (typeof search.fileQ === "string" && search.fileQ.trim()) {
       out.fileQ = search.fileQ.trim();
     }
-    const rawPage =
-      typeof search.filePage === "number"
-        ? search.filePage
-        : typeof search.filePage === "string"
-          ? Number.parseInt(search.filePage, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.filePage = Math.floor(rawPage);
+    const filePage = parseAdminPageParam(search.filePage);
+    if (filePage) out.filePage = filePage;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -99,43 +102,25 @@ export const Route = createFileRoute("/admin/exams/$archiveId")({
     };
   },
   component: AdminExamArchivePage,
-  notFoundComponent: ExamArchiveNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Exam archive not found",
+    description: "This archive may have been deleted or the link is out of date.",
+    backTo: "/admin/exams",
+    backLabel: "Exam bank",
+  }),
 });
-
-function ExamArchiveNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Exam archive not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This archive may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/exams" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("Exam bank")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminExamArchivePage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<FileText className="h-7 w-7" />}
-          title="Exam archive"
-          back={
-            <Link
-              to="/admin/exams"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Exam bank")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to view exam archives.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<FileText className="h-7 w-7" />}
+        title="Exam archive"
+        back={<AdminBackLink to="/admin/exams" label="Exam bank" />}
+        message="You do not have permission to view exam archives."
+      />
     );
   }
   return <ExamArchiveDetailView data={data} />;
@@ -145,71 +130,68 @@ function ExamArchiveDetailView({ data }: { data: ExamArchiveData }) {
   const { archive, permissions } = data;
   const router = useRouter();
   const navigate = useNavigate();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
   const [draft, setDraft] = React.useState<ExamArchiveDraft>(() => ({
     slug: archive.slug,
     title: archive.title,
     courseCode: archive.courseCode ?? "",
     hideForGulis: archive.hideForGulis,
   }));
-  const [error, setError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
 
   function patchDraft(patch: Partial<ExamArchiveDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
   }
 
-  function tabClass(active: boolean) {
-    return `rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-      active
-        ? "bg-[var(--foreground)] text-[var(--background)]"
-        : "text-stone-600 hover:bg-stone-100"
-    }`;
-  }
-
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
-    setSaving(true);
-    try {
-      const result = await updateExamArchiveFn({
-        data: {
-          id: archive.id,
-          slug: draft.slug.trim(),
-          title: draft.title,
-          courseCode: draft.courseCode.trim() || null,
-          hideForGulis: draft.hideForGulis,
-        },
-      });
-      if (!result.ok) {
-        setError("The exam archive could not be saved.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Exam archive saved." });
-    } catch {
-      setError("Could not save the exam archive. Check the fields and try again.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await updateExamArchiveFn({
+          data: {
+            id: archive.id,
+            slug: draft.slug.trim(),
+            title: draft.title,
+            courseCode: draft.courseCode.trim() || null,
+            hideForGulis: draft.hideForGulis,
+          },
+        });
+        if (!result.ok) {
+          setError("The exam archive could not be saved.");
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Exam archive saved." : null),
+        errorMessage: "Could not save the exam archive. Check the fields and try again.",
+      },
+    );
   }
 
   async function deleteArchive() {
-    setNotice(null);
-    try {
-      const result = await deleteExamArchiveFn({ data: { id: archive.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not delete the exam archive." });
-        return;
-      }
-      await navigate({ to: "/admin/exams" });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the exam archive." });
-    }
+    await run(
+      async () => {
+        const result = await deleteExamArchiveFn({ data: { id: archive.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not delete the exam archive." });
+          return;
+        }
+        await navigate({ to: "/admin/exams" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the exam archive.",
+      },
+    );
   }
 
   return (
@@ -226,14 +208,7 @@ function ExamArchiveDetailView({ data }: { data: ExamArchiveData }) {
           ) : null
         }
         description={`/archive/exams/${archive.slug} · ${archive.courseCode ?? "No course code"} · ${archive.fileCount} ${archive.fileCount === 1 ? "file" : "files"}`}
-        back={
-          <Link
-            to="/admin/exams"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Exam bank")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/exams" label="Exam bank" />}
         actions={
           <Link
             to="/archive/exams/$slug"
@@ -258,27 +233,26 @@ function ExamArchiveDetailView({ data }: { data: ExamArchiveData }) {
       ) : null}
 
       {permissions.canViewFiles ? (
-        <nav
-          aria-label="Exam archive sections"
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1"
-        >
-          <Link
-            to="/admin/exams/$archiveId"
-            params={{ archiveId: archive.id }}
-            search={{}}
-            className={tabClass(data.tab === "details")}
-          >
-            {translateAdminPhrase("Details")}
-          </Link>
-          <Link
-            to="/admin/exams/$archiveId"
-            params={{ archiveId: archive.id }}
-            search={{ tab: "files" }}
-            className={tabClass(data.tab === "files")}
-          >
-            Files ({archive.fileCount})
-          </Link>
-        </nav>
+        <AdminSubNav
+          label="Exam archive sections"
+          active={data.tab}
+          items={[
+            {
+              key: "details",
+              to: "/admin/exams/$archiveId",
+              params: { archiveId: archive.id },
+              search: {},
+              label: "Details",
+            },
+            {
+              key: "files",
+              to: "/admin/exams/$archiveId",
+              params: { archiveId: archive.id },
+              search: { tab: "files" },
+              label: `Files (${archive.fileCount})`,
+            },
+          ]}
+        />
       ) : null}
 
       {data.tab === "details" ? (
@@ -380,9 +354,10 @@ function ExamArchiveDetailView({ data }: { data: ExamArchiveData }) {
           }}
         />
       ) : (
-        <div className="admin-section p-5">
-          <p className="text-sm text-stone-600">You do not have permission to view exam files.</p>
-        </div>
+        <AdminAccessDenied
+          variant="card"
+          message="You do not have permission to view exam files."
+        />
       )}
     </div>
   );

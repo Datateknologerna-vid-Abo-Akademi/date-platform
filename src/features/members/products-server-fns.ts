@@ -1,9 +1,10 @@
 import { PermissionProfileSchema } from "@associations/schema";
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { ForbiddenError, requirePermission } from "@/platform/auth/session";
-import { getEnv, type PlatformEnv } from "@/platform/env";
+import { adminHandler } from "@/platform/auth/admin-server-fn";
+import { ForbiddenError } from "@/platform/auth/session";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
+import type { PlatformEnv } from "@/platform/env";
 import {
   type AuthActor,
   canActorAccessMemberByScope,
@@ -45,28 +46,25 @@ async function assertActorCanAccessPaymentMember(
   }
 }
 
-const MembershipTypeAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const MembershipTypeAdminListSchema = AdminListPageSchema.extend({
   profile: z.union([z.literal("all"), PermissionProfileSchema]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listMembershipTypesAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => MembershipTypeAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.membership_type.view");
-    return listMembershipTypesAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("members.membership_type.view", ({ env, data }) =>
+      listMembershipTypesAdminPage(env, data),
+    ),
+  );
 
 export const getMembershipTypeAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.membership_type.view");
-    return getMembershipTypeAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("members.membership_type.view", ({ env, data }) =>
+      getMembershipTypeAdmin(env, data.id),
+    ),
+  );
 
 export const createMembershipTypeAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -77,11 +75,11 @@ export const createMembershipTypeAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.membership_type.add");
-    return createMembershipTypeAdmin(env, data);
-  });
+  .handler(
+    adminHandler("members.membership_type.add", ({ env, data }) =>
+      createMembershipTypeAdmin(env, data),
+    ),
+  );
 
 export const updateMembershipTypeAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -93,22 +91,22 @@ export const updateMembershipTypeAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.membership_type.change");
-    return updateMembershipTypeAdmin(env, data.id, {
-      name: data.name,
-      permissionProfile: data.permissionProfile,
-    });
-  });
+  .handler(
+    adminHandler("members.membership_type.change", ({ env, data }) =>
+      updateMembershipTypeAdmin(env, data.id, {
+        name: data.name,
+        permissionProfile: data.permissionProfile,
+      }),
+    ),
+  );
 
 export const deleteMembershipTypeAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.membership_type.delete");
-    return deleteMembershipTypeAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("members.membership_type.delete", ({ env, data }) =>
+      deleteMembershipTypeAdmin(env, data.id),
+    ),
+  );
 
 const SubscriptionInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -118,92 +116,84 @@ const SubscriptionInputSchema = z.object({
   renewalPeriod: z.number().int().min(1).max(100).nullable().default(1),
 });
 
-const SubscriptionAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const SubscriptionAdminListSchema = AdminListPageSchema.extend({
   expiry: z.enum(["all", "expiring", "lifetime"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listSubscriptionsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => SubscriptionAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.subscription.view");
-    return listSubscriptionsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("members.subscription.view", ({ env, data }) =>
+      listSubscriptionsAdminPage(env, data),
+    ),
+  );
 
 export const getSubscriptionAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.subscription.view");
-    return getSubscriptionAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("members.subscription.view", ({ env, data }) =>
+      getSubscriptionAdmin(env, data.id),
+    ),
+  );
 
 export const createSubscriptionAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => SubscriptionInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.subscription.add");
-    return createSubscriptionAdmin(env, data);
-  });
+  .handler(
+    adminHandler("members.subscription.add", ({ env, data }) => createSubscriptionAdmin(env, data)),
+  );
 
 export const updateSubscriptionAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     SubscriptionInputSchema.extend({ id: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.subscription.change");
-    const { id, ...rest } = data;
-    return updateSubscriptionAdmin(env, id, rest);
-  });
+  .handler(
+    adminHandler("members.subscription.change", ({ env, data }) => {
+      const { id, ...rest } = data;
+      return updateSubscriptionAdmin(env, id, rest);
+    }),
+  );
 
 export const deleteSubscriptionAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "members.subscription.delete");
-    return deleteSubscriptionAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("members.subscription.delete", ({ env, data }) =>
+      deleteSubscriptionAdmin(env, data.id),
+    ),
+  );
 
-const SubscriptionPaymentAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const SubscriptionPaymentAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "active", "expired"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listSubscriptionPaymentsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => SubscriptionPaymentAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.payment.view");
-    return listSubscriptionPaymentsAdminPage(env, {
-      ...data,
-      lifetimeOnly: isLifetimeScopedActor(actor),
-    });
-  });
+  .handler(
+    adminHandler("members.payment.view", ({ env, actor, data }) =>
+      listSubscriptionPaymentsAdminPage(env, {
+        ...data,
+        lifetimeOnly: isLifetimeScopedActor(actor),
+      }),
+    ),
+  );
 
 export const getSubscriptionPaymentAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.payment.view");
-    const detail = await getSubscriptionPaymentAdmin(env, data.id);
-    if (!detail) return null;
-    await assertActorCanAccessPaymentMember(env, actor, detail.userId);
-    return detail;
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("members.payment.view", async ({ env, actor, data }) => {
+      const detail = await getSubscriptionPaymentAdmin(env, data.id);
+      if (!detail) return null;
+      await assertActorCanAccessPaymentMember(env, actor, detail.userId);
+      return detail;
+    }),
+  );
 
-export const listPaymentFormOptionsAdminFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  const { actor } = await requirePermission(env, getRequestHeaders(), "members.payment.add");
-  return listPaymentFormOptionsAdmin(env, {
-    lifetimeOnly: isLifetimeScopedActor(actor),
-  });
-});
+export const listPaymentFormOptionsAdminFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("members.payment.add", ({ env, actor }) =>
+    listPaymentFormOptionsAdmin(env, {
+      lifetimeOnly: isLifetimeScopedActor(actor),
+    }),
+  ),
+);
 
 export const createSubscriptionPaymentAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -225,25 +215,25 @@ export const createSubscriptionPaymentAdminFn = createServerFn({ method: "POST" 
       )
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.payment.add");
-    await assertActorCanAccessPaymentMember(env, actor, data.userId);
-    try {
-      return await createSubscriptionPaymentAdmin(env, {
-        userId: data.userId,
-        subscriptionId: data.subscriptionId,
-        datePaid: new Date(data.datePaid),
-        dateExpires: data.dateExpires ? new Date(data.dateExpires) : null,
-        amountPaidCents: data.amountPaidCents,
-      });
-    } catch (error) {
-      if (error instanceof SubscriptionPaymentInputError) {
-        return { ok: false as const, code: error.code };
+  .handler(
+    adminHandler("members.payment.add", async ({ env, actor, data }) => {
+      await assertActorCanAccessPaymentMember(env, actor, data.userId);
+      try {
+        return await createSubscriptionPaymentAdmin(env, {
+          userId: data.userId,
+          subscriptionId: data.subscriptionId,
+          datePaid: new Date(data.datePaid),
+          dateExpires: data.dateExpires ? new Date(data.dateExpires) : null,
+          amountPaidCents: data.amountPaidCents,
+        });
+      } catch (error) {
+        if (error instanceof SubscriptionPaymentInputError) {
+          return { ok: false as const, code: error.code };
+        }
+        throw error;
       }
-      throw error;
-    }
-  });
+    }),
+  );
 
 export const updateSubscriptionPaymentAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -264,32 +254,32 @@ export const updateSubscriptionPaymentAdminFn = createServerFn({ method: "POST" 
       )
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.payment.change");
-    if (isLifetimeScopedActor(actor)) {
-      const ownerUserId = await getSubscriptionPaymentOwnerUserId(env, data.id);
-      if (ownerUserId) {
-        await assertActorCanAccessPaymentMember(env, actor, ownerUserId);
+  .handler(
+    adminHandler("members.payment.change", async ({ env, actor, data }) => {
+      if (isLifetimeScopedActor(actor)) {
+        const ownerUserId = await getSubscriptionPaymentOwnerUserId(env, data.id);
+        if (ownerUserId) {
+          await assertActorCanAccessPaymentMember(env, actor, ownerUserId);
+        }
       }
-    }
-    return updateSubscriptionPaymentAdmin(env, data.id, {
-      datePaid: new Date(data.datePaid),
-      dateExpires: data.dateExpires ? new Date(data.dateExpires) : null,
-      amountPaidCents: data.amountPaidCents,
-    });
-  });
+      return updateSubscriptionPaymentAdmin(env, data.id, {
+        datePaid: new Date(data.datePaid),
+        dateExpires: data.dateExpires ? new Date(data.dateExpires) : null,
+        amountPaidCents: data.amountPaidCents,
+      });
+    }),
+  );
 
 export const deleteSubscriptionPaymentAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "members.payment.delete");
-    if (isLifetimeScopedActor(actor)) {
-      const ownerUserId = await getSubscriptionPaymentOwnerUserId(env, data.id);
-      if (ownerUserId) {
-        await assertActorCanAccessPaymentMember(env, actor, ownerUserId);
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("members.payment.delete", async ({ env, actor, data }) => {
+      if (isLifetimeScopedActor(actor)) {
+        const ownerUserId = await getSubscriptionPaymentOwnerUserId(env, data.id);
+        if (ownerUserId) {
+          await assertActorCanAccessPaymentMember(env, actor, ownerUserId);
+        }
       }
-    }
-    return deleteSubscriptionPaymentAdmin(env, data.id);
-  });
+      return deleteSubscriptionPaymentAdmin(env, data.id);
+    }),
+  );

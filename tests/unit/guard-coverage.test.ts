@@ -15,9 +15,9 @@ interface ServerFnBlock {
 const SERVER_FN_START_PATTERN =
   /^export const (\w+) = createServerFn\(\{\s*method:\s*"(GET|POST)"\s*,?\s*\}\)/gm;
 const SERVER_FN_AUTH_PATTERN =
-  /\b(requirePermission|requireAnyPermission|UnauthorizedError|ForbiddenError|hasPermission|hasAnyPermission|canAccessAdmin)\b/;
+  /\b(requirePermission|requireAnyPermission|adminHandler|adminAnyHandler|UnauthorizedError|ForbiddenError|hasPermission|hasAnyPermission|canAccessAdmin)\b/;
 const SERVER_FN_PERMISSION_PATTERN =
-  /\b(requirePermission|requireAnyPermission|hasPermission|hasAnyPermission)\b/;
+  /\b(requirePermission|requireAnyPermission|adminHandler|adminAnyHandler|hasPermission|hasAnyPermission)\b/;
 
 // Every unauthenticated or optional-auth POST server function must be listed here after
 // review of its feature flag, rate limiting/Turnstile, validation, and ownership checks.
@@ -148,8 +148,9 @@ describe("Permission guard coverage and catalogue alignment", () => {
 
   it("ensures every permission key referenced in server guards exists in PERMISSION_CATALOGUE", () => {
     const guardCallPattern =
-      /(?:requirePermission|hasPermission)\([^;]*?["']([a-z0-9_]+\.[a-z0-9_]+(?:\.[a-z0-9_]+)?)["']\s*,?\s*\)/g;
-    const arrayGuardPattern = /(?:requireAnyPermission|hasAnyPermission)\([^;]*?\[([^\]]*)\]/g;
+      /(?:requirePermission|hasPermission)\([^;]*?["']([a-z0-9_]+\.[a-z0-9_]+(?:\.[a-z0-9_]+)?)["']\s*,?\s*\)|\badminHandler\(\s*["']([a-z0-9_]+\.[a-z0-9_]+(?:\.[a-z0-9_]+)?)["']\s*,/g;
+    const arrayGuardPattern =
+      /(?:requireAnyPermission|hasAnyPermission)\([^;]*?\[([^\]]*)\]|\badminAnyHandler\(\s*\[([^\]]*)\]/g;
     const keyLiteralPattern = /["']([a-z0-9_]+\.[a-z0-9_]+(?:\.[a-z0-9_]+)?)["']/g;
 
     const unknownKeys: string[] = [];
@@ -157,7 +158,7 @@ describe("Permission guard coverage and catalogue alignment", () => {
 
     for (const { file, content } of fileContents) {
       for (const match of content.matchAll(guardCallPattern)) {
-        const key = match[1];
+        const key = match[1] ?? match[2];
         if (!key) continue;
         referencedKeys.add(key);
         if (!isPermissionKey(key)) {
@@ -165,7 +166,7 @@ describe("Permission guard coverage and catalogue alignment", () => {
         }
       }
       for (const match of content.matchAll(arrayGuardPattern)) {
-        const body = match[1] ?? "";
+        const body = match[1] ?? match[2] ?? "";
         for (const keyMatch of body.matchAll(keyLiteralPattern)) {
           const key = keyMatch[1];
           if (!key) continue;

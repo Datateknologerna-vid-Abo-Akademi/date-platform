@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { adBanners, instagramEmbeds } from "../schema";
@@ -46,8 +47,6 @@ export async function listAdBannersAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "ads");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -62,19 +61,21 @@ export async function listAdBannersAdminPage(
     conditions.push(eq(adBanners.isActive, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const [countRow] = await db.select({ total: count() }).from(adBanners).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-  const items = await db
-    .select()
-    .from(adBanners)
-    .where(whereClause)
-    .orderBy(asc(adBanners.sortOrder), desc(adBanners.createdAt))
-    .limit(pageSize)
-    .offset(offset);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(adBanners).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select()
+        .from(adBanners)
+        .where(whereClause)
+        .orderBy(asc(adBanners.sortOrder), desc(adBanners.createdAt))
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function getAdBannerAdmin(env: PlatformEnv, id: string) {
@@ -155,8 +156,6 @@ export async function listInstagramEmbedsAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "instagram");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -166,27 +165,26 @@ export async function listInstagramEmbedsAdminPage(
     );
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const [countRow] = await db.select({ total: count() }).from(instagramEmbeds).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items = await db
-    .select()
-    .from(instagramEmbeds)
-    .where(whereClause)
-    .orderBy(desc(instagramEmbeds.publishedAt))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-  return {
-    items: items.map((row) => ({
-      ...row,
-      resolvedImageUrl: resolveInstagramImageUrl(env, row.imageUrl),
-    })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(instagramEmbeds).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const items = await db
+        .select()
+        .from(instagramEmbeds)
+        .where(whereClause)
+        .orderBy(desc(instagramEmbeds.publishedAt))
+        .limit(limit)
+        .offset(offset);
+      return items.map((row) => ({
+        ...row,
+        resolvedImageUrl: resolveInstagramImageUrl(env, row.imageUrl),
+      }));
+    },
+  });
 }
 
 export async function getInstagramEmbedAdmin(env: PlatformEnv, id: string) {

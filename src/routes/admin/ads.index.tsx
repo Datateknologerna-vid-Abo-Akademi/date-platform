@@ -1,18 +1,17 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ExternalLink, Megaphone, Plus, Search } from "lucide-react";
+import { ExternalLink, Megaphone, Plus } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import {
   AdminClearFiltersButton,
   AdminEmptyState,
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { toSafeLinkHref } from "@/components/home/PartnerCarousel";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listAdBannersAdminPageFn } from "@/features/pages/server-fns";
 
@@ -60,11 +59,7 @@ function AdminSponsorsPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          {translateAdminPhrase("You do not have permission to view sponsors.")}
-        </p>
-      </div>
+      <AdminAccessDenied variant="card" message="You do not have permission to view sponsors." />
     );
   }
 
@@ -115,22 +110,13 @@ function AdminSponsorsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="sponsor-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="sponsor-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder={translateAdminPhrase("Search sponsor name or target URL")}
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="sponsor-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search sponsor name or target URL"
+          />
         }
         resultSummary={translateAdminPhrase(
           directory.totalCount === 1 ? "{count} sponsor" : "{count} sponsors",

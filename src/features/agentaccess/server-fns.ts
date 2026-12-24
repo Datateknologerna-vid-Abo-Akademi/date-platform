@@ -1,13 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
-import {
-  ForbiddenError,
-  getCurrentActor,
-  requireAnyPermission,
-  requirePermission,
-  UnauthorizedError,
-} from "@/platform/auth/session";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
+import { ForbiddenError, getCurrentActor, UnauthorizedError } from "@/platform/auth/session";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { hasPermission } from "@/platform/permissions";
 import { hostnameFromHostHeader, isLocalHostname } from "@/platform/routing/local-host";
@@ -312,78 +308,58 @@ export const approveOauthAuthorizationFn = createServerFn({ method: "POST" })
     return { status: "ok" as const, redirectUrl: target.toString() };
   });
 
-const OauthClientAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const OauthClientAdminListSchema = AdminListPageSchema.extend({
   kind: z.enum(["all", "public", "confidential"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listOauthClientsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => OauthClientAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.client.view");
-    return listOauthClientsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("agentaccess.client.view", ({ env, data }) =>
+      listOauthClientsAdminPage(env, data),
+    ),
+  );
 
 export const getOauthClientAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.client.view");
-    return getOauthClientAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("agentaccess.client.view", ({ env, data }) => getOauthClientAdmin(env, data.id)),
+  );
 
 export const listOauthClientScopeOptionsAdminFn = createServerFn({ method: "GET" }).handler(
-  async () => {
-    const env = getEnv();
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "agentaccess.client.view",
-      "agentaccess.client.add",
-    ]);
-    return getAllScopeDescriptions(getAssociationConfig(env));
-  },
+  adminAnyHandler(["agentaccess.client.view", "agentaccess.client.add"], ({ env }) =>
+    getAllScopeDescriptions(getAssociationConfig(env)),
+  ),
 );
 
 export const getDynamicClientRegistrationAdminFn = createServerFn({ method: "GET" }).handler(
-  async () => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.client.view");
-    return { enabled: await isDynamicClientRegistrationEnabled(env) };
-  },
+  adminHandler("agentaccess.client.view", async ({ env }) => ({
+    enabled: await isDynamicClientRegistrationEnabled(env),
+  })),
 );
 
-const AgentTokenAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const AgentTokenAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "active", "revoked", "expired"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listAgentTokensAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => AgentTokenAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.token.view");
-    return listAgentTokensAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("agentaccess.token.view", ({ env, data }) => listAgentTokensAdminPage(env, data)),
+  );
 
-const AgentAuditLogAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const AgentAuditLogAdminListSchema = AdminListPageSchema.extend({
   outcome: z.string().trim().max(120).optional(),
   toolName: z.string().trim().max(200).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listAgentAuditLogsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => AgentAuditLogAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.audit.view");
-    return listAgentAuditLogsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("agentaccess.audit.view", ({ env, data }) =>
+      listAgentAuditLogsAdminPage(env, data),
+    ),
+  );
 
 const AdminOauthClientSchema = z.object({
   clientId: z
@@ -402,11 +378,9 @@ const AdminOauthClientSchema = z.object({
 
 export const createOauthClientAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => AdminOauthClientSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.client.add");
-    return createOauthClientAdmin(env, data);
-  });
+  .handler(
+    adminHandler("agentaccess.client.add", ({ env, data }) => createOauthClientAdmin(env, data)),
+  );
 
 export const updateOauthClientAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -414,33 +388,33 @@ export const updateOauthClientAdminFn = createServerFn({ method: "POST" })
       .extend({ id: z.string().min(1) })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.client.change");
-    const { id, ...patch } = data;
-    return updateOauthClientAdmin(env, id, patch);
-  });
+  .handler(
+    adminHandler("agentaccess.client.change", ({ env, data }) => {
+      const { id, ...patch } = data;
+      return updateOauthClientAdmin(env, id, patch);
+    }),
+  );
 
 export const deleteOauthClientAdminFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.client.delete");
-    return deleteOauthClientAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("agentaccess.client.delete", ({ env, data }) =>
+      deleteOauthClientAdmin(env, data.id),
+    ),
+  );
 
 export const setDynamicClientRegistrationAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ enabled: z.boolean() }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "agentaccess.client.change");
-    return setDynamicClientRegistrationEnabled(env, data.enabled);
-  });
+  .handler(
+    adminHandler("agentaccess.client.change", ({ env, data }) =>
+      setDynamicClientRegistrationEnabled(env, data.enabled),
+    ),
+  );
 
 export const revokeAgentTokenAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ tokenId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "agentaccess.token.revoke");
-    return { ok: await revokeAgentTokenAdmin(env, data.tokenId, actor.id) };
-  });
+  .handler(
+    adminHandler("agentaccess.token.revoke", async ({ env, actor, data }) => ({
+      ok: await revokeAgentTokenAdmin(env, data.tokenId, actor.id),
+    })),
+  );

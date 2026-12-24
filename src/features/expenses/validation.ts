@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { helsinkiDateKey } from "@/platform/i18n/helsinki-time";
 
 export const ALLOWED_RECEIPT_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "pdf"]);
 export const ALLOWED_SIGNATURE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
@@ -101,12 +102,7 @@ export function buildSignatureStorageKey(
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function todayHelsinkiIsoDate(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Helsinki",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return helsinkiDateKey(now);
 }
 
 /**

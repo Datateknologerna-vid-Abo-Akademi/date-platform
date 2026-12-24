@@ -3,6 +3,7 @@ import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { getD1CacheText, setD1CacheText } from "@/platform/cache/d1-cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { resolvePaginationBounds, runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { renderMarkdownToHtml } from "@/platform/security/render-markdown";
@@ -78,8 +79,6 @@ export async function listStaticPagesAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "pages");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
 
   const needle = params.query?.trim().toLowerCase();
@@ -128,10 +127,10 @@ export async function listStaticPagesAdminPage(
     const filtered = allMatchingPages.filter((row) =>
       params.menu === "in_menu" ? linkedSlugs.has(row.slug) : !linkedSlugs.has(row.slug),
     );
-    const totalCount = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-    const page = Math.min(requestedPage, totalPages);
-    const offset = (page - 1) * pageSize;
+    const { totalCount, page, pageSize, totalPages, offset } = resolvePaginationBounds(
+      filtered.length,
+      params,
+    );
     return {
       items: filtered.slice(offset, offset + pageSize),
       totalCount,
@@ -141,31 +140,31 @@ export async function listStaticPagesAdminPage(
     };
   }
 
-  const [countRow] = await db.select({ total: count() }).from(staticPages).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const rows = await db
-    .select({
-      id: staticPages.id,
-      slug: staticPages.slug,
-      titleSv: staticPages.titleSv,
-      titleEn: staticPages.titleEn,
-      titleFi: staticPages.titleFi,
-      membersOnly: staticPages.membersOnly,
-      published: staticPages.published,
-      backgroundImageKey: staticPages.backgroundImageKey,
-      updatedAt: staticPages.updatedAt,
-    })
-    .from(staticPages)
-    .where(whereClause)
-    .orderBy(asc(staticPages.slug))
-    .limit(pageSize)
-    .offset(offset);
-
-  return { items: rows, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(staticPages).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select({
+          id: staticPages.id,
+          slug: staticPages.slug,
+          titleSv: staticPages.titleSv,
+          titleEn: staticPages.titleEn,
+          titleFi: staticPages.titleFi,
+          membersOnly: staticPages.membersOnly,
+          published: staticPages.published,
+          backgroundImageKey: staticPages.backgroundImageKey,
+          updatedAt: staticPages.updatedAt,
+        })
+        .from(staticPages)
+        .where(whereClause)
+        .orderBy(asc(staticPages.slug))
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function getStaticPageAdmin(env: PlatformEnv, id: string) {

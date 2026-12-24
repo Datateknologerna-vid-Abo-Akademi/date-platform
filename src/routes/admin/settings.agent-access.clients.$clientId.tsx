@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -10,8 +15,9 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
+import { adminCancelLabel } from "@/features/admin/copy";
 import { type OAuthClientDraft, OAuthClientFields } from "@/features/agentaccess/OAuthClientFields";
 import {
   deleteOauthClientAdminFn,
@@ -47,31 +53,18 @@ export const Route = createFileRoute("/admin/settings/agent-access/clients/$clie
     };
   },
   component: AdminAgentClientPage,
-  notFoundComponent: AgentClientNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "OAuth client not found",
+    description: "This client may have been deleted or the link is out of date.",
+    backTo: "/admin/settings/agent-access/clients",
+    backLabel: "OAuth clients",
+  }),
 });
-
-function AgentClientNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">OAuth client not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This client may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/settings/agent-access/clients" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("OAuth clients")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminAgentClientPage() {
   const data = Route.useLoaderData();
   if (!data) {
-    return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">You do not have permission to view OAuth clients.</AdminNotice>
-      </div>
-    );
+    return <AdminAccessDenied message="You do not have permission to view OAuth clients." />;
   }
   return <AgentClientDetailView data={data} />;
 }
@@ -87,12 +80,9 @@ function AgentClientDetailView({ data }: { data: OAuthClientDetailData }) {
     allowedScopes: client.allowedScopes,
     isPublic: client.isPublic,
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const [generatedSecret, setGeneratedSecret] = React.useState<string | null>(null);
 
   function patchDraft(patch: Partial<OAuthClientDraft>) {
@@ -102,70 +92,61 @@ function AgentClientDetailView({ data }: { data: OAuthClientDetailData }) {
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const redirectUris = draft.redirectUris
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean);
-      const res = await updateOauthClientAdminFn({
-        data: {
-          id: client.id,
-          name: draft.name,
-          redirectUris,
-          allowedScopes: draft.allowedScopes,
-          isPublic: draft.isPublic,
-          clientSecret: draft.clientSecret?.trim() || undefined,
-        },
-      });
-      if (!res.ok) {
-        setError(
-          res.code === "invalid_redirect_uri"
-            ? "Every redirect URI must use https:// or http://localhost / 127.0.0.1 without fragments."
-            : res.code === "no_valid_scopes"
-              ? "Select at least one valid scope."
-              : "OAuth client not found.",
-        );
-        return;
-      }
-      setDraft((current) => ({ ...current, clientSecret: "" }));
-      await router.invalidate();
-      if (res.clientSecret) {
-        setGeneratedSecret(res.clientSecret);
-        setNotice({
-          tone: "success",
-          message:
-            "OAuth client saved. Copy the new client secret now; it will not be shown again.",
+    await run(
+      async () => {
+        const redirectUris = draft.redirectUris
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+        const res = await updateOauthClientAdminFn({
+          data: {
+            id: client.id,
+            name: draft.name,
+            redirectUris,
+            allowedScopes: draft.allowedScopes,
+            isPublic: draft.isPublic,
+            clientSecret: draft.clientSecret?.trim() || undefined,
+          },
         });
-      } else {
-        setGeneratedSecret(null);
-        setNotice({ tone: "success", message: "OAuth client saved." });
-      }
-    } catch {
-      setError("Could not save the OAuth client.");
-    } finally {
-      setBusy(false);
-    }
+        if (!res.ok) {
+          setError(
+            res.code === "invalid_redirect_uri"
+              ? "Every redirect URI must use https:// or http://localhost / 127.0.0.1 without fragments."
+              : res.code === "no_valid_scopes"
+                ? "Select at least one valid scope."
+                : "OAuth client not found.",
+          );
+          return null;
+        }
+        setDraft((current) => ({ ...current, clientSecret: "" }));
+        setGeneratedSecret(res.clientSecret ?? null);
+        return res;
+      },
+      {
+        invalidate: true,
+        successMessage: (res) =>
+          res
+            ? res.clientSecret
+              ? "OAuth client saved. Copy the new client secret now; it will not be shown again."
+              : "OAuth client saved."
+            : null,
+        errorMessage: "Could not save the OAuth client.",
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await deleteOauthClientAdminFn({ data: { id: client.id } });
-      if (!res.ok) {
-        setError("OAuth client not found.");
-        return;
-      }
-      await navigate({ to: "/admin/settings/agent-access/clients" });
-    } catch {
-      setError("Could not delete the OAuth client.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const res = await deleteOauthClientAdminFn({ data: { id: client.id } });
+        if (!res.ok) {
+          setError("OAuth client not found.");
+          return;
+        }
+        await navigate({ to: "/admin/settings/agent-access/clients" });
+      },
+      { errorMessage: "Could not delete the OAuth client." },
+    );
   }
 
   return (
@@ -180,14 +161,7 @@ function AgentClientDetailView({ data }: { data: OAuthClientDetailData }) {
           </AdminStatusBadge>
         }
         description={`Client ID: ${client.clientId} · created ${formatAdminDateTime(client.createdAt)}`}
-        back={
-          <Link
-            to="/admin/settings/agent-access/clients"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("OAuth clients")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/settings/agent-access/clients" label="OAuth clients" />}
       />
 
       {notice ? (

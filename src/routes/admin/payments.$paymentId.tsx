@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, CreditCard } from "lucide-react";
+import { CreditCard } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDate } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -10,6 +15,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -47,34 +53,19 @@ export const Route = createFileRoute("/admin/payments/$paymentId")({
     };
   },
   component: AdminPaymentPage,
-  notFoundComponent: PaymentNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Payment not found",
+    description: "This payment may have been deleted or the link is out of date.",
+    backTo: "/admin/payments",
+    backLabel: "All payments",
+  }),
 });
-
-function PaymentNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Payment not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase("This payment may have been deleted or the link is out of date.")}
-      </p>
-      <Link to="/admin/payments" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All payments")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminPaymentPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          You do not have permission to view subscription payments.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied message="You do not have permission to view subscription payments." />
     );
   }
   return <PaymentDetailView data={data} />;
@@ -93,12 +84,14 @@ function PaymentDetailView({ data }: { data: PaymentDetailData }) {
     amountPaidEur:
       payment.amountPaidCents === null ? "" : (payment.amountPaidCents / 100).toFixed(2),
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
 
   function patchDraft(patch: Partial<SubscriptionPaymentDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -114,42 +107,42 @@ function PaymentDetailView({ data }: { data: PaymentDetailData }) {
       setError(payload.error);
       return;
     }
-    setSaving(true);
-    try {
-      const result = await updateSubscriptionPaymentAdminFn({
-        data: {
-          id: payment.id,
-          datePaid: payload.datePaid,
-          dateExpires: payload.dateExpires,
-          amountPaidCents: payload.amountPaidCents,
-        },
-      });
-      if (!result.ok) {
-        setError("The payment could not be found.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Payment saved." });
-    } catch {
-      setError("Could not save the payment.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await updateSubscriptionPaymentAdminFn({
+          data: {
+            id: payment.id,
+            datePaid: payload.datePaid,
+            dateExpires: payload.dateExpires,
+            amountPaidCents: payload.amountPaidCents,
+          },
+        });
+        if (!result.ok) {
+          setError("The payment could not be found.");
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Payment saved." : null),
+        errorMessage: "Could not save the payment.",
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    try {
-      const result = await deleteSubscriptionPaymentAdminFn({ data: { id: payment.id } });
-      if (!result.ok) {
-        setError("The payment could not be found.");
-        return;
-      }
-      await navigate({ to: "/admin/payments" });
-    } catch {
-      setError("Could not delete the payment.");
-    }
+    await run(
+      async () => {
+        const result = await deleteSubscriptionPaymentAdminFn({ data: { id: payment.id } });
+        if (!result.ok) {
+          setError("The payment could not be found.");
+          return;
+        }
+        await navigate({ to: "/admin/payments" });
+      },
+      { trackBusy: false, errorMessage: "Could not delete the payment." },
+    );
   }
 
   return (
@@ -167,14 +160,7 @@ function PaymentDetailView({ data }: { data: PaymentDetailData }) {
           </AdminStatusBadge>
         }
         description={`${payment.memberEmail} · ${payment.subscriptionName} (${(payment.priceCents / 100).toFixed(2)} EUR)`}
-        back={
-          <Link
-            to="/admin/payments"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All payments")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/payments" label="All payments" />}
       />
 
       {notice ? (

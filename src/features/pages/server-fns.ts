@@ -1,9 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { getCurrentActor, requireAnyPermission, requirePermission } from "@/platform/auth/session";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
+import { getCurrentActor, requirePermission } from "@/platform/auth/session";
 import { newsCacheTag, PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
+import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { hasPermission } from "@/platform/permissions";
 import {
@@ -60,46 +62,40 @@ import {
   normalizeInstagramEmbedUrl,
 } from "./validation";
 
-export const listNavigationAdminFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  await requirePermission(env, getRequestHeaders(), "pages.navigation.view");
-  return listNavigationAdmin(env);
-});
+export const listNavigationAdminFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("pages.navigation.view", ({ env }) => listNavigationAdmin(env)),
+);
 
-const NavigationAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const NavigationAdminListSchema = AdminListPageSchema.extend({
   audience: z.enum(["all", "everyone", "signed_in"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listNavigationAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => NavigationAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.navigation.view");
-    return listNavigationAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("pages.navigation.view", ({ env, data }) => listNavigationAdminPage(env, data)),
+  );
 
 export const listNavigationTargetSuggestionsFn = createServerFn({ method: "GET" }).handler(
-  async (): Promise<NavigationTargetSuggestion[]> => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "pages.navigation.view");
-    const canViewPages = hasPermission(actor, "pages.page.view");
-    const association = getAssociationConfig(env);
-    const staticPageSuggestions: NavigationTargetSuggestion[] = association.features.pages
-      ? (await listStaticPagesAdmin(env))
-          .filter((page) => canViewPages || (page.published && !page.membersOnly))
-          .map((page) => ({
-            label: page.titleSv,
-            href: `/pages/${page.slug}`,
-            group: "Static pages" as const,
-            published: page.published,
-          }))
-      : [];
-    const builtInSuggestions = buildBuiltInNavigationTargetSuggestions(association);
-    return [...staticPageSuggestions, ...builtInSuggestions];
-  },
+  adminHandler(
+    "pages.navigation.view",
+    async ({ env, actor }): Promise<NavigationTargetSuggestion[]> => {
+      const canViewPages = hasPermission(actor, "pages.page.view");
+      const association = getAssociationConfig(env);
+      const staticPageSuggestions: NavigationTargetSuggestion[] = association.features.pages
+        ? (await listStaticPagesAdmin(env))
+            .filter((page) => canViewPages || (page.published && !page.membersOnly))
+            .map((page) => ({
+              label: page.titleSv,
+              href: `/pages/${page.slug}`,
+              group: "Static pages" as const,
+              published: page.published,
+            }))
+        : [];
+      const builtInSuggestions = buildBuiltInNavigationTargetSuggestions(association);
+      return [...staticPageSuggestions, ...builtInSuggestions];
+    },
+  ),
 );
 
 export const saveNavigationItemFn = createServerFn({ method: "POST" })
@@ -122,11 +118,9 @@ export const saveNavigationItemFn = createServerFn({ method: "POST" })
 
 export const deleteNavigationItemFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.string().min(1).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.navigation.delete");
-    return deleteNavigationItem(env, data);
-  });
+  .handler(
+    adminHandler("pages.navigation.delete", ({ env, data }) => deleteNavigationItem(env, data)),
+  );
 
 export const reorderNavigationItemsFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -137,11 +131,11 @@ export const reorderNavigationItemsFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.navigation.change");
-    return reorderNavigationItems(env, data.parentKey, data.orderedIds);
-  });
+  .handler(
+    adminHandler("pages.navigation.change", ({ env, data }) =>
+      reorderNavigationItems(env, data.parentKey, data.orderedIds),
+    ),
+  );
 
 export const moveNavigationItemFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -153,11 +147,9 @@ export const moveNavigationItemFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.navigation.change");
-    return moveNavigationItem(env, data);
-  });
+  .handler(
+    adminHandler("pages.navigation.change", ({ env, data }) => moveNavigationItem(env, data)),
+  );
 
 export const getStaticPageFn = createServerFn({ method: "GET" })
   .validator((slug: string) => z.string().trim().min(1).max(200).parse(slug))
@@ -276,171 +268,133 @@ export const getEqualityPlanFn = createServerFn({ method: "GET" }).handler(async
   return document;
 });
 
-const StaticPageAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const StaticPageAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "published", "draft"]).optional(),
   audience: z.enum(["all", "public", "members_only"]).optional(),
   menu: z.enum(["all", "in_menu", "standalone"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listStaticPagesAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => StaticPageAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.page.view");
-    return listStaticPagesAdminPage(env, data);
-  });
+  .handler(adminHandler("pages.page.view", ({ env, data }) => listStaticPagesAdminPage(env, data)));
 
 export const listStaticPageSummariesAdminFn = createServerFn({ method: "GET" }).handler(
-  async () => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.page.view");
-    return listStaticPageSummariesAdmin(env);
-  },
+  adminHandler("pages.page.view", ({ env }) => listStaticPageSummariesAdmin(env)),
 );
 
 export const getStaticPageAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.page.view");
-    return getStaticPageAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(adminHandler("pages.page.view", ({ env, data }) => getStaticPageAdmin(env, data.id)));
 
 export const upsertStaticPageFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requireAnyPermission(env, headers, [
-      "pages.page.add",
-      "pages.page.change",
-    ]);
-    const raw = (data && typeof data === "object" ? data : {}) as { id?: string; slug?: string };
-    const existingBySlug =
-      !raw.id && typeof raw.slug === "string" && raw.slug.trim().length > 0
-        ? await getStaticPageBySlugAny(env, raw.slug.trim())
-        : null;
-    const isUpdate = Boolean(raw.id) || Boolean(existingBySlug);
-    await requirePermission(env, headers, isUpdate ? "pages.page.change" : "pages.page.add");
-    return upsertStaticPage(env, data, {
-      allowOverwriteBySlug: hasPermission(actor, "pages.page.change"),
-    });
-  });
+  .handler(
+    adminAnyHandler(
+      ["pages.page.add", "pages.page.change"],
+      async ({ env, headers, actor, data }) => {
+        const raw = (data && typeof data === "object" ? data : {}) as {
+          id?: string;
+          slug?: string;
+        };
+        const existingBySlug =
+          !raw.id && typeof raw.slug === "string" && raw.slug.trim().length > 0
+            ? await getStaticPageBySlugAny(env, raw.slug.trim())
+            : null;
+        const isUpdate = Boolean(raw.id) || Boolean(existingBySlug);
+        await requirePermission(env, headers, isUpdate ? "pages.page.change" : "pages.page.add");
+        return upsertStaticPage(env, data, {
+          allowOverwriteBySlug: hasPermission(actor, "pages.page.change"),
+        });
+      },
+    ),
+  );
 
 export const createNewsPostFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requirePermission(env, headers, "news.post.add");
-    const raw = (data && typeof data === "object" ? data : {}) as {
-      publishImmediately?: boolean;
-      publishedAt?: string | null;
-    };
-    const wantsPublished =
-      raw.publishedAt !== undefined
-        ? raw.publishedAt !== null && String(raw.publishedAt).trim().length > 0
-        : raw.publishImmediately !== false;
-    if (wantsPublished) {
-      await requirePermission(env, headers, "news.post.publish");
-    }
-    return createNewsPost(env, data, actor.id);
-  });
+  .handler(
+    adminHandler("news.post.add", async ({ env, headers, actor, data }) => {
+      const raw = (data && typeof data === "object" ? data : {}) as {
+        publishImmediately?: boolean;
+        publishedAt?: string | null;
+      };
+      const wantsPublished =
+        raw.publishedAt !== undefined
+          ? raw.publishedAt !== null && String(raw.publishedAt).trim().length > 0
+          : raw.publishImmediately !== false;
+      if (wantsPublished) {
+        await requirePermission(env, headers, "news.post.publish");
+      }
+      return createNewsPost(env, data, actor.id);
+    }),
+  );
 
-const NewsAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const NewsAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "published", "scheduled", "draft"]).optional(),
   categoryId: z.string().trim().max(120).optional(),
   publishedFrom: z.string().datetime().optional(),
   publishedTo: z.string().datetime().optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listNewsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => NewsAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "news.post.view");
-    return listNewsAdminPage(env, data);
-  });
+  .handler(adminHandler("news.post.view", ({ env, data }) => listNewsAdminPage(env, data)));
 
 export const getNewsPostAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "news.post.view",
-      "news.post.change",
-      "news.post.publish",
-    ]);
-    return getNewsPostAdmin(env, data.id);
-  });
-
-const NewsCategoryPageSchema = z.object({
-  query: z.string().trim().max(200).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-});
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminAnyHandler(["news.post.view", "news.post.change", "news.post.publish"], ({ env, data }) =>
+      getNewsPostAdmin(env, data.id),
+    ),
+  );
 
 export const listNewsCategoriesAdminPageFn = createServerFn({ method: "GET" })
-  .validator((input?: unknown) => NewsCategoryPageSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "news.category.view");
-    return listNewsCategoriesAdminPage(env, data);
-  });
+  .validator((input?: unknown) => AdminListPageSchema.parse(input ?? {}))
+  .handler(
+    adminHandler("news.category.view", ({ env, data }) => listNewsCategoriesAdminPage(env, data)),
+  );
 
 export const getNewsCategoryAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "news.category.view");
-    return getNewsCategoryAdmin(env, data.id);
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("news.category.view", ({ env, data }) => getNewsCategoryAdmin(env, data.id)),
+  );
 
 export const updateNewsPostFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ id: z.string().min(1), data: z.unknown() }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    await requirePermission(env, headers, "news.post.change");
-    const next = (data.data && typeof data.data === "object" ? data.data : {}) as {
-      publishImmediately?: boolean;
-      publishedAt?: string | null;
-    };
-    const current = await getNewsPostPublishedAt(env, data.id);
-    if (next.publishedAt !== undefined) {
-      const trimmed = next.publishedAt === null ? "" : String(next.publishedAt).trim();
-      const parsedNext = trimmed ? new Date(trimmed) : null;
-      const nextIso =
-        parsedNext && !Number.isNaN(parsedNext.getTime()) ? parsedNext.toISOString() : null;
-      const currentIso = current ? current.toISOString() : null;
-      if (nextIso !== currentIso) {
-        await requirePermission(env, headers, "news.post.publish");
+  .handler(
+    adminHandler("news.post.change", async ({ env, headers, data }) => {
+      const next = (data.data && typeof data.data === "object" ? data.data : {}) as {
+        publishImmediately?: boolean;
+        publishedAt?: string | null;
+      };
+      const current = await getNewsPostPublishedAt(env, data.id);
+      if (next.publishedAt !== undefined) {
+        const trimmed = next.publishedAt === null ? "" : String(next.publishedAt).trim();
+        const parsedNext = trimmed ? new Date(trimmed) : null;
+        const nextIso =
+          parsedNext && !Number.isNaN(parsedNext.getTime()) ? parsedNext.toISOString() : null;
+        const currentIso = current ? current.toISOString() : null;
+        if (nextIso !== currentIso) {
+          await requirePermission(env, headers, "news.post.publish");
+        }
+      } else {
+        const desiredPublished = next.publishImmediately !== false;
+        if (desiredPublished !== (current !== null)) {
+          await requirePermission(env, headers, "news.post.publish");
+        }
       }
-    } else {
-      const desiredPublished = next.publishImmediately !== false;
-      if (desiredPublished !== (current !== null)) {
-        await requirePermission(env, headers, "news.post.publish");
-      }
-    }
-    const result = await updateNewsPost(env, data.id, data.data);
-    return result.ok
-      ? { ok: true as const, slug: result.slug }
-      : { ok: false as const, code: result.code };
-  });
+      const result = await updateNewsPost(env, data.id, data.data);
+      return result.ok
+        ? { ok: true as const, slug: result.slug }
+        : { ok: false as const, code: result.code };
+    }),
+  );
 
-export const listNewsCategoriesAdminFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  await requirePermission(env, getRequestHeaders(), "news.category.view");
-  return listNewsCategoriesAdmin(env);
-});
+export const listNewsCategoriesAdminFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("news.category.view", ({ env }) => listNewsCategoriesAdmin(env)),
+);
 
 export const bulkSetNewsPublishedFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -451,29 +405,27 @@ export const bulkSetNewsPublishedFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "news.post.publish");
-    return bulkSetNewsPublished(env, data.postIds, data.published);
-  });
+  .handler(
+    adminHandler("news.post.publish", ({ env, data }) =>
+      bulkSetNewsPublished(env, data.postIds, data.published),
+    ),
+  );
 
 export const deleteStaticPageFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "pages.page.delete");
-    const ok = await deleteStaticPage(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("pages.page.delete", async ({ env, data }) => ({
+      ok: await deleteStaticPage(env, data.id),
+    })),
+  );
 
 export const deleteNewsPostFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "news.post.delete");
-    const ok = await deleteNewsPost(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("news.post.delete", async ({ env, data }) => ({
+      ok: await deleteNewsPost(env, data.id),
+    })),
+  );
 
 const NewsCategoryInputSchema = z.object({
   slug: z
@@ -489,85 +441,69 @@ const NewsCategoryInputSchema = z.object({
 
 export const createNewsCategoryFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => NewsCategoryInputSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "news.category.add");
-    return createNewsCategory(env, data);
-  });
+  .handler(adminHandler("news.category.add", ({ env, data }) => createNewsCategory(env, data)));
 
 export const updateNewsCategoryFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     NewsCategoryInputSchema.extend({ id: z.string().min(1) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "news.category.change");
-    const { id, ...fields } = data;
-    return updateNewsCategory(env, id, fields);
-  });
+  .handler(
+    adminHandler("news.category.change", ({ env, data }) => {
+      const { id, ...fields } = data;
+      return updateNewsCategory(env, id, fields);
+    }),
+  );
 
 export const deleteNewsCategoryFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "news.category.delete");
-    const ok = await deleteNewsCategory(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("news.category.delete", async ({ env, data }) => ({
+      ok: await deleteNewsCategory(env, data.id),
+    })),
+  );
 
-const AdBannerAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const AdBannerAdminListSchema = AdminListPageSchema.extend({
   active: z.enum(["all", "active", "hidden"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listAdBannersAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => AdBannerAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const { actor } = await requirePermission(env, getRequestHeaders(), "ads.banner.view");
-    return {
+  .handler(
+    adminHandler("ads.banner.view", async ({ env, actor, data }) => ({
       directory: await listAdBannersAdminPage(env, data),
       canManage: hasPermission(actor, "ads.banner.change"),
-    };
-  });
+    })),
+  );
 
 export const getAdBannerAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ads.banner.view");
-    return getAdBannerAdmin(env, data.id);
-  });
-
-const InstagramEmbedAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-});
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(adminHandler("ads.banner.view", ({ env, data }) => getAdBannerAdmin(env, data.id)));
 
 export const listInstagramEmbedsAdminPageFn = createServerFn({ method: "GET" })
-  .validator((input?: unknown) => InstagramEmbedAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.instagram) {
-      return { enabled: false as const };
-    }
-    await requirePermission(env, getRequestHeaders(), "instagram.embed.view");
-    return { enabled: true as const, directory: await listInstagramEmbedsAdminPage(env, data) };
-  });
+  .validator((input?: unknown) => AdminListPageSchema.parse(input ?? {}))
+  .handler(
+    adminHandler(
+      "instagram.embed.view",
+      { feature: "instagram", disabledResult: { enabled: false as const } },
+      async ({ env, data }) => ({
+        enabled: true as const,
+        directory: await listInstagramEmbedsAdminPage(env, data),
+      }),
+    ),
+  );
 
 export const getInstagramEmbedAdminFn = createServerFn({ method: "GET" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.instagram) {
-      return { enabled: false as const };
-    }
-    await requirePermission(env, getRequestHeaders(), "instagram.embed.view");
-    return { enabled: true as const, embed: await getInstagramEmbedAdmin(env, data.id) };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler(
+      "instagram.embed.view",
+      { feature: "instagram", disabledResult: { enabled: false as const } },
+      async ({ env, data }) => ({
+        enabled: true as const,
+        embed: await getInstagramEmbedAdmin(env, data.id),
+      }),
+    ),
+  );
 
 export const saveAdBannerFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -604,20 +540,15 @@ export const saveAdBannerFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ads.banner.change");
-    return saveAdBanner(env, data);
-  });
+  .handler(adminHandler("ads.banner.change", ({ env, data }) => saveAdBanner(env, data)));
 
 export const deleteAdBannerFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "ads.banner.change");
-    const ok = await deleteAdBanner(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("ads.banner.change", async ({ env, data }) => ({
+      ok: await deleteAdBanner(env, data.id),
+    })),
+  );
 
 export const saveInstagramEmbedFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -647,23 +578,22 @@ export const saveInstagramEmbedFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.instagram) {
-      throw new Error("Instagram is not enabled for this association.");
-    }
-    await requirePermission(env, getRequestHeaders(), "instagram.embed.change");
-    return saveInstagramEmbed(env, data);
-  });
+  .handler(
+    adminHandler("instagram.embed.change", ({ env, data }) => {
+      if (!getAssociationConfig(env).features.instagram) {
+        throw new Error("Instagram is not enabled for this association.");
+      }
+      return saveInstagramEmbed(env, data);
+    }),
+  );
 
 export const deleteInstagramEmbedFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    if (!getAssociationConfig(env).features.instagram) {
-      throw new Error("Instagram is not enabled for this association.");
-    }
-    await requirePermission(env, getRequestHeaders(), "instagram.embed.change");
-    const ok = await deleteInstagramEmbed(env, data.id);
-    return { ok };
-  });
+  .validator((input: unknown) => AdminIdSchema.parse(input))
+  .handler(
+    adminHandler("instagram.embed.change", async ({ env, data }) => {
+      if (!getAssociationConfig(env).features.instagram) {
+        throw new Error("Instagram is not enabled for this association.");
+      }
+      return { ok: await deleteInstagramEmbed(env, data.id) };
+    }),
+  );

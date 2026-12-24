@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { KeyRound, Plus, Search } from "lucide-react";
+import { KeyRound, Plus } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDate } from "@/components/admin/admin-format";
 import {
   AdminClearFiltersButton,
@@ -7,12 +8,10 @@ import {
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listOauthClientsAdminPageFn } from "@/features/agentaccess/server-fns";
 
@@ -67,9 +66,10 @@ function AdminAgentClientsPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">You do not have permission to view OAuth clients.</p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view OAuth clients."
+      />
     );
   }
 
@@ -132,22 +132,13 @@ function AdminAgentClientsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="oauth-client-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="oauth-client-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search client name or ID"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="oauth-client-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search client name or ID"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "client" : "clients"}`}
         filters={

@@ -1,6 +1,8 @@
 import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardCheck, ExternalLink, Search } from "lucide-react";
+import { ClipboardCheck, ExternalLink } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink, AdminSearchForm } from "@/components/admin/admin-chrome";
+import { AttendanceSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminClearFiltersButton,
   AdminDeleteAction,
@@ -9,13 +11,12 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminSection,
 } from "@/components/admin/admin-ui";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { AttendanceSectionNav } from "@/features/attendance/AttendanceSectionNav";
 import {
   linkAttendancePollAdminFn,
   listAttendanceEventsAdminFn,
@@ -35,13 +36,8 @@ export const Route = createFileRoute("/admin/attendance/polls")({
   validateSearch: (search: Record<string, unknown>): AttendancePollsSearch => {
     const out: AttendancePollsSearch = {};
     if (typeof search.q === "string" && search.q.trim()) out.q = search.q.trim();
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -76,18 +72,18 @@ function AdminAttendancePollsPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<AttendancePollsSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
   const [linkEventId, setLinkEventId] = React.useState(data?.events[0]?.id ?? "");
   const [linkQuestionId, setLinkQuestionId] = React.useState(data?.availablePolls[0]?.id ?? "");
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   React.useEffect(() => {
     if (!data) return;
@@ -100,76 +96,52 @@ function AdminAttendancePollsPage() {
   }, [data, linkEventId, linkQuestionId]);
 
   if (!data) {
-    return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">You do not have permission to view attendance polls.</AdminNotice>
-      </div>
-    );
-  }
-
-  function updateSearch(patch: Partial<AttendancePollsSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: AttendancePollsSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
+    return <AdminAccessDenied message="You do not have permission to view attendance polls." />;
   }
 
   async function linkPoll(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!linkEventId || !linkQuestionId) return;
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const result = await linkAttendancePollAdminFn({
-        data: { eventId: linkEventId, questionId: linkQuestionId },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "already_linked"
-            ? "This poll is already linked to an attendance event."
-            : "Could not link the poll to the attendance event.",
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Poll linked to the attendance event." });
-    } catch {
-      setError("Could not link the poll to the attendance event.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await linkAttendancePollAdminFn({
+          data: { eventId: linkEventId, questionId: linkQuestionId },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "already_linked"
+              ? "This poll is already linked to an attendance event."
+              : "Could not link the poll to the attendance event.",
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Poll linked to the attendance event." : null),
+        errorMessage: "Could not link the poll to the attendance event.",
+      },
+    );
   }
 
   async function unlinkPoll(linkId: string) {
-    setNotice(null);
-    setError(null);
-    try {
-      const result = await unlinkAttendancePollAdminFn({ data: { id: linkId } });
-      if (!result.ok) {
-        setError("The attendance poll link could not be found.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Poll unlinked." });
-    } catch {
-      setError("Could not unlink the poll.");
-    }
+    await run(
+      async () => {
+        const result = await unlinkAttendancePollAdminFn({ data: { id: linkId } });
+        if (!result.ok) {
+          setError("The attendance poll link could not be found.");
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Poll unlinked." : null),
+        errorMessage: "Could not unlink the poll.",
+      },
+    );
   }
 
   return (
@@ -179,14 +151,7 @@ function AdminAttendancePollsPage() {
         icon={<ClipboardCheck className="h-7 w-7" />}
         title="Attendance polls"
         description="Polls linked to an attendance event require voters to be checked in."
-        back={
-          <Link
-            to="/admin/attendance"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Attendance")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/attendance" label="Attendance" />}
         actions={
           <Link to="/admin/polls" className="admin-secondary-button">
             Manage all polls <ExternalLink className="h-4 w-4" />
@@ -271,22 +236,13 @@ function AdminAttendancePollsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="attendance-poll-link-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="attendance-poll-link-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search poll or event"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="attendance-poll-link-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search poll or event"
+          />
         }
         resultSummary={`${data.directory.totalCount} ${data.directory.totalCount === 1 ? "link" : "links"}`}
         activeFilters={

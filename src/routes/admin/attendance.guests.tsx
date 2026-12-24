@@ -1,6 +1,8 @@
-import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Search, Users } from "lucide-react";
+import { createFileRoute, getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
+import { Users } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink, AdminSearchForm } from "@/components/admin/admin-chrome";
+import { AttendanceSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDeleteAction,
   AdminEmptyState,
@@ -8,12 +10,11 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
 } from "@/components/admin/admin-ui";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { AttendanceSectionNav } from "@/features/attendance/AttendanceSectionNav";
 import {
   deleteAttendanceNonMemberAdminFn,
   listAttendanceNonMembersAdminPageFn,
@@ -27,13 +28,8 @@ export const Route = createFileRoute("/admin/attendance/guests")({
   validateSearch: (search: Record<string, unknown>): GuestsSearch => {
     const out: GuestsSearch = {};
     if (typeof search.q === "string" && search.q.trim()) out.q = search.q.trim();
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({ query: search.q, page: search.page ?? 1 }),
@@ -57,67 +53,49 @@ function AdminAttendanceGuestsPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+  const {
+    queryInput,
+    setQueryInput,
+    updateSearch,
+    submitSearch,
+    clearFilters: clearSearch,
+  } = useAdminListSearch<GuestsSearch>({
+    search,
+    setSearch: (updater) => {
+      void navigate({ search: updater });
+    },
+  });
+  const { notice, setNotice, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const [busyId, setBusyId] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
-
   if (!data) {
-    return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          You do not have permission to view non-member guests.
-        </AdminNotice>
-      </div>
-    );
+    return <AdminAccessDenied message="You do not have permission to view non-member guests." />;
   }
 
   const { directory, canDelete } = data;
 
-  function updateSearch(patch: Partial<GuestsSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: GuestsSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearSearch() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
-
   async function removeGuest(guest: (typeof directory.items)[number]) {
-    setNotice(null);
     setBusyId(guest.id);
-    try {
-      const result = await deleteAttendanceNonMemberAdminFn({ data: { id: guest.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "The guest record could not be found." });
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: `Guest "${guest.name}" deleted.` });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the guest record." });
-    } finally {
-      setBusyId(null);
-    }
+    await run(
+      async () => {
+        const result = await deleteAttendanceNonMemberAdminFn({ data: { id: guest.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "The guest record could not be found." });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the guest record.",
+        successMessage: (ok) => (ok ? `Guest "${guest.name}" deleted.` : null),
+        onAfter: () => setBusyId(null),
+      },
+    );
   }
 
   return (
@@ -127,14 +105,7 @@ function AdminAttendanceGuestsPage() {
         icon={<Users className="h-7 w-7" />}
         title="Non-member guests"
         description="Guest names remembered for non-member check-ins. Deleting a guest also removes their check-in records."
-        back={
-          <Link
-            to="/admin/attendance"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Attendance")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/attendance" label="Attendance" />}
       />
       <AttendanceSectionNav active="guests" {...attendanceAccess} />
 
@@ -146,22 +117,13 @@ function AdminAttendanceGuestsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="attendance-guest-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="attendance-guest-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search guest name"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="attendance-guest-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search guest name"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "guest" : "guests"}`}
         activeFilters={

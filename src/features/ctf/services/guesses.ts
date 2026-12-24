@@ -1,6 +1,7 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
 import { ctfEvents, ctfFlags, ctfGuesses } from "../schema";
@@ -92,8 +93,6 @@ export async function listCtfGuessesAdminPage(
   params: CtfGuessAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const includeCorrectGuesses = params.includeCorrectGuesses ?? true;
   const conditions = [eq(ctfGuesses.ctfId, ctfId)];
 
@@ -116,7 +115,7 @@ export async function listCtfGuessesAdminPage(
 
   const whereClause = and(...conditions);
 
-  const buildRowsQuery = (offset: number) =>
+  const buildRowsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: ctfGuesses.id,
@@ -135,26 +134,23 @@ export async function listCtfGuessesAdminPage(
       .leftJoin(user, eq(ctfGuesses.userId, user.id))
       .where(whereClause)
       .orderBy(desc(ctfGuesses.createdAt), desc(ctfGuesses.id))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
 
-  const [countRows, initialRows] = await Promise.all([
-    db
-      .select({ total: count() })
-      .from(ctfGuesses)
-      .innerJoin(ctfFlags, eq(ctfGuesses.flagId, ctfFlags.id))
-      .leftJoin(user, eq(ctfGuesses.userId, user.id))
-      .where(whereClause),
-    buildRowsQuery((requestedPage - 1) * pageSize),
-  ]);
-
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items =
-    page === requestedPage || totalCount === 0
-      ? initialRows
-      : await buildRowsQuery((page - 1) * pageSize);
-
-  return { items, totalCount, page, pageSize, totalPages };
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await Promise.all([
+        db
+          .select({ total: count() })
+          .from(ctfGuesses)
+          .innerJoin(ctfFlags, eq(ctfGuesses.flagId, ctfFlags.id))
+          .leftJoin(user, eq(ctfGuesses.userId, user.id))
+          .where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
 }

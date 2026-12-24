@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Eye, FileSignature } from "lucide-react";
+import { Eye, FileSignature } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -34,9 +36,8 @@ function NewExpenseSignaturePage() {
   const [uploadedKey, setUploadedKey] = React.useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
   const [previewing, setPreviewing] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, busy: saving, run } = useAdminFormAction();
 
   React.useEffect(() => {
     return () => {
@@ -45,11 +46,7 @@ function NewExpenseSignaturePage() {
   }, [previewUrl]);
 
   if (!canChange) {
-    return (
-      <AdminNotice tone="error">
-        You do not have permission to add treasurer signatures.
-      </AdminNotice>
-    );
+    return <AdminAccessDenied message="You do not have permission to add treasurer signatures." />;
   }
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -67,15 +64,20 @@ function NewExpenseSignaturePage() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(file));
     setUploading(true);
-    try {
-      const uploaded = await uploadExpenseSignature(file);
-      setUploadedKey(uploaded.storageKey);
-    } catch (err) {
-      setUploadedKey(null);
-      setError(err instanceof Error ? err.message : "Could not upload the signature image.");
-    } finally {
-      setUploading(false);
-    }
+    await run(
+      async () => {
+        const uploaded = await uploadExpenseSignature(file);
+        setUploadedKey(uploaded.storageKey);
+      },
+      {
+        trackBusy: false,
+        errorMessage: (err) => {
+          setUploadedKey(null);
+          return err instanceof Error ? err.message : "Could not upload the signature image.";
+        },
+        onAfter: () => setUploading(false),
+      },
+    );
   }
 
   async function previewOnForm() {
@@ -83,26 +85,28 @@ function NewExpenseSignaturePage() {
       setError("Upload a signature image before previewing on the form.");
       return;
     }
-    setError(null);
     setPreviewing(true);
-    try {
-      const result = await previewExpenseSignaturePdfFn({
-        data: { storageKey: uploadedKey, scale },
-      });
-      if (!result) {
-        setError("Could not render the preview PDF.");
-        return;
-      }
-      const bytes = Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0));
-      const blob = new Blob([bytes], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      setError("Could not render the preview PDF.");
-    } finally {
-      setPreviewing(false);
-    }
+    await run(
+      async () => {
+        const result = await previewExpenseSignaturePdfFn({
+          data: { storageKey: uploadedKey, scale },
+        });
+        if (!result) {
+          setError("Could not render the preview PDF.");
+          return;
+        }
+        const bytes = Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0));
+        const blob = new Blob([bytes], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        window.open(url, "_blank", "noopener,noreferrer");
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      {
+        trackBusy: false,
+        errorMessage: "Could not render the preview PDF.",
+        onAfter: () => setPreviewing(false),
+      },
+    );
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -112,29 +116,27 @@ function NewExpenseSignaturePage() {
       setError("Upload a signature image first.");
       return;
     }
-    setSaving(true);
-    try {
-      const result = await createExpenseSignatureAdminFn({
-        data: {
-          name,
-          storageKey: uploadedKey,
-          scale,
-          isActive,
-        },
-      });
-      if (!result.ok) {
-        setError("Could not save the signature. Check the uploaded file and try again.");
-        return;
-      }
-      await navigate({
-        to: "/admin/expenses/signatures/$signatureId",
-        params: { signatureId: result.signatureId },
-      });
-    } catch {
-      setError("Could not save the signature.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await createExpenseSignatureAdminFn({
+          data: {
+            name,
+            storageKey: uploadedKey,
+            scale,
+            isActive,
+          },
+        });
+        if (!result.ok) {
+          setError("Could not save the signature. Check the uploaded file and try again.");
+          return;
+        }
+        await navigate({
+          to: "/admin/expenses/signatures/$signatureId",
+          params: { signatureId: result.signatureId },
+        });
+      },
+      { errorMessage: "Could not save the signature." },
+    );
   }
 
   return (
@@ -144,14 +146,7 @@ function NewExpenseSignaturePage() {
         icon={<FileSignature className="h-7 w-7" />}
         title="Add signature"
         description="Upload a transparent PNG or clean JPEG scan of the treasurer signature and adjust its printed scale."
-        back={
-          <Link
-            to="/admin/expenses/signatures"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Treasurer signatures")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/expenses/signatures" label="Treasurer signatures" />}
       />
 
       {error ? (

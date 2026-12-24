@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, or, sql } from "
 import { user as authUsers, verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runBatchedPaginatedQuery, runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { randomHex } from "@/platform/security/encoding";
 import { isSafeOauthRedirectUri, parseAgentScope } from "../policy";
@@ -53,8 +54,6 @@ export async function listOauthClientsAdminPage(
   params: OauthClientAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -69,42 +68,41 @@ export async function listOauthClientsAdminPage(
     conditions.push(eq(agentOauthClients.isPublic, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const [countRow] = await db.select({ total: count() }).from(agentOauthClients).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows = await db
-    .select({
-      id: agentOauthClients.id,
-      clientId: agentOauthClients.clientId,
-      name: agentOauthClients.name,
-      redirectUrisJson: agentOauthClients.redirectUrisJson,
-      allowedScopesJson: agentOauthClients.allowedScopesJson,
-      isPublic: agentOauthClients.isPublic,
-      clientSecretHash: agentOauthClients.clientSecretHash,
-      createdAt: agentOauthClients.createdAt,
-    })
-    .from(agentOauthClients)
-    .where(whereClause)
-    .orderBy(desc(agentOauthClients.createdAt))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-  return {
-    items: rows.map((row) => ({
-      id: row.id,
-      clientId: row.clientId,
-      name: row.name,
-      redirectUris: parseJsonStringArray(row.redirectUrisJson),
-      allowedScopes: parseJsonStringArray(row.allowedScopesJson),
-      isPublic: row.isPublic,
-      hasClientSecret: Boolean(row.clientSecretHash),
-      createdAt: row.createdAt,
-    })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(agentOauthClients).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select({
+          id: agentOauthClients.id,
+          clientId: agentOauthClients.clientId,
+          name: agentOauthClients.name,
+          redirectUrisJson: agentOauthClients.redirectUrisJson,
+          allowedScopesJson: agentOauthClients.allowedScopesJson,
+          isPublic: agentOauthClients.isPublic,
+          clientSecretHash: agentOauthClients.clientSecretHash,
+          createdAt: agentOauthClients.createdAt,
+        })
+        .from(agentOauthClients)
+        .where(whereClause)
+        .orderBy(desc(agentOauthClients.createdAt))
+        .limit(limit)
+        .offset(offset);
+      return rows.map((row) => ({
+        id: row.id,
+        clientId: row.clientId,
+        name: row.name,
+        redirectUris: parseJsonStringArray(row.redirectUrisJson),
+        allowedScopes: parseJsonStringArray(row.allowedScopesJson),
+        isPublic: row.isPublic,
+        hasClientSecret: Boolean(row.clientSecretHash),
+        createdAt: row.createdAt,
+      }));
+    },
+  });
 }
 
 export async function getOauthClientAdmin(env: PlatformEnv, id: string) {
@@ -340,8 +338,6 @@ export async function listAgentTokensAdminPage(
   params: AgentTokenAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const nowDate = new Date();
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
@@ -378,7 +374,7 @@ export async function listAgentTokensAdminPage(
         .leftJoin(authUsers, join)
         .where(whereClause)
     : db.select({ total: count() }).from(agentAccessTokens).where(whereClause);
-  const buildRowsQuery = (offset: number) =>
+  const buildRowsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: agentAccessTokens.id,
@@ -398,19 +394,20 @@ export async function listAgentTokensAdminPage(
       .leftJoin(authUsers, join)
       .where(whereClause)
       .orderBy(desc(agentAccessTokens.createdAt), desc(agentAccessTokens.id))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialRows] = await Promise.all([
-    countQuery,
-    buildRowsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows = page === requestedPage ? initialRows : await buildRowsQuery((page - 1) * pageSize);
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await Promise.all([countQuery, buildRowsQuery(limit, offset)]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
   const nowMs = Date.now();
   return {
-    items: rows.map((row) => ({
+    ...result,
+    items: result.items.map((row) => ({
       ...row,
       scopes: parseJsonStringArray(row.scopesJson),
       status: row.revokedAt
@@ -419,10 +416,6 @@ export async function listAgentTokensAdminPage(
           ? ("expired" as const)
           : ("active" as const),
     })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
   };
 }
 
@@ -476,8 +469,6 @@ export async function listAgentAuditLogsAdminPage(
   params: AgentAuditLogAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -497,7 +488,7 @@ export async function listAgentAuditLogsAdminPage(
         .leftJoin(authUsers, join)
         .where(whereClause)
     : db.select({ total: count() }).from(agentAuditLogs).where(whereClause);
-  const buildRowsQuery = (offset: number) =>
+  const buildRowsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: agentAuditLogs.id,
@@ -515,31 +506,30 @@ export async function listAgentAuditLogsAdminPage(
       .leftJoin(authUsers, join)
       .where(whereClause)
       .orderBy(desc(agentAuditLogs.createdAt), desc(agentAuditLogs.id))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialRows, outcomeRows, toolRows] = await Promise.all([
-    countQuery,
-    buildRowsQuery((requestedPage - 1) * pageSize),
-    db
-      .selectDistinct({ outcome: agentAuditLogs.outcome })
-      .from(agentAuditLogs)
-      .orderBy(asc(agentAuditLogs.outcome)),
-    db
-      .selectDistinct({ toolName: agentAuditLogs.toolName })
-      .from(agentAuditLogs)
-      .orderBy(asc(agentAuditLogs.toolName)),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows = page === requestedPage ? initialRows : await buildRowsQuery((page - 1) * pageSize);
-  return {
-    items: rows,
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-    outcomes: outcomeRows.map((row) => row.outcome),
-    tools: toolRows.map((row) => row.toolName),
-  };
+  let outcomes: string[] = [];
+  let tools: string[] = [];
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items, outcomeRows, toolRows] = await Promise.all([
+        countQuery,
+        buildRowsQuery(limit, offset),
+        db
+          .selectDistinct({ outcome: agentAuditLogs.outcome })
+          .from(agentAuditLogs)
+          .orderBy(asc(agentAuditLogs.outcome)),
+        db
+          .selectDistinct({ toolName: agentAuditLogs.toolName })
+          .from(agentAuditLogs)
+          .orderBy(asc(agentAuditLogs.toolName)),
+      ]);
+      outcomes = outcomeRows.map((row) => row.outcome);
+      tools = toolRows.map((row) => row.toolName);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
+  return { ...result, outcomes, tools };
 }

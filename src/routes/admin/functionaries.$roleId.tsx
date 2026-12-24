@@ -6,8 +6,14 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
-import { ArrowLeft, Award, Eye, Plus, Users } from "lucide-react";
+import { Award, Eye, Plus, Users } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
+import { FunctionariesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -16,10 +22,14 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
-import { FunctionariesSectionNav } from "@/features/functionaries/FunctionariesSectionNav";
 import {
   type FunctionaryRoleDraft,
   FunctionaryRoleFields,
@@ -46,12 +56,6 @@ type RoleDetailData = {
     canAddAssignment: boolean;
     canDeleteAssignment: boolean;
   };
-};
-
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
 };
 
 const LANGUAGE_LABEL: Record<AdminLanguage, string> = { sv: "SV", en: "EN", fi: "FI" };
@@ -84,45 +88,25 @@ export const Route = createFileRoute("/admin/functionaries/$roleId")({
     };
   },
   component: AdminFunctionaryRolePage,
-  notFoundComponent: FunctionaryRoleNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Role not found",
+    description: "This role may have been deleted or the link is out of date.",
+    backTo: "/admin/functionaries",
+    backLabel: "All roles",
+  }),
 });
-
-function FunctionaryRoleNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Role not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This role may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/functionaries" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All roles")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminFunctionaryRolePage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Community"
-          icon={<Award className="h-7 w-7" />}
-          title="Functionary role"
-          back={
-            <Link
-              to="/admin/functionaries"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All roles")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          You do not have permission to view functionary roles.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Community"
+        icon={<Award className="h-7 w-7" />}
+        title="Functionary role"
+        back={<AdminBackLink to="/admin/functionaries" label="All roles" />}
+        message="You do not have permission to view functionary roles."
+      />
     );
   }
   return <FunctionaryRoleDetailView data={data} />;
@@ -143,12 +127,14 @@ function FunctionaryRoleDetailView({ data }: { data: RoleDetailData }) {
     isTutor: role.isTutor,
   }));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
 
   function patchDraft(patch: Partial<FunctionaryRoleDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -168,64 +154,66 @@ function FunctionaryRoleDetailView({ data }: { data: RoleDetailData }) {
       setError("Sort order must be a whole number between 0 and 10000.");
       return;
     }
-    setSaving(true);
-    try {
-      const result = await updateFunctionaryRoleAdminFn({
-        data: {
-          id: role.id,
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn.trim(),
-          titleFi: draft.titleFi.trim(),
-          isBoard: draft.isBoard,
-          isTutor: draft.isTutor,
-          sortOrder,
-        },
-      });
-      if (!result.ok) {
-        setError("The role could not be found.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Role saved." });
-    } catch {
-      setError("Could not save the role.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await updateFunctionaryRoleAdminFn({
+          data: {
+            id: role.id,
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn.trim(),
+            titleFi: draft.titleFi.trim(),
+            isBoard: draft.isBoard,
+            isTutor: draft.isTutor,
+            sortOrder,
+          },
+        });
+        if (!result.ok) {
+          setError("The role could not be found.");
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Role saved." : null),
+        errorMessage: "Could not save the role.",
+      },
+    );
   }
 
   async function deleteAssignment(assignmentId: string) {
-    setNotice(null);
-    setError(null);
     setDeletingAssignmentId(assignmentId);
-    try {
-      const result = await deleteFunctionaryAssignmentAdminFn({ data: { id: assignmentId } });
-      if (!result.ok) {
-        setError("The assignment could not be found.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Assignment deleted." });
-    } catch {
-      setError("Could not delete the assignment.");
-    } finally {
-      setDeletingAssignmentId(null);
-    }
+    await run(
+      async () => {
+        const result = await deleteFunctionaryAssignmentAdminFn({ data: { id: assignmentId } });
+        if (!result.ok) {
+          setError("The assignment could not be found.");
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Assignment deleted." : null),
+        errorMessage: "Could not delete the assignment.",
+        onAfter: () => setDeletingAssignmentId(null),
+      },
+    );
   }
 
   async function deleteRole() {
-    setNotice(null);
-    setError(null);
-    try {
-      const result = await deleteFunctionaryRoleAdminFn({ data: { id: role.id } });
-      if (!result.ok) {
-        setError("The role could not be found.");
-        return;
-      }
-      await navigate({ to: "/admin/functionaries" });
-    } catch {
-      setError("Could not delete the role.");
-    }
+    await run(
+      async () => {
+        const result = await deleteFunctionaryRoleAdminFn({ data: { id: role.id } });
+        if (!result.ok) {
+          setError("The role could not be found.");
+          return;
+        }
+        await navigate({ to: "/admin/functionaries" });
+      },
+      { trackBusy: false, errorMessage: "Could not delete the role." },
+    );
   }
 
   return (
@@ -250,14 +238,7 @@ function FunctionaryRoleDetailView({ data }: { data: RoleDetailData }) {
           </>
         }
         description={`Sort order ${role.sortOrder} · ${role.assignmentCount} ${role.assignmentCount === 1 ? "assignment" : "assignments"}`}
-        back={
-          <Link
-            to="/admin/functionaries"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All roles")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/functionaries" label="All roles" />}
       />
       <FunctionariesSectionNav active="roles" {...access} />
 

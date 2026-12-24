@@ -6,6 +6,8 @@ import {
 import type { PermissionKey } from "@/platform/permissions";
 
 type FeatureKey = keyof AssociationConfig["features"];
+type PermissionClause = PermissionKey | readonly PermissionKey[];
+type LocalizedLabelTuple = readonly [label: string, title: string];
 
 export interface PublicRouteMatchLike {
   routeId: string;
@@ -20,64 +22,493 @@ export interface PublicPageAdminTarget {
   title: string;
 }
 
-interface LocalizedTargetLabels {
-  en: { label: string; title: string };
-  sv: { label: string; title: string };
-  fi: { label: string; title: string };
+interface AdminLinkRule {
+  routeIds: readonly string[];
+  feature?: FeatureKey;
+  /** Every clause must match: a string requires that exact permission; an array requires any one of its keys. */
+  require: readonly PermissionClause[];
+  to: string;
+  idPath?: readonly string[];
+  paramKey?: string;
+  labels: Record<SupportedLocale, LocalizedLabelTuple>;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
-}
+const PUBLIC_ADMIN_LINK_RULES: readonly AdminLinkRule[] = [
+  // Static pages
+  {
+    routeIds: ["/pages/$slug"],
+    feature: "pages",
+    require: ["pages.page.view", "pages.page.change"],
+    to: "/admin/pages",
+    idPath: ["id"],
+    labels: {
+      en: ["Edit page", "Edit this page in admin"],
+      sv: ["Redigera sida", "Redigera den här sidan i admin"],
+      fi: ["Muokkaa sivua", "Muokkaa tätä sivua hallinnassa"],
+    },
+  },
+  // News
+  {
+    routeIds: ["/news/$slug"],
+    feature: "news",
+    require: ["news.post.view", ["news.post.change", "news.post.publish"]],
+    to: "/admin/news",
+    idPath: ["id"],
+    labels: {
+      en: ["Edit post", "Edit this news post in admin"],
+      sv: ["Redigera inlägg", "Redigera det här nyhetsinlägget i admin"],
+      fi: ["Muokkaa uutista", "Muokkaa tätä uutista hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/news/", "/news/author/$author"],
+    feature: "news",
+    require: ["news.post.view", ["news.post.add", "news.post.change", "news.post.publish"]],
+    to: "/admin/news",
+    labels: {
+      en: ["Manage news", "Open News in admin"],
+      sv: ["Hantera nyheter", "Öppna Nyheter i admin"],
+      fi: ["Hallitse uutisia", "Avaa Uutiset hallinnassa"],
+    },
+  },
+  // Events
+  {
+    routeIds: ["/events/$slug/", "/events/$slug/change/", "/events/$slug/change/$token"],
+    feature: "events",
+    require: ["events.event.view", ["events.event.change", "events.event.publish"]],
+    to: "/admin/events",
+    idPath: ["event", "id"],
+    labels: {
+      en: ["Edit event", "Edit this event in admin"],
+      sv: ["Redigera evenemang", "Redigera det här evenemanget i admin"],
+      fi: ["Muokkaa tapahtumaa", "Muokkaa tätä tapahtumaa hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/events/"],
+    feature: "events",
+    require: [
+      "events.event.view",
+      ["events.event.add", "events.event.change", "events.event.publish"],
+    ],
+    to: "/admin/events",
+    labels: {
+      en: ["Manage events", "Open Events in admin"],
+      sv: ["Hantera evenemang", "Öppna Evenemang i admin"],
+      fi: ["Hallitse tapahtumia", "Avaa Tapahtumat hallinnassa"],
+    },
+  },
+  // Booking
+  {
+    routeIds: ["/booking/$roomId"],
+    feature: "booking",
+    require: ["booking.room.view", "booking.room.change"],
+    to: "/admin/booking",
+    idPath: ["room", "id"],
+    paramKey: "roomId",
+    labels: {
+      en: ["Edit room", "Edit this bookable room in admin"],
+      sv: ["Redigera rum", "Redigera det här rummet i admin"],
+      fi: ["Muokkaa tilaa", "Muokkaa tätä tilaa hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/booking/", "/booking/mine", "/booking/cancel"],
+    feature: "booking",
+    require: [
+      "booking.room.view",
+      ["booking.room.add", "booking.room.change", "booking.closure.add"],
+    ],
+    to: "/admin/booking",
+    labels: {
+      en: ["Manage booking", "Open Booking in admin"],
+      sv: ["Hantera bokning", "Öppna Bokning i admin"],
+      fi: ["Hallitse tilavarausta", "Avaa Tilavaraus hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/booking/$roomId", "/booking/", "/booking/mine", "/booking/cancel"],
+    feature: "booking",
+    require: ["booking.booking.view", "booking.booking.change"],
+    to: "/admin/booking/bookings",
+    labels: {
+      en: ["Manage bookings", "Open Bookings in admin"],
+      sv: ["Hantera bokningar", "Öppna Bokningar i admin"],
+      fi: ["Hallitse varauksia", "Avaa Varaukset hallinnassa"],
+    },
+  },
+  // Gallery
+  {
+    routeIds: ["/gallery/$slug"],
+    feature: "gallery",
+    require: [
+      "gallery.album.view",
+      ["gallery.album.change", "gallery.photo.add", "gallery.photo.change"],
+    ],
+    to: "/admin/gallery",
+    idPath: ["album", "id"],
+    labels: {
+      en: ["Edit album", "Edit this gallery album in admin"],
+      sv: ["Redigera album", "Redigera det här albumet i admin"],
+      fi: ["Muokkaa albumia", "Muokkaa tätä albumia hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/gallery/", "/gallery/upload"],
+    feature: "gallery",
+    require: [
+      "gallery.album.view",
+      ["gallery.album.add", "gallery.album.change", "gallery.photo.add"],
+    ],
+    to: "/admin/gallery",
+    labels: {
+      en: ["Manage gallery", "Open Gallery in admin"],
+      sv: ["Hantera galleri", "Öppna Galleri i admin"],
+      fi: ["Hallitse galleriaa", "Avaa Galleria hallinnassa"],
+    },
+  },
+  // Publications
+  {
+    routeIds: ["/publications/$slug"],
+    feature: "publications",
+    require: [
+      "publications.collection.view",
+      ["publications.collection.change", "publications.file.add", "publications.file.change"],
+    ],
+    to: "/admin/publications",
+    idPath: ["detail", "collection", "id"],
+    labels: {
+      en: ["Edit publication", "Edit this publication collection in admin"],
+      sv: ["Redigera publikation", "Redigera den här publikationen i admin"],
+      fi: ["Muokkaa julkaisua", "Muokkaa tätä julkaisua hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/publications/"],
+    feature: "publications",
+    require: [
+      "publications.collection.view",
+      ["publications.collection.add", "publications.collection.change", "publications.file.add"],
+    ],
+    to: "/admin/publications",
+    labels: {
+      en: ["Manage publications", "Open Publications in admin"],
+      sv: ["Hantera publikationer", "Öppna Publikationer i admin"],
+      fi: ["Hallitse julkaisuja", "Avaa Julkaisut hallinnassa"],
+    },
+  },
+  // Archive & Exam bank
+  {
+    routeIds: ["/archive/documents/$slug"],
+    feature: "archive",
+    require: ["archive.collection.view", ["archive.collection.change", "archive.document.add"]],
+    to: "/admin/archive",
+    idPath: ["collection", "id"],
+    labels: {
+      en: ["Edit collection", "Edit this archive collection in admin"],
+      sv: ["Redigera samling", "Redigera den här arkivsamlingen i admin"],
+      fi: ["Muokkaa kokoelmaa", "Muokkaa tätä arkistokokoelmaa hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/archive/", "/archive/documents/"],
+    feature: "archive",
+    require: [
+      "archive.collection.view",
+      ["archive.collection.add", "archive.collection.change", "archive.document.add"],
+    ],
+    to: "/admin/archive",
+    labels: {
+      en: ["Manage archive", "Open Archive in admin"],
+      sv: ["Hantera arkiv", "Öppna Arkiv i admin"],
+      fi: ["Hallitse arkistoa", "Avaa Arkisto hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/archive/exams/$slug", "/archive/exams/upload/$slug"],
+    feature: "exambank",
+    require: ["exambank.archive.view", ["exambank.archive.change", "exambank.file.add"]],
+    to: "/admin/exams",
+    idPath: ["archive", "id"],
+    labels: {
+      en: ["Edit exam archive", "Edit this exam archive in admin"],
+      sv: ["Redigera tentarkiv", "Redigera det här tentarkivet i admin"],
+      fi: ["Muokkaa tenttiarkistoa", "Muokkaa tätä tenttiarkistoa hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/archive/exams/", "/archive/exams/archive-upload"],
+    feature: "exambank",
+    require: [
+      "exambank.archive.view",
+      [
+        "exambank.archive.add",
+        "exambank.archive.change",
+        "exambank.file.add",
+        "exambank.settings.change",
+      ],
+    ],
+    to: "/admin/exams",
+    labels: {
+      en: ["Manage exam bank", "Open Exam bank in admin"],
+      sv: ["Hantera tentbank", "Öppna Tentbank i admin"],
+      fi: ["Hallitse tenttipankkia", "Avaa Tenttipankki hallinnassa"],
+    },
+  },
+  // Polls
+  {
+    routeIds: ["/polls/$pollId"],
+    feature: "polls",
+    require: ["polls.poll.view", "polls.poll.change"],
+    to: "/admin/polls",
+    idPath: ["question", "id"],
+    paramKey: "pollId",
+    labels: {
+      en: ["Edit poll", "Edit this poll in admin"],
+      sv: ["Redigera omröstning", "Redigera den här omröstningen i admin"],
+      fi: ["Muokkaa äänestystä", "Muokkaa tätä äänestystä hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/polls/"],
+    feature: "polls",
+    require: ["polls.poll.view", ["polls.poll.add", "polls.poll.change"]],
+    to: "/admin/polls",
+    labels: {
+      en: ["Manage polls", "Open Polls in admin"],
+      sv: ["Hantera omröstningar", "Öppna Omröstningar i admin"],
+      fi: ["Hallitse äänestyksiä", "Avaa Äänestykset hallinnassa"],
+    },
+  },
+  // CTF
+  {
+    routeIds: ["/ctf/$slug/", "/ctf/$slug/$flagSlug"],
+    feature: "ctf",
+    require: ["ctf.event.view", ["ctf.event.change", "ctf.flag.add", "ctf.flag.change"]],
+    to: "/admin/ctf",
+    idPath: ["ctf", "id"],
+    labels: {
+      en: ["Edit CTF", "Edit this CTF in admin"],
+      sv: ["Redigera CTF", "Redigera den här CTF:en i admin"],
+      fi: ["Muokkaa CTF:ää", "Muokkaa tätä CTF:ää hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/ctf/", "/ctf/post-mortem/", "/ctf/post-mortem/$slug"],
+    feature: "ctf",
+    require: [
+      ["ctf.event.view", "ctf.post_mortem.view"],
+      ["ctf.event.add", "ctf.event.change", "ctf.post_mortem.change"],
+    ],
+    to: "/admin/ctf",
+    labels: {
+      en: ["Manage CTF", "Open CTF in admin"],
+      sv: ["Hantera CTF", "Öppna CTF i admin"],
+      fi: ["Hallitse CTF:ää", "Avaa CTF hallinnassa"],
+    },
+  },
+  // Attendance
+  {
+    routeIds: ["/attendance/$slug/", "/attendance/$slug/overview"],
+    feature: "attendance",
+    require: ["attendance.event.view", ["attendance.event.change", "attendance.change.change"]],
+    to: "/admin/attendance",
+    idPath: ["event", "id"],
+    labels: {
+      en: ["Manage attendance", "Manage this attendance event in admin"],
+      sv: ["Hantera närvaro", "Hantera den här närvarohändelsen i admin"],
+      fi: ["Hallitse läsnäoloa", "Hallitse tätä läsnäolotapahtumaa hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/attendance/"],
+    feature: "attendance",
+    require: ["attendance.event.view", ["attendance.event.add", "attendance.event.change"]],
+    to: "/admin/attendance",
+    labels: {
+      en: ["Manage attendance", "Open Attendance in admin"],
+      sv: ["Hantera närvaro", "Öppna Närvaro i admin"],
+      fi: ["Hallitse läsnäoloa", "Avaa Läsnäolo hallinnassa"],
+    },
+  },
+  // Expenses
+  {
+    routeIds: ["/expenses/$claimId"],
+    feature: "expenses",
+    require: [["expenses.claim.change", "expenses.claim.review", "expenses.claim.sign"]],
+    to: "/admin/expenses",
+    idPath: ["claim", "id"],
+    paramKey: "claimId",
+    labels: {
+      en: ["Review claim", "Review this expense claim in admin"],
+      sv: ["Granska utlägg", "Granska det här utlägget i admin"],
+      fi: ["Tarkista korvaus", "Tarkista tämä kulukorvaus hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/expenses/", "/expenses/new"],
+    feature: "expenses",
+    require: [["expenses.claim.change", "expenses.claim.review", "expenses.claim.sign"]],
+    to: "/admin/expenses",
+    labels: {
+      en: ["Manage expenses", "Open Expenses in admin"],
+      sv: ["Hantera utlägg", "Öppna Utlägg i admin"],
+      fi: ["Hallitse kulukorvauksia", "Avaa Kulukorvaukset hallinnassa"],
+    },
+  },
+  // Community modules
+  {
+    routeIds: ["/members/functionaries", "/members/funktionar"],
+    feature: "functionaries",
+    require: ["functionaries.role.view", ["functionaries.role.add", "functionaries.role.change"]],
+    to: "/admin/functionaries",
+    labels: {
+      en: ["Manage functionaries", "Open Functionaries in admin"],
+      sv: ["Hantera funktionärer", "Öppna Funktionärer i admin"],
+      fi: ["Hallitse toimihenkilöitä", "Avaa Toimihenkilöt hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/members/functionaries", "/members/funktionar"],
+    feature: "functionaries",
+    require: ["functionaries.assignment.view", "functionaries.assignment.add"],
+    to: "/admin/functionaries/assignments",
+    labels: {
+      en: ["Manage assignments", "Open Functionary assignments in admin"],
+      sv: ["Hantera uppdrag", "Öppna Funktionärsuppdrag i admin"],
+      fi: ["Hallitse tehtäviä", "Avaa Toimihenkilötehtävät hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/alumni/signup", "/alumni/update/", "/alumni/update/$token"],
+    feature: "alumni",
+    require: ["alumni.recipient.view", "alumni.recipient.add"],
+    to: "/admin/alumni",
+    labels: {
+      en: ["Manage alumni", "Open Alumni in admin"],
+      sv: ["Hantera alumner", "Öppna Alumner i admin"],
+      fi: ["Hallitse alumneja", "Avaa Alumnit hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/alumni/signup", "/alumni/update/", "/alumni/update/$token"],
+    feature: "alumni",
+    require: ["alumni.submission.view", "alumni.submission.change"],
+    to: "/admin/alumni/submissions",
+    labels: {
+      en: ["Manage alumni", "Open Alumni submissions in admin"],
+      sv: ["Hantera alumner", "Öppna Alumninlämningar i admin"],
+      fi: ["Hallitse alumneja", "Avaa Alumnivastaukset hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/forms"],
+    feature: "feedback",
+    require: ["feedback.settings.change"],
+    to: "/admin/feedback/settings",
+    labels: {
+      en: ["Edit feedback form", "Edit feedback form settings in admin"],
+      sv: ["Redigera feedback", "Redigera feedbackinställningar i admin"],
+      fi: ["Muokkaa palautetta", "Muokkaa palauteasetuksia hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/social/harassment"],
+    feature: "harassment",
+    require: ["harassment.recipient.change"],
+    to: "/admin/harassment/recipients",
+    labels: {
+      en: ["Manage recipients", "Manage harassment recipients in admin"],
+      sv: ["Hantera mottagare", "Hantera trakasseriombud i admin"],
+      fi: ["Hallitse vastaanottajia", "Hallitse häirintävastaanottajia hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/social/harassment"],
+    feature: "harassment",
+    require: ["harassment.report.view", "harassment.report.change"],
+    to: "/admin/harassment",
+    labels: {
+      en: ["Manage reports", "Open Harassment reports in admin"],
+      sv: ["Hantera rapporter", "Öppna Trakasserirapporter i admin"],
+      fi: ["Hallitse ilmoituksia", "Avaa Häirintäilmoitukset hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/klotterplanket"],
+    feature: "klotterplanket",
+    require: [
+      "klotterplanket.post.view",
+      ["klotterplanket.post.change", "klotterplanket.post.delete"],
+    ],
+    to: "/admin/klotterplanket",
+    labels: {
+      en: ["Moderate wall", "Moderate Klotterplanket in admin"],
+      sv: ["Moderera planket", "Moderera Klotterplanket i admin"],
+      fi: ["Moderoi seinää", "Moderoi Klotterplanketia hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/lucia/$slug"],
+    feature: "lucia",
+    require: ["lucia.candidate.view", "lucia.candidate.change"],
+    to: "/admin/lucia",
+    idPath: ["candidate", "id"],
+    labels: {
+      en: ["Edit candidate", "Edit this Lucia candidate in admin"],
+      sv: ["Redigera kandidat", "Redigera den här Luciakandidaten i admin"],
+      fi: ["Muokkaa ehdokasta", "Muokkaa tätä Lucia-ehdokasta hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/lucia/", "/lucia/candidates"],
+    feature: "lucia",
+    require: ["lucia.candidate.view", "lucia.candidate.change"],
+    to: "/admin/lucia",
+    labels: {
+      en: ["Manage Lucia", "Open Lucia in admin"],
+      sv: ["Hantera Lucia", "Öppna Lucia i admin"],
+      fi: ["Hallitse Luciaa", "Avaa Lucia hallinnassa"],
+    },
+  },
+  {
+    routeIds: ["/members/agent-access", "/members/agent-access_/handles"],
+    require: ["agentaccess.client.view", ["agentaccess.client.add", "agentaccess.client.change"]],
+    to: "/admin/settings/agent-access/clients",
+    labels: {
+      en: ["Manage agent access", "Open Agent access in admin"],
+      sv: ["Hantera agentåtkomst", "Öppna Agentåtkomst i admin"],
+      fi: ["Hallitse agenttipääsyä", "Avaa Agenttipääsy hallinnassa"],
+    },
+  },
+];
 
-function readString(value: unknown): string | null {
+function readNonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-function readNestedId(loaderData: unknown, ...keys: string[]): string | null {
+function readNestedId(loaderData: unknown, path: readonly string[]): string | null {
   let cursor: unknown = loaderData;
-  for (const key of keys) {
-    const obj = asRecord(cursor);
-    if (!obj) return null;
-    cursor = obj[key];
+  for (const key of path) {
+    if (!cursor || typeof cursor !== "object") return null;
+    cursor = (cursor as Record<string, unknown>)[key];
   }
-  return readString(cursor);
+  return readNonEmptyString(cursor);
 }
 
-function makeTarget(
-  to: string,
-  labels: LocalizedTargetLabels,
-  locale: SupportedLocale,
-): PublicPageAdminTarget {
-  const localized = labels[locale];
-  return { to, label: localized.label, title: localized.title };
-}
-
-function hasAny(granted: ReadonlySet<PermissionKey>, keys: readonly PermissionKey[]): boolean {
-  return keys.some((key) => granted.has(key));
-}
-
-function hasFeature(
-  association: Pick<AssociationConfig, "features">,
-  feature?: FeatureKey,
+function matchesPermissions(
+  granted: ReadonlySet<PermissionKey>,
+  clauses: readonly PermissionClause[],
 ): boolean {
-  return feature === undefined || Boolean(association.features[feature]);
-}
-
-function encodeSegment(id: string): string {
-  return encodeURIComponent(id);
+  return clauses.every((clause) =>
+    typeof clause === "string" ? granted.has(clause) : clause.some((key) => granted.has(key)),
+  );
 }
 
 /**
  * Resolves the contextual admin destination for the currently active public
  * frontend route, strictly bound to the signed-in user's edit/manage
  * permissions and the association's enabled feature flags.
- *
- * Returns `null` when:
- * - the user has no admin permissions,
- * - the current page has no corresponding admin screen (e.g. home, login, profile),
- * - the association disabled the owning feature, or
- * - the user lacks edit/manage permission for this page.
  */
 export function resolvePublicPageAdminTarget(params: {
   matches: readonly PublicRouteMatchLike[];
@@ -107,707 +538,23 @@ export function resolvePublicPageAdminTarget(params: {
   const granted = new Set(permissions);
   const leaf = matches[matches.length - 1];
   const routeId = leaf?.routeId ?? "";
-  const loaderData = leaf?.loaderData;
-  const routeParams = leaf?.params;
 
-  // --- Static pages ---
-  if (routeId === "/pages/$slug") {
-    if (
-      !hasFeature(association, "pages") ||
-      !granted.has("pages.page.view") ||
-      !granted.has("pages.page.change")
-    ) {
-      return null;
-    }
-    const pageId = readNestedId(loaderData, "id");
-    if (!pageId) return null;
-    return makeTarget(
-      `/admin/pages/${encodeSegment(pageId)}`,
-      {
-        en: { label: "Edit page", title: "Edit this page in admin" },
-        sv: { label: "Redigera sida", title: "Redigera den här sidan i admin" },
-        fi: { label: "Muokkaa sivua", title: "Muokkaa tätä sivua hallinnassa" },
-      },
-      locale,
-    );
-  }
+  for (const rule of PUBLIC_ADMIN_LINK_RULES) {
+    if (!rule.routeIds.includes(routeId)) continue;
+    if (rule.feature !== undefined && !association.features[rule.feature]) continue;
+    if (!matchesPermissions(granted, rule.require)) continue;
 
-  // --- News ---
-  if (routeId === "/news/$slug") {
-    if (
-      !hasFeature(association, "news") ||
-      !granted.has("news.post.view") ||
-      !hasAny(granted, ["news.post.change", "news.post.publish"])
-    ) {
-      return null;
+    let to = rule.to;
+    if (rule.idPath || rule.paramKey) {
+      const recordId =
+        (rule.idPath ? readNestedId(leaf?.loaderData, rule.idPath) : null) ??
+        (rule.paramKey ? readNonEmptyString(leaf?.params?.[rule.paramKey]) : null);
+      if (!recordId) continue;
+      to = `${rule.to}/${encodeURIComponent(recordId)}`;
     }
-    const postId = readNestedId(loaderData, "id");
-    if (!postId) return null;
-    return makeTarget(
-      `/admin/news/${encodeSegment(postId)}`,
-      {
-        en: { label: "Edit post", title: "Edit this news post in admin" },
-        sv: { label: "Redigera inlägg", title: "Redigera det här nyhetsinlägget i admin" },
-        fi: { label: "Muokkaa uutista", title: "Muokkaa tätä uutista hallinnassa" },
-      },
-      locale,
-    );
-  }
 
-  if (routeId === "/news/" || routeId === "/news/author/$author") {
-    if (
-      !hasFeature(association, "news") ||
-      !granted.has("news.post.view") ||
-      !hasAny(granted, ["news.post.add", "news.post.change", "news.post.publish"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/news",
-      {
-        en: { label: "Manage news", title: "Open News in admin" },
-        sv: { label: "Hantera nyheter", title: "Öppna Nyheter i admin" },
-        fi: { label: "Hallitse uutisia", title: "Avaa Uutiset hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- Events ---
-  if (
-    routeId === "/events/$slug/" ||
-    routeId === "/events/$slug/change/" ||
-    routeId === "/events/$slug/change/$token"
-  ) {
-    if (
-      !hasFeature(association, "events") ||
-      !granted.has("events.event.view") ||
-      !hasAny(granted, ["events.event.change", "events.event.publish"])
-    ) {
-      return null;
-    }
-    const eventId = readNestedId(loaderData, "event", "id");
-    if (!eventId) return null;
-    return makeTarget(
-      `/admin/events/${encodeSegment(eventId)}`,
-      {
-        en: { label: "Edit event", title: "Edit this event in admin" },
-        sv: { label: "Redigera evenemang", title: "Redigera det här evenemanget i admin" },
-        fi: { label: "Muokkaa tapahtumaa", title: "Muokkaa tätä tapahtumaa hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/events/") {
-    if (
-      !hasFeature(association, "events") ||
-      !granted.has("events.event.view") ||
-      !hasAny(granted, ["events.event.add", "events.event.change", "events.event.publish"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/events",
-      {
-        en: { label: "Manage events", title: "Open Events in admin" },
-        sv: { label: "Hantera evenemang", title: "Öppna Evenemang i admin" },
-        fi: { label: "Hallitse tapahtumia", title: "Avaa Tapahtumat hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- Booking ---
-  if (routeId === "/booking/$roomId") {
-    if (!hasFeature(association, "booking")) return null;
-    const roomId = readNestedId(loaderData, "room", "id") ?? readString(routeParams?.roomId);
-    if (roomId && granted.has("booking.room.view") && granted.has("booking.room.change")) {
-      return makeTarget(
-        `/admin/booking/${encodeSegment(roomId)}`,
-        {
-          en: { label: "Edit room", title: "Edit this bookable room in admin" },
-          sv: { label: "Redigera rum", title: "Redigera det här rummet i admin" },
-          fi: { label: "Muokkaa tilaa", title: "Muokkaa tätä tilaa hallinnassa" },
-        },
-        locale,
-      );
-    }
-    if (granted.has("booking.booking.view") && granted.has("booking.booking.change")) {
-      return makeTarget(
-        "/admin/booking/bookings",
-        {
-          en: { label: "Manage bookings", title: "Open Bookings in admin" },
-          sv: { label: "Hantera bokningar", title: "Öppna Bokningar i admin" },
-          fi: { label: "Hallitse varauksia", title: "Avaa Varaukset hallinnassa" },
-        },
-        locale,
-      );
-    }
-    return null;
-  }
-
-  if (routeId === "/booking/" || routeId === "/booking/mine" || routeId === "/booking/cancel") {
-    if (!hasFeature(association, "booking")) return null;
-    if (
-      granted.has("booking.room.view") &&
-      hasAny(granted, ["booking.room.add", "booking.room.change", "booking.closure.add"])
-    ) {
-      return makeTarget(
-        "/admin/booking",
-        {
-          en: { label: "Manage booking", title: "Open Booking in admin" },
-          sv: { label: "Hantera bokning", title: "Öppna Bokning i admin" },
-          fi: { label: "Hallitse tilavarausta", title: "Avaa Tilavaraus hallinnassa" },
-        },
-        locale,
-      );
-    }
-    if (granted.has("booking.booking.view") && granted.has("booking.booking.change")) {
-      return makeTarget(
-        "/admin/booking/bookings",
-        {
-          en: { label: "Manage bookings", title: "Open Bookings in admin" },
-          sv: { label: "Hantera bokningar", title: "Öppna Bokningar i admin" },
-          fi: { label: "Hallitse varauksia", title: "Avaa Varaukset hallinnassa" },
-        },
-        locale,
-      );
-    }
-    return null;
-  }
-
-  // --- Gallery ---
-  if (routeId === "/gallery/$slug") {
-    if (
-      !hasFeature(association, "gallery") ||
-      !granted.has("gallery.album.view") ||
-      !hasAny(granted, ["gallery.album.change", "gallery.photo.add", "gallery.photo.change"])
-    ) {
-      return null;
-    }
-    const albumId = readNestedId(loaderData, "album", "id");
-    if (!albumId) return null;
-    return makeTarget(
-      `/admin/gallery/${encodeSegment(albumId)}`,
-      {
-        en: { label: "Edit album", title: "Edit this gallery album in admin" },
-        sv: { label: "Redigera album", title: "Redigera det här albumet i admin" },
-        fi: { label: "Muokkaa albumia", title: "Muokkaa tätä albumia hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/gallery/" || routeId === "/gallery/upload") {
-    if (
-      !hasFeature(association, "gallery") ||
-      !granted.has("gallery.album.view") ||
-      !hasAny(granted, ["gallery.album.add", "gallery.album.change", "gallery.photo.add"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/gallery",
-      {
-        en: { label: "Manage gallery", title: "Open Gallery in admin" },
-        sv: { label: "Hantera galleri", title: "Öppna Galleri i admin" },
-        fi: { label: "Hallitse galleriaa", title: "Avaa Galleria hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- Publications ---
-  if (routeId === "/publications/$slug") {
-    if (
-      !hasFeature(association, "publications") ||
-      !granted.has("publications.collection.view") ||
-      !hasAny(granted, [
-        "publications.collection.change",
-        "publications.file.add",
-        "publications.file.change",
-      ])
-    ) {
-      return null;
-    }
-    const collectionId = readNestedId(loaderData, "detail", "collection", "id");
-    if (!collectionId) return null;
-    return makeTarget(
-      `/admin/publications/${encodeSegment(collectionId)}`,
-      {
-        en: { label: "Edit publication", title: "Edit this publication collection in admin" },
-        sv: { label: "Redigera publikation", title: "Redigera den här publikationen i admin" },
-        fi: { label: "Muokkaa julkaisua", title: "Muokkaa tätä julkaisua hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/publications/") {
-    if (
-      !hasFeature(association, "publications") ||
-      !granted.has("publications.collection.view") ||
-      !hasAny(granted, [
-        "publications.collection.add",
-        "publications.collection.change",
-        "publications.file.add",
-      ])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/publications",
-      {
-        en: { label: "Manage publications", title: "Open Publications in admin" },
-        sv: { label: "Hantera publikationer", title: "Öppna Publikationer i admin" },
-        fi: { label: "Hallitse julkaisuja", title: "Avaa Julkaisut hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- Archive & Exam bank ---
-  if (routeId === "/archive/documents/$slug") {
-    if (
-      !hasFeature(association, "archive") ||
-      !granted.has("archive.collection.view") ||
-      !hasAny(granted, ["archive.collection.change", "archive.document.add"])
-    ) {
-      return null;
-    }
-    const collectionId = readNestedId(loaderData, "collection", "id");
-    if (!collectionId) return null;
-    return makeTarget(
-      `/admin/archive/${encodeSegment(collectionId)}`,
-      {
-        en: { label: "Edit collection", title: "Edit this archive collection in admin" },
-        sv: { label: "Redigera samling", title: "Redigera den här arkivsamlingen i admin" },
-        fi: { label: "Muokkaa kokoelmaa", title: "Muokkaa tätä arkistokokoelmaa hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/archive/" || routeId === "/archive/documents/") {
-    if (
-      !hasFeature(association, "archive") ||
-      !granted.has("archive.collection.view") ||
-      !hasAny(granted, [
-        "archive.collection.add",
-        "archive.collection.change",
-        "archive.document.add",
-      ])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/archive",
-      {
-        en: { label: "Manage archive", title: "Open Archive in admin" },
-        sv: { label: "Hantera arkiv", title: "Öppna Arkiv i admin" },
-        fi: { label: "Hallitse arkistoa", title: "Avaa Arkisto hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/archive/exams/$slug" || routeId === "/archive/exams/upload/$slug") {
-    if (
-      !hasFeature(association, "exambank") ||
-      !granted.has("exambank.archive.view") ||
-      !hasAny(granted, ["exambank.archive.change", "exambank.file.add"])
-    ) {
-      return null;
-    }
-    const archiveId = readNestedId(loaderData, "archive", "id");
-    if (!archiveId) return null;
-    return makeTarget(
-      `/admin/exams/${encodeSegment(archiveId)}`,
-      {
-        en: { label: "Edit exam archive", title: "Edit this exam archive in admin" },
-        sv: { label: "Redigera tentarkiv", title: "Redigera det här tentarkivet i admin" },
-        fi: { label: "Muokkaa tenttiarkistoa", title: "Muokkaa tätä tenttiarkistoa hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/archive/exams/" || routeId === "/archive/exams/archive-upload") {
-    if (
-      !hasFeature(association, "exambank") ||
-      !granted.has("exambank.archive.view") ||
-      !hasAny(granted, [
-        "exambank.archive.add",
-        "exambank.archive.change",
-        "exambank.file.add",
-        "exambank.settings.change",
-      ])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/exams",
-      {
-        en: { label: "Manage exam bank", title: "Open Exam bank in admin" },
-        sv: { label: "Hantera tentbank", title: "Öppna Tentbank i admin" },
-        fi: { label: "Hallitse tenttipankkia", title: "Avaa Tenttipankki hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- Polls ---
-  if (routeId === "/polls/$pollId") {
-    if (
-      !hasFeature(association, "polls") ||
-      !granted.has("polls.poll.view") ||
-      !granted.has("polls.poll.change")
-    ) {
-      return null;
-    }
-    const pollId = readNestedId(loaderData, "question", "id") ?? readString(routeParams?.pollId);
-    if (!pollId) return null;
-    return makeTarget(
-      `/admin/polls/${encodeSegment(pollId)}`,
-      {
-        en: { label: "Edit poll", title: "Edit this poll in admin" },
-        sv: { label: "Redigera omröstning", title: "Redigera den här omröstningen i admin" },
-        fi: { label: "Muokkaa äänestystä", title: "Muokkaa tätä äänestystä hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/polls/") {
-    if (
-      !hasFeature(association, "polls") ||
-      !granted.has("polls.poll.view") ||
-      !hasAny(granted, ["polls.poll.add", "polls.poll.change"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/polls",
-      {
-        en: { label: "Manage polls", title: "Open Polls in admin" },
-        sv: { label: "Hantera omröstningar", title: "Öppna Omröstningar i admin" },
-        fi: { label: "Hallitse äänestyksiä", title: "Avaa Äänestykset hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- CTF ---
-  if (routeId === "/ctf/$slug/" || routeId === "/ctf/$slug/$flagSlug") {
-    if (
-      !hasFeature(association, "ctf") ||
-      !granted.has("ctf.event.view") ||
-      !hasAny(granted, ["ctf.event.change", "ctf.flag.add", "ctf.flag.change"])
-    ) {
-      return null;
-    }
-    const ctfId = readNestedId(loaderData, "ctf", "id");
-    if (!ctfId) return null;
-    return makeTarget(
-      `/admin/ctf/${encodeSegment(ctfId)}`,
-      {
-        en: { label: "Edit CTF", title: "Edit this CTF in admin" },
-        sv: { label: "Redigera CTF", title: "Redigera den här CTF:en i admin" },
-        fi: { label: "Muokkaa CTF:ää", title: "Muokkaa tätä CTF:ää hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (
-    routeId === "/ctf/" ||
-    routeId === "/ctf/post-mortem/" ||
-    routeId === "/ctf/post-mortem/$slug"
-  ) {
-    if (
-      !hasFeature(association, "ctf") ||
-      !hasAny(granted, ["ctf.event.view", "ctf.post_mortem.view"]) ||
-      !hasAny(granted, ["ctf.event.add", "ctf.event.change", "ctf.post_mortem.change"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/ctf",
-      {
-        en: { label: "Manage CTF", title: "Open CTF in admin" },
-        sv: { label: "Hantera CTF", title: "Öppna CTF i admin" },
-        fi: { label: "Hallitse CTF:ää", title: "Avaa CTF hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- Attendance ---
-  if (routeId === "/attendance/$slug/" || routeId === "/attendance/$slug/overview") {
-    if (
-      !hasFeature(association, "attendance") ||
-      !granted.has("attendance.event.view") ||
-      !hasAny(granted, ["attendance.event.change", "attendance.change.change"])
-    ) {
-      return null;
-    }
-    const eventId = readNestedId(loaderData, "event", "id");
-    if (!eventId) return null;
-    return makeTarget(
-      `/admin/attendance/${encodeSegment(eventId)}`,
-      {
-        en: { label: "Manage attendance", title: "Manage this attendance event in admin" },
-        sv: { label: "Hantera närvaro", title: "Hantera den här närvarohändelsen i admin" },
-        fi: { label: "Hallitse läsnäoloa", title: "Hallitse tätä läsnäolotapahtumaa hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/attendance/") {
-    if (
-      !hasFeature(association, "attendance") ||
-      !granted.has("attendance.event.view") ||
-      !hasAny(granted, ["attendance.event.add", "attendance.event.change"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/attendance",
-      {
-        en: { label: "Manage attendance", title: "Open Attendance in admin" },
-        sv: { label: "Hantera närvaro", title: "Öppna Närvaro i admin" },
-        fi: { label: "Hallitse läsnäoloa", title: "Avaa Läsnäolo hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- Expenses ---
-  if (routeId === "/expenses/$claimId") {
-    if (
-      !hasFeature(association, "expenses") ||
-      !hasAny(granted, ["expenses.claim.change", "expenses.claim.review", "expenses.claim.sign"])
-    ) {
-      return null;
-    }
-    const claimId = readNestedId(loaderData, "claim", "id") ?? readString(routeParams?.claimId);
-    if (!claimId) return null;
-    return makeTarget(
-      `/admin/expenses/${encodeSegment(claimId)}`,
-      {
-        en: { label: "Review claim", title: "Review this expense claim in admin" },
-        sv: { label: "Granska utlägg", title: "Granska det här utlägget i admin" },
-        fi: { label: "Tarkista korvaus", title: "Tarkista tämä kulukorvaus hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/expenses/" || routeId === "/expenses/new") {
-    if (
-      !hasFeature(association, "expenses") ||
-      !hasAny(granted, ["expenses.claim.change", "expenses.claim.review", "expenses.claim.sign"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/expenses",
-      {
-        en: { label: "Manage expenses", title: "Open Expenses in admin" },
-        sv: { label: "Hantera utlägg", title: "Öppna Utlägg i admin" },
-        fi: { label: "Hallitse kulukorvauksia", title: "Avaa Kulukorvaukset hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  // --- Community modules ---
-  if (routeId === "/members/functionaries" || routeId === "/members/funktionar") {
-    if (!hasFeature(association, "functionaries")) return null;
-    if (
-      granted.has("functionaries.role.view") &&
-      hasAny(granted, ["functionaries.role.add", "functionaries.role.change"])
-    ) {
-      return makeTarget(
-        "/admin/functionaries",
-        {
-          en: { label: "Manage functionaries", title: "Open Functionaries in admin" },
-          sv: { label: "Hantera funktionärer", title: "Öppna Funktionärer i admin" },
-          fi: { label: "Hallitse toimihenkilöitä", title: "Avaa Toimihenkilöt hallinnassa" },
-        },
-        locale,
-      );
-    }
-    if (
-      granted.has("functionaries.assignment.view") &&
-      granted.has("functionaries.assignment.add")
-    ) {
-      return makeTarget(
-        "/admin/functionaries/assignments",
-        {
-          en: { label: "Manage assignments", title: "Open Functionary assignments in admin" },
-          sv: { label: "Hantera uppdrag", title: "Öppna Funktionärsuppdrag i admin" },
-          fi: { label: "Hallitse tehtäviä", title: "Avaa Toimihenkilötehtävät hallinnassa" },
-        },
-        locale,
-      );
-    }
-    return null;
-  }
-
-  if (
-    routeId === "/alumni/signup" ||
-    routeId === "/alumni/update/" ||
-    routeId === "/alumni/update/$token"
-  ) {
-    if (!hasFeature(association, "alumni")) return null;
-    if (granted.has("alumni.recipient.view") && granted.has("alumni.recipient.add")) {
-      return makeTarget(
-        "/admin/alumni",
-        {
-          en: { label: "Manage alumni", title: "Open Alumni in admin" },
-          sv: { label: "Hantera alumner", title: "Öppna Alumner i admin" },
-          fi: { label: "Hallitse alumneja", title: "Avaa Alumnit hallinnassa" },
-        },
-        locale,
-      );
-    }
-    if (granted.has("alumni.submission.view") && granted.has("alumni.submission.change")) {
-      return makeTarget(
-        "/admin/alumni/submissions",
-        {
-          en: { label: "Manage alumni", title: "Open Alumni submissions in admin" },
-          sv: { label: "Hantera alumner", title: "Öppna Alumninlämningar i admin" },
-          fi: { label: "Hallitse alumneja", title: "Avaa Alumnivastaukset hallinnassa" },
-        },
-        locale,
-      );
-    }
-    return null;
-  }
-
-  if (routeId === "/forms") {
-    if (!hasFeature(association, "feedback") || !granted.has("feedback.settings.change")) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/feedback/settings",
-      {
-        en: { label: "Edit feedback form", title: "Edit feedback form settings in admin" },
-        sv: { label: "Redigera feedback", title: "Redigera feedbackinställningar i admin" },
-        fi: { label: "Muokkaa palautetta", title: "Muokkaa palauteasetuksia hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/social/harassment") {
-    if (!hasFeature(association, "harassment")) return null;
-    if (granted.has("harassment.recipient.change")) {
-      return makeTarget(
-        "/admin/harassment/recipients",
-        {
-          en: { label: "Manage recipients", title: "Manage harassment recipients in admin" },
-          sv: { label: "Hantera mottagare", title: "Hantera trakasseriombud i admin" },
-          fi: {
-            label: "Hallitse vastaanottajia",
-            title: "Hallitse häirintävastaanottajia hallinnassa",
-          },
-        },
-        locale,
-      );
-    }
-    if (granted.has("harassment.report.view") && granted.has("harassment.report.change")) {
-      return makeTarget(
-        "/admin/harassment",
-        {
-          en: { label: "Manage reports", title: "Open Harassment reports in admin" },
-          sv: { label: "Hantera rapporter", title: "Öppna Trakasserirapporter i admin" },
-          fi: { label: "Hallitse ilmoituksia", title: "Avaa Häirintäilmoitukset hallinnassa" },
-        },
-        locale,
-      );
-    }
-    return null;
-  }
-
-  if (routeId === "/klotterplanket") {
-    if (
-      !hasFeature(association, "klotterplanket") ||
-      !granted.has("klotterplanket.post.view") ||
-      !hasAny(granted, ["klotterplanket.post.change", "klotterplanket.post.delete"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/klotterplanket",
-      {
-        en: { label: "Moderate wall", title: "Moderate Klotterplanket in admin" },
-        sv: { label: "Moderera planket", title: "Moderera Klotterplanket i admin" },
-        fi: { label: "Moderoi seinää", title: "Moderoi Klotterplanketia hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/lucia/$slug") {
-    if (
-      !hasFeature(association, "lucia") ||
-      !granted.has("lucia.candidate.view") ||
-      !granted.has("lucia.candidate.change")
-    ) {
-      return null;
-    }
-    const candidateId = readNestedId(loaderData, "candidate", "id");
-    if (!candidateId) return null;
-    return makeTarget(
-      `/admin/lucia/${encodeSegment(candidateId)}`,
-      {
-        en: { label: "Edit candidate", title: "Edit this Lucia candidate in admin" },
-        sv: { label: "Redigera kandidat", title: "Redigera den här Luciakandidaten i admin" },
-        fi: { label: "Muokkaa ehdokasta", title: "Muokkaa tätä Lucia-ehdokasta hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/lucia/" || routeId === "/lucia/candidates") {
-    if (
-      !hasFeature(association, "lucia") ||
-      !granted.has("lucia.candidate.view") ||
-      !granted.has("lucia.candidate.change")
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/lucia",
-      {
-        en: { label: "Manage Lucia", title: "Open Lucia in admin" },
-        sv: { label: "Hantera Lucia", title: "Öppna Lucia i admin" },
-        fi: { label: "Hallitse Luciaa", title: "Avaa Lucia hallinnassa" },
-      },
-      locale,
-    );
-  }
-
-  if (routeId === "/members/agent-access" || routeId === "/members/agent-access_/handles") {
-    if (
-      !granted.has("agentaccess.client.view") ||
-      !hasAny(granted, ["agentaccess.client.add", "agentaccess.client.change"])
-    ) {
-      return null;
-    }
-    return makeTarget(
-      "/admin/settings/agent-access/clients",
-      {
-        en: { label: "Manage agent access", title: "Open Agent access in admin" },
-        sv: { label: "Hantera agentåtkomst", title: "Öppna Agentåtkomst i admin" },
-        fi: { label: "Hallitse agenttipääsyä", title: "Avaa Agenttipääsy hallinnassa" },
-      },
-      locale,
-    );
+    const [label, title] = rule.labels[locale];
+    return { to, label, title };
   }
 
   return null;

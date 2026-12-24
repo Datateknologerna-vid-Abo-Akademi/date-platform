@@ -32,24 +32,12 @@ import {
 } from "@/features/events/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
+import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
 import { buildOgMetaTags, siteNameFromMatches } from "@/platform/seo/og-meta";
 import "@/features/events/event-background.css";
 
 function formatShortHelsinkiDateTime(value: Date | string): string {
-  const date = value instanceof Date ? value : new Date(value);
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Helsinki",
-    day: "numeric",
-    month: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-  const day = parts.find((p) => p.type === "day")?.value ?? "";
-  const month = parts.find((p) => p.type === "month")?.value ?? "";
-  const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
-  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
-  return `${day}.${month} ${hour}:${minute}`;
+  return formatHelsinkiDateTimeDot(value, { pad: false, includeYear: false });
 }
 
 function formatRemainingPlaces(count: number, locale: "sv" | "en" | "fi"): string {

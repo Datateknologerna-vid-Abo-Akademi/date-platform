@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getExpenseClaimFn } from "@/features/expenses/server-fns";
 import { formatExpenseStatus, formatPaymentMethod } from "@/features/expenses/validation";
 import { getActiveLocale } from "@/platform/i18n";
+import { formatHelsinkiLocaleDate } from "@/platform/i18n/helsinki-time";
 import {
   buildLocalizedRouteHead,
   buildOgMetaTags,
@@ -16,10 +17,7 @@ function isImageKey(storageKey: string): boolean {
 }
 
 function formatHelsinkiDate(date: Date | string, locale: "sv" | "en" | "fi"): string {
-  return new Date(date).toLocaleDateString(
-    locale === "en" ? "en-GB" : locale === "fi" ? "fi-FI" : "sv-FI",
-    { timeZone: "Europe/Helsinki" },
-  );
+  return formatHelsinkiLocaleDate(date, locale);
 }
 
 export const Route = createFileRoute("/expenses/$claimId")({

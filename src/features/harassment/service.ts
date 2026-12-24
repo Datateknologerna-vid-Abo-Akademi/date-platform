@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { buildHarassmentAdminNotificationEmail } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
@@ -102,8 +103,6 @@ export async function listHarassmentReportsAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "harassment");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -123,26 +122,25 @@ export async function listHarassmentReportsAdminPage(
     conditions.push(isNull(harassmentReports.email));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const buildItemsQuery = (offset: number) =>
+  const buildItemsQuery = (limit: number, offset: number) =>
     db
       .select()
       .from(harassmentReports)
       .where(whereClause)
       .orderBy(desc(harassmentReports.createdAt), asc(harassmentReports.id))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialItems] = await db.batch([
-    db.select({ total: count() }).from(harassmentReports).where(whereClause),
-    buildItemsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items =
-    page === requestedPage || totalCount === 0
-      ? initialItems
-      : await buildItemsQuery((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(harassmentReports).where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+  });
 }
 
 export type HarassmentRecipientAdminListParams = {
@@ -158,8 +156,6 @@ export async function listHarassmentRecipientsAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "harassment");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -171,26 +167,25 @@ export async function listHarassmentRecipientsAdminPage(
     conditions.push(eq(harassmentRecipients.isActive, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const buildItemsQuery = (offset: number) =>
+  const buildItemsQuery = (limit: number, offset: number) =>
     db
       .select()
       .from(harassmentRecipients)
       .where(whereClause)
       .orderBy(asc(harassmentRecipients.email))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialItems] = await db.batch([
-    db.select({ total: count() }).from(harassmentRecipients).where(whereClause),
-    buildItemsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items =
-    page === requestedPage || totalCount === 0
-      ? initialItems
-      : await buildItemsQuery((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(harassmentRecipients).where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+  });
 }
 
 export async function listHarassmentReportsAdmin(env: PlatformEnv, limit = 100) {

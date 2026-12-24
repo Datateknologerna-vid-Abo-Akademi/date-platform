@@ -1,16 +1,15 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Search, Shield } from "lucide-react";
-import * as React from "react";
+import { Shield } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import {
   AdminClearFiltersButton,
   AdminEmptyState,
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { Input } from "@/components/ui/input";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listPermissionCataloguePageFn } from "@/platform/permissions/server-fns";
 
@@ -34,13 +33,8 @@ export const Route = createFileRoute("/admin/settings/permissions")({
     if (search.kind === "action" || search.kind === "scope") {
       out.kind = search.kind;
     }
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? Number.parseInt(search.page, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page = parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -63,47 +57,24 @@ function AdminSettingsPermissionsPage() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<PermissionsSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          You do not have permission to view the permission catalogue.
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view the permission catalogue."
+      />
     );
   }
 
   const { directory } = data;
-
-  function updateSearch(patch: Partial<PermissionsSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: PermissionsSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.area) delete next.area;
-        if (!next.kind) delete next.kind;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
-      },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
-  }
 
   const activeFilters = [
     ...(search.q
@@ -149,22 +120,13 @@ function AdminSettingsPermissionsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="permission-catalogue-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="permission-catalogue-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search permission key, label, description, or area"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="permission-catalogue-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search permission key, label, description, or area"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "permission" : "permissions"}`}
         filters={

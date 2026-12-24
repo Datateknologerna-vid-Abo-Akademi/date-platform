@@ -1,6 +1,8 @@
 import { createFileRoute, getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
-import { GraduationCap, Plus, Search } from "lucide-react";
+import { GraduationCap, Plus } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
+import { AlumniSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDeleteAction,
   AdminEmptyState,
@@ -8,14 +10,13 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminSection,
 } from "@/components/admin/admin-ui";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { AlumniSectionNav } from "@/features/alumni/AlumniSectionNav";
 import {
   addAlumniRecipientFn,
   deleteAlumniRecipientFn,
@@ -58,11 +59,9 @@ function AdminAlumniRecipientsPage() {
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
   const [email, setEmail] = React.useState("");
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const {
     queryInput,
     setQueryInput,
@@ -78,11 +77,10 @@ function AdminAlumniRecipientsPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          {translateAdminPhrase("You do not have permission to view the alumni mailing list.")}
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view the alumni mailing list."
+      />
     );
   }
 
@@ -90,52 +88,44 @@ function AdminAlumniRecipientsPage() {
 
   async function add(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setBusy(true);
-    try {
-      await addAlumniRecipientFn({ data: { email } });
-      setEmail("");
-      setAdding(false);
-      await router.invalidate();
-      setNotice({ tone: "success", message: translateAdminPhrase("Alumni address added.") });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not add the alumni address."),
-      });
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        await addAlumniRecipientFn({ data: { email } });
+        setEmail("");
+        setAdding(false);
+      },
+      {
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not add the alumni address."),
+        successMessage: translateAdminPhrase("Alumni address added."),
+      },
+    );
   }
 
   async function remove(recipient: (typeof directory.items)[number]) {
-    setNotice(null);
-    setBusy(true);
-    try {
-      const result = await deleteAlumniRecipientFn({ data: { id: recipient.id } });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message: translateAdminPhrase("The alumni address could not be found."),
-        });
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: translateAdminPhrase('Address "{email}" removed.').replace(
-          "{email}",
-          recipient.email,
-        ),
-      });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not remove the alumni address."),
-      });
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await deleteAlumniRecipientFn({ data: { id: recipient.id } });
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message: translateAdminPhrase("The alumni address could not be found."),
+          });
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not remove the alumni address."),
+        successMessage: (ok) =>
+          ok
+            ? translateAdminPhrase('Address "{email}" removed.').replace("{email}", recipient.email)
+            : null,
+      },
+    );
   }
 
   return (
@@ -158,22 +148,13 @@ function AdminAlumniRecipientsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="alumni-recipient-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="alumni-recipient-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder={translateAdminPhrase("Search email address")}
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="alumni-recipient-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search email address"
+          />
         }
         resultSummary={translateAdminPhrase(
           directory.totalCount === 1 ? "{count} address" : "{count} addresses",

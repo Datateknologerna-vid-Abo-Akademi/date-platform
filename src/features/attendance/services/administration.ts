@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, inArray, notInArray, sql } from "drizzle-orm
 import { pollQuestions } from "@/features/polls/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import {
   attendanceChanges,
@@ -39,8 +40,6 @@ export async function listAttendanceEventsAdminPage(
   params: AttendanceEventAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -55,46 +54,44 @@ export async function listAttendanceEventsAdminPage(
     conditions.push(eq(attendanceEvents.allowNonMembers, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const [countRow] = await db.select({ total: count() }).from(attendanceEvents).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-  const rows = await db
-    .select()
-    .from(attendanceEvents)
-    .where(whereClause)
-    .orderBy(desc(attendanceEvents.startAt), asc(attendanceEvents.id))
-    .limit(pageSize)
-    .offset(offset);
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(attendanceEvents).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select()
+        .from(attendanceEvents)
+        .where(whereClause)
+        .orderBy(desc(attendanceEvents.startAt), asc(attendanceEvents.id))
+        .limit(limit)
+        .offset(offset);
 
-  const participantCounts = new Map<string, number>();
-  const eventIds = rows.map((row) => row.id);
-  for (let i = 0; i < eventIds.length; i += 50) {
-    const chunk = eventIds.slice(i, i + 50);
-    const counts = await db
-      .select({
-        eventId: attendanceChanges.eventId,
-        total: sql<number>`COUNT(DISTINCT COALESCE('u:' || ${attendanceChanges.userId}, 'n:' || ${attendanceChanges.nonMemberId}))`,
-      })
-      .from(attendanceChanges)
-      .where(inArray(attendanceChanges.eventId, chunk))
-      .groupBy(attendanceChanges.eventId);
-    for (const row of counts) {
-      participantCounts.set(row.eventId, Number(row.total ?? 0));
-    }
-  }
+      const participantCounts = new Map<string, number>();
+      const eventIds = rows.map((row) => row.id);
+      for (let i = 0; i < eventIds.length; i += 50) {
+        const chunk = eventIds.slice(i, i + 50);
+        const counts = await db
+          .select({
+            eventId: attendanceChanges.eventId,
+            total: sql<number>`COUNT(DISTINCT COALESCE('u:' || ${attendanceChanges.userId}, 'n:' || ${attendanceChanges.nonMemberId}))`,
+          })
+          .from(attendanceChanges)
+          .where(inArray(attendanceChanges.eventId, chunk))
+          .groupBy(attendanceChanges.eventId);
+        for (const row of counts) {
+          participantCounts.set(row.eventId, Number(row.total ?? 0));
+        }
+      }
 
-  return {
-    items: rows.map((row) => ({
-      ...projectPublicAttendanceEvent(row),
-      participantCount: participantCounts.get(row.id) ?? 0,
-    })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+      return rows.map((row) => ({
+        ...projectPublicAttendanceEvent(row),
+        participantCount: participantCounts.get(row.id) ?? 0,
+      }));
+    },
+  });
 }
 
 export async function getAttendanceEventAdmin(env: PlatformEnv, id: string) {
@@ -116,8 +113,6 @@ export async function listAttendanceNonMembersAdminPage(
   params: AttendanceNonMemberAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -127,22 +122,24 @@ export async function listAttendanceNonMembersAdminPage(
     );
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(attendanceNonMembers)
-    .where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-  const items = await db
-    .select()
-    .from(attendanceNonMembers)
-    .where(whereClause)
-    .orderBy(asc(attendanceNonMembers.name), asc(attendanceNonMembers.id))
-    .limit(pageSize)
-    .offset(offset);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db
+        .select({ total: count() })
+        .from(attendanceNonMembers)
+        .where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select()
+        .from(attendanceNonMembers)
+        .where(whereClause)
+        .orderBy(asc(attendanceNonMembers.name), asc(attendanceNonMembers.id))
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function listAttendanceEventsAdmin(
@@ -336,8 +333,6 @@ export async function listAttendancePollLinksAdminPage(
   params: AttendancePollLinksAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -349,34 +344,37 @@ export async function listAttendancePollLinksAdminPage(
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const eventJoin = eq(attendancePolls.eventId, attendanceEvents.id);
   const pollJoin = eq(attendancePolls.questionId, pollQuestions.id);
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(attendancePolls)
-    .innerJoin(attendanceEvents, eventJoin)
-    .innerJoin(pollQuestions, pollJoin)
-    .where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items = await db
-    .select({
-      id: attendancePolls.id,
-      eventId: attendancePolls.eventId,
-      eventTitle: attendanceEvents.title,
-      eventSlug: attendanceEvents.slug,
-      questionId: attendancePolls.questionId,
-      questionText: pollQuestions.questionSv,
-      publishedAt: pollQuestions.publishedAt,
-      closedAt: pollQuestions.closesAt,
-    })
-    .from(attendancePolls)
-    .innerJoin(attendanceEvents, eventJoin)
-    .innerJoin(pollQuestions, pollJoin)
-    .where(whereClause)
-    .orderBy(desc(attendanceEvents.startAt), desc(pollQuestions.createdAt))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db
+        .select({ total: count() })
+        .from(attendancePolls)
+        .innerJoin(attendanceEvents, eventJoin)
+        .innerJoin(pollQuestions, pollJoin)
+        .where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select({
+          id: attendancePolls.id,
+          eventId: attendancePolls.eventId,
+          eventTitle: attendanceEvents.title,
+          eventSlug: attendanceEvents.slug,
+          questionId: attendancePolls.questionId,
+          questionText: pollQuestions.questionSv,
+          publishedAt: pollQuestions.publishedAt,
+          closedAt: pollQuestions.closesAt,
+        })
+        .from(attendancePolls)
+        .innerJoin(attendanceEvents, eventJoin)
+        .innerJoin(pollQuestions, pollJoin)
+        .where(whereClause)
+        .orderBy(desc(attendanceEvents.startAt), desc(pollQuestions.createdAt))
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function listAvailableAttendancePollsAdmin(env: PlatformEnv, limit = 200) {

@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import {
   buildOutboxInsertStmt,
@@ -254,32 +255,29 @@ export async function listAlumniRecipientsAdminPage(
   params: AlumniRecipientAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const needle = params.query?.trim().toLowerCase();
   const whereClause = needle
     ? sql`LOWER(${alumniEmailRecipients.email}) LIKE ${`%${needle}%`}`
     : undefined;
-  const buildItemsQuery = (offset: number) =>
+  const buildItemsQuery = (limit: number, offset: number) =>
     db
       .select()
       .from(alumniEmailRecipients)
       .where(whereClause)
       .orderBy(asc(alumniEmailRecipients.email))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialItems] = await db.batch([
-    db.select({ total: count() }).from(alumniEmailRecipients).where(whereClause),
-    buildItemsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items =
-    page === requestedPage || totalCount === 0
-      ? initialItems
-      : await buildItemsQuery((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(alumniEmailRecipients).where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+  });
 }
 
 export type AlumniSubmissionAdminListParams = {
@@ -294,8 +292,6 @@ export async function listAlumniSubmissionsAdminPage(
   params: AlumniSubmissionAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -310,7 +306,7 @@ export async function listAlumniSubmissionsAdminPage(
     conditions.push(isNotNull(alumniSubmissions.syncedAt));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const buildItemsQuery = (offset: number) =>
+  const buildItemsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: alumniSubmissions.id,
@@ -327,20 +323,19 @@ export async function listAlumniSubmissionsAdminPage(
       .from(alumniSubmissions)
       .where(whereClause)
       .orderBy(desc(alumniSubmissions.createdAt), asc(alumniSubmissions.id))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialItems] = await db.batch([
-    db.select({ total: count() }).from(alumniSubmissions).where(whereClause),
-    buildItemsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items =
-    page === requestedPage || totalCount === 0
-      ? initialItems
-      : await buildItemsQuery((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(alumniSubmissions).where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+  });
 }
 
 export async function getAlumniSubmissionAdmin(env: PlatformEnv, id: string) {

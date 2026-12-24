@@ -1,6 +1,7 @@
-import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Download, Receipt, Search, Trash2 } from "lucide-react";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { Download, Receipt, Trash2 } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDate } from "@/components/admin/admin-format";
 import {
   AdminClearFiltersButton,
@@ -9,10 +10,10 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
 } from "@/components/admin/admin-ui";
+import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { formatFinnishReferenceNumber } from "@/features/billing/reference";
 import {
@@ -36,15 +37,11 @@ export const Route = createFileRoute("/admin/billing/invoices")({
     if (typeof search.eventId === "string" && search.eventId.trim()) {
       out.eventId = search.eventId.trim();
     }
-    const rawPage =
-      typeof search.page === "number"
-        ? search.page
-        : typeof search.page === "string"
-          ? /^\d+$/.test(search.page)
-            ? Number.parseInt(search.page, 10)
-            : Number.NaN
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.page = Math.floor(rawPage);
+    const page =
+      typeof search.page === "string" && !/^\d+$/.test(search.page)
+        ? undefined
+        : parseAdminPageParam(search.page);
+    if (page) out.page = page;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -75,20 +72,26 @@ function AdminBillingInvoicesPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
-  const [queryInput, setQueryInput] = React.useState(search.q ?? "");
-  const [error, setError] = React.useState<string | null>(null);
-  const [exporting, setExporting] = React.useState(false);
+  const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
+    useAdminListSearch<InvoicesSearch>({
+      search,
+      setSearch: (updater) => {
+        void navigate({ search: updater });
+      },
+    });
+  const {
+    error,
+    setError,
+    busy: exporting,
+    run,
+  } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    setQueryInput(search.q ?? "");
-  }, [search.q]);
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">You do not have permission to view invoices.</p>
-      </div>
+      <AdminAccessDenied variant="card" message="You do not have permission to view invoices." />
     );
   }
 
@@ -98,56 +101,33 @@ function AdminBillingInvoicesPage() {
     if (!window.confirm(`Delete invoice ${invoiceNumber}? This cannot be undone.`)) {
       return;
     }
-    setError(null);
     setDeletingId(invoiceId);
-    try {
-      const res = await deleteBillingInvoiceAdminFn({ data: { invoiceId } });
-      if (!res.ok) {
-        setError("Invoice could not be deleted or no longer exists.");
-        return;
-      }
-      await router.invalidate();
-    } catch {
-      setError("Could not delete the invoice. Try again.");
-    } finally {
-      setDeletingId(null);
-    }
-  }
-
-  function updateSearch(patch: Partial<InvoicesSearch>, resetPage = true) {
-    void navigate({
-      search: (prev) => {
-        const next: InvoicesSearch = { ...prev, ...patch };
-        if (resetPage) delete next.page;
-        if (!next.q) delete next.q;
-        if (!next.eventId) delete next.eventId;
-        if (!next.page || next.page <= 1) delete next.page;
-        return next;
+    await run(
+      async () => {
+        const res = await deleteBillingInvoiceAdminFn({ data: { invoiceId } });
+        if (!res.ok) {
+          setError("Invoice could not be deleted or no longer exists.");
+          return false;
+        }
+        return true;
       },
-    });
-  }
-
-  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updateSearch({ q: queryInput.trim() || undefined });
-  }
-
-  function clearFilters() {
-    setQueryInput("");
-    void navigate({ search: () => ({}) });
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorMessage: "Could not delete the invoice. Try again.",
+        onAfter: () => setDeletingId(null),
+      },
+    );
   }
 
   async function downloadCsv(eventId: string) {
-    setError(null);
-    setExporting(true);
-    try {
-      const csv = await exportBillingInvoicesCsvAdminFn({ data: eventId });
-      downloadCsvFile(csv, `invoices-${eventId}.csv`);
-    } catch {
-      setError("Could not export invoice CSV.");
-    } finally {
-      setExporting(false);
-    }
+    await run(
+      async () => {
+        const csv = await exportBillingInvoicesCsvAdminFn({ data: eventId });
+        downloadCsvFile(csv, `invoices-${eventId}.csv`);
+      },
+      { errorMessage: "Could not export invoice CSV." },
+    );
   }
 
   const eventLabel =
@@ -187,14 +167,7 @@ function AdminBillingInvoicesPage() {
         title="Invoices"
         description="Search issued invoices and export event billing data."
         back={
-          canViewConfig ? (
-            <Link
-              to="/admin/billing"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Configurations
-            </Link>
-          ) : undefined
+          canViewConfig ? <AdminBackLink to="/admin/billing" label="Configurations" /> : undefined
         }
         actions={
           search.eventId && canExport ? (
@@ -217,22 +190,13 @@ function AdminBillingInvoicesPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="billing-invoice-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="billing-invoice-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search invoice, reference, attendee, or event"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="billing-invoice-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search invoice, reference, attendee, or event"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "invoice" : "invoices"}`}
         filters={

@@ -4,6 +4,7 @@ import { hashDjangoPbkdf2Sha256 } from "@/platform/auth/django-password";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import {
   deleteMediaObjectsBestEffort,
@@ -130,8 +131,6 @@ export async function listPublicationCollectionsAdminPage(
   params: PublicationCollectionAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
 
   const needle = params.query?.trim().toLowerCase();
@@ -151,50 +150,46 @@ export async function listPublicationCollectionsAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(publicationCollections)
-    .where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const rows = await db
-    .select({
-      id: publicationCollections.id,
-      slug: publicationCollections.slug,
-      titleSv: publicationCollections.titleSv,
-      titleEn: publicationCollections.titleEn,
-      titleFi: publicationCollections.titleFi,
-      description: publicationCollections.description,
-      coverImageKey: publicationCollections.coverImageKey,
-      accessMode: publicationCollections.accessMode,
-      isActive: publicationCollections.isActive,
-      sortOrder: publicationCollections.sortOrder,
-      createdAt: publicationCollections.createdAt,
-      passwordHash: publicationCollections.passwordHash,
-      itemCount: count(publications.id),
-    })
-    .from(publicationCollections)
-    .leftJoin(publications, eq(publications.collectionId, publicationCollections.id))
-    .where(whereClause)
-    .groupBy(publicationCollections.id)
-    .orderBy(asc(publicationCollections.sortOrder), asc(publicationCollections.slug))
-    .limit(pageSize)
-    .offset(offset);
-
-  return {
-    items: rows.map(({ passwordHash, ...row }) => ({
-      ...row,
-      hasPassword: Boolean(passwordHash),
-      itemCount: Number(row.itemCount),
-    })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db
+        .select({ total: count() })
+        .from(publicationCollections)
+        .where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const rows = await db
+        .select({
+          id: publicationCollections.id,
+          slug: publicationCollections.slug,
+          titleSv: publicationCollections.titleSv,
+          titleEn: publicationCollections.titleEn,
+          titleFi: publicationCollections.titleFi,
+          description: publicationCollections.description,
+          coverImageKey: publicationCollections.coverImageKey,
+          accessMode: publicationCollections.accessMode,
+          isActive: publicationCollections.isActive,
+          sortOrder: publicationCollections.sortOrder,
+          createdAt: publicationCollections.createdAt,
+          passwordHash: publicationCollections.passwordHash,
+          itemCount: count(publications.id),
+        })
+        .from(publicationCollections)
+        .leftJoin(publications, eq(publications.collectionId, publicationCollections.id))
+        .where(whereClause)
+        .groupBy(publicationCollections.id)
+        .orderBy(asc(publicationCollections.sortOrder), asc(publicationCollections.slug))
+        .limit(limit)
+        .offset(offset);
+      return rows.map(({ passwordHash, ...row }) => ({
+        ...row,
+        hasPassword: Boolean(passwordHash),
+        itemCount: Number(row.itemCount),
+      }));
+    },
+  });
 }
 
 export async function getPublicationCollectionAdmin(
@@ -252,8 +247,6 @@ export async function listPublicationsInCollectionAdminPage(
   params: PublicationIssueAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [eq(publications.collectionId, collectionId)];
 
   const needle = params.query?.trim().toLowerCase();
@@ -275,21 +268,21 @@ export async function listPublicationsInCollectionAdminPage(
   }
   const whereClause = and(...conditions);
 
-  const [countRow] = await db.select({ total: count() }).from(publications).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const items = await db
-    .select()
-    .from(publications)
-    .where(whereClause)
-    .orderBy(desc(publications.publishedAt), desc(publications.createdAt))
-    .limit(pageSize)
-    .offset(offset);
-
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(publications).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select()
+        .from(publications)
+        .where(whereClause)
+        .orderBy(desc(publications.publishedAt), desc(publications.createdAt))
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function createPublicationCollectionAdmin(

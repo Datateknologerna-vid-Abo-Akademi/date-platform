@@ -1,6 +1,8 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { CalendarDays, Check, Copy, Plus, Search } from "lucide-react";
+import { CalendarDays, Check, Copy, Plus } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
+import { BookingSectionNav } from "@/components/admin/admin-section-navs";
 import {
   ADMIN_COUNT_LINK_CLASS,
   AdminClearFiltersButton,
@@ -8,15 +10,12 @@ import {
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { minutesToTimeValue } from "@/features/booking/BookingRoomFields";
-import { BookingSectionNav } from "@/features/booking/BookingSectionNav";
 import { listBookableRoomsAdminPageFn } from "@/features/booking/server-fns";
 
 type BookingRoomsSearch = {
@@ -91,11 +90,7 @@ function AdminBookingRoomsPage() {
   }
 
   if (!data) {
-    return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">You do not have permission to view rooms.</p>
-      </div>
-    );
+    return <AdminAccessDenied variant="card" message="You do not have permission to view rooms." />;
   }
 
   const { directory, canViewClosures, canAddRoom } = data;
@@ -143,22 +138,13 @@ function AdminBookingRoomsPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="booking-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="booking-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search room name or slug"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="booking-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search room name or slug"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "room" : "rooms"}`}
         filters={

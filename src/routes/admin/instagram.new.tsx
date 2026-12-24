@@ -1,9 +1,11 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Camera } from "lucide-react";
+import { Camera } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
+import { adminCancelLabel } from "@/features/admin/copy";
 import {
   type InstagramEmbedDraft,
   InstagramEmbedFields,
@@ -34,8 +36,7 @@ function AdminInstagramNewPage() {
     imageUrl: "",
     caption: "",
   });
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<InstagramEmbedDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -50,33 +51,24 @@ function AdminInstagramNewPage() {
       setError("Enter a valid Instagram post, reel, or TV URL (or shortcode).");
       return;
     }
-    setBusy(true);
-    try {
-      const res = await saveInstagramEmbedFn({ data: { ...draft, embedUrl: normalizedUrl } });
-      if (!res.ok) {
-        setError(
-          res.code === "duplicate_url"
-            ? "That Instagram URL is already saved."
-            : "Instagram entry not found.",
-        );
-        return;
-      }
-      await navigate({ to: "/admin/instagram/$embedId", params: { embedId: res.id } });
-    } catch {
-      setError("Could not save the Instagram link.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const res = await saveInstagramEmbedFn({ data: { ...draft, embedUrl: normalizedUrl } });
+        if (!res.ok) {
+          setError(
+            res.code === "duplicate_url"
+              ? "That Instagram URL is already saved."
+              : "Instagram entry not found.",
+          );
+          return;
+        }
+        await navigate({ to: "/admin/instagram/$embedId", params: { embedId: res.id } });
+      },
+      { errorMessage: "Could not save the Instagram link." },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/instagram"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All embeds")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/instagram" label="All embeds" />;
 
   const header = (
     <AdminPageHeader
@@ -90,10 +82,10 @@ function AdminInstagramNewPage() {
 
   if (data.status === "forbidden") {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">You do not have permission to view Instagram embeds.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to view Instagram embeds."
+      />
     );
   }
 
@@ -111,10 +103,10 @@ function AdminInstagramNewPage() {
 
   if (!data.canChange) {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">You do not have permission to add Instagram embeds.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to add Instagram embeds."
+      />
     );
   }
 

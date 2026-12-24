@@ -1,19 +1,18 @@
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { sanitizeUploadExtension, uploadFileToStorage } from "@/lib/uploads";
+import { uploadScopedAsset } from "@/lib/uploads";
 import { addArchiveDocumentFn } from "./server-fns";
 
 export async function uploadArchiveDocument(
   collection: { id: string; slug: string; collectionType: string },
   file: File,
 ): Promise<void> {
-  const ext = sanitizeUploadExtension(file.name, "pdf");
-  const relativeKey = `archive/${collection.slug}/${crypto.randomUUID()}.${ext}`;
   const isPublicFile = collection.collectionType === "public_files";
-  const finalized = await uploadFileToStorage({
+  const finalized = await uploadScopedAsset({
     scope: isPublicFile ? "archive_public" : "archive",
-    relativeKey,
-    contentType: file.type || "application/octet-stream",
+    keyPrefix: `archive/${collection.slug}/`,
     file,
+    fallbackExtension: "pdf",
+    fallbackContentType: "application/octet-stream",
     errors: {
       presign: translateAdminPhrase("Could not prepare the document upload."),
       put: translateAdminPhrase("Could not upload the document."),

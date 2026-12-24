@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Megaphone } from "lucide-react";
+import { ExternalLink, Megaphone } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -35,49 +40,25 @@ export const Route = createFileRoute("/admin/ads/$bannerId")({
     };
   },
   component: AdminSponsorPage,
-  notFoundComponent: SponsorNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Sponsor not found",
+    description: "This sponsor banner may have been deleted or the link is out of date.",
+    backTo: "/admin/ads",
+    backLabel: "All sponsors",
+  }),
 });
-
-function SponsorNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Sponsor not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase(
-          "This sponsor banner may have been deleted or the link is out of date.",
-        )}
-      </p>
-      <Link to="/admin/ads" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All sponsors")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminSponsorPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Megaphone className="h-7 w-7" />}
-          title="Sponsor"
-          back={
-            <Link
-              to="/admin/ads"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All sponsors")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to view sponsors.")}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Megaphone className="h-7 w-7" />}
+        title="Sponsor"
+        back={<AdminBackLink to="/admin/ads" label="All sponsors" />}
+        message="You do not have permission to view sponsors."
+      />
     );
   }
   return <SponsorDetailView data={data} />;
@@ -177,14 +158,7 @@ function SponsorDetailView({ data }: { data: BannerDetailData }) {
         description={translateAdminPhrase("Target: {url} · sort order {sortOrder}")
           .replace("{url}", banner.targetUrl || translateAdminPhrase("None"))
           .replace("{sortOrder}", String(banner.sortOrder))}
-        back={
-          <Link
-            to="/admin/ads"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All sponsors")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/ads" label="All sponsors" />}
         actions={(() => {
           const safeTargetUrl = toSafeLinkHref(banner.targetUrl);
           return safeTargetUrl ? (

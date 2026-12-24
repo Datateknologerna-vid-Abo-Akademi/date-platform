@@ -1,11 +1,13 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Award } from "lucide-react";
+import { Award } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
+import { FunctionariesSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
-import { FunctionariesSectionNav } from "@/features/functionaries/FunctionariesSectionNav";
+import { adminCancelLabel } from "@/features/admin/copy";
 import {
   EMPTY_FUNCTIONARY_ROLE_DRAFT,
   type FunctionaryRoleDraft,
@@ -28,8 +30,7 @@ function AdminFunctionaryRoleNewPage() {
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<FunctionaryRoleDraft>(EMPTY_FUNCTIONARY_ROLE_DRAFT);
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<FunctionaryRoleDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -49,51 +50,38 @@ function AdminFunctionaryRoleNewPage() {
       setError("Sort order must be a whole number between 0 and 10000.");
       return;
     }
-    setBusy(true);
-    try {
-      const result = await createFunctionaryRoleAdminFn({
-        data: {
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn.trim() || undefined,
-          titleFi: draft.titleFi.trim() || undefined,
-          isBoard: draft.isBoard,
-          isTutor: draft.isTutor,
-          sortOrder,
-        },
-      });
-      await navigate({
-        to: "/admin/functionaries/$roleId",
-        params: { roleId: result.id },
-      });
-    } catch {
-      setError("Could not create the role.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await createFunctionaryRoleAdminFn({
+          data: {
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn.trim() || undefined,
+            titleFi: draft.titleFi.trim() || undefined,
+            isBoard: draft.isBoard,
+            isTutor: draft.isTutor,
+            sortOrder,
+          },
+        });
+        await navigate({
+          to: "/admin/functionaries/$roleId",
+          params: { roleId: result.id },
+        });
+      },
+      { errorMessage: "Could not create the role." },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/functionaries"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All roles")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/functionaries" label="All roles" />;
 
   if (!canAddRole) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Community"
-          icon={<Award className="h-7 w-7" />}
-          title="New role"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          You do not have permission to create functionary roles.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Community"
+        icon={<Award className="h-7 w-7" />}
+        title="New role"
+        back={back}
+        message="You do not have permission to create functionary roles."
+      />
     );
   }
 

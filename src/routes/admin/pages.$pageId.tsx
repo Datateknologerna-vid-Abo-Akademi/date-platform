@@ -1,7 +1,13 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Eye, FileText, Menu, Plus } from "lucide-react";
+import { ExternalLink, Eye, FileText, Menu, Plus } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -10,7 +16,12 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -19,7 +30,6 @@ import {
   navigationParentState,
   nextSortOrderForParent,
 } from "@/features/pages/navigation-tree";
-import { PagesSectionNav } from "@/features/pages/PagesSectionNav";
 import { type StaticPageDraft, StaticPageFields } from "@/features/pages/StaticPageFields";
 import {
   deleteStaticPageFn,
@@ -39,12 +49,6 @@ type PageDetailPermissions = {
   canChangePage: boolean;
   canDeletePage: boolean;
   canAddNavigation: boolean;
-};
-
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
 };
 
 const BODY_BY_LANGUAGE: Record<AdminLanguage, "bodySv" | "bodyEn" | "bodyFi"> = {
@@ -77,48 +81,26 @@ export const Route = createFileRoute("/admin/pages/$pageId")({
     };
   },
   component: AdminPageDetailPage,
-  notFoundComponent: StaticPageNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Page not found",
+    description: "This page may have been deleted or the link is out of date.",
+    backTo: "/admin/pages",
+    backLabel: "All pages",
+  }),
 });
-
-function StaticPageNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Page not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase("This page may have been deleted or the link is out of date.")}
-      </p>
-      <Link to="/admin/pages" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All pages")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminPageDetailPage() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<FileText className="h-7 w-7" />}
-          title="Page"
-          back={
-            <Link
-              to="/admin/pages"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All pages")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to view pages.")}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<FileText className="h-7 w-7" />}
+        title="Page"
+        back={<AdminBackLink to="/admin/pages" label="All pages" />}
+        message="You do not have permission to view pages."
+      />
     );
   }
   return (
@@ -144,19 +126,24 @@ function StaticPageDetailView({
 }) {
   const router = useRouter();
   const navigate = useNavigate();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(() =>
-    initialMenuError
-      ? {
-          tone: "error",
-          message: translateAdminPhrase(
-            "Page created, but adding it to the header menu failed. You can add it below.",
-          ),
-        }
-      : null,
-  );
+  const {
+    notice,
+    setNotice,
+    error: detailsError,
+    setError: setDetailsError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
+  React.useEffect(() => {
+    if (initialMenuError) {
+      setNotice({
+        tone: "error",
+        message: translateAdminPhrase(
+          "Page created, but adding it to the header menu failed. You can add it below.",
+        ),
+      });
+    }
+  }, [initialMenuError, setNotice]);
   const [draft, setDraft] = React.useState<StaticPageDraft>(() => ({
     slug: page.slug,
     titleSv: page.titleSv,
@@ -170,8 +157,6 @@ function StaticPageDetailView({
   }));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const [titleError, setTitleError] = React.useState<string | null>(null);
-  const [detailsError, setDetailsError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [quickMenuParentKey, setQuickMenuParentKey] = React.useState("");
   const [addingToMenu, setAddingToMenu] = React.useState(false);
@@ -188,40 +173,38 @@ function StaticPageDetailView({
 
   async function quickAddToMenu() {
     if (!navigationItems) return;
-    setNotice(null);
     setAddingToMenu(true);
-    try {
-      const result = await saveNavigationItemFn({
-        data: {
-          parentKey: quickMenuParentKey || null,
-          labelSv: page.titleSv,
-          labelEn: page.titleEn?.trim() || undefined,
-          labelFi: page.titleFi?.trim() || undefined,
-          href: `/pages/${page.slug}`,
-          sortOrder: nextSortOrderForParent(navigationItems, quickMenuParentKey || null),
-          membersOnly: page.membersOnly,
-        },
-      });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message: translateAdminPhrase("Could not add this page to the header menu."),
+    await run(
+      async () => {
+        const result = await saveNavigationItemFn({
+          data: {
+            parentKey: quickMenuParentKey || null,
+            labelSv: page.titleSv,
+            labelEn: page.titleEn?.trim() || undefined,
+            labelFi: page.titleFi?.trim() || undefined,
+            href: `/pages/${page.slug}`,
+            sortOrder: nextSortOrderForParent(navigationItems, quickMenuParentKey || null),
+            membersOnly: page.membersOnly,
+          },
         });
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: translateAdminPhrase("Added to header menu."),
-      });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not add this page to the header menu."),
-      });
-    } finally {
-      setAddingToMenu(false);
-    }
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message: translateAdminPhrase("Could not add this page to the header menu."),
+          });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not add this page to the header menu."),
+        successMessage: (ok) => (ok ? translateAdminPhrase("Added to header menu.") : null),
+        onAfter: () => setAddingToMenu(false),
+      },
+    );
   }
 
   function patchDraft(patch: Partial<StaticPageDraft>) {
@@ -238,99 +221,105 @@ function StaticPageDetailView({
       setTitleError(translateAdminPhrase("Enter the Swedish page title before saving."));
       return;
     }
-    setSaving(true);
-    try {
-      const result = await upsertStaticPageFn({
-        data: {
-          id: page.id,
-          slug: draft.slug,
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn,
-          titleFi: draft.titleFi,
-          bodySv: draft.bodySv,
-          bodyEn: draft.bodyEn,
-          bodyFi: draft.bodyFi,
-          membersOnly: draft.membersOnly,
-          published: page.published,
-          backgroundImageKey: draft.backgroundImageKey.trim() || null,
-        },
-      });
-      if (!result.ok) {
-        setDetailsError(
-          translateAdminPhrase(
-            result.code === "duplicate_slug"
-              ? "A page with that slug already exists."
-              : result.code === "not_found"
-                ? "This page no longer exists."
-                : "Could not save the page. Check the slug and required fields.",
-          ),
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: translateAdminPhrase("Page saved.") });
-    } catch {
-      setDetailsError(
-        translateAdminPhrase("Could not save the page. Check the slug and required fields."),
-      );
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await upsertStaticPageFn({
+          data: {
+            id: page.id,
+            slug: draft.slug,
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn,
+            titleFi: draft.titleFi,
+            bodySv: draft.bodySv,
+            bodyEn: draft.bodyEn,
+            bodyFi: draft.bodyFi,
+            membersOnly: draft.membersOnly,
+            published: page.published,
+            backgroundImageKey: draft.backgroundImageKey.trim() || null,
+          },
+        });
+        if (!result.ok) {
+          setDetailsError(
+            translateAdminPhrase(
+              result.code === "duplicate_slug"
+                ? "A page with that slug already exists."
+                : result.code === "not_found"
+                  ? "This page no longer exists."
+                  : "Could not save the page. Check the slug and required fields.",
+            ),
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? translateAdminPhrase("Page saved.") : null),
+        errorMessage: translateAdminPhrase(
+          "Could not save the page. Check the slug and required fields.",
+        ),
+      },
+    );
   }
 
   async function togglePublished() {
     setPublishing(true);
-    setNotice(null);
-    try {
-      const result = await upsertStaticPageFn({
-        data: {
-          id: page.id,
-          slug: page.slug,
-          titleSv: page.titleSv,
-          titleEn: page.titleEn ?? "",
-          titleFi: page.titleFi ?? "",
-          bodySv: page.bodySv,
-          bodyEn: page.bodyEn ?? "",
-          bodyFi: page.bodyFi ?? "",
-          membersOnly: page.membersOnly,
-          published: !page.published,
-          backgroundImageKey: page.backgroundImageKey ?? null,
-        },
-      });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message: translateAdminPhrase("Could not update the publication status."),
+    await run(
+      async () => {
+        const result = await upsertStaticPageFn({
+          data: {
+            id: page.id,
+            slug: page.slug,
+            titleSv: page.titleSv,
+            titleEn: page.titleEn ?? "",
+            titleFi: page.titleFi ?? "",
+            bodySv: page.bodySv,
+            bodyEn: page.bodyEn ?? "",
+            bodyFi: page.bodyFi ?? "",
+            membersOnly: page.membersOnly,
+            published: !page.published,
+            backgroundImageKey: page.backgroundImageKey ?? null,
+          },
         });
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: translateAdminPhrase(page.published ? "Page unpublished." : "Page published."),
-      });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not update the publication status."),
-      });
-    } finally {
-      setPublishing(false);
-    }
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message: translateAdminPhrase("Could not update the publication status."),
+          });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not update the publication status."),
+        successMessage: (ok) =>
+          ok
+            ? translateAdminPhrase(page.published ? "Page unpublished." : "Page published.")
+            : null,
+        onAfter: () => setPublishing(false),
+      },
+    );
   }
 
   async function deletePage() {
-    setNotice(null);
-    try {
-      const result = await deleteStaticPageFn({ data: { id: page.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: translateAdminPhrase("Could not delete the page.") });
-        return;
-      }
-      await navigate({ to: "/admin/pages" });
-    } catch {
-      setNotice({ tone: "error", message: translateAdminPhrase("Could not delete the page.") });
-    }
+    await run(
+      async () => {
+        const result = await deleteStaticPageFn({ data: { id: page.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: translateAdminPhrase("Could not delete the page.") });
+          return;
+        }
+        await navigate({ to: "/admin/pages" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not delete the page."),
+      },
+    );
   }
 
   return (
@@ -360,14 +349,7 @@ function StaticPageDetailView({
         description={translateAdminPhrase("Public page: /pages/{slug} · Updated {updated}")
           .replace("{slug}", page.slug)
           .replace("{updated}", formatAdminDateTime(page.updatedAt))}
-        back={
-          <Link
-            to="/admin/pages"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All pages")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/pages" label="All pages" />}
         actions={
           <>
             {page.published ? (

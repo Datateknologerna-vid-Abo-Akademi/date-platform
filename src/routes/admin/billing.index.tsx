@@ -1,6 +1,7 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { Download, FileSpreadsheet, Plus, Search } from "lucide-react";
+import { Download, FileSpreadsheet, Plus } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDate } from "@/components/admin/admin-format";
 import {
   ADMIN_COUNT_LINK_CLASS,
@@ -10,13 +11,12 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
   exportBillingInvoicesCsvAdminFn,
@@ -74,7 +74,7 @@ function AdminBillingPage() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, run } = useAdminFormAction();
   const [exporting, setExporting] = React.useState<string | null>(null);
   const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
     useAdminListSearch<BillingSearch>({
@@ -86,27 +86,28 @@ function AdminBillingPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          You do not have permission to view billing configurations.
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view billing configurations."
+      />
     );
   }
 
   const { directory, canAdd, canViewInvoices } = data;
 
   async function downloadCsv(eventId: string) {
-    setError(null);
     setExporting(eventId);
-    try {
-      const csv = await exportBillingInvoicesCsvAdminFn({ data: eventId });
-      downloadCsvFile(csv, `invoices-${eventId}.csv`);
-    } catch {
-      setError("Could not export invoice CSV.");
-    } finally {
-      setExporting(null);
-    }
+    await run(
+      async () => {
+        const csv = await exportBillingInvoicesCsvAdminFn({ data: eventId });
+        downloadCsvFile(csv, `invoices-${eventId}.csv`);
+      },
+      {
+        trackBusy: false,
+        errorMessage: "Could not export invoice CSV.",
+        onAfter: () => setExporting(null),
+      },
+    );
   }
 
   const activeFilters = [
@@ -164,22 +165,13 @@ function AdminBillingPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="billing-config-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="billing-config-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search event"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="billing-config-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search event"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "configuration" : "configurations"}`}
         filters={

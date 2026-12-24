@@ -1,5 +1,7 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Award, Plus, Search } from "lucide-react";
+import { Award, Plus } from "lucide-react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
+import { FunctionariesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   ADMIN_COUNT_LINK_CLASS,
   AdminClearFiltersButton,
@@ -7,14 +9,11 @@ import {
   AdminFilterBar,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { FunctionariesSectionNav } from "@/features/functionaries/FunctionariesSectionNav";
 import { listFunctionaryRolesAdminPageFn } from "@/features/functionaries/server-fns";
 
 type RoleListSearch = {
@@ -71,11 +70,10 @@ function AdminFunctionaryRolesPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          You do not have permission to view functionary roles.
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view functionary roles."
+      />
     );
   }
 
@@ -130,22 +128,13 @@ function AdminFunctionaryRolesPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="functionary-role-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="functionary-role-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search role title"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="functionary-role-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search role title"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "role" : "roles"}`}
         filters={

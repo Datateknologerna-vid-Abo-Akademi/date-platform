@@ -3,7 +3,7 @@ import * as React from "react";
 import { toSafeLinkHref } from "@/components/home/PartnerCarousel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { sanitizeUploadExtension, uploadFileToStorage } from "@/lib/uploads";
+import { uploadScopedAsset } from "@/lib/uploads";
 
 export type InstagramEmbedDraft = {
   embedUrl: string;
@@ -34,13 +34,12 @@ function readUploadedImageDimensions(file: File): Promise<{ width: number; heigh
 }
 
 async function uploadInstagramImage(file: File): Promise<{ storageKey: string; url: string }> {
-  const ext = sanitizeUploadExtension(file.name, "jpg");
-  const relativeKey = `instagram/post-${crypto.randomUUID()}.${ext}`;
-  const finalized = await uploadFileToStorage({
+  const finalized = await uploadScopedAsset({
     scope: "instagram",
-    relativeKey,
-    contentType: file.type || "image/jpeg",
+    keyPrefix: "instagram/post-",
     file,
+    fallbackExtension: "jpg",
+    fallbackContentType: "image/jpeg",
     errors: {
       presign: "Could not prepare Instagram photo upload.",
       put: "Could not upload Instagram photo to storage.",

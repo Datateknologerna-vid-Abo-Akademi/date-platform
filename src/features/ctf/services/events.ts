@@ -1,6 +1,7 @@
 import { and, count, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { ctfEvents, ctfFlags, ctfPostMortems } from "../schema";
 import { isCtfEnded, isCtfOpen, isCtfPublished, isPostMortemVisible } from "../validation";
@@ -69,8 +70,6 @@ export type CtfAdminListParams = {
 
 export async function listCtfEventsAdminPage(env: PlatformEnv, params: CtfAdminListParams = {}) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const nowMs = Date.now();
   const conditions = [];
 
@@ -94,7 +93,7 @@ export async function listCtfEventsAdminPage(env: PlatformEnv, params: CtfAdminL
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const buildRowsQuery = (offset: number) =>
+  const buildRowsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: ctfEvents.id,
@@ -111,27 +110,24 @@ export async function listCtfEventsAdminPage(env: PlatformEnv, params: CtfAdminL
       .where(whereClause)
       .groupBy(ctfEvents.id)
       .orderBy(desc(ctfEvents.startDate), desc(ctfEvents.createdAt))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
 
-  const [countRows, initialRows] = await db.batch([
-    db.select({ total: count() }).from(ctfEvents).where(whereClause),
-    buildRowsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows =
-    page === requestedPage || totalCount === 0
-      ? initialRows
-      : await buildRowsQuery((page - 1) * pageSize);
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(ctfEvents).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
 
   return {
-    items: rows.map((row) => ({ ...row, flagCount: Number(row.flagCount) })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
+    ...result,
+    items: result.items.map((row) => ({ ...row, flagCount: Number(row.flagCount) })),
   };
 }
 

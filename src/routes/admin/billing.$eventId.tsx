@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDate } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -10,6 +15,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -49,32 +55,19 @@ export const Route = createFileRoute("/admin/billing/$eventId")({
     };
   },
   component: AdminBillingConfigPage,
-  notFoundComponent: BillingConfigNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Billing configuration not found",
+    description: "This event has no billing configuration, or the link is out of date.",
+    backTo: "/admin/billing",
+    backLabel: "All configurations",
+  }),
 });
-
-function BillingConfigNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Billing configuration not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This event has no billing configuration, or the link is out of date.
-      </p>
-      <Link to="/admin/billing" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All configurations")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminBillingConfigPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          You do not have permission to view billing configurations.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied message="You do not have permission to view billing configurations." />
     );
   }
   return <BillingConfigDetailView data={data} />;
@@ -97,12 +90,9 @@ function BillingConfigDetailView({ data }: { data: BillingConfigDetailData }) {
     priceSelector: config.priceSelector ?? "",
     selectionPricesJson: config.selectionPricesJson || "{}",
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   function patchDraft(patch: Partial<BillingConfigDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -118,60 +108,53 @@ function BillingConfigDetailView({ data }: { data: BillingConfigDetailData }) {
       setError(payload.error);
       return;
     }
-    setBusy(true);
-    try {
-      const result = await upsertEventBillingConfigAdminFn({ data: payload });
-      if (!result.ok) {
-        setError(
-          result.code === "not_found"
-            ? "The billing configuration could not be found."
-            : result.code === "event_not_found"
-              ? "The selected event could not be found."
-              : "Could not save the billing configuration.",
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Billing configuration saved." });
-    } catch {
-      setError("Could not save the billing configuration.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await upsertEventBillingConfigAdminFn({ data: payload });
+        if (!result.ok) {
+          setError(
+            result.code === "not_found"
+              ? "The billing configuration could not be found."
+              : result.code === "event_not_found"
+                ? "The selected event could not be found."
+                : "Could not save the billing configuration.",
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Billing configuration saved." : null),
+        errorMessage: "Could not save the billing configuration.",
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const result = await deleteEventBillingConfigAdminFn({
-        data: { eventId: config.eventId },
-      });
-      if (!result.ok) {
-        setError("The billing configuration could not be found.");
-        return;
-      }
-      await navigate({ to: "/admin/billing" });
-    } catch {
-      setError("Could not delete the billing configuration.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await deleteEventBillingConfigAdminFn({
+          data: { eventId: config.eventId },
+        });
+        if (!result.ok) {
+          setError("The billing configuration could not be found.");
+          return;
+        }
+        await navigate({ to: "/admin/billing" });
+      },
+      { errorMessage: "Could not delete the billing configuration." },
+    );
   }
 
   async function downloadCsv() {
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      const csv = await exportBillingInvoicesCsvAdminFn({ data: config.eventId });
-      downloadCsvFile(csv, `invoices-${config.eventId}.csv`);
-    } catch {
-      setError("Could not export invoice CSV.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const csv = await exportBillingInvoicesCsvAdminFn({ data: config.eventId });
+        downloadCsvFile(csv, `invoices-${config.eventId}.csv`);
+      },
+      { errorMessage: "Could not export invoice CSV." },
+    );
   }
 
   return (
@@ -187,14 +170,7 @@ function BillingConfigDetailView({ data }: { data: BillingConfigDetailData }) {
           </AdminStatusBadge>
         }
         description={`${(config.basePriceCents / 100).toFixed(2)} ${config.currency} · due ${formatAdminDate(config.dueDate)}${permissions.canViewInvoices ? ` · ${config.invoiceCount} ${config.invoiceCount === 1 ? "invoice" : "invoices"}` : ""}`}
-        back={
-          <Link
-            to="/admin/billing"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All configurations")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/billing" label="All configurations" />}
         actions={
           permissions.canViewInvoices ? (
             <>

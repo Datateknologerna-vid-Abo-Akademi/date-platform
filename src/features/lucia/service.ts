@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { deleteMediaObject, isSafeStorageKey } from "@/platform/storage";
 import { luciaCandidates } from "./schema";
@@ -114,8 +115,6 @@ export async function listLuciaCandidatesAdminPage(
   params: LuciaCandidatesAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const nowMs = Date.now();
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
@@ -137,23 +136,26 @@ export async function listLuciaCandidatesAdminPage(
     conditions.push(isNull(luciaCandidates.publishedAt));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const [countRow] = await db.select({ total: count() }).from(luciaCandidates).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items = await db
-    .select()
-    .from(luciaCandidates)
-    .where(whereClause)
-    .orderBy(
-      desc(luciaCandidates.createdAt),
-      asc(luciaCandidates.title),
-      asc(luciaCandidates.legacyId),
-      asc(luciaCandidates.id),
-    )
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(luciaCandidates).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select()
+        .from(luciaCandidates)
+        .where(whereClause)
+        .orderBy(
+          desc(luciaCandidates.createdAt),
+          asc(luciaCandidates.title),
+          asc(luciaCandidates.legacyId),
+          asc(luciaCandidates.id),
+        )
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function getLuciaCandidateAdmin(env: PlatformEnv, id: string) {

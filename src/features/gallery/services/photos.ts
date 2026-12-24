@@ -1,6 +1,7 @@
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { hasB2Credentials } from "@/platform/storage";
 import { galleryAlbums, galleryPhotos } from "../schema";
@@ -20,8 +21,6 @@ export async function listGalleryPhotosAdminPage(
   const db = createDb(env.DB);
   const album = await db.query.galleryAlbums.findFirst({ where: eq(galleryAlbums.id, albumId) });
   if (!album) return null;
-  const pageSize = Math.min(Math.max(params.pageSize ?? 24, 1), 60);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [eq(galleryPhotos.albumId, albumId)];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -31,32 +30,38 @@ export async function listGalleryPhotosAdminPage(
     );
   }
   const whereClause = and(...conditions);
-  const [countRow] = await db.select({ total: count() }).from(galleryPhotos).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const photos = await db
-    .select()
-    .from(galleryPhotos)
-    .where(whereClause)
-    .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt), asc(galleryPhotos.id))
-    .limit(pageSize)
-    .offset(offset);
-
   const usePrivatePresigned = hasB2Credentials(env);
-  const items = await Promise.all(
-    photos.map(async (photo) => ({
-      ...photo,
-      url:
-        (await resolveMediaUrl(env, photo.thumbnailKey ?? photo.storageKey, usePrivatePresigned)) ??
-        "",
-      isCover: Boolean(album.coverPhotoKey) && photo.storageKey === album.coverPhotoKey,
-    })),
-  );
 
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    defaultPageSize: 24,
+    maxPageSize: 60,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(galleryPhotos).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const photos = await db
+        .select()
+        .from(galleryPhotos)
+        .where(whereClause)
+        .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt), asc(galleryPhotos.id))
+        .limit(limit)
+        .offset(offset);
+      return Promise.all(
+        photos.map(async (photo) => ({
+          ...photo,
+          url:
+            (await resolveMediaUrl(
+              env,
+              photo.thumbnailKey ?? photo.storageKey,
+              usePrivatePresigned,
+            )) ?? "",
+          isCover: Boolean(album.coverPhotoKey) && photo.storageKey === album.coverPhotoKey,
+        })),
+      );
+    },
+  });
 }
 
 export async function updateGalleryPhoto(

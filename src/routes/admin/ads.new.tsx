@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Megaphone } from "lucide-react";
+import { Megaphone } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
@@ -61,30 +62,21 @@ function AdminSponsorNewPage() {
     );
   }
 
-  const back = (
-    <Link
-      to="/admin/ads"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All sponsors")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/ads" label="All sponsors" />;
 
   if (!data?.canManage) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Megaphone className="h-7 w-7" />}
-          title="New sponsor"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          {data
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Megaphone className="h-7 w-7" />}
+        title="New sponsor"
+        back={back}
+        message={
+          data
             ? "You do not have permission to create sponsor banners."
-            : "You do not have permission to view sponsors."}
-        </AdminNotice>
-      </div>
+            : "You do not have permission to view sponsors."
+        }
+      />
     );
   }
 

@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { Calendar, Download, ExternalLink, Pencil, Plus, Search } from "lucide-react";
+import { Calendar, Download, ExternalLink, Pencil, Plus } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import {
   formatAdminDateTime,
   helsinkiDayEndIso,
@@ -14,14 +15,13 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { exportBillingInvoicesCsvAdminFn } from "@/features/billing/server-fns";
 import { bulkSetEventsPublishedFn, listAdminEventsPageFn } from "@/features/events/server-fns";
@@ -102,11 +102,9 @@ function AdminEventsListPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [busy, setBusy] = React.useState(false);
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+  const { notice, setNotice, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
     useAdminListSearch<EventListSearch>({
       search,
@@ -118,11 +116,7 @@ function AdminEventsListPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          {translateAdminPhrase("You do not have permission to view events.")}
-        </p>
-      </div>
+      <AdminAccessDenied variant="card" message="You do not have permission to view events." />
     );
   }
 
@@ -229,34 +223,30 @@ function AdminEventsListPage() {
 
   async function bulkPublish(published: boolean) {
     if (selected.size === 0) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await bulkSetEventsPublishedFn({
-        data: { eventIds: [...selected], published },
-      });
-      const count = result.updated;
-      setSelected(new Set());
-      await router.invalidate();
-      const messageKey = published
-        ? count === 1
-          ? "{count} event published."
-          : "{count} events published."
-        : count === 1
-          ? "{count} event unpublished."
-          : "{count} events unpublished.";
-      setNotice({
-        tone: "success",
-        message: translateAdminPhrase(messageKey).replace("{count}", String(count)),
-      });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not update the selected events."),
-      });
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await bulkSetEventsPublishedFn({
+          data: { eventIds: [...selected], published },
+        });
+        setSelected(new Set());
+        return result.updated;
+      },
+      {
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not update the selected events."),
+        successMessage: (count) => {
+          const messageKey = published
+            ? count === 1
+              ? "{count} event published."
+              : "{count} events published."
+            : count === 1
+              ? "{count} event unpublished."
+              : "{count} events unpublished.";
+          return translateAdminPhrase(messageKey).replace("{count}", String(count));
+        },
+      },
+    );
   }
 
   return (
@@ -283,22 +273,13 @@ function AdminEventsListPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="event-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="event-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder={translateAdminPhrase("Search event title or slug")}
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="event-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search event title or slug"
+          />
         }
         resultSummary={translateAdminPhrase(
           directory.totalCount === 1 ? "{count} event" : "{count} events",

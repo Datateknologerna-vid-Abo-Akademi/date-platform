@@ -2,6 +2,7 @@ import { and, asc, count, eq, isNull, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled, isPublicFeaturePathEnabled } from "@/platform/features";
 import { navigationItems } from "../schema";
@@ -32,8 +33,6 @@ export async function listNavigationAdminPage(
 ) {
   assertFeatureEnabled(getAssociationConfig(env), "navigation");
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -48,32 +47,34 @@ export async function listNavigationAdminPage(
     conditions.push(eq(navigationItems.membersOnly, true));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const [countRow] = await db.select({ total: count() }).from(navigationItems).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
   const parent = alias(navigationItems, "navigation_parent");
-  const rows = await db
-    .select({
-      id: navigationItems.id,
-      legacyId: navigationItems.legacyId,
-      parentKey: navigationItems.parentKey,
-      parentLabelSv: parent.labelSv,
-      labelSv: navigationItems.labelSv,
-      labelEn: navigationItems.labelEn,
-      labelFi: navigationItems.labelFi,
-      href: navigationItems.href,
-      sortOrder: navigationItems.sortOrder,
-      membersOnly: navigationItems.membersOnly,
-    })
-    .from(navigationItems)
-    .leftJoin(parent, eq(parent.id, navigationItems.parentKey))
-    .where(whereClause)
-    .orderBy(asc(navigationItems.sortOrder), asc(navigationItems.labelSv))
-    .limit(pageSize)
-    .offset(offset);
-  return { items: rows, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(navigationItems).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select({
+          id: navigationItems.id,
+          legacyId: navigationItems.legacyId,
+          parentKey: navigationItems.parentKey,
+          parentLabelSv: parent.labelSv,
+          labelSv: navigationItems.labelSv,
+          labelEn: navigationItems.labelEn,
+          labelFi: navigationItems.labelFi,
+          href: navigationItems.href,
+          sortOrder: navigationItems.sortOrder,
+          membersOnly: navigationItems.membersOnly,
+        })
+        .from(navigationItems)
+        .leftJoin(parent, eq(parent.id, navigationItems.parentKey))
+        .where(whereClause)
+        .orderBy(asc(navigationItems.sortOrder), asc(navigationItems.labelSv))
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function getNavigationItemAdmin(env: PlatformEnv, id: string) {

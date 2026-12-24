@@ -1,18 +1,24 @@
 import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, CalendarDays } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime, toAdminDateTimeInput } from "@/components/admin/admin-format";
+import { BookingSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminNotice,
   AdminPageHeader,
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { BookingSectionNav } from "@/features/booking/BookingSectionNav";
 import {
   adminSetBookingStatusFn,
   adminUpdateRoomBookingFn,
@@ -42,43 +48,25 @@ export const Route = createFileRoute("/admin/booking/bookings/$bookingId")({
     };
   },
   component: AdminBookingDetailPage,
-  notFoundComponent: BookingNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Booking not found",
+    description: "This booking may have been removed or the link is out of date.",
+    backTo: "/admin/booking/bookings",
+    backLabel: "All bookings",
+  }),
 });
-
-function BookingNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Booking not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This booking may have been removed or the link is out of date.
-      </p>
-      <Link to="/admin/booking/bookings" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All bookings")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminBookingDetailPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Booking"
-          icon={<CalendarDays className="h-7 w-7" />}
-          title="Booking"
-          back={
-            <Link
-              to="/admin/booking/bookings"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All bookings")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to view bookings.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Booking"
+        icon={<CalendarDays className="h-7 w-7" />}
+        title="Booking"
+        back={<AdminBackLink to="/admin/booking/bookings" label="All bookings" />}
+        message="You do not have permission to view bookings."
+      />
     );
   }
   return <BookingDetailView data={data} />;
@@ -98,12 +86,9 @@ function BookingDetailView({ data }: { data: BookingDetailData }) {
     endsAt: toAdminDateTimeInput(booking.endsAt),
     status: booking.status === "cancelled" ? ("cancelled" as const) : ("confirmed" as const),
   }));
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const [statusBusy, setStatusBusy] = React.useState(false);
   const confirmed = booking.status !== "cancelled";
 
@@ -129,71 +114,72 @@ function BookingDetailView({ data }: { data: BookingDetailData }) {
       setError("End time must be after start time.");
       return;
     }
-    setBusy(true);
-    try {
-      const result = await adminUpdateRoomBookingFn({
-        data: {
-          bookingId: booking.id,
-          roomId: draft.roomId,
-          title: draft.title,
-          bookerName: draft.bookerName,
-          bookerEmail: draft.bookerEmail,
-          purpose: draft.purpose,
-          startsAt: startsAtIso,
-          endsAt: endsAtIso,
-          status: draft.status,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "overlap_conflict"
-            ? "Cannot save booking: another active booking overlaps this time slot."
-            : result.code === "room_closed"
-              ? "Cannot save booking: the room is closed during this time slot."
-              : result.code === "invalid_window"
-                ? "End time must be after start time."
-                : "Could not save booking changes.",
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Booking saved." });
-    } catch {
-      setError("Could not save booking changes.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await adminUpdateRoomBookingFn({
+          data: {
+            bookingId: booking.id,
+            roomId: draft.roomId,
+            title: draft.title,
+            bookerName: draft.bookerName,
+            bookerEmail: draft.bookerEmail,
+            purpose: draft.purpose,
+            startsAt: startsAtIso,
+            endsAt: endsAtIso,
+            status: draft.status,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "overlap_conflict"
+              ? "Cannot save booking: another active booking overlaps this time slot."
+              : result.code === "room_closed"
+                ? "Cannot save booking: the room is closed during this time slot."
+                : result.code === "invalid_window"
+                  ? "End time must be after start time."
+                  : "Could not save booking changes.",
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Booking saved." : null),
+        errorMessage: "Could not save booking changes.",
+      },
+    );
   }
 
   async function setStatus(status: "confirmed" | "cancelled") {
-    setNotice(null);
-    setError(null);
     setStatusBusy(true);
-    try {
-      const result = await adminSetBookingStatusFn({
-        data: { bookingId: booking.id, status },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "overlap_conflict"
-            ? "Cannot restore booking: another active booking now overlaps this time slot."
-            : result.code === "room_closed"
-              ? "Cannot restore booking: the room is closed during this time slot."
-              : "Could not update booking status.",
-        );
-        return;
-      }
-      patchDraft({ status });
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: status === "cancelled" ? "Booking cancelled." : "Booking restored.",
-      });
-    } catch {
-      setError("Could not update booking status.");
-    } finally {
-      setStatusBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await adminSetBookingStatusFn({
+          data: { bookingId: booking.id, status },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "overlap_conflict"
+              ? "Cannot restore booking: another active booking now overlaps this time slot."
+              : result.code === "room_closed"
+                ? "Cannot restore booking: the room is closed during this time slot."
+                : "Could not update booking status.",
+          );
+          return false;
+        }
+        patchDraft({ status });
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        successMessage: (ok) =>
+          ok ? (status === "cancelled" ? "Booking cancelled." : "Booking restored.") : null,
+        errorMessage: "Could not update booking status.",
+        onAfter: () => setStatusBusy(false),
+      },
+    );
   }
 
   return (
@@ -211,14 +197,7 @@ function BookingDetailView({ data }: { data: BookingDetailData }) {
           </AdminStatusBadge>
         }
         description={`${booking.roomName} · ${formatAdminDateTime(booking.startsAt)} until ${formatAdminDateTime(booking.endsAt)}`}
-        back={
-          <Link
-            to="/admin/booking/bookings"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All bookings")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/booking/bookings" label="All bookings" />}
         actions={
           permissions.canChangeBooking ? (
             <Button

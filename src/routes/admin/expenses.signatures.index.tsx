@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Eye, FileSignature, Plus } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied } from "@/components/admin/admin-chrome";
 import { formatAdminDate } from "@/components/admin/admin-format";
 import {
   ADMIN_COUNT_LINK_CLASS,
@@ -10,6 +11,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -34,39 +36,40 @@ function AdminExpenseSignaturesPage() {
   const data = Route.useLoaderData();
   const navigate = useNavigate({ from: Route.fullPath });
   const [busyId, setBusyId] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, run } = useAdminFormAction();
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          {translateAdminPhrase("You do not have permission to view treasurer signatures.")}
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view treasurer signatures."
+      />
     );
   }
 
   const { signatures, canChange } = data;
 
   async function previewSignature(signatureId: string, scale: number) {
-    setError(null);
     setBusyId(signatureId);
-    try {
-      const result = await previewExpenseSignaturePdfFn({ data: { signatureId, scale } });
-      if (!result) {
-        setError("Could not generate the signature preview PDF.");
-        return;
-      }
-      const bytes = Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0));
-      const blob = new Blob([bytes], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      setError("Could not generate the signature preview PDF.");
-    } finally {
-      setBusyId(null);
-    }
+    await run(
+      async () => {
+        const result = await previewExpenseSignaturePdfFn({ data: { signatureId, scale } });
+        if (!result) {
+          setError("Could not generate the signature preview PDF.");
+          return;
+        }
+        const bytes = Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0));
+        const blob = new Blob([bytes], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        window.open(url, "_blank", "noopener,noreferrer");
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      {
+        trackBusy: false,
+        errorMessage: "Could not generate the signature preview PDF.",
+        onAfter: () => setBusyId(null),
+      },
+    );
   }
 
   return (

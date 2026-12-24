@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { pollChoices, pollQuestions, pollVotes } from "../schema";
 import { assemblePollAdminEntries } from "./shared";
@@ -15,8 +16,6 @@ export type PollAdminListParams = {
 
 export async function listPollsAdminPage(env: PlatformEnv, params: PollAdminListParams = {}) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
 
   const needle = params.query?.trim().toLowerCase();
@@ -47,60 +46,53 @@ export async function listPollsAdminPage(env: PlatformEnv, params: PollAdminList
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [countRow] = await db.select({ total: count() }).from(pollQuestions).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const offset = (page - 1) * pageSize;
-
-  const questions = await db
-    .select()
-    .from(pollQuestions)
-    .where(whereClause)
-    .orderBy(desc(pollQuestions.createdAt))
-    .limit(pageSize)
-    .offset(offset);
-  if (questions.length === 0) {
-    return { items: [], totalCount, page, pageSize, totalPages };
-  }
-  const questionIds = questions.map((question) => question.id);
-  const questionIdChunks: string[][] = [];
-  for (let i = 0; i < questionIds.length; i += 45) {
-    questionIdChunks.push(questionIds.slice(i, i + 45));
-  }
-  const [choiceBatches, voterStatBatches] = await Promise.all([
-    Promise.all(
-      questionIdChunks.map((chunk) =>
-        db
-          .select()
-          .from(pollChoices)
-          .where(inArray(pollChoices.questionId, chunk))
-          .orderBy(asc(pollChoices.sortOrder)),
-      ),
-    ),
-    Promise.all(
-      questionIdChunks.map((chunk) =>
-        db
-          .select({
-            questionId: pollVotes.questionId,
-            recordedVoters: count(),
-            legacyVoterLocks: sql<number>`sum(case when ${pollVotes.choiceId} is null then 1 else 0 end)`,
-          })
-          .from(pollVotes)
-          .where(inArray(pollVotes.questionId, chunk))
-          .groupBy(pollVotes.questionId),
-      ),
-    ),
-  ]);
-  const choices = choiceBatches.flat();
-  const voterStats = voterStatBatches.flat();
-  return {
-    items: assemblePollAdminEntries(questions, choices, voterStats),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
-  };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(pollQuestions).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: async ({ limit, offset }) => {
+      const questions = await db
+        .select()
+        .from(pollQuestions)
+        .where(whereClause)
+        .orderBy(desc(pollQuestions.createdAt))
+        .limit(limit)
+        .offset(offset);
+      if (questions.length === 0) return [];
+      const questionIds = questions.map((question) => question.id);
+      const questionIdChunks: string[][] = [];
+      for (let i = 0; i < questionIds.length; i += 45) {
+        questionIdChunks.push(questionIds.slice(i, i + 45));
+      }
+      const [choiceBatches, voterStatBatches] = await Promise.all([
+        Promise.all(
+          questionIdChunks.map((chunk) =>
+            db
+              .select()
+              .from(pollChoices)
+              .where(inArray(pollChoices.questionId, chunk))
+              .orderBy(asc(pollChoices.sortOrder)),
+          ),
+        ),
+        Promise.all(
+          questionIdChunks.map((chunk) =>
+            db
+              .select({
+                questionId: pollVotes.questionId,
+                recordedVoters: count(),
+                legacyVoterLocks: sql<number>`sum(case when ${pollVotes.choiceId} is null then 1 else 0 end)`,
+              })
+              .from(pollVotes)
+              .where(inArray(pollVotes.questionId, chunk))
+              .groupBy(pollVotes.questionId),
+          ),
+        ),
+      ]);
+      return assemblePollAdminEntries(questions, choiceBatches.flat(), voterStatBatches.flat());
+    },
+  });
 }
 
 export interface PollAdminVoter {

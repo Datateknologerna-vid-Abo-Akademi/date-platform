@@ -1,18 +1,20 @@
 import { createFileRoute, getRouteApi, Link, notFound } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardCheck, ExternalLink, FileText } from "lucide-react";
+import { ClipboardCheck, ExternalLink, FileText } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { AttendanceSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminStatusBadge } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
-import { translateAdminPhrase } from "@/features/admin/copy";
-import { AttendanceSectionNav } from "@/features/attendance/AttendanceSectionNav";
 import { AttendanceEventSettingsSection } from "@/features/attendance/admin/AttendanceEventSettingsSection";
 import { AttendanceManualEntryPanel } from "@/features/attendance/admin/AttendanceManualEntryPanel";
 import { AttendanceMeetingReportPanel } from "@/features/attendance/admin/AttendanceMeetingReportPanel";
-import type {
-  AttendanceAdminNotice,
-  AttendanceEventData,
-} from "@/features/attendance/admin/attendance-admin-types";
+import type { AttendanceEventData } from "@/features/attendance/admin/attendance-admin-types";
 import {
   exportAttendancePollsCsvAdminFn,
   exportAttendanceTimelineCsvAdminFn,
@@ -45,45 +47,25 @@ export const Route = createFileRoute("/admin/attendance/$eventId")({
     };
   },
   component: AdminAttendanceEventPage,
-  notFoundComponent: AttendanceEventNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Attendance event not found",
+    description: "This event may have been deleted or the link is out of date.",
+    backTo: "/admin/attendance",
+    backLabel: "Attendance",
+  }),
 });
-
-function AttendanceEventNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Attendance event not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This event may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/attendance" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("Attendance")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminAttendanceEventPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Workspace"
-          icon={<ClipboardCheck className="h-7 w-7" />}
-          title="Attendance event"
-          back={
-            <Link
-              to="/admin/attendance"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Attendance")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          You do not have permission to view attendance events.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Workspace"
+        icon={<ClipboardCheck className="h-7 w-7" />}
+        title="Attendance event"
+        back={<AdminBackLink to="/admin/attendance" label="Attendance" />}
+        message="You do not have permission to view attendance events."
+      />
     );
   }
   return <AttendanceEventDetailView data={data} />;
@@ -93,42 +75,45 @@ function AttendanceEventDetailView({ data }: { data: AttendanceEventData }) {
   const { event, report, permissions } = data;
   const attendanceAccess = attendanceRouteApi.useLoaderData();
   const [activeTab, setActiveTab] = React.useState<"settings" | "report">("settings");
-  const [notice, setNotice] = React.useState<AttendanceAdminNotice | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const { notice, setNotice, error, setError, run } = useAdminFormAction();
   const [exporting, setExporting] = React.useState<null | "timeline" | "polls">(null);
 
   async function downloadTimelineCsv() {
-    setError(null);
     setExporting("timeline");
-    try {
-      const csv = await exportAttendanceTimelineCsvAdminFn({ data: { eventId: event.id } });
-      if (!csv) {
-        setError("Could not export the attendance timeline CSV.");
-        return;
-      }
-      downloadCsvFile(csv, `narvaro-${event.slug}.csv`);
-    } catch {
-      setError("Could not export the attendance timeline CSV.");
-    } finally {
-      setExporting(null);
-    }
+    await run(
+      async () => {
+        const csv = await exportAttendanceTimelineCsvAdminFn({ data: { eventId: event.id } });
+        if (!csv) {
+          setError("Could not export the attendance timeline CSV.");
+          return;
+        }
+        downloadCsvFile(csv, `narvaro-${event.slug}.csv`);
+      },
+      {
+        trackBusy: false,
+        errorMessage: "Could not export the attendance timeline CSV.",
+        onAfter: () => setExporting(null),
+      },
+    );
   }
 
   async function downloadPollsCsv() {
-    setError(null);
     setExporting("polls");
-    try {
-      const csv = await exportAttendancePollsCsvAdminFn({ data: { eventId: event.id } });
-      if (!csv) {
-        setError("Could not export the attendance polls CSV.");
-        return;
-      }
-      downloadCsvFile(csv, `omrostning-${event.slug}.csv`);
-    } catch {
-      setError("Could not export the attendance polls CSV.");
-    } finally {
-      setExporting(null);
-    }
+    await run(
+      async () => {
+        const csv = await exportAttendancePollsCsvAdminFn({ data: { eventId: event.id } });
+        if (!csv) {
+          setError("Could not export the attendance polls CSV.");
+          return;
+        }
+        downloadCsvFile(csv, `omrostning-${event.slug}.csv`);
+      },
+      {
+        trackBusy: false,
+        errorMessage: "Could not export the attendance polls CSV.",
+        onAfter: () => setExporting(null),
+      },
+    );
   }
 
   return (
@@ -145,14 +130,7 @@ function AttendanceEventDetailView({ data }: { data: AttendanceEventData }) {
             </AdminStatusBadge>
           }
           description={`/attendance/${event.slug} · starts ${formatAdminDateTime(event.startAt)}${event.endAt ? ` · ends ${formatAdminDateTime(event.endAt)}` : ""}`}
-          back={
-            <Link
-              to="/admin/attendance"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Attendance")}
-            </Link>
-          }
+          back={<AdminBackLink to="/admin/attendance" label="Attendance" />}
           actions={
             <>
               <Link

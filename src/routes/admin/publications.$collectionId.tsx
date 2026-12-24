@@ -1,6 +1,12 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, BookOpen, ExternalLink, Eye } from "lucide-react";
+import { BookOpen, ExternalLink, Eye } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  AdminSubNav,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -9,7 +15,13 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
+import { parseAdminPageParam } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -65,12 +77,6 @@ const ACCESS_TONES: Record<PublicationAccessMode, "neutral" | "info" | "warning"
   hidden: "neutral",
 };
 
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
-};
-
 type CollectionDetailSearch = {
   tab?: "issues";
   issueQ?: string;
@@ -92,13 +98,8 @@ export const Route = createFileRoute("/admin/publications/$collectionId")({
     if (search.issueLogin === "required" || search.issueLogin === "not_required") {
       out.issueLogin = search.issueLogin;
     }
-    const rawPage =
-      typeof search.issuePage === "number"
-        ? search.issuePage
-        : typeof search.issuePage === "string"
-          ? Number.parseInt(search.issuePage, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.issuePage = Math.floor(rawPage);
+    const issuePage = parseAdminPageParam(search.issuePage);
+    if (issuePage) out.issuePage = issuePage;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -161,47 +162,25 @@ export const Route = createFileRoute("/admin/publications/$collectionId")({
     };
   },
   component: AdminPublicationCollectionPage,
-  notFoundComponent: PublicationCollectionNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Collection not found",
+    description: "This collection may have been deleted or the link is out of date.",
+    backTo: "/admin/publications",
+    backLabel: "All collections",
+  }),
 });
-
-function PublicationCollectionNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Collection not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase("This collection may have been deleted or the link is out of date.")}
-      </p>
-      <Link to="/admin/publications" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All collections")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminPublicationCollectionPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<BookOpen className="h-7 w-7" />}
-          title="Publication collection"
-          back={
-            <Link
-              to="/admin/publications"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All collections")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          You do not have permission to view publication collections.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<BookOpen className="h-7 w-7" />}
+        title="Publication collection"
+        back={<AdminBackLink to="/admin/publications" label="All collections" />}
+        message="You do not have permission to view publication collections."
+      />
     );
   }
   return <PublicationCollectionDetailView data={data} />;
@@ -211,10 +190,6 @@ function PublicationCollectionDetailView({ data }: { data: CollectionAdminData }
   const { collection, membershipTypes, permissions } = data;
   const router = useRouter();
   const navigate = useNavigate();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
   const [draft, setDraft] = React.useState<PublicationCollectionDraft>(() => ({
     slug: collection.slug,
     titleSv: collection.titleSv,
@@ -229,8 +204,14 @@ function PublicationCollectionDetailView({ data }: { data: CollectionAdminData }
   }));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const [titleError, setTitleError] = React.useState<string | null>(null);
-  const [detailsError, setDetailsError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error: detailsError,
+    setError: setDetailsError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
   const [activating, setActivating] = React.useState(false);
   const mode = collection.accessMode as PublicationAccessMode;
   const publicVisible = collection.isActive && collection.accessMode !== "hidden";
@@ -238,14 +219,6 @@ function PublicationCollectionDetailView({ data }: { data: CollectionAdminData }
   function patchDraft(patch: Partial<PublicationCollectionDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
     if (patch.titleSv !== undefined) setTitleError(null);
-  }
-
-  function tabClass(active: boolean) {
-    return `rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-      active
-        ? "bg-[var(--foreground)] text-[var(--background)]"
-        : "text-stone-600 hover:bg-stone-100"
-    }`;
   }
 
   function navigateIssues(patch: {
@@ -285,81 +258,88 @@ function PublicationCollectionDetailView({ data }: { data: CollectionAdminData }
       return;
     }
     const sortOrder = Number.parseInt(draft.sortOrder, 10);
-    setSaving(true);
-    try {
-      const result = await updatePublicationCollectionAdminFn({
-        data: {
-          id: collection.id,
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn,
-          titleFi: draft.titleFi,
-          description: draft.description,
-          coverImageKey: draft.coverImageKey.trim() || null,
-          accessMode: draft.accessMode,
-          isActive: collection.isActive,
-          password: draft.accessMode === "password" ? draft.password.trim() || undefined : null,
-          sortOrder: Number.isInteger(sortOrder) && sortOrder >= 0 ? sortOrder : 0,
-          allowedMembershipTypeIds:
-            draft.accessMode === "membership_types" ? draft.allowedMembershipTypeIds : [],
-        },
-      });
-      if (!result.ok) {
-        setDetailsError("The collection could not be saved.");
-        return;
-      }
-      setDraft((current) => ({ ...current, password: "" }));
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Collection saved." });
-    } catch {
-      setDetailsError("Could not save the collection. Check the fields and try again.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await updatePublicationCollectionAdminFn({
+          data: {
+            id: collection.id,
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn,
+            titleFi: draft.titleFi,
+            description: draft.description,
+            coverImageKey: draft.coverImageKey.trim() || null,
+            accessMode: draft.accessMode,
+            isActive: collection.isActive,
+            password: draft.accessMode === "password" ? draft.password.trim() || undefined : null,
+            sortOrder: Number.isInteger(sortOrder) && sortOrder >= 0 ? sortOrder : 0,
+            allowedMembershipTypeIds:
+              draft.accessMode === "membership_types" ? draft.allowedMembershipTypeIds : [],
+          },
+        });
+        if (!result.ok) {
+          setDetailsError("The collection could not be saved.");
+          return false;
+        }
+        setDraft((current) => ({ ...current, password: "" }));
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Collection saved." : null),
+        errorMessage: "Could not save the collection. Check the fields and try again.",
+      },
+    );
   }
 
   async function toggleActive() {
     setActivating(true);
-    setNotice(null);
-    try {
-      const result = await updatePublicationCollectionAdminFn({
-        data: { id: collection.id, isActive: !collection.isActive },
-      });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not update the collection status." });
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: collection.isActive ? "Collection deactivated." : "Collection activated.",
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the collection status." });
-    } finally {
-      setActivating(false);
-    }
+    await run(
+      async () => {
+        const result = await updatePublicationCollectionAdminFn({
+          data: { id: collection.id, isActive: !collection.isActive },
+        });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not update the collection status." });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not update the collection status.",
+        successMessage: (ok) =>
+          ok ? (collection.isActive ? "Collection deactivated." : "Collection activated.") : null,
+        onAfter: () => setActivating(false),
+      },
+    );
   }
 
   async function deleteCollection() {
-    setNotice(null);
-    try {
-      const result = await deletePublicationCollectionAdminFn({
-        data: { id: collection.id },
-      });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message:
-            result.code === "has_items"
-              ? "Delete all issues in this collection before deleting the collection."
-              : "Could not delete the collection.",
+    await run(
+      async () => {
+        const result = await deletePublicationCollectionAdminFn({
+          data: { id: collection.id },
         });
-        return;
-      }
-      await navigate({ to: "/admin/publications" });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the collection." });
-    }
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message:
+              result.code === "has_items"
+                ? "Delete all issues in this collection before deleting the collection."
+                : "Could not delete the collection.",
+          });
+          return;
+        }
+        await navigate({ to: "/admin/publications" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the collection.",
+      },
+    );
   }
 
   return (
@@ -384,14 +364,7 @@ function PublicationCollectionDetailView({ data }: { data: CollectionAdminData }
           </>
         }
         description={`Public page: /publications/${collection.slug} · ${collection.itemCount} ${collection.itemCount === 1 ? "issue" : "issues"}`}
-        back={
-          <Link
-            to="/admin/publications"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All collections")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/publications" label="All collections" />}
         actions={
           <>
             {publicVisible ? (
@@ -425,27 +398,26 @@ function PublicationCollectionDetailView({ data }: { data: CollectionAdminData }
       ) : null}
 
       {permissions.canViewFiles ? (
-        <nav
-          aria-label={translateAdminPhrase("Collection sections")}
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1"
-        >
-          <Link
-            to="/admin/publications/$collectionId"
-            params={{ collectionId: collection.id }}
-            search={{}}
-            className={tabClass(data.tab === "details")}
-          >
-            {translateAdminPhrase("Details")}
-          </Link>
-          <Link
-            to="/admin/publications/$collectionId"
-            params={{ collectionId: collection.id }}
-            search={{ tab: "issues" }}
-            className={tabClass(data.tab === "issues")}
-          >
-            Issues ({collection.itemCount})
-          </Link>
-        </nav>
+        <AdminSubNav
+          label="Collection sections"
+          active={data.tab}
+          items={[
+            {
+              key: "details",
+              to: "/admin/publications/$collectionId",
+              params: { collectionId: collection.id },
+              search: {},
+              label: "Details",
+            },
+            {
+              key: "issues",
+              to: "/admin/publications/$collectionId",
+              params: { collectionId: collection.id },
+              search: { tab: "issues" },
+              label: `Issues (${collection.itemCount})`,
+            },
+          ]}
+        />
       ) : null}
 
       {data.tab === "details" ? (
@@ -563,11 +535,10 @@ function PublicationCollectionDetailView({ data }: { data: CollectionAdminData }
           }}
         />
       ) : (
-        <div className="admin-section p-5">
-          <p className="text-sm text-stone-600">
-            You do not have permission to view publication issues.
-          </p>
-        </div>
+        <AdminAccessDenied
+          variant="card"
+          message="You do not have permission to view publication issues."
+        />
       )}
     </div>
   );

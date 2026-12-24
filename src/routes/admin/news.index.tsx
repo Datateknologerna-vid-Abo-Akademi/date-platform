@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ExternalLink, Newspaper, Pencil, Plus, Search, Tag } from "lucide-react";
+import { ExternalLink, Newspaper, Pencil, Plus, Tag } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import {
   formatAdminDateTime,
   helsinkiDayEndIso,
@@ -13,14 +14,13 @@ import {
   AdminNotice,
   AdminPageHeader,
   AdminPagination,
-  AdminSearchButton,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
   bulkSetNewsPublishedFn,
@@ -99,11 +99,9 @@ function AdminNewsListPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [busy, setBusy] = React.useState(false);
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
+  const { notice, setNotice, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
   const { queryInput, setQueryInput, updateSearch, submitSearch, clearFilters } =
     useAdminListSearch<NewsListSearch>({
       search,
@@ -115,9 +113,7 @@ function AdminNewsListPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">You do not have permission to view news posts.</p>
-      </div>
+      <AdminAccessDenied variant="card" message="You do not have permission to view news posts." />
     );
   }
 
@@ -222,24 +218,22 @@ function AdminNewsListPage() {
 
   async function bulkPublish(published: boolean) {
     if (selected.size === 0) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await bulkSetNewsPublishedFn({
-        data: { postIds: [...selected], published },
-      });
-      const count = result.updated;
-      setSelected(new Set());
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: `${count} ${count === 1 ? "post" : "posts"} ${published ? "published" : "unpublished"}.`,
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the selected posts." });
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await bulkSetNewsPublishedFn({
+          data: { postIds: [...selected], published },
+        });
+        setSelected(new Set());
+        return result.updated;
+      },
+      {
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not update the selected posts.",
+        successMessage: (count) =>
+          `${count} ${count === 1 ? "post" : "posts"} ${published ? "published" : "unpublished"}.`,
+      },
+    );
   }
 
   return (
@@ -273,22 +267,13 @@ function AdminNewsListPage() {
 
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
-            <label className="sr-only" htmlFor="news-list-search">
-              {translateAdminPhrase("Search")}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-stone-400" />
-              <Input
-                id="news-list-search"
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                placeholder="Search post title or slug"
-                className="pl-8"
-              />
-            </div>
-            <AdminSearchButton />
-          </form>
+          <AdminSearchForm
+            id="news-list-search"
+            value={queryInput}
+            onChange={setQueryInput}
+            onSubmit={submitSearch}
+            placeholder="Search post title or slug"
+          />
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "post" : "posts"}`}
         filters={

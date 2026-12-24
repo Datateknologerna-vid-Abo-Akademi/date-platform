@@ -10,7 +10,11 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HELSINKI_TIME_ZONE } from "@/platform/i18n/helsinki-time";
@@ -58,12 +62,6 @@ const EMPTY_ISSUE_DRAFT: IssueDraft = {
   publishedAt: "",
   requiresLogin: false,
   isPublic: true,
-};
-
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
 };
 
 const LANGUAGE_LABEL: Record<AdminLanguage, string> = {

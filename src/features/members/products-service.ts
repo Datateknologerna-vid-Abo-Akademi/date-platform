@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, ne, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { LIFETIME_MEMBERSHIP_TYPE_NAME } from "@/platform/permissions";
 import { memberProfiles, membershipTypes, subscriptionPayments, subscriptions } from "./schema";
@@ -28,8 +29,6 @@ export async function listMembershipTypesAdminPage(
   params: MembershipTypeAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -39,7 +38,7 @@ export async function listMembershipTypesAdminPage(
     conditions.push(eq(membershipTypes.permissionProfile, params.profile));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const buildRowsQuery = (offset: number) =>
+  const buildRowsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: membershipTypes.id,
@@ -54,25 +53,22 @@ export async function listMembershipTypesAdminPage(
       .where(whereClause)
       .groupBy(membershipTypes.id)
       .orderBy(asc(membershipTypes.name))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialRows] = await db.batch([
-    db.select({ total: count() }).from(membershipTypes).where(whereClause),
-    buildRowsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows =
-    page === requestedPage || totalCount === 0
-      ? initialRows
-      : await buildRowsQuery((page - 1) * pageSize);
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(membershipTypes).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
   return {
-    items: rows.map((row) => ({ ...row, memberCount: Number(row.memberCount) })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
+    ...result,
+    items: result.items.map((row) => ({ ...row, memberCount: Number(row.memberCount) })),
   };
 }
 
@@ -210,8 +206,6 @@ export async function listSubscriptionsAdminPage(
   params: SubscriptionAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -223,7 +217,7 @@ export async function listSubscriptionsAdminPage(
     conditions.push(eq(subscriptions.doesExpire, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const buildRowsQuery = (offset: number) =>
+  const buildRowsQuery = (limit: number, offset: number) =>
     db
       .select({
         id: subscriptions.id,
@@ -240,25 +234,22 @@ export async function listSubscriptionsAdminPage(
       .where(whereClause)
       .groupBy(subscriptions.id)
       .orderBy(asc(subscriptions.name))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
-  const [countRows, initialRows] = await db.batch([
-    db.select({ total: count() }).from(subscriptions).where(whereClause),
-    buildRowsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows =
-    page === requestedPage || totalCount === 0
-      ? initialRows
-      : await buildRowsQuery((page - 1) * pageSize);
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(subscriptions).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
   return {
-    items: rows.map((row) => ({ ...row, paymentCount: Number(row.paymentCount) })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
+    ...result,
+    items: result.items.map((row) => ({ ...row, paymentCount: Number(row.paymentCount) })),
   };
 }
 
@@ -403,8 +394,6 @@ export async function listSubscriptionPaymentsAdminPage(
   params: SubscriptionPaymentAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const nowMs = Date.now();
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
@@ -429,7 +418,7 @@ export async function listSubscriptionPaymentsAdminPage(
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const userJoin = eq(user.id, subscriptionPayments.userId);
   const subscriptionJoin = eq(subscriptions.id, subscriptionPayments.subscriptionId);
-  const buildRowsQuery = (offset: number) => {
+  const buildRowsQuery = (limit: number, offset: number) => {
     const base = db
       .select(PAYMENT_ADMIN_FIELDS)
       .from(subscriptionPayments)
@@ -443,7 +432,7 @@ export async function listSubscriptionPaymentsAdminPage(
     return scoped
       .where(whereClause)
       .orderBy(desc(subscriptionPayments.datePaid), asc(subscriptionPayments.id))
-      .limit(pageSize)
+      .limit(limit)
       .offset(offset);
   };
   const countBase = db
@@ -457,26 +446,20 @@ export async function listSubscriptionPaymentsAdminPage(
         .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
         .where(whereClause)
     : countBase.where(whereClause);
-  const [countRows, initialRows] = await db.batch([
-    countQuery,
-    buildRowsQuery((requestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const rows =
-    page === requestedPage || totalCount === 0
-      ? initialRows
-      : await buildRowsQuery((page - 1) * pageSize);
+  const result = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([countQuery, buildRowsQuery(limit, offset)]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
   return {
-    items: rows.map((row) => ({
+    ...result,
+    items: result.items.map((row) => ({
       ...row,
       isActive: row.dateExpires === null || row.dateExpires.getTime() >= nowMs,
     })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
   };
 }
 

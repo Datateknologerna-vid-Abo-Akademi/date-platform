@@ -1,6 +1,12 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowDown, ArrowLeft, ArrowUp, FileText, Menu, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText, Menu, Plus } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
+import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -10,6 +16,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -21,7 +28,6 @@ import {
   type NavigationTargetSuggestion,
   navigationParentState,
 } from "@/features/pages/navigation-tree";
-import { PagesSectionNav } from "@/features/pages/PagesSectionNav";
 import {
   deleteNavigationItemFn,
   listNavigationAdminFn,
@@ -83,35 +89,18 @@ export const Route = createFileRoute("/admin/navigation/$itemId")({
     };
   },
   component: AdminNavigationItemPage,
-  notFoundComponent: NavigationItemNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Navigation item not found",
+    description: "This item may have been deleted or the link is out of date.",
+    backTo: "/admin/navigation",
+    backLabel: "All items",
+  }),
 });
-
-function NavigationItemNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Navigation item not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase("This item may have been deleted or the link is out of date.")}
-      </p>
-      <Link to="/admin/navigation" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All items")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminNavigationItemPage() {
   const data = Route.useLoaderData();
   if (!data) {
-    return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to view navigation.")}
-        </AdminNotice>
-      </div>
-    );
+    return <AdminAccessDenied message="You do not have permission to view navigation." />;
   }
   return <NavigationItemDetailView data={data} />;
 }
@@ -136,12 +125,14 @@ function NavigationItemDetailView({ data }: { data: NavigationDetailData }) {
     membersOnly: item.membersOnly,
   }));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
   const [moving, setMoving] = React.useState(false);
 
   React.useEffect(() => {
@@ -173,89 +164,94 @@ function NavigationItemDetailView({ data }: { data: NavigationDetailData }) {
       setError(translateAdminPhrase("Order must be a whole number."));
       return;
     }
-    setSaving(true);
-    try {
-      const result = await saveNavigationItemFn({
-        data: {
-          id: item.id,
-          parentKey: draft.parentKey || null,
-          labelSv: draft.labelSv,
-          labelEn: draft.labelEn.trim() || undefined,
-          labelFi: draft.labelFi.trim() || undefined,
-          href: draft.kind === "group" ? "" : draft.href,
-          sortOrder,
-          membersOnly: draft.membersOnly,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          translateAdminPhrase(
-            result.reason === "invalid_parent"
-              ? "Choose a parent outside this item's group."
-              : result.reason === "missing"
-                ? "This item no longer exists."
-                : "Check the labels, order, and destination. Use a complete URL, a site path starting with /, or a fragment starting with #.",
-          ),
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: translateAdminPhrase("Navigation item saved.") });
-    } catch {
-      setError(translateAdminPhrase("Could not save this item. Try again."));
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await saveNavigationItemFn({
+          data: {
+            id: item.id,
+            parentKey: draft.parentKey || null,
+            labelSv: draft.labelSv,
+            labelEn: draft.labelEn.trim() || undefined,
+            labelFi: draft.labelFi.trim() || undefined,
+            href: draft.kind === "group" ? "" : draft.href,
+            sortOrder,
+            membersOnly: draft.membersOnly,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            translateAdminPhrase(
+              result.reason === "invalid_parent"
+                ? "Choose a parent outside this item's group."
+                : result.reason === "missing"
+                  ? "This item no longer exists."
+                  : "Check the labels, order, and destination. Use a complete URL, a site path starting with /, or a fragment starting with #.",
+            ),
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? translateAdminPhrase("Navigation item saved.") : null),
+        errorMessage: translateAdminPhrase("Could not save this item. Try again."),
+      },
+    );
   }
 
   async function move(direction: -1 | 1) {
     const targetIndex = siblingIndex + direction;
     if (siblingIndex < 0 || targetIndex < 0 || targetIndex >= siblings.length) return;
-    setNotice(null);
-    setError(null);
     setMoving(true);
-    try {
-      const next = [...siblings];
-      const [moved] = next.splice(siblingIndex, 1);
-      if (!moved) return;
-      next.splice(targetIndex, 0, moved);
-      const result = await reorderNavigationItemsFn({
-        data: {
-          parentKey: item.parentKey,
-          orderedIds: next.map((entry) => entry.id),
-        },
-      });
-      if (!result.ok) {
-        setError(translateAdminPhrase("Could not update the navigation order."));
-        return;
-      }
-      patchDraft({ sortOrder: String((targetIndex + 1) * 10) });
-      await router.invalidate();
-      setNotice({ tone: "success", message: translateAdminPhrase("Navigation order updated.") });
-    } catch {
-      setError(translateAdminPhrase("Could not update the navigation order."));
-    } finally {
-      setMoving(false);
-    }
+    await run(
+      async () => {
+        const next = [...siblings];
+        const [moved] = next.splice(siblingIndex, 1);
+        if (!moved) return false;
+        next.splice(targetIndex, 0, moved);
+        const result = await reorderNavigationItemsFn({
+          data: {
+            parentKey: item.parentKey,
+            orderedIds: next.map((entry) => entry.id),
+          },
+        });
+        if (!result.ok) {
+          setError(translateAdminPhrase("Could not update the navigation order."));
+          return false;
+        }
+        patchDraft({ sortOrder: String((targetIndex + 1) * 10) });
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        successMessage: (ok) => (ok ? translateAdminPhrase("Navigation order updated.") : null),
+        errorMessage: translateAdminPhrase("Could not update the navigation order."),
+        onAfter: () => setMoving(false),
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    try {
-      const result = await deleteNavigationItemFn({ data: item.id });
-      if (!result.ok) {
-        setError(
-          translateAdminPhrase(
-            "This item has children or no longer exists. Reload before trying again.",
-          ),
-        );
-        return;
-      }
-      await navigate({ to: "/admin/navigation" });
-    } catch {
-      setError(translateAdminPhrase("Could not remove this item. Try again."));
-    }
+    await run(
+      async () => {
+        const result = await deleteNavigationItemFn({ data: item.id });
+        if (!result.ok) {
+          setError(
+            translateAdminPhrase(
+              "This item has children or no longer exists. Reload before trying again.",
+            ),
+          );
+          return;
+        }
+        await navigate({ to: "/admin/navigation" });
+      },
+      {
+        trackBusy: false,
+        errorMessage: translateAdminPhrase("Could not remove this item. Try again."),
+      },
+    );
   }
 
   return (
@@ -282,14 +278,7 @@ function NavigationItemDetailView({ data }: { data: NavigationDetailData }) {
             ? ` · ${translateAdminPhrase("inside {parent}").replace("{parent}", parentLabel)}`
             : ""
         }`}
-        back={
-          <Link
-            to="/admin/navigation"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All items")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/navigation" label="All items" />}
         actions={
           <>
             {permissions.canAdd ? (

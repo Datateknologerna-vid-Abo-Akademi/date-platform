@@ -1,6 +1,7 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createDb } from "@/platform/database";
+import { runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { klotterPosts } from "./schema";
 
@@ -63,8 +64,6 @@ export async function listKlotterPostsAdminPage(
   params: KlotterPostsAdminListParams = {},
 ) {
   const db = createDb(env.DB);
-  const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
-  const requestedPage = Math.max(params.page ?? 1, 1);
   const conditions = [];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -74,18 +73,21 @@ export async function listKlotterPostsAdminPage(
     );
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  const [countRow] = await db.select({ total: count() }).from(klotterPosts).where(whereClause);
-  const totalCount = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(requestedPage, totalPages);
-  const items = await db
-    .select()
-    .from(klotterPosts)
-    .where(whereClause)
-    .orderBy(desc(klotterPosts.createdAt))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-  return { items, totalCount, page, pageSize, totalPages };
+  return runPaginatedQuery({
+    ...params,
+    count: async () => {
+      const [row] = await db.select({ total: count() }).from(klotterPosts).where(whereClause);
+      return Number(row?.total ?? 0);
+    },
+    fetchItems: ({ limit, offset }) =>
+      db
+        .select()
+        .from(klotterPosts)
+        .where(whereClause)
+        .orderBy(desc(klotterPosts.createdAt))
+        .limit(limit)
+        .offset(offset),
+  });
 }
 
 export async function getKlotterPostAdmin(env: PlatformEnv, id: string) {

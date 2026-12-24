@@ -1,6 +1,8 @@
-import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, History } from "lucide-react";
+import { createFileRoute, getRouteApi, useNavigate } from "@tanstack/react-router";
+import { History } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
+import { FunctionariesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminEmptyState,
   AdminPageHeader,
@@ -10,7 +12,6 @@ import {
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
 import { AdminMemberPicker } from "@/components/admin/member-picker";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { FunctionariesSectionNav } from "@/features/functionaries/FunctionariesSectionNav";
 import {
   listFunctionaryAssignmentOptionsAdminFn,
   listMemberFunctionaryHistoryFn,
@@ -60,11 +61,10 @@ function AdminFunctionaryHistoryPage() {
 
   if (!data) {
     return (
-      <div className="admin-section p-5">
-        <p className="text-sm text-stone-600">
-          You do not have permission to view functionary history.
-        </p>
-      </div>
+      <AdminAccessDenied
+        variant="card"
+        message="You do not have permission to view functionary history."
+      />
     );
   }
 
@@ -84,14 +84,7 @@ function AdminFunctionaryHistoryPage() {
         icon={<History className="h-7 w-7" />}
         title="Functionary history"
         description="Inspect all board, tutor, and committee roles for one member across years."
-        back={
-          <Link
-            to="/admin/functionaries"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Roles")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/functionaries" label="Roles" />}
       />
       <FunctionariesSectionNav active="history" {...access} />
 

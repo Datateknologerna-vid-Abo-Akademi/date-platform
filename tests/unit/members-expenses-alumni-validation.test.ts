@@ -174,16 +174,16 @@ describe("Members, alumni, expenses, harassment, and feedback validation", () =>
     it("enforces treasurer-only payment permissions and reviewer/signer view access on expenses", () => {
       const expenseServerFns = readRepoFile("src/features/expenses/server-fns.ts");
       expect(expenseServerFns).toMatch(
-        /markExpenseClaimPaidFn[\s\S]*?requirePermission\(env, getRequestHeaders\(\), "expenses\.claim\.sign"\)/,
+        /markExpenseClaimPaidFn[\s\S]*?(?:requirePermission\(env, getRequestHeaders\(\), |adminHandler\()"expenses\.claim\.sign"/,
       );
       expect(expenseServerFns).toMatch(
-        /bulkMarkExpenseClaimsPaidFn[\s\S]*?requirePermission\(env, getRequestHeaders\(\), "expenses\.claim\.sign"\)/,
+        /bulkMarkExpenseClaimsPaidFn[\s\S]*?(?:requirePermission\(env, getRequestHeaders\(\), |adminHandler\()"expenses\.claim\.sign"/,
       );
       expect(expenseServerFns).toMatch(
-        /unpayExpenseClaimFn[\s\S]*?requirePermission\(env, getRequestHeaders\(\), "expenses\.claim\.sign"\)/,
+        /unpayExpenseClaimFn[\s\S]*?(?:requirePermission\(env, getRequestHeaders\(\), |adminHandler\()"expenses\.claim\.sign"/,
       );
       expect(expenseServerFns).toMatch(
-        /listExpenseClaimsForReviewAdminPageFn[\s\S]*?requireAnyPermission\(env, getRequestHeaders\(\), \[\s*"expenses\.claim\.view",\s*"expenses\.claim\.change",\s*"expenses\.claim\.review",\s*"expenses\.claim\.sign",\s*\]\)/,
+        /listExpenseClaimsForReviewAdminPageFn[\s\S]*?(?:requireAnyPermission\(env, getRequestHeaders\(\), |adminAnyHandler\(\s*)\[\s*"expenses\.claim\.view",\s*"expenses\.claim\.change",\s*"expenses\.claim\.review",\s*"expenses\.claim\.sign",\s*\]/,
       );
 
       const expensesListSource = [

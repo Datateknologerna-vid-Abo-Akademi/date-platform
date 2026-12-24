@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Archive, ArrowLeft } from "lucide-react";
+import { Archive } from "lucide-react";
 import * as React from "react";
-import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
+import { AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -25,8 +27,7 @@ function AdminArchiveNewPage() {
   const [draft, setDraft] = React.useState<ArchiveCollectionDraft>(EMPTY_ARCHIVE_COLLECTION_DRAFT);
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const [titleError, setTitleError] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   function patchDraft(patch: Partial<ArchiveCollectionDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -43,60 +44,49 @@ function AdminArchiveNewPage() {
       );
       return;
     }
-    setBusy(true);
-    try {
-      const result = await createArchiveCollectionFn({
-        data: {
-          slug: draft.slug.trim(),
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn.trim() || undefined,
-          titleFi: draft.titleFi.trim() || undefined,
-          collectionType: draft.collectionType,
-          hideForGulis: draft.hideForGulis,
-          publishImmediately: true,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          translateAdminPhrase("A collection with this slug already exists. Choose another slug."),
-        );
-        return;
-      }
-      await navigate({
-        to: "/admin/archive/$collectionId",
-        params: { collectionId: result.id },
-      });
-    } catch {
-      setError(
-        translateAdminPhrase(
+    await run(
+      async () => {
+        const result = await createArchiveCollectionFn({
+          data: {
+            slug: draft.slug.trim(),
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn.trim() || undefined,
+            titleFi: draft.titleFi.trim() || undefined,
+            collectionType: draft.collectionType,
+            hideForGulis: draft.hideForGulis,
+            publishImmediately: true,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            translateAdminPhrase(
+              "A collection with this slug already exists. Choose another slug.",
+            ),
+          );
+          return;
+        }
+        await navigate({
+          to: "/admin/archive/$collectionId",
+          params: { collectionId: result.id },
+        });
+      },
+      {
+        errorMessage: translateAdminPhrase(
           "Could not create the collection. Check that the slug is unique and review the fields.",
         ),
-      );
-    } finally {
-      setBusy(false);
-    }
+      },
+    );
   }
 
   if (!canAddCollection) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Archive className="h-7 w-7" />}
-          title="New collection"
-          back={
-            <Link
-              to="/admin/archive"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All collections")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to create archive collections.")}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Archive className="h-7 w-7" />}
+        title="New collection"
+        back={<AdminBackLink to="/admin/archive" label="All collections" />}
+        message="You do not have permission to create archive collections."
+      />
     );
   }
 
@@ -107,14 +97,7 @@ function AdminArchiveNewPage() {
         icon={<Archive className="h-7 w-7" />}
         title="New collection"
         description="Create a collection, then upload its documents on the collection page."
-        back={
-          <Link
-            to="/admin/archive"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All collections")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/archive" label="All collections" />}
       />
 
       <form onSubmit={create}>

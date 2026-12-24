@@ -5,7 +5,7 @@ import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { uploadFileToStorage } from "@/lib/uploads";
+import { uploadScopedAsset } from "@/lib/uploads";
 
 export type LuciaCandidateDraft = {
   slug: string;
@@ -30,13 +30,12 @@ export function emptyLuciaCandidateDraft(): LuciaCandidateDraft {
 }
 
 async function uploadCandidatePhoto(file: File): Promise<string> {
-  const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : "jpg";
-  const relativeKey = `editor/lucia-${crypto.randomUUID()}.${extension ?? "jpg"}`;
-  const finalized = await uploadFileToStorage({
+  const finalized = await uploadScopedAsset({
     scope: "editor",
-    relativeKey,
-    contentType: file.type || "image/jpeg",
+    keyPrefix: "editor/lucia-",
     file,
+    fallbackExtension: "jpg",
+    fallbackContentType: "image/jpeg",
     errors: {
       presign: "Could not prepare portrait upload.",
       put: "Could not upload portrait to storage.",

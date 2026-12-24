@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Camera } from "lucide-react";
+import { Camera } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -8,6 +13,7 @@ import {
   AdminPageHeader,
   AdminSection,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -40,22 +46,13 @@ export const Route = createFileRoute("/admin/instagram/$embedId")({
     };
   },
   component: AdminInstagramEmbedPage,
-  notFoundComponent: InstagramEmbedNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Instagram embed not found",
+    description: "This embed may have been deleted or the link is out of date.",
+    backTo: "/admin/instagram",
+    backLabel: "All embeds",
+  }),
 });
-
-function InstagramEmbedNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Instagram embed not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This embed may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/instagram" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All embeds")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminInstagramEmbedPage() {
   const data = Route.useLoaderData();
@@ -65,23 +62,16 @@ function AdminInstagramEmbedPage() {
       icon={<Camera className="h-7 w-7" />}
       title={data.status === "ok" ? data.embed.caption || "Instagram embed" : "Instagram embed"}
       description="Edit the public Instagram post URL or caption for the homepage."
-      back={
-        <Link
-          to="/admin/instagram"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All embeds")}
-        </Link>
-      }
+      back={<AdminBackLink to="/admin/instagram" label="All embeds" />}
     />
   );
 
   if (data.status === "forbidden") {
     return (
-      <div className="space-y-5">
-        {header}
-        <AdminNotice tone="error">You do not have permission to view Instagram embeds.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        header={header}
+        message="You do not have permission to view Instagram embeds."
+      />
     );
   }
   if (data.status === "disabled") {
@@ -112,12 +102,9 @@ function InstagramEmbedDetailView({
     imageUrl: embed.imageUrl,
     caption: embed.caption,
   });
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   function patchDraft(patch: Partial<InstagramEmbedDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -133,45 +120,42 @@ function InstagramEmbedDetailView({
       setError("Enter a valid Instagram post, reel, or TV URL (or shortcode).");
       return;
     }
-    setBusy(true);
-    try {
-      const res = await saveInstagramEmbedFn({
-        data: {
-          id: embed.id,
-          embedUrl: normalizedUrl,
-          imageUrl: draft.imageUrl,
-          caption: draft.caption,
-        },
-      });
-      if (!res.ok) {
-        setError(
-          res.code === "duplicate_url"
-            ? "That Instagram URL is already saved."
-            : "Instagram entry not found.",
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Instagram embed saved." });
-    } catch {
-      setError("Could not save the Instagram link.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const res = await saveInstagramEmbedFn({
+          data: {
+            id: embed.id,
+            embedUrl: normalizedUrl,
+            imageUrl: draft.imageUrl,
+            caption: draft.caption,
+          },
+        });
+        if (!res.ok) {
+          setError(
+            res.code === "duplicate_url"
+              ? "That Instagram URL is already saved."
+              : "Instagram entry not found.",
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Instagram embed saved." : null),
+        errorMessage: "Could not save the Instagram link.",
+      },
+    );
   }
 
   async function remove() {
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    try {
-      await deleteInstagramEmbedFn({ data: { id: embed.id } });
-      await navigate({ to: "/admin/instagram" });
-    } catch {
-      setError("Could not delete the Instagram link.");
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        await deleteInstagramEmbedFn({ data: { id: embed.id } });
+        await navigate({ to: "/admin/instagram" });
+      },
+      { errorMessage: "Could not delete the Instagram link." },
+    );
   }
 
   return (
@@ -181,14 +165,7 @@ function InstagramEmbedDetailView({
         icon={<Camera className="h-7 w-7" />}
         title={embed.caption || "Instagram embed"}
         description={embed.embedUrl}
-        back={
-          <Link
-            to="/admin/instagram"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All embeds")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/instagram" label="All embeds" />}
       />
 
       {notice ? (

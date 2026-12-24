@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { getCurrentActor, requireAnyPermission, requirePermission } from "@/platform/auth/session";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
+import { getCurrentActor } from "@/platform/auth/session";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { canAccessArchive, hasPermission } from "@/platform/permissions";
 import { isSafeStorageKey } from "@/platform/storage";
@@ -68,19 +69,19 @@ const ArchiveCollectionAdminListSchema = z.object({
 
 export const listArchiveCollectionsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => ArchiveCollectionAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "archive.collection.view");
-    return listArchiveCollectionsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("archive.collection.view", ({ env, data }) =>
+      listArchiveCollectionsAdminPage(env, data),
+    ),
+  );
 
 export const getArchiveCollectionAdminFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "archive.collection.view");
-    return getArchiveCollectionAdmin(env, data.id);
-  });
+  .handler(
+    adminHandler("archive.collection.view", ({ env, data }) =>
+      getArchiveCollectionAdmin(env, data.id),
+    ),
+  );
 
 const ArchiveDocumentAdminListSchema = z.object({
   collectionId: z.string().min(1),
@@ -91,15 +92,15 @@ const ArchiveDocumentAdminListSchema = z.object({
 
 export const listArchiveDocumentsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => ArchiveDocumentAdminListSchema.parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "archive.document.view");
-    return listArchiveDocumentsAdminPage(env, data.collectionId, {
-      query: data.query,
-      page: data.page,
-      pageSize: data.pageSize,
-    });
-  });
+  .handler(
+    adminHandler("archive.document.view", ({ env, data }) =>
+      listArchiveDocumentsAdminPage(env, data.collectionId, {
+        query: data.query,
+        page: data.page,
+        pageSize: data.pageSize,
+      }),
+    ),
+  );
 
 const SafeArchiveSlugSchema = z
   .string()
@@ -122,11 +123,9 @@ export const createArchiveCollectionFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "archive.collection.add");
-    return createArchiveCollection(env, data);
-  });
+  .handler(
+    adminHandler("archive.collection.add", ({ env, data }) => createArchiveCollection(env, data)),
+  );
 
 export const updateArchiveCollectionFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -142,31 +141,30 @@ export const updateArchiveCollectionFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "archive.collection.change");
-    const { id, ...patch } = data;
-    if (patch.collectionType !== undefined) {
-      const existing = await getArchiveCollectionAdmin(env, id);
-      if (
-        existing &&
-        existing.collectionType !== patch.collectionType &&
-        existing.documentCount > 0
-      ) {
-        return { ok: false as const, code: "collection_not_empty" as const };
+  .handler(
+    adminHandler("archive.collection.change", async ({ env, data }) => {
+      const { id, ...patch } = data;
+      if (patch.collectionType !== undefined) {
+        const existing = await getArchiveCollectionAdmin(env, id);
+        if (
+          existing &&
+          existing.collectionType !== patch.collectionType &&
+          existing.documentCount > 0
+        ) {
+          return { ok: false as const, code: "collection_not_empty" as const };
+        }
       }
-    }
-    return updateArchiveCollection(env, id, patch);
-  });
+      return updateArchiveCollection(env, id, patch);
+    }),
+  );
 
 export const deleteArchiveCollectionFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "archive.collection.delete");
-    const ok = await deleteArchiveCollection(env, data.id);
-    return { ok };
-  });
+  .handler(
+    adminHandler("archive.collection.delete", async ({ env, data }) => ({
+      ok: await deleteArchiveCollection(env, data.id),
+    })),
+  );
 
 export const addArchiveDocumentFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -184,15 +182,15 @@ export const addArchiveDocumentFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "archive.document.add");
-    return addArchiveDocument(env, {
-      collectionId: data.collectionId,
-      title: data.title,
-      storageKey: data.storageKey,
-    });
-  });
+  .handler(
+    adminHandler("archive.document.add", ({ env, data }) =>
+      addArchiveDocument(env, {
+        collectionId: data.collectionId,
+        title: data.title,
+        storageKey: data.storageKey,
+      }),
+    ),
+  );
 
 export const updateArchiveDocumentAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -203,20 +201,17 @@ export const updateArchiveDocumentAdminFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requireAnyPermission(env, getRequestHeaders(), [
-      "archive.document.add",
-      "archive.collection.change",
-    ]);
-    return updateArchiveDocumentAdmin(env, data.documentId, { title: data.title });
-  });
+  .handler(
+    adminAnyHandler(["archive.document.add", "archive.collection.change"], ({ env, data }) =>
+      updateArchiveDocumentAdmin(env, data.documentId, { title: data.title }),
+    ),
+  );
 
 export const deleteArchiveDocumentFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ documentId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "archive.document.delete");
-    const deleted = await deleteArchiveDocument(env, data.documentId);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("archive.document.delete", async ({ env, data }) => {
+      const deleted = await deleteArchiveDocument(env, data.documentId);
+      return deleted ? { ok: true as const } : { ok: false as const };
+    }),
+  );

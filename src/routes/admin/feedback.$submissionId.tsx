@@ -1,7 +1,12 @@
-import { createFileRoute, getRouteApi, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, MessageSquare } from "lucide-react";
-import * as React from "react";
+import { createFileRoute, getRouteApi, notFound, useNavigate } from "@tanstack/react-router";
+import { MessageSquare } from "lucide-react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { FeedbackSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -10,9 +15,8 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { translateAdminPhrase } from "@/features/admin/copy";
-
-import { FeedbackSectionNav } from "@/features/feedback/FeedbackSectionNav";
 import {
   deleteFeedbackSubmissionAdminFn,
   getFeedbackSubmissionAdminFn,
@@ -39,33 +43,18 @@ export const Route = createFileRoute("/admin/feedback/$submissionId")({
     };
   },
   component: AdminFeedbackSubmissionPage,
-  notFoundComponent: FeedbackSubmissionNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Feedback submission not found",
+    description: "This message may have been removed or the link is out of date.",
+    backTo: "/admin/feedback",
+    backLabel: "All submissions",
+  }),
 });
-
-function FeedbackSubmissionNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Feedback submission not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This message may have been removed or the link is out of date.
-      </p>
-      <Link to="/admin/feedback" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All submissions")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminFeedbackSubmissionPage() {
   const data = Route.useLoaderData();
   if (!data) {
-    return (
-      <div className="space-y-5">
-        <AdminNotice tone="error">
-          You do not have permission to view feedback submissions.
-        </AdminNotice>
-      </div>
-    );
+    return <AdminAccessDenied message="You do not have permission to view feedback submissions." />;
   }
   return <FeedbackSubmissionDetailView data={data} />;
 }
@@ -74,21 +63,21 @@ function FeedbackSubmissionDetailView({ data }: { data: SubmissionDetailData }) 
   const { submission, canDelete } = data;
   const access = feedbackRouteApi.useLoaderData();
   const navigate = useNavigate();
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, run } = useAdminFormAction();
   const anonymous = !submission.email;
 
   async function deleteSubmission() {
-    setError(null);
-    try {
-      const result = await deleteFeedbackSubmissionAdminFn({ data: { id: submission.id } });
-      if (!result.ok) {
-        setError("This feedback submission could not be found.");
-        return;
-      }
-      await navigate({ to: "/admin/feedback" });
-    } catch {
-      setError("Could not delete the feedback submission.");
-    }
+    await run(
+      async () => {
+        const result = await deleteFeedbackSubmissionAdminFn({ data: { id: submission.id } });
+        if (!result.ok) {
+          setError("This feedback submission could not be found.");
+          return;
+        }
+        await navigate({ to: "/admin/feedback" });
+      },
+      { trackBusy: false, errorMessage: "Could not delete the feedback submission." },
+    );
   }
 
   return (
@@ -103,14 +92,7 @@ function FeedbackSubmissionDetailView({ data }: { data: SubmissionDetailData }) 
           </AdminStatusBadge>
         }
         description={`Submitted ${formatAdminDateTime(submission.createdAt)}`}
-        back={
-          <Link
-            to="/admin/feedback"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All submissions")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/feedback" label="All submissions" />}
       />
       <FeedbackSectionNav active="submissions" {...access} />
 

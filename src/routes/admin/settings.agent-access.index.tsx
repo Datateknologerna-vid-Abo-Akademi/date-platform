@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { AdminAccessDenied } from "@/components/admin/admin-chrome";
 
 export const Route = createFileRoute("/admin/settings/agent-access/")({
   loader: ({ context }) => {
@@ -19,10 +20,9 @@ export const Route = createFileRoute("/admin/settings/agent-access/")({
 
 function AdminAgentAccessIndexPage() {
   return (
-    <div className="admin-section p-5">
-      <p className="text-sm text-stone-600">
-        You do not have permission to view agent access settings.
-      </p>
-    </div>
+    <AdminAccessDenied
+      variant="card"
+      message="You do not have permission to view agent access settings."
+    />
   );
 }

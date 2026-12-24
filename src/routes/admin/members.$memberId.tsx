@@ -1,7 +1,9 @@
 import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Check } from "lucide-react";
 import * as React from "react";
+import { AdminBackLink } from "@/components/admin/admin-chrome";
 import { formatAdminDate } from "@/components/admin/admin-format";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { clearAdminAccessCache } from "@/features/admin/access-cache";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { listMemberFunctionaryHistoryFn } from "@/features/functionaries/server-fns";
@@ -119,10 +121,11 @@ function AdminMemberDetailView({ data }: { data: MemberDetailData }) {
     city: member.city ?? "",
     country: member.country ?? "Finland",
   }));
-  const [busy, setBusy] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const { error, setError, busy, setBusy, run } = useAdminFormAction({
+    invalidate: () => router.invalidate(),
+  });
 
   function update<K extends keyof MemberDetailFormState>(key: K, value: MemberDetailFormState[K]) {
     setSaved(false);
@@ -141,69 +144,66 @@ function AdminMemberDetailView({ data }: { data: MemberDetailData }) {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
     setSaved(false);
-    setError(null);
-    try {
-      const result = await updateAdminMemberFn({
-        data: {
-          memberId: member.id,
-          name: form.name,
-          email: form.allowMissingEmail ? "" : form.email,
-          allowMissingEmail: form.allowMissingEmail,
-          username: form.username,
-          isActive: form.isActive,
-          membershipTypeId: form.membershipTypeId || null,
-          yearOfAdmission: form.yearOfAdmission ? Number.parseInt(form.yearOfAdmission, 10) : null,
-          archiveAccessEligible: form.archiveAccessEligible,
-          firstName: form.firstName,
-          lastName: form.lastName,
-          phone: form.phone,
-          address: form.address,
-          postalCode: form.postalCode,
-          city: form.city,
-          country: form.country,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "forbidden"
-            ? "You do not have permission for that change, or this is the last active superuser."
-            : result.code === "duplicate_email"
-              ? "That email address is already in use."
-              : result.code === "duplicate_username"
-                ? "That username is already in use."
-                : result.code === "missing_email"
-                  ? "An email address is required unless the no-email override is enabled."
-                  : "Please enter a valid non-placeholder email address.",
-        );
-        return;
-      }
-      if (canManageGroups && !isLifetimeScoped) {
-        await setMemberGroupsFn({
-          data: { userId: member.id, groupIds: form.selectedGroupIds },
+    await run(
+      async () => {
+        const result = await updateAdminMemberFn({
+          data: {
+            memberId: member.id,
+            name: form.name,
+            email: form.allowMissingEmail ? "" : form.email,
+            allowMissingEmail: form.allowMissingEmail,
+            username: form.username,
+            isActive: form.isActive,
+            membershipTypeId: form.membershipTypeId || null,
+            yearOfAdmission: form.yearOfAdmission
+              ? Number.parseInt(form.yearOfAdmission, 10)
+              : null,
+            archiveAccessEligible: form.archiveAccessEligible,
+            firstName: form.firstName,
+            lastName: form.lastName,
+            phone: form.phone,
+            address: form.address,
+            postalCode: form.postalCode,
+            city: form.city,
+            country: form.country,
+          },
         });
-      }
-      setSaved(true);
-      clearAdminAccessCache();
-      await router.invalidate();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the member.");
-    } finally {
-      setBusy(false);
-    }
+        if (!result.ok) {
+          setError(
+            result.code === "forbidden"
+              ? "You do not have permission for that change, or this is the last active superuser."
+              : result.code === "duplicate_email"
+                ? "That email address is already in use."
+                : result.code === "duplicate_username"
+                  ? "That username is already in use."
+                  : result.code === "missing_email"
+                    ? "An email address is required unless the no-email override is enabled."
+                    : "Please enter a valid non-placeholder email address.",
+          );
+          return false;
+        }
+        if (canManageGroups && !isLifetimeScoped) {
+          await setMemberGroupsFn({
+            data: { userId: member.id, groupIds: form.selectedGroupIds },
+          });
+        }
+        setSaved(true);
+        clearAdminAccessCache();
+        return true;
+      },
+      {
+        invalidate: true,
+        errorMessage: (err) => (err instanceof Error ? err.message : "Could not save the member."),
+      },
+    );
   }
 
   return (
     <form onSubmit={submit} className="space-y-6 pb-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link
-            to="/admin/members"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All members")}
-          </Link>
+          <AdminBackLink to="/admin/members" label="All members" />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <h1 className="text-3xl font-semibold tracking-tight text-stone-900">{member.name}</h1>
             <span

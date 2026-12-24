@@ -1,12 +1,14 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import * as React from "react";
+import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
+import { FunctionariesSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import { AdminMemberPicker } from "@/components/admin/member-picker";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
-import { FunctionariesSectionNav } from "@/features/functionaries/FunctionariesSectionNav";
 import {
   addFunctionaryAssignmentAdminFn,
   listFunctionaryAssignmentOptionsAdminFn,
@@ -42,8 +44,7 @@ function AdminFunctionaryAssignmentNewPage() {
   const [userId, setUserId] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
   const [year, setYear] = React.useState(String(defaultYear));
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const { error, setError, busy, run } = useAdminFormAction();
 
   async function addAssignment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,59 +62,47 @@ function AdminFunctionaryAssignmentNewPage() {
       setError("Enter the display name shown for this assignment.");
       return;
     }
-    setBusy(true);
-    try {
-      const result = await addFunctionaryAssignmentAdminFn({
-        data: {
-          roleId,
-          userId: userId || null,
-          displayName: displayName.trim(),
-          year: parsedYear,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "invalid_reference"
-            ? "The selected role or member no longer exists."
-            : "The member already has this role for that year.",
-        );
-        return;
-      }
-      await navigate({
-        to: "/admin/functionaries/assignments",
-        search: { year: parsedYear },
-      });
-    } catch {
-      setError(
-        "Could not add the assignment. The member may already have this role for that year.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await addFunctionaryAssignmentAdminFn({
+          data: {
+            roleId,
+            userId: userId || null,
+            displayName: displayName.trim(),
+            year: parsedYear,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "invalid_reference"
+              ? "The selected role or member no longer exists."
+              : "The member already has this role for that year.",
+          );
+          return;
+        }
+        await navigate({
+          to: "/admin/functionaries/assignments",
+          search: { year: parsedYear },
+        });
+      },
+      {
+        errorMessage:
+          "Could not add the assignment. The member may already have this role for that year.",
+      },
+    );
   }
 
-  const back = (
-    <Link
-      to="/admin/functionaries/assignments"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("Assignments")}
-    </Link>
-  );
+  const back = <AdminBackLink to="/admin/functionaries/assignments" label="Assignments" />;
 
   if (!canAddAssignment) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Community"
-          icon={<Users className="h-7 w-7" />}
-          title="Add assignment"
-          back={back}
-        />
-        <AdminNotice tone="error">
-          You do not have permission to add functionary assignments.
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Community"
+        icon={<Users className="h-7 w-7" />}
+        title="Add assignment"
+        back={back}
+        message="You do not have permission to add functionary assignments."
+      />
     );
   }
 

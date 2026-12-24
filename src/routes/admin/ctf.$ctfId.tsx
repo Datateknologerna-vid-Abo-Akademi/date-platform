@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Flag } from "lucide-react";
+import { ExternalLink, Flag } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -10,6 +15,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { CtfDetailsSection, type CtfEventDraft } from "@/features/ctf/admin/CtfDetailsSection";
@@ -17,7 +23,6 @@ import { CtfFlagsPanel } from "@/features/ctf/admin/CtfFlagsPanel";
 import { CtfGuessesPanel } from "@/features/ctf/admin/CtfGuessesPanel";
 import { CtfPostMortemPanel } from "@/features/ctf/admin/CtfPostMortemPanel";
 import {
-  type CtfAdminNotice,
   type CtfDetail,
   type CtfDetailPermissions,
   type CtfGuessesPage,
@@ -85,47 +90,25 @@ export const Route = createFileRoute("/admin/ctf/$ctfId")({
     };
   },
   component: AdminCtfDetailPage,
-  notFoundComponent: CtfNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "CTF not found",
+    description: "This CTF may have been deleted or the link is out of date.",
+    backTo: "/admin/ctf",
+    backLabel: "All CTFs",
+  }),
 });
-
-function CtfNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("CTF not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase("This CTF may have been deleted or the link is out of date.")}
-      </p>
-      <Link to="/admin/ctf" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All CTFs")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminCtfDetailPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="CTF"
-          icon={<Flag className="h-7 w-7" />}
-          title="CTF"
-          back={
-            <Link
-              to="/admin/ctf"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All CTFs")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to view this CTF.")}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="CTF"
+        icon={<Flag className="h-7 w-7" />}
+        title="CTF"
+        back={<AdminBackLink to="/admin/ctf" label="All CTFs" />}
+        message="You do not have permission to view this CTF."
+      />
     );
   }
   return (
@@ -166,12 +149,17 @@ function CtfDetailView({
   const { event, flags, postMortem } = detail;
   const router = useRouter();
   const navigate = useNavigate();
-  const [notice, setNotice] = React.useState<CtfAdminNotice | null>(null);
+  const {
+    notice,
+    setNotice,
+    error: eventError,
+    setError: setEventError,
+    busy: eventBusy,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
   const [editingEvent, setEditingEvent] = React.useState(false);
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const [eventDraft, setEventDraft] = React.useState<CtfEventDraft>(() => createEventDraft(event));
-  const [eventError, setEventError] = React.useState<string | null>(null);
-  const [eventBusy, setEventBusy] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const status = getCtfPublishStatus(event.publishedAt, nowMs);
   const statusLabel =
@@ -210,72 +198,79 @@ function CtfDetailView({
       }
       publishedAtIso = converted;
     }
-    setEventBusy(true);
-    try {
-      const result = await updateCtfEventFn({
-        data: {
-          eventId: event.id,
-          titleSv: eventDraft.titleSv,
-          titleEn: eventDraft.titleEn,
-          titleFi: eventDraft.titleFi,
-          contentSv: eventDraft.contentSv,
-          contentEn: eventDraft.contentEn,
-          contentFi: eventDraft.contentFi,
-          startDate: startIso,
-          endDate: endIso,
-          publishedAt: publishedAtIso,
-        },
-      });
-      if (!result.ok) {
-        setEventError("Could not save the CTF details.");
-        return;
-      }
-      setEditingEvent(false);
-      await router.invalidate();
-      setNotice({ tone: "success", message: "CTF details saved." });
-    } catch {
-      setEventError("Could not save the CTF details.");
-    } finally {
-      setEventBusy(false);
-    }
+    await run(
+      async () => {
+        const result = await updateCtfEventFn({
+          data: {
+            eventId: event.id,
+            titleSv: eventDraft.titleSv,
+            titleEn: eventDraft.titleEn,
+            titleFi: eventDraft.titleFi,
+            contentSv: eventDraft.contentSv,
+            contentEn: eventDraft.contentEn,
+            contentFi: eventDraft.contentFi,
+            startDate: startIso,
+            endDate: endIso,
+            publishedAt: publishedAtIso,
+          },
+        });
+        if (!result.ok) {
+          setEventError("Could not save the CTF details.");
+          return false;
+        }
+        setEditingEvent(false);
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "CTF details saved." : null),
+        errorMessage: "Could not save the CTF details.",
+      },
+    );
   }
 
   async function togglePublished() {
     setPublishing(true);
-    setNotice(null);
-    try {
-      const nextPublished = status === "draft";
-      const result = await updateCtfEventFn({
-        data: { eventId: event.id, published: nextPublished },
-      });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not update the publication status." });
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: nextPublished ? "CTF published." : "CTF unpublished.",
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the publication status." });
-    } finally {
-      setPublishing(false);
-    }
+    const nextPublished = status === "draft";
+    await run(
+      async () => {
+        const result = await updateCtfEventFn({
+          data: { eventId: event.id, published: nextPublished },
+        });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not update the publication status." });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not update the publication status.",
+        successMessage: (ok) =>
+          ok ? (nextPublished ? "CTF published." : "CTF unpublished.") : null,
+        onAfter: () => setPublishing(false),
+      },
+    );
   }
 
   async function deleteEvent() {
-    setNotice(null);
-    try {
-      const result = await deleteCtfEventFn({ data: { eventId: event.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not delete the CTF." });
-        return;
-      }
-      await navigate({ to: "/admin/ctf" });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the CTF." });
-    }
+    await run(
+      async () => {
+        const result = await deleteCtfEventFn({ data: { eventId: event.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not delete the CTF." });
+          return;
+        }
+        await navigate({ to: "/admin/ctf" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the CTF.",
+      },
+    );
   }
 
   return (
@@ -292,14 +287,7 @@ function CtfDetailView({
           </AdminStatusBadge>
         }
         description={translateAdminPhrase("Public page: /ctf/{slug}").replace("{slug}", event.slug)}
-        back={
-          <Link
-            to="/admin/ctf"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All CTFs")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/ctf" label="All CTFs" />}
         actions={
           <>
             {status === "published" ? (

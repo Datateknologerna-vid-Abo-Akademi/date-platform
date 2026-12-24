@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { Check, type Globe2 } from "lucide-react";
-import type * as React from "react";
+import { Check } from "lucide-react";
+import { AdminSubNav } from "@/components/admin/admin-chrome";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { uploadFileToStorage } from "@/lib/uploads";
+import { uploadScopedAsset } from "@/lib/uploads";
 import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 import type { getAdminEventFn, listAdminEventParentOptionsFn } from "../server-fns";
 
@@ -87,108 +87,19 @@ export function createInitialEventFormState(event: AdminEventRecord): EventEditF
 }
 
 export async function uploadEventBackgroundImage(file: File): Promise<string> {
-  const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : "jpg";
-  const relativeKey = `editor/event-${crypto.randomUUID()}.${extension ?? "jpg"}`;
-  await uploadFileToStorage({
+  const finalized = await uploadScopedAsset({
     scope: "editor",
-    relativeKey,
-    contentType: file.type || "image/jpeg",
+    keyPrefix: "editor/event-",
     file,
+    fallbackExtension: "jpg",
+    fallbackContentType: "image/jpeg",
     errors: {
       presign: translateAdminPhrase("Could not prepare the image upload."),
       put: translateAdminPhrase("Could not upload the image to storage."),
       finalize: translateAdminPhrase("Could not confirm the image upload."),
     },
   });
-  return relativeKey;
-}
-
-export function EventFormSection({
-  icon: Icon,
-  title,
-  description,
-  children,
-}: {
-  icon: typeof Globe2;
-  title: string;
-  description: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="admin-section overflow-hidden">
-      <div className="flex items-start gap-3 border-b border-[var(--border)] px-5 py-4">
-        <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-600">
-          <Icon className="h-4 w-4" />
-        </span>
-        <div>
-          <h2 className="text-sm font-semibold text-stone-900">{translateAdminPhrase(title)}</h2>
-          <p className="text-xs text-stone-500">{translateAdminPhrase(description)}</p>
-        </div>
-      </div>
-      <div className="space-y-4 p-5">{children}</div>
-    </section>
-  );
-}
-
-export function EventFormLabel({
-  text,
-  htmlFor,
-  required,
-  help,
-  children,
-}: {
-  text: string;
-  htmlFor: string;
-  required?: boolean;
-  help?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="admin-label" htmlFor={htmlFor}>
-      {translateAdminPhrase(text)}
-      {required ? <span className="ml-0.5 text-amber-700">*</span> : null}
-      {children}
-      {help ? <span className="admin-help">{translateAdminPhrase(help)}</span> : null}
-    </label>
-  );
-}
-
-export function EventFormToggle({
-  label,
-  description,
-  checked,
-  onChange,
-}: {
-  label: string;
-  description: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/50 p-3 text-sm">
-      <input
-        type="checkbox"
-        className="mt-0.5 h-4 w-4"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span>
-        <span className="block font-semibold text-stone-800">{translateAdminPhrase(label)}</span>
-        <span className="mt-0.5 block text-xs leading-relaxed text-stone-500">
-          {translateAdminPhrase(description)}
-        </span>
-      </span>
-    </label>
-  );
-}
-
-export function EventSummaryRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span>{label}</span>
-      <span className="font-medium text-stone-700">{value}</span>
-    </div>
-  );
+  return finalized.storageKey;
 }
 
 export function toEventIsoOrNull(value: string): string | null {
@@ -244,44 +155,34 @@ export function EventSectionTabs({
   eventId: string;
   activeTab: "details" | "attendees" | "fields";
 }) {
-  function tabClass(active: boolean) {
-    return `rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-      active
-        ? "bg-[var(--foreground)] text-[var(--background)]"
-        : "text-stone-600 hover:bg-stone-100"
-    }`;
-  }
-
   return (
-    <nav
-      aria-label={translateAdminPhrase("Event sections")}
-      className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1"
-    >
-      <Link
-        to="/admin/events/$eventId"
-        params={{ eventId }}
-        search={{}}
-        className={tabClass(activeTab === "details")}
-      >
-        {translateAdminPhrase("Details")}
-      </Link>
-      <Link
-        to="/admin/events/$eventId"
-        params={{ eventId }}
-        search={{ tab: "attendees" }}
-        className={tabClass(activeTab === "attendees")}
-      >
-        {translateAdminPhrase("Attendees")}
-      </Link>
-      <Link
-        to="/admin/events/$eventId"
-        params={{ eventId }}
-        search={{ tab: "fields" }}
-        className={tabClass(activeTab === "fields")}
-      >
-        {translateAdminPhrase("Registration fields")}
-      </Link>
-    </nav>
+    <AdminSubNav
+      label="Event sections"
+      active={activeTab}
+      items={[
+        {
+          key: "details",
+          to: "/admin/events/$eventId",
+          params: { eventId },
+          search: {},
+          label: "Details",
+        },
+        {
+          key: "attendees",
+          to: "/admin/events/$eventId",
+          params: { eventId },
+          search: { tab: "attendees" },
+          label: "Attendees",
+        },
+        {
+          key: "fields",
+          to: "/admin/events/$eventId",
+          params: { eventId },
+          search: { tab: "fields" },
+          label: "Registration fields",
+        },
+      ]}
+    />
   );
 }
 

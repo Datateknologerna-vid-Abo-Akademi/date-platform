@@ -1,6 +1,11 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Eye, Images } from "lucide-react";
+import { ExternalLink, Eye, Images } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
 import {
   AdminDangerZone,
@@ -10,7 +15,12 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import { type GalleryAlbumDraft, GalleryAlbumFields } from "@/features/gallery/GalleryAlbumFields";
@@ -31,12 +41,6 @@ type AlbumPermissions = {
   canChangePhoto: boolean;
   canDeletePhoto: boolean;
   canChangeCover: boolean;
-};
-
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
 };
 
 const LANGUAGE_LABEL: Record<AdminLanguage, string> = {
@@ -67,43 +71,25 @@ export const Route = createFileRoute("/admin/gallery/$albumId")({
     };
   },
   component: AdminGalleryDetailPage,
-  notFoundComponent: GalleryAlbumNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Album not found",
+    description: "This album may have been deleted or the link is out of date.",
+    backTo: "/admin/gallery",
+    backLabel: "All albums",
+  }),
 });
-
-function GalleryAlbumNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">Album not found</p>
-      <p className="mt-1 text-xs text-stone-500">
-        This album may have been deleted or the link is out of date.
-      </p>
-      <Link to="/admin/gallery" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All albums")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminGalleryDetailPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Images className="h-7 w-7" />}
-          title="Gallery album"
-          back={
-            <Link
-              to="/admin/gallery"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All albums")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">You do not have permission to view gallery albums.</AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Images className="h-7 w-7" />}
+        title="Gallery album"
+        back={<AdminBackLink to="/admin/gallery" label="All albums" />}
+        message="You do not have permission to view gallery albums."
+      />
     );
   }
   return <GalleryAlbumDetailView album={data.album} permissions={data.permissions} />;
@@ -118,10 +104,6 @@ function GalleryAlbumDetailView({
 }) {
   const router = useRouter();
   const navigate = useNavigate();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
   const serverPublishedAt = album.publishedAt ? toAdminDateTimeInput(album.publishedAt) : "";
   const [draft, setDraft] = React.useState<GalleryAlbumDraft>(() => ({
     slug: album.slug,
@@ -138,8 +120,14 @@ function GalleryAlbumDetailView({
   }));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const [titleError, setTitleError] = React.useState<string | null>(null);
-  const [detailsError, setDetailsError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error: detailsError,
+    setError: setDetailsError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
   const [publishing, setPublishing] = React.useState(false);
   const published = album.publishedAt !== null;
   const visibilityLabel = album.membersOnly ? "Members only" : "Public";
@@ -184,70 +172,77 @@ function GalleryAlbumDetailView({
       }
       publishedAtIso = converted;
     }
-    setSaving(true);
-    try {
-      const result = await updateGalleryAlbumFn({
-        data: {
-          id: album.id,
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn,
-          titleFi: draft.titleFi,
-          year,
-          coverPhotoKey: draft.coverPhotoKey,
-          membersOnly: draft.membersOnly,
-          hideForGulis: draft.hideForGulis,
-          redirectUrl: draft.redirectUrl.trim() || null,
-          publishedAt: publishedAtIso,
-        },
-      });
-      if (!result.ok) {
-        setDetailsError("Could not save the album.");
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: "Album saved." });
-    } catch {
-      setDetailsError("Could not save the album. Check the slug and other fields.");
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const result = await updateGalleryAlbumFn({
+          data: {
+            id: album.id,
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn,
+            titleFi: draft.titleFi,
+            year,
+            coverPhotoKey: draft.coverPhotoKey,
+            membersOnly: draft.membersOnly,
+            hideForGulis: draft.hideForGulis,
+            redirectUrl: draft.redirectUrl.trim() || null,
+            publishedAt: publishedAtIso,
+          },
+        });
+        if (!result.ok) {
+          setDetailsError("Could not save the album.");
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? "Album saved." : null),
+        errorMessage: "Could not save the album. Check the slug and other fields.",
+      },
+    );
   }
 
   async function togglePublished() {
     setPublishing(true);
-    setNotice(null);
-    try {
-      const result = await updateGalleryAlbumFn({
-        data: { id: album.id, published: !published },
-      });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not update the publication status." });
-        return;
-      }
-      await router.invalidate();
-      setNotice({
-        tone: "success",
-        message: published ? "Album unpublished." : "Album published.",
-      });
-    } catch {
-      setNotice({ tone: "error", message: "Could not update the publication status." });
-    } finally {
-      setPublishing(false);
-    }
+    await run(
+      async () => {
+        const result = await updateGalleryAlbumFn({
+          data: { id: album.id, published: !published },
+        });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not update the publication status." });
+          return false;
+        }
+        return true;
+      },
+      {
+        trackBusy: false,
+        invalidate: true,
+        errorTarget: "notice",
+        errorMessage: "Could not update the publication status.",
+        successMessage: (ok) =>
+          ok ? (published ? "Album unpublished." : "Album published.") : null,
+        onAfter: () => setPublishing(false),
+      },
+    );
   }
 
   async function deleteAlbum() {
-    setNotice(null);
-    try {
-      const result = await deleteGalleryAlbumFn({ data: { id: album.id } });
-      if (!result.ok) {
-        setNotice({ tone: "error", message: "Could not delete the album." });
-        return;
-      }
-      await navigate({ to: "/admin/gallery" });
-    } catch {
-      setNotice({ tone: "error", message: "Could not delete the album." });
-    }
+    await run(
+      async () => {
+        const result = await deleteGalleryAlbumFn({ data: { id: album.id } });
+        if (!result.ok) {
+          setNotice({ tone: "error", message: "Could not delete the album." });
+          return;
+        }
+        await navigate({ to: "/admin/gallery" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: "Could not delete the album.",
+      },
+    );
   }
 
   return (
@@ -276,14 +271,7 @@ function GalleryAlbumDetailView({
           </>
         }
         description={`Public page: /gallery/${album.slug} · ${album.year} · ${album.photoCount} ${album.photoCount === 1 ? "photo" : "photos"}${album.redirectUrl ? " · Redirects externally" : ""}`}
-        back={
-          <Link
-            to="/admin/gallery"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All albums")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/gallery" label="All albums" />}
         actions={
           <>
             {published ? (

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { createKlotterPostFn, listKlotterPostsFn } from "@/features/klotterplanket/server-fns";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
-import { helsinkiParts } from "@/platform/i18n/helsinki-time";
+import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
 function klotterRateLimitedMessage(locale: string): string {
@@ -19,11 +19,7 @@ function klotterRateLimitedMessage(locale: string): string {
 }
 
 function formatHelsinkiTimestamp(value: Date | string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const parts = helsinkiParts(date);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(parts.day)}.${pad(parts.month)}.${parts.year} ${pad(parts.hour)}:${pad(parts.minute)}`;
+  return formatHelsinkiDateTimeDot(value);
 }
 
 const rootRouteApi = getRouteApi("__root__");

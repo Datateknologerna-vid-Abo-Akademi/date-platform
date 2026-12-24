@@ -1,13 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getCookie, getRequestHeaders, setCookie } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
-import {
-  getCurrentActor,
-  requireAnyPermission,
-  requirePermission,
-  UnauthorizedError,
-} from "@/platform/auth/session";
+import { getCurrentActor, UnauthorizedError } from "@/platform/auth/session";
+import { AdminListPageSchema } from "@/platform/database/pagination";
 import { getDisplayEmail } from "@/platform/email/placeholder";
 import { getAssociationConfig, getEnv, type PlatformEnv } from "@/platform/env";
 import { helsinkiDateKey } from "@/platform/i18n/helsinki-time";
@@ -340,98 +337,78 @@ export const cancelBookingByCancelCodeFn = createServerFn({ method: "POST" })
     return cancelRoomBooking(env, { cancelCode: data.cancelCode });
   });
 
-const BookableRoomAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const BookableRoomAdminListSchema = AdminListPageSchema.extend({
   active: z.enum(["all", "active", "inactive"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listBookableRoomsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => BookableRoomAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requireAnyPermission(env, headers, [
-      "booking.room.view",
-      "booking.closure.view",
-    ]);
-    const canViewRooms = hasPermission(actor, "booking.room.view");
-    const directory = await listBookableRoomsAdminPage(env, data);
-    return {
-      directory: canViewRooms
-        ? directory
-        : {
-            ...directory,
-            items: directory.items.map((room) => ({ ...room, currentCode: null })),
-          },
-      canViewClosures: hasPermission(actor, "booking.closure.view"),
-    };
-  });
+  .handler(
+    adminAnyHandler(["booking.room.view", "booking.closure.view"], async ({ env, actor, data }) => {
+      const canViewRooms = hasPermission(actor, "booking.room.view");
+      const directory = await listBookableRoomsAdminPage(env, data);
+      return {
+        directory: canViewRooms
+          ? directory
+          : {
+              ...directory,
+              items: directory.items.map((room) => ({ ...room, currentCode: null })),
+            },
+        canViewClosures: hasPermission(actor, "booking.closure.view"),
+      };
+    }),
+  );
 
 export const getBookableRoomAdminFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ roomId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requireAnyPermission(env, headers, [
-      "booking.room.view",
-      "booking.closure.view",
-    ]);
-    const canViewRooms = hasPermission(actor, "booking.room.view");
-    const detail = await getBookableRoomAdmin(env, data.roomId, {
-      includeClosures: hasPermission(actor, "booking.closure.view"),
-    });
-    if (!detail) return null;
-    return canViewRooms ? detail : { ...detail, room: { ...detail.room, currentCode: null } };
-  });
+  .handler(
+    adminAnyHandler(["booking.room.view", "booking.closure.view"], async ({ env, actor, data }) => {
+      const canViewRooms = hasPermission(actor, "booking.room.view");
+      const detail = await getBookableRoomAdmin(env, data.roomId, {
+        includeClosures: hasPermission(actor, "booking.closure.view"),
+      });
+      if (!detail) return null;
+      return canViewRooms ? detail : { ...detail, room: { ...detail.room, currentCode: null } };
+    }),
+  );
 
-const RoomBookingAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
+const RoomBookingAdminListSchema = AdminListPageSchema.extend({
   status: z.enum(["all", "confirmed", "cancelled"]).optional(),
   roomId: z.string().min(1).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
 });
 
 export const listRoomBookingsAdminPageFn = createServerFn({ method: "GET" })
   .validator((input?: unknown) => RoomBookingAdminListSchema.parse(input ?? {}))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.booking.view");
-    return listRoomBookingsAdminPage(env, data);
-  });
+  .handler(
+    adminHandler("booking.booking.view", ({ env, data }) => listRoomBookingsAdminPage(env, data)),
+  );
 
-export const listBookingRoomOptionsAdminFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  await requirePermission(env, getRequestHeaders(), "booking.booking.view");
-  return listBookingRoomOptionsAdmin(env);
-});
+export const listBookingRoomOptionsAdminFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("booking.booking.view", ({ env }) => listBookingRoomOptionsAdmin(env)),
+);
 
 export const getRoomBookingAdminFn = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ bookingId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.booking.view");
-    return getRoomBookingAdmin(env, data.bookingId);
-  });
+  .handler(
+    adminHandler("booking.booking.view", ({ env, data }) =>
+      getRoomBookingAdmin(env, data.bookingId),
+    ),
+  );
 
-export const getBookingSettingsAdminFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  await requirePermission(env, getRequestHeaders(), "booking.settings.view");
-  return getBookingSettingsAdmin(env);
-});
+export const getBookingSettingsAdminFn = createServerFn({ method: "GET" }).handler(
+  adminHandler("booking.settings.view", ({ env }) => getBookingSettingsAdmin(env)),
+);
 
 export const updateBookingSettingsAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ codeInstructions: z.string().trim().max(2000) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.settings.change");
-    await updateBookingSettingsAdmin(env, data.codeInstructions);
-    return { ok: true as const };
-  });
+  .handler(
+    adminHandler("booking.settings.change", async ({ env, data }) => {
+      await updateBookingSettingsAdmin(env, data.codeInstructions);
+      return { ok: true as const };
+    }),
+  );
 
 export const createBookableRoomFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -449,11 +426,7 @@ export const createBookableRoomFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.room.add");
-    return createBookableRoom(env, data);
-  });
+  .handler(adminHandler("booking.room.add", ({ env, data }) => createBookableRoom(env, data)));
 
 export const updateBookableRoomFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -472,12 +445,12 @@ export const updateBookableRoomFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.room.change");
-    const { roomId, ...patch } = data;
-    return updateBookableRoomChecked(env, roomId, patch);
-  });
+  .handler(
+    adminHandler("booking.room.change", ({ env, data }) => {
+      const { roomId, ...patch } = data;
+      return updateBookableRoomChecked(env, roomId, patch);
+    }),
+  );
 
 export const createRoomClosureFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -490,25 +463,24 @@ export const createRoomClosureFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.closure.add");
-    return createRoomClosure(env, {
-      roomId: data.roomId,
-      startsAt: new Date(data.startsAt),
-      endsAt: new Date(data.endsAt),
-      description: data.description,
-    });
-  });
+  .handler(
+    adminHandler("booking.closure.add", ({ env, data }) =>
+      createRoomClosure(env, {
+        roomId: data.roomId,
+        startsAt: new Date(data.startsAt),
+        endsAt: new Date(data.endsAt),
+        description: data.description,
+      }),
+    ),
+  );
 
 export const deleteRoomClosureFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ closureId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.closure.delete");
-    const deleted = await deleteRoomClosure(env, data.closureId);
-    return deleted ? { ok: true as const } : { ok: false as const };
-  });
+  .handler(
+    adminHandler("booking.closure.delete", async ({ env, data }) => ({
+      ok: await deleteRoomClosure(env, data.closureId),
+    })),
+  );
 
 export const adminSetBookingStatusFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -519,11 +491,11 @@ export const adminSetBookingStatusFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.booking.change");
-    return adminSetBookingStatus(env, data.bookingId, data.status);
-  });
+  .handler(
+    adminHandler("booking.booking.change", ({ env, data }) =>
+      adminSetBookingStatus(env, data.bookingId, data.status),
+    ),
+  );
 
 export const adminUpdateRoomBookingFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
@@ -541,26 +513,26 @@ export const adminUpdateRoomBookingFn = createServerFn({ method: "POST" })
       })
       .parse(input),
   )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.booking.change");
-    return adminUpdateRoomBooking(env, {
-      bookingId: data.bookingId,
-      roomId: data.roomId,
-      title: data.title,
-      bookerName: data.bookerName,
-      bookerEmail: data.bookerEmail,
-      purpose: data.purpose,
-      startsAt: new Date(data.startsAt),
-      endsAt: new Date(data.endsAt),
-      status: data.status,
-    });
-  });
+  .handler(
+    adminHandler("booking.booking.change", ({ env, data }) =>
+      adminUpdateRoomBooking(env, {
+        bookingId: data.bookingId,
+        roomId: data.roomId,
+        title: data.title,
+        bookerName: data.bookerName,
+        bookerEmail: data.bookerEmail,
+        purpose: data.purpose,
+        startsAt: new Date(data.startsAt),
+        endsAt: new Date(data.endsAt),
+        status: data.status,
+      }),
+    ),
+  );
 
 export const rotateRoomBookingCodeAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ roomId: z.string().min(1) }).parse(input))
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "booking.room.change");
-    return rotateRoomBookingCodeAdmin(env, data.roomId);
-  });
+  .handler(
+    adminHandler("booking.room.change", ({ env, data }) =>
+      rotateRoomBookingCodeAdmin(env, data.roomId),
+    ),
+  );

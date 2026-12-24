@@ -1,6 +1,12 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { Archive, ArrowLeft, ExternalLink, Eye } from "lucide-react";
+import { Archive, ExternalLink, Eye } from "lucide-react";
 import * as React from "react";
+import {
+  AdminAccessDenied,
+  AdminBackLink,
+  AdminSubNav,
+  createAdminNotFound,
+} from "@/components/admin/admin-chrome";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -9,7 +15,13 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import {
+  type AdminLanguage,
+  LanguageTabs,
+  TITLE_BY_LANGUAGE,
+} from "@/components/admin/language-tabs";
+import { parseAdminPageParam } from "@/components/admin/list-search";
+import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -41,12 +53,6 @@ type ArchiveCollectionData = {
   };
 };
 
-const TITLE_BY_LANGUAGE: Record<AdminLanguage, "titleSv" | "titleEn" | "titleFi"> = {
-  sv: "titleSv",
-  en: "titleEn",
-  fi: "titleFi",
-};
-
 const LANGUAGE_LABEL: Record<AdminLanguage, string> = { sv: "SV", en: "EN", fi: "FI" };
 
 type ArchiveDetailSearch = {
@@ -62,13 +68,8 @@ export const Route = createFileRoute("/admin/archive/$collectionId")({
     if (typeof search.docQ === "string" && search.docQ.trim()) {
       out.docQ = search.docQ.trim();
     }
-    const rawPage =
-      typeof search.docPage === "number"
-        ? search.docPage
-        : typeof search.docPage === "string"
-          ? Number.parseInt(search.docPage, 10)
-          : Number.NaN;
-    if (Number.isFinite(rawPage) && rawPage >= 2) out.docPage = Math.floor(rawPage);
+    const docPage = parseAdminPageParam(search.docPage);
+    if (docPage) out.docPage = docPage;
     return out;
   },
   loaderDeps: ({ search }) => ({
@@ -113,47 +114,25 @@ export const Route = createFileRoute("/admin/archive/$collectionId")({
     };
   },
   component: AdminArchiveCollectionPage,
-  notFoundComponent: ArchiveCollectionNotFound,
+  notFoundComponent: createAdminNotFound({
+    title: "Collection not found",
+    description: "This collection may have been deleted or the link is out of date.",
+    backTo: "/admin/archive",
+    backLabel: "All collections",
+  }),
 });
-
-function ArchiveCollectionNotFound() {
-  return (
-    <div className="admin-section p-8 text-center">
-      <p className="text-sm font-semibold text-stone-900">
-        {translateAdminPhrase("Collection not found")}
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
-        {translateAdminPhrase("This collection may have been deleted or the link is out of date.")}
-      </p>
-      <Link to="/admin/archive" className="admin-secondary-button mt-4">
-        <ArrowLeft className="h-4 w-4" /> {translateAdminPhrase("All collections")}
-      </Link>
-    </div>
-  );
-}
 
 function AdminArchiveCollectionPage() {
   const data = Route.useLoaderData();
   if (!data) {
     return (
-      <div className="space-y-5">
-        <AdminPageHeader
-          eyebrow="Content"
-          icon={<Archive className="h-7 w-7" />}
-          title="Archive collection"
-          back={
-            <Link
-              to="/admin/archive"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All collections")}
-            </Link>
-          }
-        />
-        <AdminNotice tone="error">
-          {translateAdminPhrase("You do not have permission to view archive collections.")}
-        </AdminNotice>
-      </div>
+      <AdminAccessDenied
+        eyebrow="Content"
+        icon={<Archive className="h-7 w-7" />}
+        title="Archive collection"
+        back={<AdminBackLink to="/admin/archive" label="All collections" />}
+        message="You do not have permission to view archive collections."
+      />
     );
   }
   return <ArchiveCollectionDetailView data={data} />;
@@ -163,10 +142,6 @@ function ArchiveCollectionDetailView({ data }: { data: ArchiveCollectionData }) 
   const { collection, permissions } = data;
   const router = useRouter();
   const navigate = useNavigate();
-  const [notice, setNotice] = React.useState<{
-    tone: "success" | "error";
-    message: string;
-  } | null>(null);
   const [draft, setDraft] = React.useState<ArchiveCollectionDraft>(() => ({
     slug: collection.slug,
     titleSv: collection.titleSv,
@@ -177,8 +152,14 @@ function ArchiveCollectionDetailView({ data }: { data: ArchiveCollectionData }) 
   }));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const [titleError, setTitleError] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy: saving,
+    run,
+  } = useAdminFormAction({ invalidate: () => router.invalidate() });
   const isDocuments = collection.collectionType === "documents";
 
   function patchDraft(patch: Partial<ArchiveCollectionDraft>) {
@@ -186,79 +167,71 @@ function ArchiveCollectionDetailView({ data }: { data: ArchiveCollectionData }) 
     if (patch.titleSv !== undefined) setTitleError(null);
   }
 
-  function tabClass(active: boolean) {
-    return `rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-      active
-        ? "bg-[var(--foreground)] text-[var(--background)]"
-        : "text-stone-600 hover:bg-stone-100"
-    }`;
-  }
-
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice(null);
-    setError(null);
     if (!draft.titleSv.trim()) {
       setActiveLanguage("sv");
       setTitleError(translateAdminPhrase("Enter the Swedish collection title before saving."));
       return;
     }
-    setSaving(true);
-    try {
-      const result = await updateArchiveCollectionFn({
-        data: {
-          id: collection.id,
-          slug: draft.slug.trim(),
-          titleSv: draft.titleSv,
-          titleEn: draft.titleEn.trim(),
-          titleFi: draft.titleFi.trim(),
-          collectionType: draft.collectionType,
-          hideForGulis: draft.hideForGulis,
-        },
-      });
-      if (!result.ok) {
-        setError(
-          result.code === "collection_not_empty"
-            ? translateAdminPhrase(
-                "Collection type cannot be changed while documents are stored in this collection.",
-              )
-            : result.code === "slug_conflict"
+    await run(
+      async () => {
+        const result = await updateArchiveCollectionFn({
+          data: {
+            id: collection.id,
+            slug: draft.slug.trim(),
+            titleSv: draft.titleSv,
+            titleEn: draft.titleEn.trim(),
+            titleFi: draft.titleFi.trim(),
+            collectionType: draft.collectionType,
+            hideForGulis: draft.hideForGulis,
+          },
+        });
+        if (!result.ok) {
+          setError(
+            result.code === "collection_not_empty"
               ? translateAdminPhrase(
-                  "A collection with this slug already exists. Choose another slug.",
+                  "Collection type cannot be changed while documents are stored in this collection.",
                 )
-              : translateAdminPhrase("The collection could not be saved."),
-        );
-        return;
-      }
-      await router.invalidate();
-      setNotice({ tone: "success", message: translateAdminPhrase("Collection saved.") });
-    } catch {
-      setError(
-        translateAdminPhrase("Could not save the collection. Check the fields and try again."),
-      );
-    } finally {
-      setSaving(false);
-    }
+              : result.code === "slug_conflict"
+                ? translateAdminPhrase(
+                    "A collection with this slug already exists. Choose another slug.",
+                  )
+                : translateAdminPhrase("The collection could not be saved."),
+          );
+          return false;
+        }
+        return true;
+      },
+      {
+        invalidate: true,
+        successMessage: (ok) => (ok ? translateAdminPhrase("Collection saved.") : null),
+        errorMessage: translateAdminPhrase(
+          "Could not save the collection. Check the fields and try again.",
+        ),
+      },
+    );
   }
 
   async function deleteCollection() {
-    setNotice(null);
-    try {
-      const result = await deleteArchiveCollectionFn({ data: { id: collection.id } });
-      if (!result.ok) {
-        setNotice({
-          tone: "error",
-          message: translateAdminPhrase("Could not delete the collection."),
-        });
-        return;
-      }
-      await navigate({ to: "/admin/archive" });
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not delete the collection."),
-      });
-    }
+    await run(
+      async () => {
+        const result = await deleteArchiveCollectionFn({ data: { id: collection.id } });
+        if (!result.ok) {
+          setNotice({
+            tone: "error",
+            message: translateAdminPhrase("Could not delete the collection."),
+          });
+          return;
+        }
+        await navigate({ to: "/admin/archive" });
+      },
+      {
+        trackBusy: false,
+        errorTarget: "notice",
+        errorMessage: translateAdminPhrase("Could not delete the collection."),
+      },
+    );
   }
 
   return (
@@ -295,14 +268,7 @@ function ArchiveCollectionDetailView({ data }: { data: ArchiveCollectionData }) 
                   : "Public files collection · {count} documents",
               ).replace("{count}", String(collection.documentCount))
         }
-        back={
-          <Link
-            to="/admin/archive"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {translateAdminPhrase("All collections")}
-          </Link>
-        }
+        back={<AdminBackLink to="/admin/archive" label="All collections" />}
         actions={
           isDocuments ? (
             <Link
@@ -329,30 +295,29 @@ function ArchiveCollectionDetailView({ data }: { data: ArchiveCollectionData }) 
       ) : null}
 
       {permissions.canViewDocuments ? (
-        <nav
-          aria-label={translateAdminPhrase("Collection sections")}
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1"
-        >
-          <Link
-            to="/admin/archive/$collectionId"
-            params={{ collectionId: collection.id }}
-            search={{}}
-            className={tabClass(data.tab === "details")}
-          >
-            {translateAdminPhrase("Details")}
-          </Link>
-          <Link
-            to="/admin/archive/$collectionId"
-            params={{ collectionId: collection.id }}
-            search={{ tab: "documents" }}
-            className={tabClass(data.tab === "documents")}
-          >
-            {translateAdminPhrase("Documents ({count})").replace(
-              "{count}",
-              String(collection.documentCount),
-            )}
-          </Link>
-        </nav>
+        <AdminSubNav
+          label="Collection sections"
+          active={data.tab}
+          items={[
+            {
+              key: "details",
+              to: "/admin/archive/$collectionId",
+              params: { collectionId: collection.id },
+              search: {},
+              label: "Details",
+            },
+            {
+              key: "documents",
+              to: "/admin/archive/$collectionId",
+              params: { collectionId: collection.id },
+              search: { tab: "documents" },
+              label: translateAdminPhrase("Documents ({count})").replace(
+                "{count}",
+                String(collection.documentCount),
+              ),
+            },
+          ]}
+        />
       ) : null}
 
       {data.tab === "details" ? (
@@ -490,11 +455,10 @@ function ArchiveCollectionDetailView({ data }: { data: ArchiveCollectionData }) 
           }}
         />
       ) : (
-        <div className="admin-section p-5">
-          <p className="text-sm text-stone-600">
-            {translateAdminPhrase("You do not have permission to view archive documents.")}
-          </p>
-        </div>
+        <AdminAccessDenied
+          variant="card"
+          message="You do not have permission to view archive documents."
+        />
       )}
     </div>
   );
