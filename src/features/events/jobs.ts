@@ -1,17 +1,15 @@
 import { and, eq, isNull, or } from "drizzle-orm";
 import { createDb } from "@/platform/database";
-import { isPlaceholderEmail } from "@/platform/email";
+import { isPlaceholderEmail, sendEmail } from "@/platform/email";
 import { buildEventSignupManagementEmail } from "@/platform/email/templates";
 import { getAssociationConfig, resolveTrustedSiteOrigin } from "@/platform/env";
 import { pickLocalizedText } from "@/platform/i18n";
 import {
-  derivedOutboxId,
   type QueueJobContext,
   type QueueJobOutcome,
   runIdempotentQueueJob,
 } from "@/platform/jobs/handler-utils";
-import { enqueueJob } from "@/platform/jobs/producer";
-import type { EventManagementLinkJob, EventReconcileRoomJob } from "@/platform/jobs/types";
+import type { EventManagementLinkJob } from "@/platform/jobs/types";
 import { eventAttendees, events } from "./schema";
 import { buildManagementExpiry, signSignupManagementToken } from "./service";
 import { isEventPublished } from "./validation";
@@ -20,7 +18,7 @@ export async function handleEventSendManagementLinkJob(
   job: EventManagementLinkJob,
   context: QueueJobContext,
 ): Promise<QueueJobOutcome> {
-  const { env, messageKey } = context;
+  const { env } = context;
   if (!getAssociationConfig(env).features.events) {
     return "ack";
   }
@@ -104,29 +102,30 @@ export async function handleEventSendManagementLinkJob(
           manageLinks,
         });
 
-        await enqueueJob(env, {
-          type: "email.send",
+        const delivery = await sendEmail(env, {
           to: validAttendees[0].email,
           subject: managementEmail.subject,
           textBody: managementEmail.textBody,
           htmlBody: managementEmail.htmlBody,
-          locale: managementEmail.locale,
-          outboxId: derivedOutboxId(job.type, messageKey),
         });
+        if (!delivery.ok) {
+          console.error(
+            JSON.stringify({
+              level: "error",
+              event: "job.event.management_link_email_failed",
+              association: env.ASSOCIATION_ID,
+              locale: managementEmail.locale,
+              reason: delivery.reason,
+              provider: delivery.provider,
+              status: delivery.status,
+            }),
+          );
+          if (delivery.reason === "retryable") {
+            return "retry";
+          }
+        }
       }
     }
     return "complete";
   });
-}
-
-/**
- * Legacy no-op handler retained so any in-flight `event.reconcile_room` queue
- * messages during a rolling deploy from DO+D1 to pure-D1 are cleanly acked
- * rather than retried into the DLQ.
- */
-export async function handleEventReconcileRoomJob(
-  _job: EventReconcileRoomJob,
-  _context: QueueJobContext,
-): Promise<QueueJobOutcome> {
-  return "ack";
 }

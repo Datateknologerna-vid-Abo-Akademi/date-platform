@@ -40,10 +40,7 @@ export function extractOutboxRecipientEmail(job: PlatformJob): string | null {
     case "event.send_management_link":
     case "alumni.send_update_token":
       return normalizeOutboxEmail(job.email);
-    case "booking.confirmation":
-      return normalizeOutboxEmail(job.bookerEmail);
     case "billing.create_event_invoice":
-    case "event.reconcile_room":
     case "alumni.sync_sheet":
     case "expense.notify_board":
       return null;

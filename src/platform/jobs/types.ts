@@ -48,14 +48,6 @@ export const EventBillingJobSchema = z.object({
   ...OutboxMetaFields,
 });
 
-export const EventReconcileRoomJobSchema = z.object({
-  type: z.literal("event.reconcile_room"),
-  storageEventId: z.string().min(1),
-  dropAttendeeNrs: z.array(z.number().int()).optional(),
-  dropReservationId: z.string().min(1).optional(),
-  ...OutboxMetaFields,
-});
-
 export const AlumniSyncJobSchema = z.object({
   type: z.literal("alumni.sync_sheet"),
   alumniRecordId: z.string(),
@@ -70,22 +62,6 @@ export const AlumniUpdateTokenJobSchema = z.object({
   ...OutboxMetaFields,
 });
 
-export const BookingConfirmationJobSchema = z.object({
-  type: z.literal("booking.confirmation"),
-  bookingId: z.string(),
-  roomName: z.string(),
-  bookerEmail: z.string().email(),
-  title: z.string(),
-  purpose: z.string().optional(),
-  startsAtIso: z.string(),
-  endsAtIso: z.string(),
-  cancelCode: z.string().optional(),
-  isMemberBooking: z.boolean().optional(),
-  locale: z.enum(["sv", "en", "fi"]).default("sv"),
-  icsContent: z.string(),
-  ...OutboxMetaFields,
-});
-
 export const ExpenseBoardNotificationJobSchema = z.object({
   type: z.literal("expense.notify_board"),
   claimId: z.string().min(1),
@@ -97,19 +73,15 @@ export const PlatformJobSchema = z.discriminatedUnion("type", [
   SendEmailJobSchema,
   EventManagementLinkJobSchema,
   EventBillingJobSchema,
-  EventReconcileRoomJobSchema,
   AlumniSyncJobSchema,
   AlumniUpdateTokenJobSchema,
-  BookingConfirmationJobSchema,
   ExpenseBoardNotificationJobSchema,
 ]);
 
 export type SendEmailJob = z.infer<typeof SendEmailJobSchema>;
 export type EventManagementLinkJob = z.infer<typeof EventManagementLinkJobSchema>;
 export type EventBillingJob = z.infer<typeof EventBillingJobSchema>;
-export type EventReconcileRoomJob = z.infer<typeof EventReconcileRoomJobSchema>;
 export type AlumniSyncJob = z.infer<typeof AlumniSyncJobSchema>;
 export type AlumniUpdateTokenJob = z.infer<typeof AlumniUpdateTokenJobSchema>;
-export type BookingConfirmationJob = z.infer<typeof BookingConfirmationJobSchema>;
 export type ExpenseBoardNotificationJob = z.infer<typeof ExpenseBoardNotificationJobSchema>;
 export type PlatformJob = z.infer<typeof PlatformJobSchema>;

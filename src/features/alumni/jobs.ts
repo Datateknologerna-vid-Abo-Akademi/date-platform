@@ -1,13 +1,12 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { createDb } from "@/platform/database";
+import { sendEmail } from "@/platform/email";
 import { getAssociationConfig } from "@/platform/env";
 import {
-  derivedOutboxId,
   type QueueJobContext,
   type QueueJobOutcome,
   runIdempotentQueueJob,
 } from "@/platform/jobs/handler-utils";
-import { enqueueJob } from "@/platform/jobs/producer";
 import type { AlumniSyncJob, AlumniUpdateTokenJob } from "@/platform/jobs/types";
 import { buildAlumniUpdateTokenEmail } from "./emails";
 import { alumniSubmissions } from "./schema";
@@ -92,7 +91,7 @@ export async function handleAlumniSendUpdateTokenJob(
   job: AlumniUpdateTokenJob,
   context: QueueJobContext,
 ): Promise<QueueJobOutcome> {
-  const { env, messageKey } = context;
+  const { env } = context;
   if (!getAssociationConfig(env).features.alumni) {
     return "ack";
   }
@@ -130,15 +129,28 @@ export async function handleAlumniSendUpdateTokenJob(
       to: job.email,
       token: job.token,
     });
-    await enqueueJob(env, {
-      type: "email.send",
+    const delivery = await sendEmail(env, {
       to: updateEmail.to,
       subject: updateEmail.subject,
       textBody: updateEmail.textBody,
       htmlBody: updateEmail.htmlBody,
-      locale: updateEmail.locale,
-      outboxId: derivedOutboxId(job.type, messageKey),
     });
+    if (!delivery.ok) {
+      console.error(
+        JSON.stringify({
+          level: "error",
+          event: "job.alumni.token_email_send_failed",
+          association: env.ASSOCIATION_ID,
+          locale: updateEmail.locale,
+          reason: delivery.reason,
+          provider: delivery.provider,
+          status: delivery.status,
+        }),
+      );
+      if (delivery.reason === "retryable") {
+        return "retry";
+      }
+    }
     return "complete";
   });
 }

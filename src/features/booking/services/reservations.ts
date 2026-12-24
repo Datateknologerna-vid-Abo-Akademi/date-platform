@@ -1,5 +1,7 @@
 import { and, eq, gt, gte, isNull, lt, ne } from "drizzle-orm";
 import { createDb } from "@/platform/database";
+import { isPlaceholderEmail } from "@/platform/email";
+import { buildBookingConfirmationEmail } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import {
   buildConditionalRawOutboxInsert,
@@ -17,6 +19,62 @@ import {
 import { hasRoomAccess, verifyRoomCode } from "./access";
 import { findBookingByCancelCode } from "./queries";
 import { buildBookingCancelUrl, getBookingHost, getBookingSecret } from "./shared";
+
+function prepareBookingConfirmationOutboxEntry(
+  env: PlatformEnv,
+  association: ReturnType<typeof getAssociationConfig>,
+  params: {
+    bookingId: string;
+    roomName: string;
+    bookerEmail: string;
+    title: string;
+    purpose?: string;
+    startsAt: Date;
+    endsAt: Date;
+    cancelCode?: string;
+    isMemberBooking: boolean;
+    now: Date;
+  },
+) {
+  const normalizedEmail = params.bookerEmail.trim().toLowerCase();
+  if (!normalizedEmail || isPlaceholderEmail(normalizedEmail)) {
+    return null;
+  }
+  const icsContent = generateBookingIcs({
+    bookingId: params.bookingId,
+    roomName: params.roomName,
+    title: params.title,
+    description: params.purpose ?? "",
+    cancelUrl: buildBookingCancelUrl(env, params.cancelCode),
+    startsAt: params.startsAt,
+    endsAt: params.endsAt,
+    host: getBookingHost(env),
+    dtstamp: params.now,
+  });
+  const confirmationEmail = buildBookingConfirmationEmail({
+    association,
+    locale: association.defaultLocale,
+    roomName: params.roomName,
+    title: params.title,
+    purpose: params.purpose || undefined,
+    startsAt: params.startsAt,
+    endsAt: params.endsAt,
+    cancelCode: params.cancelCode,
+    isMemberBooking: params.isMemberBooking,
+  });
+  return prepareOutboxEntry(
+    {
+      type: "email.send",
+      to: normalizedEmail,
+      calendar: { bookingId: params.bookingId, content: icsContent },
+      subject: confirmationEmail.subject,
+      textBody: confirmationEmail.textBody,
+      htmlBody: confirmationEmail.htmlBody,
+      locale: confirmationEmail.locale,
+    },
+    { now: params.now },
+  );
+}
 
 export async function createRoomBooking(
   env: PlatformEnv,
@@ -121,35 +179,18 @@ export async function createRoomBooking(
   const startMs = input.startsAt.getTime();
   const endMs = input.endsAt.getTime();
   const nowMs = now.getTime();
-  const confirmationOutboxEntry = cleanEmail
-    ? prepareOutboxEntry(
-        {
-          type: "booking.confirmation",
-          bookingId: id,
-          roomName: room.nameSv,
-          bookerEmail: cleanEmail,
-          title: cleanTitle,
-          purpose: cleanPurpose || undefined,
-          startsAtIso: input.startsAt.toISOString(),
-          endsAtIso: input.endsAt.toISOString(),
-          cancelCode,
-          isMemberBooking: Boolean(input.authorId),
-          locale: association.defaultLocale,
-          icsContent: generateBookingIcs({
-            bookingId: id,
-            roomName: room.nameSv,
-            title: cleanTitle,
-            description: cleanPurpose,
-            cancelUrl: buildBookingCancelUrl(env, cancelCode),
-            startsAt: input.startsAt,
-            endsAt: input.endsAt,
-            host: getBookingHost(env),
-            dtstamp: now,
-          }),
-        },
-        { now },
-      )
-    : null;
+  const confirmationOutboxEntry = prepareBookingConfirmationOutboxEntry(env, association, {
+    bookingId: id,
+    roomName: room.nameSv,
+    bookerEmail: cleanEmail,
+    title: cleanTitle,
+    purpose: cleanPurpose || undefined,
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    cancelCode,
+    isMemberBooking: Boolean(input.authorId),
+    now,
+  });
 
   const insertBookingStmt = env.DB.prepare(
     `INSERT INTO room_bookings (
@@ -364,40 +405,27 @@ export async function editRoomBooking(
   const nextPurpose = input.purpose !== undefined ? input.purpose.trim() : existing.purpose;
 
   const titleChanged = cleanTitle !== existing.title;
-  const shouldNotify = (titleChanged || timesChanged) && Boolean(existing.bookerEmail);
+  const shouldNotify =
+    (titleChanged || timesChanged) &&
+    Boolean(existing.bookerEmail) &&
+    !isPlaceholderEmail(existing.bookerEmail);
   let editOutboxEntry: ReturnType<typeof prepareOutboxEntry> | null = null;
   if (shouldNotify) {
     const cancelCode = !existing.authorId
       ? await deriveBookingCancelCode(secret, existing.id)
       : undefined;
-    const icsContent = generateBookingIcs({
+    editOutboxEntry = prepareBookingConfirmationOutboxEntry(env, association, {
       bookingId: existing.id,
       roomName: room.nameSv,
+      bookerEmail: existing.bookerEmail,
       title: cleanTitle,
-      description: nextPurpose,
-      cancelUrl: buildBookingCancelUrl(env, cancelCode),
+      purpose: nextPurpose || undefined,
       startsAt: input.startsAt,
       endsAt: input.endsAt,
-      host: getBookingHost(env),
-      dtstamp: now,
+      cancelCode,
+      isMemberBooking: Boolean(existing.authorId),
+      now,
     });
-    editOutboxEntry = prepareOutboxEntry(
-      {
-        type: "booking.confirmation",
-        bookingId: existing.id,
-        roomName: room.nameSv,
-        bookerEmail: existing.bookerEmail,
-        title: cleanTitle,
-        purpose: nextPurpose || undefined,
-        startsAtIso: input.startsAt.toISOString(),
-        endsAtIso: input.endsAt.toISOString(),
-        cancelCode,
-        isMemberBooking: Boolean(existing.authorId),
-        locale: association.defaultLocale,
-        icsContent,
-      },
-      { now },
-    );
   }
 
   const startMs = input.startsAt.getTime();

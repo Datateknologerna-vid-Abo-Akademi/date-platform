@@ -1,10 +1,6 @@
 import { handleAlumniSendUpdateTokenJob, handleAlumniSyncSheetJob } from "@/features/alumni/jobs";
 import { handleBillingCreateEventInvoiceJob } from "@/features/billing/jobs";
-import { handleBookingConfirmationJob } from "@/features/booking/jobs";
-import {
-  handleEventReconcileRoomJob,
-  handleEventSendManagementLinkJob,
-} from "@/features/events/jobs";
+import { handleEventSendManagementLinkJob } from "@/features/events/jobs";
 import { handleExpenseNotifyBoardJob } from "@/features/expenses/jobs";
 import type { PlatformEnv } from "@/platform/env";
 import { notifyOperationalAlert, scrubPiiFromAlertText } from "@/platform/observability/alerts";
@@ -25,14 +21,10 @@ async function dispatchQueueJob(
       return handleEventSendManagementLinkJob(job, context);
     case "billing.create_event_invoice":
       return handleBillingCreateEventInvoiceJob(job, context);
-    case "event.reconcile_room":
-      return handleEventReconcileRoomJob(job, context);
     case "alumni.sync_sheet":
       return handleAlumniSyncSheetJob(job, context);
     case "alumni.send_update_token":
       return handleAlumniSendUpdateTokenJob(job, context);
-    case "booking.confirmation":
-      return handleBookingConfirmationJob(job, context);
     case "expense.notify_board":
       return handleExpenseNotifyBoardJob(job, context);
   }
