@@ -6,11 +6,11 @@
  *
  * Safety guardrails:
  *   - Ephemeral resources are always prefixed with `date-platform-bench-`.
- *   - Never touches production or QA Workers/D1 databases.
- *   - Tears down both the Worker and the D1 database in `cleanup()`.
+ *   - Never touches production or QA Workers/D1 databases/Queues.
+ *   - Tears down the Worker, D1 database, and optional Queue in `cleanup()`.
  *
  * Standalone CLI usage:
- *   node scripts/bench/deploy-bench-worker.mjs --worktree /path/to/worktree --dry-run
+ *   node scripts/bench/deploy-bench-worker.mjs --worktree <path/to/worktree> --dry-run [--with-queue]
  */
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -25,6 +25,7 @@ const HARNESS_ROOT = path.resolve(BENCH_DIR, "../..");
 const BENCH_WORKER_ENTRY = path.join(BENCH_DIR, "registration-bench-worker.ts");
 const SAFE_BENCH_PREFIX = "date-platform-bench-";
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const QUEUE_ID_HEX_RE = /\b[0-9a-f]{32}\b/i;
 const WORKERS_DEV_URL_RE = /https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev/gi;
 
 function resolveCfBin(worktreePath) {
@@ -73,6 +74,32 @@ function parseD1CreateOutput(rawOutput) {
   throw new Error(`Could not parse D1 database UUID from cf d1 create output:\n${trimmed}`);
 }
 
+function parseQueueCreateOutput(rawOutput) {
+  const trimmed = rawOutput.trim();
+  const jsonStart = trimmed.indexOf("{");
+  if (jsonStart !== -1) {
+    try {
+      const parsed = JSON.parse(trimmed.slice(jsonStart));
+      const candidate =
+        parsed?.queue_id ?? parsed?.id ?? parsed?.result?.queue_id ?? parsed?.result?.id ?? null;
+      if (typeof candidate === "string" && candidate.trim().length > 0) {
+        return candidate.trim();
+      }
+    } catch {
+      // Fall through to regex extraction.
+    }
+  }
+  const uuidMatch = UUID_RE.exec(trimmed);
+  if (uuidMatch?.[0]) {
+    return uuidMatch[0];
+  }
+  const hexMatch = QUEUE_ID_HEX_RE.exec(trimmed);
+  if (hexMatch?.[0]) {
+    return hexMatch[0];
+  }
+  throw new Error(`Could not parse Queue ID from cf queues create output:\n${trimmed}`);
+}
+
 function parseDeployedWorkerUrl(rawOutput, workerName) {
   const matches = rawOutput.match(WORKERS_DEV_URL_RE) ?? [];
   const exact = matches.find((url) => url.includes(`https://${workerName}.`));
@@ -83,8 +110,9 @@ function parseDeployedWorkerUrl(rawOutput, workerName) {
   );
 }
 
-async function bundleBenchWorker({ worktreePath, bundleDir }) {
+async function bundleBenchWorker({ worktreePath, bundleDir, workerEntry = BENCH_WORKER_ENTRY }) {
   const resolvedWorktree = path.resolve(worktreePath);
+  const resolvedEntry = path.resolve(workerEntry);
   const viteModulePath = path.join(HARNESS_ROOT, "node_modules/vite/dist/node/index.js");
   if (!fs.existsSync(viteModulePath)) {
     throw new Error(`Vite module not found at ${viteModulePath}. Run pnpm install first.`);
@@ -102,7 +130,7 @@ async function bundleBenchWorker({ worktreePath, bundleDir }) {
       },
     },
     build: {
-      ssr: BENCH_WORKER_ENTRY,
+      ssr: resolvedEntry,
       outDir: bundleDir,
       emptyOutDir: true,
       target: "esnext",
@@ -128,7 +156,7 @@ async function bundleBenchWorker({ worktreePath, bundleDir }) {
   return bundledPath;
 }
 
-function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId }) {
+function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId, queueName = null }) {
   const outputV1Dir = path.join(tempDir, ".cloudflare/output/v1");
   const defaultWorkerDir = path.join(outputV1Dir, "workers/default");
   fs.mkdirSync(defaultWorkerDir, { recursive: true });
@@ -143,6 +171,19 @@ function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId }) {
   );
 
   const workerConfigPath = path.join(defaultWorkerDir, "worker.config.json");
+  const workerEnv = {
+    ASSOCIATION_ID: { type: "text", value: "default" },
+    ENABLE_LANGUAGE_FEATURES: { type: "text", value: "true" },
+    PUBLIC_SITE_URL: { type: "text", value: "https://bench.example.invalid" },
+    DB: { type: "d1", name: dbName, id: dbId },
+    EVENT_ROOM: {
+      type: "durable-object",
+      worker: workerName,
+      exportName: "EventRegistrationRoom",
+    },
+    ...(queueName ? { JOBS: { type: "queue", name: queueName } } : {}),
+  };
+
   fs.writeFileSync(
     workerConfigPath,
     JSON.stringify(
@@ -151,17 +192,7 @@ function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId }) {
         compatibilityDate: "2026-12-01",
         compatibilityFlags: ["nodejs_compat"],
         placement: { mode: "smart" },
-        env: {
-          ASSOCIATION_ID: { type: "text", value: "default" },
-          ENABLE_LANGUAGE_FEATURES: { type: "text", value: "true" },
-          PUBLIC_SITE_URL: { type: "text", value: "https://bench.example.invalid" },
-          DB: { type: "d1", name: dbName, id: dbId },
-          EVENT_ROOM: {
-            type: "durable-object",
-            worker: workerName,
-            exportName: "EventRegistrationRoom",
-          },
-        },
+        env: workerEnv,
         exports: {
           EventRegistrationRoom: { type: "durable-object", storage: "sqlite" },
         },
@@ -226,19 +257,28 @@ async function waitForHealth(url, token, timeoutMs = 60_000) {
 }
 
 /**
- * Provisions an ephemeral EU D1 database + ephemeral benchmark Worker from a
- * target worktree, and returns connection details plus an idempotent `cleanup()`.
+ * Provisions an ephemeral EU D1 database + optional ephemeral EU Queue +
+ * ephemeral benchmark Worker from a target worktree, and returns connection
+ * details plus an idempotent `cleanup()`.
  */
 export async function provisionBenchWorker({
   worktreePath,
   label = "arm",
   dryRun = false,
+  withQueue = false,
   profile,
+  workerEntry = BENCH_WORKER_ENTRY,
+  prefix = SAFE_BENCH_PREFIX,
 } = {}) {
   const resolvedWorktree = path.resolve(worktreePath ?? HARNESS_ROOT);
   const migrationsDir = path.join(resolvedWorktree, "migrations");
   if (!fs.existsSync(migrationsDir)) {
     throw new Error(`Migrations directory not found in worktree: ${migrationsDir}`);
+  }
+  if (!prefix.startsWith(SAFE_BENCH_PREFIX)) {
+    throw new Error(
+      `Refusing to provision benchmark resources with prefix "${prefix}" (must start with "${SAFE_BENCH_PREFIX}").`,
+    );
   }
 
   const sanitizedLabel =
@@ -247,10 +287,15 @@ export async function provisionBenchWorker({
       .replace(/[^a-z0-9-]/g, "")
       .slice(0, 12) || "arm";
   const suffix = `${sanitizedLabel}-${crypto.randomBytes(4).toString("hex")}`;
-  const workerName = `${SAFE_BENCH_PREFIX}${suffix}`;
-  const dbName = `${SAFE_BENCH_PREFIX}db-${suffix}`;
+  const workerName = `${prefix}${suffix}`;
+  const dbName = `${prefix}db-${suffix}`;
+  const queueName = withQueue ? `${prefix}q-${suffix}` : null;
 
-  if (!workerName.startsWith(SAFE_BENCH_PREFIX) || !dbName.startsWith(SAFE_BENCH_PREFIX)) {
+  if (
+    !workerName.startsWith(SAFE_BENCH_PREFIX) ||
+    !dbName.startsWith(SAFE_BENCH_PREFIX) ||
+    (queueName && !queueName.startsWith(SAFE_BENCH_PREFIX))
+  ) {
     throw new Error("Refusing to provision benchmark resources without safe ephemeral prefix.");
   }
 
@@ -259,8 +304,10 @@ export async function provisionBenchWorker({
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "date-platform-bench-"));
   const token = crypto.randomBytes(24).toString("hex");
   const signingSecret = crypto.randomBytes(24).toString("hex");
+  const betterAuthSecret = crypto.randomBytes(24).toString("hex");
 
   let dbId = null;
+  let queueId = null;
   let workerDeployed = false;
   let cleaned = false;
 
@@ -288,6 +335,15 @@ export async function provisionBenchWorker({
         errors.push(`delete d1 ${dbId}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
+    if (queueId) {
+      try {
+        runCf(cfBin, ["queues", "delete", queueId, "-f", ...profileArgs], { cwd: tempDir });
+      } catch (error) {
+        errors.push(
+          `delete queue ${queueName} (${queueId}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
     } catch {
@@ -301,7 +357,11 @@ export async function provisionBenchWorker({
   try {
     console.log(`[bench] Bundling benchmark Worker from ${resolvedWorktree} ...`);
     const bundleDir = path.join(tempDir, ".cloudflare/output/v1/workers/default/bundle");
-    const bundlePath = await bundleBenchWorker({ worktreePath: resolvedWorktree, bundleDir });
+    const bundlePath = await bundleBenchWorker({
+      worktreePath: resolvedWorktree,
+      bundleDir,
+      workerEntry,
+    });
 
     if (dryRun) {
       writePrebuiltOutputConfig({
@@ -309,10 +369,12 @@ export async function provisionBenchWorker({
         workerName,
         dbName,
         dbId: "00000000-0000-4000-8000-000000000099",
+        queueName,
       });
       const bundleSizeKb = (fs.statSync(bundlePath).size / 1024).toFixed(1);
+      const queueNote = queueName ? `, JOBS queue binding=${queueName}` : "";
       console.log(
-        `[bench dry-run] Bundled ${bundlePath} (${bundleSizeKb} KiB) for ${workerName} (Build Output v1 ready, no remote resources created).`,
+        `[bench dry-run] Bundled ${bundlePath} (${bundleSizeKb} KiB) for ${workerName} (Build Output v1 ready${queueNote}, no remote resources created).`,
       );
       return {
         dryRun: true,
@@ -322,6 +384,8 @@ export async function provisionBenchWorker({
         workerName,
         dbName,
         dbId: null,
+        queueName,
+        queueId: null,
         tempDir,
         cleanup,
       };
@@ -340,11 +404,26 @@ export async function provisionBenchWorker({
       cwd: tempDir,
     });
 
-    writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId });
+    if (queueName) {
+      console.log(`[bench] Creating ephemeral EU Queue ${queueName} ...`);
+      const queueOut = runCf(
+        cfBin,
+        ["queues", "create", "--queue-name", queueName, "--jurisdiction", "eu", ...profileArgs],
+        { cwd: tempDir },
+      );
+      queueId = parseQueueCreateOutput(queueOut);
+      console.log(`[bench] Created EU Queue ${queueName} (${queueId}).`);
+    }
+
+    writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId, queueName });
     const secretsPath = path.join(tempDir, "secrets.json");
     fs.writeFileSync(
       secretsPath,
-      JSON.stringify({ BENCH_TOKEN: token, SIGNING_SECRET: signingSecret }),
+      JSON.stringify({
+        BENCH_TOKEN: token,
+        SIGNING_SECRET: signingSecret,
+        BETTER_AUTH_SECRET: betterAuthSecret,
+      }),
       { mode: 0o600 },
     );
 
@@ -367,7 +446,9 @@ export async function provisionBenchWorker({
     console.log(`[bench] Deployed ${url}. Waiting for /bench/health ...`);
 
     const health = await waitForHealth(url, token);
-    console.log(`[bench] Healthy (${health.mode}) at ${url}`);
+    console.log(
+      `[bench] Healthy (${health.mode}, rateLimitBatch=${Boolean(health.rateLimitBatchSupported)}, realQueue=${Boolean(health.hasRealQueueBinding)}) at ${url}`,
+    );
 
     return {
       dryRun: false,
@@ -377,6 +458,8 @@ export async function provisionBenchWorker({
       workerName,
       dbName,
       dbId,
+      queueName,
+      queueId,
       tempDir,
       cleanup,
     };
@@ -391,10 +474,17 @@ async function main() {
   const worktreePath = typeof args.worktree === "string" ? args.worktree : HARNESS_ROOT;
   const label = typeof args.label === "string" ? args.label : "arm";
   const dryRun = Boolean(args["dry-run"]);
+  const withQueue = Boolean(args["with-queue"]);
   const profile = typeof args.profile === "string" ? args.profile : undefined;
   const keep = Boolean(args.keep);
 
-  const deployment = await provisionBenchWorker({ worktreePath, label, dryRun, profile });
+  const deployment = await provisionBenchWorker({
+    worktreePath,
+    label,
+    dryRun,
+    withQueue,
+    profile,
+  });
   if (dryRun) {
     deployment.cleanup();
     return;
@@ -407,6 +497,9 @@ async function main() {
         workerName: deployment.workerName,
         dbName: deployment.dbName,
         dbId: deployment.dbId,
+        ...(deployment.queueName
+          ? { queueName: deployment.queueName, queueId: deployment.queueId }
+          : {}),
         token: deployment.token,
       },
       null,
