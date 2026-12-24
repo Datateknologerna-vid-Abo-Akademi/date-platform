@@ -6,7 +6,7 @@ import {
 } from "@/features/agentaccess/schema";
 import { alumniUpdateTokens } from "@/features/alumni/schema";
 import { recoverPendingAlumniSubmissions } from "@/features/alumni/sync";
-import { authRateLimit, session, verification, webauthnChallenges } from "@/platform/auth/schema";
+import { authRateLimit, session, verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { notifyOperationalAlert, scrubPiiFromAlertText } from "@/platform/observability/alerts";
@@ -120,7 +120,6 @@ export async function handleScheduledEvent(
       db.delete(authRateLimit).where(lt(authRateLimit.resetAt, now.getTime())),
       db.delete(session).where(lt(session.expiresAt, now)),
       db.delete(verification).where(lt(verification.expiresAt, now)),
-      db.delete(webauthnChallenges).where(lt(webauthnChallenges.expiresAt, now)),
       db
         .delete(alumniUpdateTokens)
         .where(or(lt(alumniUpdateTokens.expiresAt, now), isNotNull(alumniUpdateTokens.usedAt))),

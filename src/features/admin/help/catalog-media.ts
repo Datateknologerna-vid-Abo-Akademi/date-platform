@@ -10,11 +10,6 @@ export const MEDIA_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Skapa fotoalbum från evenemang, ladda upp bilder i omgångar, välj omslagsbild och styr om albumet är publikt eller bara för medlemmar.",
       fi: "Luo kuva-albumeja tapahtumista, lataa kuvia, valitse kansikuva ja hallitse näkyvyyttä.",
     },
-    sections: {
-      en: ["Albums hold photos. Open an album to manage its photos and cover."],
-      sv: ["Album innehåller foton. Öppna ett album för att hantera foton och omslag."],
-      fi: ["Albumit sisältävät kuvia. Avaa albumi hallitaksesi kuvia ja kansikuvaa."],
-    },
     tasks: [
       {
         id: "gallery-create-upload",
@@ -79,11 +74,6 @@ export const MEDIA_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Ordna föreningens dokumentsamlingar (protokoll, verksamhetsberättelser, policydokument) och ladda upp filer i varje samling.",
       fi: "Järjestä yhdistyksen asiakirjakokoelmat (pöytäkirjat, toimintakertomukset, säännöt) ja lataa tiedostoja niihin.",
     },
-    sections: {
-      en: ["Collections hold documents. Upload files on the change page."],
-      sv: ["Samlingar innehåller dokument. Ladda upp filer på redigeringssidan."],
-      fi: ["Kokoelmat sisältävät dokumentteja. Lataa tiedostoja muokkaussivulla."],
-    },
     tasks: [
       {
         id: "archive-upload-docs",
@@ -144,11 +134,6 @@ export const MEDIA_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Hantera kurser i tentbanken, ladda upp eller moderera gamla tenter och styr åtkomst- och uppladdningsinställningar.",
       fi: "Hallitse tenttipankin kurssiarkistoja, lataa tai tarkista tenttitiedostoja ja säädä käyttöoikeusasetuksia.",
     },
-    sections: {
-      en: ["Create archives and manage files and access settings from the change page."],
-      sv: ["Skapa arkiv och hantera filer och åtkomstinställningar från redigeringssidan."],
-      fi: ["Luo arkistoja ja hallitse tiedostoja ja käyttöoikeusasetuksia muokkaussivulla."],
-    },
     tasks: [
       {
         id: "exams-manage",
@@ -200,13 +185,6 @@ export const MEDIA_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Publicera föreningstidningar, sångböcker och andra publikationsserier samt ladda upp enskilda nummer med omslag och PDF.",
       fi: "Julkaise yhdistyksen lehtiä ja julkaisusarjoja sekä lataa yksittäisiä numeroita kansikuvineen ja PDF-tiedostoineen.",
     },
-    sections: {
-      en: ["Collections hold issues. Issues and uploads live on the collection change page."],
-      sv: [
-        "Samlingar innehåller utgåvor. Utgåvor och uppladdningar finns på samlingens redigeringssida.",
-      ],
-      fi: ["Kokoelmat sisältävät numeroita. Numerot ja lataukset ovat kokoelman muokkaussivulla."],
-    },
     tasks: [
       {
         id: "publications-add-issue",
@@ -251,17 +229,6 @@ export const MEDIA_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Run Capture The Flag competitions: configure CTF events, add flags and timed clues, and publish post-mortem writeups.",
       sv: "Kör Capture The Flag-tävlingar: skapa CTF-evenemang, lägg till flaggor och ledtrådar samt publicera efteranalyser.",
       fi: "Järjestä Capture The Flag -kilpailuja: luo CTF-tapahtumia, lisää lippuja ja vihjeitä sekä julkaise jälkianalyyseja.",
-    },
-    sections: {
-      en: [
-        "Create challenges, flags, clues, and post-mortems. Flags and edit forms load lazily on the change page.",
-      ],
-      sv: [
-        "Skapa utmaningar, flaggor, ledtrådar och efteranalyser. Flaggor och redigeringsformulär laddas vid behov på redigeringssidan.",
-      ],
-      fi: [
-        "Luo haasteita, lippuja, vihjeitä ja jälkianalyyseja. Liput ja muokkauslomakkeet latautuvat tarvittaessa muokkaussivulla.",
-      ],
     },
     tasks: [
       {
@@ -316,15 +283,6 @@ export const MEDIA_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Create member or public polls, add multilingual answer choices, open or close voting, and inspect live vote counts.",
       sv: "Skapa omröstningar för medlemmar eller allmänheten, lägg till svarsalternativ på flera språk, öppna/stäng röstning och följ resultatet.",
       fi: "Luo jäsen- tai julkisia äänestyksiä, lisää monikieliset vaihtoehdot, avaa tai sulje äänestys ja seuraa tuloksia.",
-    },
-    sections: {
-      en: [
-        "Edit questions and choices with one language switch. Choice editing locks after votes.",
-      ],
-      sv: ["Redigera frågor och val med en språkväxling. Valredigering låses efter röster."],
-      fi: [
-        "Muokkaa kysymyksiä ja vaihtoehtoja yhdellä kielivalinnalla. Vaihtoehtojen muokkaus lukittuu äänten jälkeen.",
-      ],
     },
     tasks: [
       {

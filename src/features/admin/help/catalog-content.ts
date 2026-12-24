@@ -10,17 +10,6 @@ export const CONTENT_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Skriv, kategorisera, översätt och publicera föreningens nyhetsinlägg som visas på startsidan och i nyhetsflödet.",
       fi: "Kirjoita, luokittele, käännä ja julkaise yhdistyksen uutisia etusivulle ja uutisvirtaan.",
     },
-    sections: {
-      en: [
-        "Create posts and categories, switch language in the editor, and publish from the post form.",
-      ],
-      sv: [
-        "Skapa inlägg och kategorier, byt språk i redigeraren och publicera från inläggsformuläret.",
-      ],
-      fi: [
-        "Luo postauksia ja kategorioita, vaihda kieltä muokkaimessa ja julkaise postauslomakkeesta.",
-      ],
-    },
     tasks: [
       {
         id: "news-publish-post",
@@ -100,17 +89,6 @@ export const CONTENT_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Skapa och redigera statiska informationssidor (t.ex. Om oss, Styrelsen, Stadgar eller Gulisguide) med flerspråkigt innehåll och synlighetsval.",
       fi: "Luo ja muokkaa staattisia tietosivuja (esim. Yhdistys, Hallitus, Säännöt tai Fuksiopas) monikielisesti ja hallitse niiden näkyvyyttä.",
     },
-    sections: {
-      en: [
-        "Edit page content with one language editor at a time and control visibility and background image.",
-      ],
-      sv: [
-        "Redigera sidinnehåll med en språkredigerare i taget och styr synlighet och bakgrundsbild.",
-      ],
-      fi: [
-        "Muokkaa sivun sisältöä yhdellä kielimuokkaimella kerrallaan ja hallitse näkyvyyttä ja taustakuvaa.",
-      ],
-    },
     tasks: [
       {
         id: "pages-create-link",
@@ -187,17 +165,6 @@ export const CONTENT_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Styr webbplatsens huvudmeny, rullgardinsgrupper, länkar, synlighet och inbördes ordning.",
       fi: "Hallitse julkisen sivuston päävalikkoa, alavalikkoryhmiä, linkkejä, näkyvyyttä ja järjestystä.",
     },
-    sections: {
-      en: [
-        "Items follow their parent group. Use Move up and Move down on an item to change sibling order.",
-      ],
-      sv: [
-        "Objekt följer sin föräldragrupp. Använd Flytta upp och Flytta ned på ett objekt för att ändra ordning bland syskon.",
-      ],
-      fi: [
-        "Kohdat noudattavat pääryhmäänsä. Muuta sisarusjärjestystä Siirrä ylös ja Siirrä alas -painikkeilla.",
-      ],
-    },
     tasks: [
       {
         id: "navigation-add-reorder",
@@ -252,11 +219,6 @@ export const CONTENT_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Hantera samarbetspartners och sponsorbanners på webbplatsen, inklusive logotyper, mållänkar, ordning och synlighet.",
       fi: "Hallitse sivustolla näkyviä yhteistyökumppaneiden ja sponsorien bannereita, logoja, linkkejä, järjestystä ja näkyvyyttä.",
     },
-    sections: {
-      en: ["Upload banner images, set target links, and choose visibility and sort order."],
-      sv: ["Ladda upp bannerbilder, ange mållänkar och välj synlighet och sorteringsordning."],
-      fi: ["Lataa bannerikuvat, aseta kohdelinkit ja valitse näkyvyys ja järjestys."],
-    },
     tasks: [
       {
         id: "ads-add-sponsor",
@@ -310,11 +272,6 @@ export const CONTENT_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Manage curated Instagram embeds displayed on the association's homepage or community section.",
       sv: "Hantera utvalda Instagram-inbäddningar som visas på föreningens webbplats.",
       fi: "Hallitse yhdistyksen sivustolla näytettäviä Instagram-upotuksia.",
-    },
-    sections: {
-      en: ["This app appears only when the association enables Instagram."],
-      sv: ["Den här appen visas bara när föreningen aktiverar Instagram."],
-      fi: ["Tämä sovellus näkyy vain, kun yhdistys ottaa Instagramin käyttöön."],
     },
     tasks: [
       {

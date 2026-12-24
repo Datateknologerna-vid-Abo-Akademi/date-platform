@@ -10,8 +10,7 @@
   .admin-sidebar,
   .admin-topbar,
   [data-cookie-banner="true"],
-  [role="dialog"],
-  .no-print {
+  [role="dialog"] {
     display: none;
   }
 

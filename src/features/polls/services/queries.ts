@@ -5,23 +5,6 @@ import type { PlatformEnv } from "@/platform/env";
 import { pollChoices, pollQuestions, pollVotes } from "../schema";
 import { assemblePollAdminEntries } from "./shared";
 
-export async function listPollsAdmin(env: PlatformEnv, limit = 100) {
-  const db = createDb(env.DB);
-  const [questions, choices, voterStats] = await Promise.all([
-    db.select().from(pollQuestions).orderBy(desc(pollQuestions.createdAt)).limit(limit),
-    db.select().from(pollChoices).orderBy(asc(pollChoices.sortOrder)),
-    db
-      .select({
-        questionId: pollVotes.questionId,
-        recordedVoters: count(),
-        legacyVoterLocks: sql<number>`sum(case when ${pollVotes.choiceId} is null then 1 else 0 end)`,
-      })
-      .from(pollVotes)
-      .groupBy(pollVotes.questionId),
-  ]);
-  return assemblePollAdminEntries(questions, choices, voterStats);
-}
-
 export type PollAdminListParams = {
   query?: string;
   status?: "all" | "draft" | "scheduled" | "open" | "ended";

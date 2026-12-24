@@ -10,17 +10,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Sök i medlemsregistret, godkänn väntande medlemmar, redigera uppgifter, tilldela admingrupper, återställ 2FA och gör GDPR-exporter.",
       fi: "Hae jäsenrekisteristä, hyväksy uusia jäseniä, muokkaa tietoja, määritä ryhmiä, nollaa 2FA ja tee GDPR-vientejä.",
     },
-    sections: {
-      en: [
-        "Search and filter members, then open one member to edit details, groups, permissions, and security actions.",
-      ],
-      sv: [
-        "Sök och filtrera medlemmar, öppna sedan en medlem för att redigera uppgifter, grupper, behörigheter och säkerhetsåtgärder.",
-      ],
-      fi: [
-        "Hae ja suodata jäseniä ja avaa jäsen muokataksesi tietoja, ryhmiä, oikeuksia ja turvatoimia.",
-      ],
-    },
     tasks: [
       {
         id: "members-approve-new",
@@ -135,17 +124,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Definiera föreningens medlemstyper (t.ex. Ordinarie, Gulis, Stödmedlem, Alumn) och koppla varje typ till dess behörighetsprofil.",
       fi: "Määritä yhdistyksen jäsenyystyypit (esim. Varsinainen, Fuksi, Kannatusjäsen) ja niiden käyttöoikeusprofiilit.",
     },
-    sections: {
-      en: [
-        "Each type maps to a permission profile. Delete is only offered when no members use it.",
-      ],
-      sv: [
-        "Varje typ kopplas till en behörighetsprofil. Borttagning erbjuds bara när inga medlemmar använder typen.",
-      ],
-      fi: [
-        "Jokainen tyyppi liittyy käyttöoikeusprofiiliin. Poistoa tarjotaan vain, kun kukaan jäsen ei käytä tyyppiä.",
-      ],
-    },
     tasks: [
       {
         id: "membership-types-manage",
@@ -199,13 +177,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Konfigurera medlemsavgiftsplaner (pris, giltighetstid och förnyelse) som medlemsbetalningar registreras mot.",
       fi: "Määritä jäsenmaksutilaukset (hinta, kesto ja uusiutuminen), joihin maksut kirjataan.",
     },
-    sections: {
-      en: ["Plans define price and renewal. Delete is only offered for unused plans."],
-      sv: ["Planer anger pris och förnyelse. Borttagning erbjuds bara för oanvända planer."],
-      fi: [
-        "Tilaukset määrittävät hinnan ja uusiutumisen. Poistoa tarjotaan vain käyttämättömille tilauksille.",
-      ],
-    },
     tasks: [
       {
         id: "subscriptions-create",
@@ -255,15 +226,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Registrera och följ upp medlemsbetalningar, giltighetsdatum, belopp och eviga medlemskap för medlemmar.",
       fi: "Kirjaa ja seuraa jäsenmaksuja, voimassaoloaikoja, summia ja elinikäisiä jäsenyyksiä.",
     },
-    sections: {
-      en: ["Record a payment for a member and plan, then edit dates, amount, or lifetime status."],
-      sv: [
-        "Registrera en betalning för en medlem och plan och redigera sedan datum, belopp eller livstidsstatus.",
-      ],
-      fi: [
-        "Kirjaa maksu jäsenelle ja tilaukselle ja muokkaa sitten päiviä, summaa tai elinikäisyyttä.",
-      ],
-    },
     tasks: [
       {
         id: "payments-record",
@@ -312,11 +274,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Maintain the association's functionary roles, assign members to roles by year/term, and browse member service history.",
       sv: "Hantera föreningens funktionärsposter, tilldela medlemmar uppdrag per år/mandatperiod och se medlemmarnas uppdragshistorik.",
       fi: "Hallitse yhdistyksen toimihenkilörooleja, liitä jäseniä tehtäviin vuosittain ja selaa tehtävähistoriaa.",
-    },
-    sections: {
-      en: ["Manage roles, assignments, and member history in separate sections."],
-      sv: ["Hantera roller, uppdrag och medlemshistorik i separata avsnitt."],
-      fi: ["Hallitse rooleja, tehtäviä ja jäsenhistoriaa erillisissä osioissa."],
     },
     tasks: [
       {
@@ -374,17 +331,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Hantera mottagare på alumnernas sändlista och granska eller synkronisera inkomna alumnanmälningar och uppdateringar.",
       fi: "Hallitse alumnien postituslistaa ja tarkista tai synkronoi saapuneet alumnilomakkeet.",
     },
-    sections: {
-      en: [
-        "Recipients control the mailing list; submissions can be marked synced or opened for details.",
-      ],
-      sv: [
-        "Mottagare styr sändlistan; inlämningar kan markeras som synkroniserade eller öppnas för detaljer.",
-      ],
-      fi: [
-        "Vastaanottajat hallitsevat postituslistaa; vastaukset voidaan merkitä synkronoiduiksi tai avata tarkempia tietoja varten.",
-      ],
-    },
     tasks: [
       {
         id: "alumni-process",
@@ -434,15 +380,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Läs inskickad feedback och redigera feedbackformulärets inledningstext samt e-postmottagare för aviseringar.",
       fi: "Lue lähetettyä palautetta ja muokkaa palautelomakkeen johdantotekstiä ja sähköpostivastaanottajia.",
     },
-    sections: {
-      en: ["Review submissions, then adjust intro copy and notification recipients in settings."],
-      sv: [
-        "Granska inskickad feedback och justera inledningstext och e-postmottagare i inställningarna.",
-      ],
-      fi: [
-        "Tarkista vastaukset ja säädä sitten johdantotekstiä ja ilmoitusten vastaanottajia asetuksissa.",
-      ],
-    },
     tasks: [
       {
         id: "feedback-settings",
@@ -487,11 +424,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Confidentially review submitted harassment reports and maintain the designated harassment contact person recipients.",
       sv: "Granska inkomna trakasserianmälningar konfidentiellt och hantera föreningens trakasseriombud som tar emot aviseringar.",
       fi: "Käsittele häirintäilmoituksia luottamuksellisesti ja hallitse häirintäyhdyshenkilöiden vastaanottajalistaa.",
-    },
-    sections: {
-      en: ["Review reports, and manage contact recipients in the recipients section."],
-      sv: ["Granska rapporter och hantera kontaktmottagare i avsnittet för mottagare."],
-      fi: ["Tarkista ilmoitukset ja hallitse yhteyshenkilöitä vastaanottajat-osiossa."],
     },
     tasks: [
       {
@@ -544,11 +476,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Moderera inlägg på Klotterplanket och redigera eller ta bort olämpliga poster.",
       fi: "Moderoi Klotterplanket-seinän viestejä ja muokkaa tai poista asiattomia julkaisuja.",
     },
-    sections: {
-      en: ["This app appears only when the association enables Klotterplanket."],
-      sv: ["Den här appen visas bara när föreningen aktiverar Klotterplanket."],
-      fi: ["Tämä sovellus näkyy vain, kun yhdistys ottaa Klotterplanketin käyttöön."],
-    },
     tasks: [
       {
         id: "klotterplanket-moderate",
@@ -593,11 +520,6 @@ export const COMMUNITY_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Manage Lucia candidates, photos, descriptions, and voting visibility for associations that run a Lucia campaign.",
       sv: "Hantera Luciakandidater, foton, beskrivningar och röstningssynlighet för föreningar med Luciaval.",
       fi: "Hallitse Lucia-ehdokkaita, kuvia, esittelyjä ja äänestyksen näkyvyyttä.",
-    },
-    sections: {
-      en: ["This app appears only when the association enables Lucia."],
-      sv: ["Den här appen visas bara när föreningen aktiverar Lucia."],
-      fi: ["Tämä sovellus näkyy vain, kun yhdistys ottaa Lucian käyttöön."],
     },
     tasks: [
       {

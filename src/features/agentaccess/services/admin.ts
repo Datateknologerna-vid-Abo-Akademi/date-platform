@@ -41,35 +41,6 @@ export async function setDynamicClientRegistrationEnabled(
   return { enabled };
 }
 
-export async function listOauthClientsAdmin(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const rows = await db
-    .select({
-      id: agentOauthClients.id,
-      clientId: agentOauthClients.clientId,
-      name: agentOauthClients.name,
-      redirectUrisJson: agentOauthClients.redirectUrisJson,
-      allowedScopesJson: agentOauthClients.allowedScopesJson,
-      isPublic: agentOauthClients.isPublic,
-      clientSecretHash: agentOauthClients.clientSecretHash,
-      createdAt: agentOauthClients.createdAt,
-    })
-    .from(agentOauthClients)
-    .orderBy(desc(agentOauthClients.createdAt))
-    .limit(200);
-
-  return rows.map((row) => ({
-    id: row.id,
-    clientId: row.clientId,
-    name: row.name,
-    redirectUris: parseJsonStringArray(row.redirectUrisJson),
-    allowedScopes: parseJsonStringArray(row.allowedScopesJson),
-    isPublic: row.isPublic,
-    hasClientSecret: Boolean(row.clientSecretHash),
-    createdAt: row.createdAt,
-  }));
-}
-
 export type OauthClientAdminListParams = {
   query?: string;
   kind?: "all" | "public" | "confidential";
@@ -357,34 +328,6 @@ export async function deleteOauthClientAdmin(
   return { ok: true, clientId: existing.clientId };
 }
 
-export async function listAgentTokensAdmin(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const rows = await db
-    .select({
-      id: agentAccessTokens.id,
-      userId: agentAccessTokens.userId,
-      memberName: authUsers.name,
-      memberUsername: authUsers.username,
-      clientId: agentAccessTokens.clientId,
-      name: agentAccessTokens.name,
-      tokenPrefix: agentAccessTokens.tokenPrefix,
-      scopesJson: agentAccessTokens.scopesJson,
-      expiresAt: agentAccessTokens.expiresAt,
-      revokedAt: agentAccessTokens.revokedAt,
-      lastUsedAt: agentAccessTokens.lastUsedAt,
-      createdAt: agentAccessTokens.createdAt,
-    })
-    .from(agentAccessTokens)
-    .leftJoin(authUsers, eq(authUsers.id, agentAccessTokens.userId))
-    .orderBy(desc(agentAccessTokens.createdAt))
-    .limit(200);
-
-  return rows.map((row) => ({
-    ...row,
-    scopes: parseJsonStringArray(row.scopesJson),
-  }));
-}
-
 export type AgentTokenAdminListParams = {
   query?: string;
   status?: "all" | "active" | "revoked" | "expired";
@@ -599,25 +542,4 @@ export async function listAgentAuditLogsAdminPage(
     outcomes: outcomeRows.map((row) => row.outcome),
     tools: toolRows.map((row) => row.toolName),
   };
-}
-
-export async function listAgentAuditLogsAdmin(env: PlatformEnv, limit = 100) {
-  const db = createDb(env.DB);
-  return db
-    .select({
-      id: agentAuditLogs.id,
-      userId: agentAuditLogs.userId,
-      memberName: authUsers.name,
-      memberUsername: authUsers.username,
-      tokenId: agentAuditLogs.tokenId,
-      toolName: agentAuditLogs.toolName,
-      action: agentAuditLogs.action,
-      outcome: agentAuditLogs.outcome,
-      summary: agentAuditLogs.summary,
-      createdAt: agentAuditLogs.createdAt,
-    })
-    .from(agentAuditLogs)
-    .leftJoin(authUsers, eq(authUsers.id, agentAuditLogs.userId))
-    .orderBy(desc(agentAuditLogs.createdAt))
-    .limit(Math.min(Math.max(limit, 1), 200));
 }

@@ -4,7 +4,6 @@ export {
   deleteCtfEvent,
   getCtfEventAdmin,
   getPublishedCtfBySlug,
-  listCtfEventsAdmin,
   listCtfEventsAdminPage,
   listPublishedCtfEvents,
   updateCtfEvent,
@@ -14,7 +13,6 @@ export {
   type CtfFlagWriteResult,
   deleteCtfFlag,
   getPublishedCtfFlag,
-  listCtfFlagsAdmin,
   updateCtfFlag,
 } from "./services/flags";
 export {

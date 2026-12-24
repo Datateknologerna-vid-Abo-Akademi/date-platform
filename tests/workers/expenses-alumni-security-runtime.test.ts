@@ -9,8 +9,8 @@ import {
 } from "@/features/alumni/service";
 import { expenseSignatures } from "@/features/expenses/schema";
 import {
+  decideExpenseClaim,
   listExpenseClaimsForReviewAdminPage,
-  reviewExpenseClaim,
   signExpenseClaim,
   submitExpenseClaim,
   unsignExpenseClaim,
@@ -116,11 +116,20 @@ describe("Expense guards, signed PDF storage, and alumni token hashing", () => {
     expect(submitted.ok).toBe(true);
     if (!submitted.ok) return;
 
+    const decisionDate = new Date().toISOString().slice(0, 10);
     expect(
-      await reviewExpenseClaim(testEnv, submitted.claimId, "audit_expense_submitter", "approved"),
+      await decideExpenseClaim(testEnv, submitted.claimId, "audit_expense_submitter", {
+        decision: "approved",
+        decisionDate,
+        decisionNote: "",
+      }),
     ).toEqual({ ok: false, code: "self_approval_forbidden" });
     expect(
-      await reviewExpenseClaim(testEnv, submitted.claimId, "audit_expense_submitter", "rejected"),
+      await decideExpenseClaim(testEnv, submitted.claimId, "audit_expense_submitter", {
+        decision: "rejected",
+        decisionDate,
+        decisionNote: "Withdrawn",
+      }),
     ).toEqual({ ok: true });
 
     const second = await submitExpenseClaim(testEnv, "audit_expense_submitter", {
@@ -133,7 +142,11 @@ describe("Expense guards, signed PDF storage, and alumni token hashing", () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(
-      await reviewExpenseClaim(testEnv, second.claimId, "audit_expense_reviewer", "approved"),
+      await decideExpenseClaim(testEnv, second.claimId, "audit_expense_reviewer", {
+        decision: "approved",
+        decisionDate,
+        decisionNote: "",
+      }),
     ).toEqual({ ok: true });
     expect(await signExpenseClaim(testEnv, second.claimId, "audit_expense_submitter")).toEqual({
       ok: false,
@@ -152,7 +165,11 @@ describe("Expense guards, signed PDF storage, and alumni token hashing", () => {
     expect(submitted.ok).toBe(true);
     if (!submitted.ok) return;
     expect(
-      await reviewExpenseClaim(testEnv, submitted.claimId, "audit_expense_reviewer", "approved"),
+      await decideExpenseClaim(testEnv, submitted.claimId, "audit_expense_reviewer", {
+        decision: "approved",
+        decisionDate: new Date().toISOString().slice(0, 10),
+        decisionNote: "",
+      }),
     ).toEqual({ ok: true });
 
     const db = createDb(testEnv.DB);

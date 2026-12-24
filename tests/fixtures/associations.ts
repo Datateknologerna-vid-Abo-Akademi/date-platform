@@ -110,7 +110,6 @@ export const TEST_ASSOCIATIONS = {
       title: "Jämlikhetsplan",
     },
     expensesPdf: {
-      formLogoUrl: "/branding/expense-form-logo.png",
       formLogoBase64: TEST_FORM_LOGO_PNG_BASE64,
       formLogoMimeType: "image/png",
       formLogoVisibleBounds: { left: 0, top: 0, right: 1, bottom: 1 },
@@ -473,7 +472,6 @@ export const TEST_ASSOCIATIONS = {
       instagram: false,
       lunchWidget: true,
       membersSignup: false,
-      staticPageBodyBackground: true,
       functionariesAnonymousFilters: true,
     },
   }),

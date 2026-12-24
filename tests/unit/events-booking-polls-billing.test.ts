@@ -22,9 +22,8 @@ import {
   eventPasscodeAttemptKey,
 } from "@/features/events/service";
 import {
-  filterStoredPreferenceAnswers,
+  mergeDynamicRegistrationPreferences,
   parseStoredPreferenceRecord,
-  sanitizeDynamicRegistrationPreferences,
 } from "@/features/events/validation";
 import {
   ANYONE_POLL_VOTE_LIMIT,
@@ -35,7 +34,7 @@ import type { PlatformEnv } from "@/platform/env";
 import { resolvePreviewEnv } from "@/platform/env";
 
 describe("Events, booking, polls, and billing regressions", () => {
-  it("drops unknown or stored-extra dynamic registration preference keys", () => {
+  it("merges dynamic registration preferences while dropping unknown submitted keys", () => {
     const fields = [
       {
         name: "diet",
@@ -47,24 +46,15 @@ describe("Events, booking, polls, and billing regressions", () => {
     ];
 
     expect(
-      sanitizeDynamicRegistrationPreferences(
+      mergeDynamicRegistrationPreferences(
         fields,
-        JSON.stringify({ diet: "Normal", photo_consent: true, forged: "admin" }),
-        { extra_key: "ignored" },
+        JSON.stringify({ diet: "Normal", photo_consent: true, historical: "kept" }),
+        { diet: "Vegan", extra_key: "ignored" },
       ),
     ).toEqual({
       ok: true,
-      cleaned: { diet: "Normal", photo_consent: true },
+      cleaned: { diet: "Vegan", photo_consent: true, historical: "kept" },
     });
-
-    expect(
-      sanitizeDynamicRegistrationPreferences([], JSON.stringify({ extra_key: "ignored" }), {
-        another_extra: true,
-      }),
-    ).toEqual({ ok: true, cleaned: {} });
-    expect(
-      filterStoredPreferenceAnswers(fields, JSON.stringify({ diet: "Normal", forged: "admin" })),
-    ).toEqual({ diet: "Normal" });
 
     expect(parseStoredPreferenceRecord("not json")).toEqual({});
     expect(parseStoredPreferenceRecord(JSON.stringify({ nested: { a: 1 }, plain: "ok" }))).toEqual({

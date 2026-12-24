@@ -5,8 +5,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { apiApp } from "@/api/app";
 import { expenseSignatures } from "@/features/expenses/schema";
 import {
-  renderExpenseClaimPdf,
-  reviewExpenseClaim,
+  decideExpenseClaim,
+  getExpenseClaimWithReceipts,
+  renderExpenseClaimPdfForClaim,
   signExpenseClaim,
   submitExpenseClaim,
 } from "@/features/expenses/service";
@@ -195,7 +196,11 @@ describe("Milestone 3 Workers runtime parity (Expenses PDF & receipt limits, Dir
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const unsignedPdf = await renderExpenseClaimPdf(testEnv, created.claimId);
+    const claimDetail = await getExpenseClaimWithReceipts(testEnv, created.claimId);
+    expect(claimDetail).not.toBeNull();
+    const unsignedPdf = claimDetail
+      ? await renderExpenseClaimPdfForClaim(testEnv, claimDetail.claim, claimDetail.receipts)
+      : null;
     expect(unsignedPdf).not.toBeNull();
     if (unsignedPdf) {
       const doc = await PDFDocument.load(unsignedPdf);
@@ -206,9 +211,14 @@ describe("Milestone 3 Workers runtime parity (Expenses PDF & receipt limits, Dir
     const prematureSign = await signExpenseClaim(testEnv, created.claimId, staffUserId);
     expect(prematureSign).toEqual({ ok: false, code: "not_approved" });
 
-    expect(await reviewExpenseClaim(testEnv, created.claimId, staffUserId, "approved")).toEqual({
-      ok: true,
-    });
+    const decisionDate = new Date().toISOString().slice(0, 10);
+    expect(
+      await decideExpenseClaim(testEnv, created.claimId, staffUserId, {
+        decision: "approved",
+        decisionDate,
+        decisionNote: "",
+      }),
+    ).toEqual({ ok: true });
 
     const b2Env: PlatformEnv = {
       ...testEnv,
@@ -255,7 +265,13 @@ describe("Milestone 3 Workers runtime parity (Expenses PDF & receipt limits, Dir
     });
 
     // Signed claim cannot be rejected afterwards
-    expect(await reviewExpenseClaim(testEnv, created.claimId, staffUserId, "rejected")).toEqual({
+    expect(
+      await decideExpenseClaim(testEnv, created.claimId, staffUserId, {
+        decision: "rejected",
+        decisionDate,
+        decisionNote: "Cannot reject signed",
+      }),
+    ).toEqual({
       ok: false,
       code: "signed_claim_locked",
     });

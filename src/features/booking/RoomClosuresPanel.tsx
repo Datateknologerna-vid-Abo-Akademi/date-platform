@@ -7,7 +7,7 @@ import {
   AdminNotice,
   AdminSection,
 } from "@/components/admin/admin-ui";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
@@ -155,11 +155,23 @@ export function RoomClosuresPanel({
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="admin-label" htmlFor="closure-start">
               Closed from
-              <DateTimePicker id="closure-start" value={startsAt} onChange={setStartsAt} required />
+              <DateTimePicker
+                variant="admin"
+                id="closure-start"
+                value={startsAt}
+                onChange={setStartsAt}
+                required
+              />
             </label>
             <label className="admin-label" htmlFor="closure-end">
               Closed until
-              <DateTimePicker id="closure-end" value={endsAt} onChange={setEndsAt} required />
+              <DateTimePicker
+                variant="admin"
+                id="closure-end"
+                value={endsAt}
+                onChange={setEndsAt}
+                required
+              />
             </label>
           </div>
           <label className="admin-label" htmlFor="closure-description">

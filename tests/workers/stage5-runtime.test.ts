@@ -23,9 +23,8 @@ import { ctfEvents, ctfFlags, ctfPostMortems } from "@/features/ctf/schema";
 import { getVisiblePostMortem, submitCtfFlagGuess } from "@/features/ctf/service";
 import { expenseSignatures } from "@/features/expenses/schema";
 import {
-  listExpenseClaimsForMember,
+  decideExpenseClaim,
   listExpenseClaimsForMemberPage,
-  reviewExpenseClaim,
   signExpenseClaim,
   submitExpenseClaim,
 } from "@/features/expenses/service";
@@ -201,22 +200,26 @@ describe("Stage 5 Workers runtime tests (booking, expenses, alumni, attendance, 
     expect(submitted.ok).toBe(true);
     if (!submitted.ok) return;
 
-    const myClaims = await listExpenseClaimsForMember(testEnv, "stage5_u1");
+    const myClaims = (await listExpenseClaimsForMemberPage(testEnv, "stage5_u1", 1, 100)).claims;
     expect(myClaims.some((c) => c.id === submitted.claimId && c.status === "pending")).toBe(true);
     const firstPage = await listExpenseClaimsForMemberPage(testEnv, "stage5_u1", 1, 1);
     expect(firstPage.claims).toHaveLength(1);
     expect(firstPage.totalCount).toBeGreaterThanOrEqual(1);
     expect(firstPage.pageSize).toBe(1);
 
-    const selfApproval = await reviewExpenseClaim(
-      testEnv,
-      submitted.claimId,
-      "stage5_u1",
-      "approved",
-    );
+    const decisionDate = new Date().toISOString().slice(0, 10);
+    const selfApproval = await decideExpenseClaim(testEnv, submitted.claimId, "stage5_u1", {
+      decision: "approved",
+      decisionDate,
+      decisionNote: "",
+    });
     expect(selfApproval).toEqual({ ok: false, code: "self_approval_forbidden" });
 
-    const approved = await reviewExpenseClaim(testEnv, submitted.claimId, "stage5_u2", "approved");
+    const approved = await decideExpenseClaim(testEnv, submitted.claimId, "stage5_u2", {
+      decision: "approved",
+      decisionDate,
+      decisionNote: "",
+    });
     expect(approved).toEqual({ ok: true });
 
     const selfSign = await signExpenseClaim(testEnv, submitted.claimId, "stage5_u1");
@@ -248,7 +251,11 @@ describe("Stage 5 Workers runtime tests (booking, expenses, alumni, attendance, 
     expect(signed.ok).toBe(true);
 
     // Once signed by treasurer, status cannot transition off approved.
-    const locked = await reviewExpenseClaim(testEnv, submitted.claimId, "stage5_u2", "rejected");
+    const locked = await decideExpenseClaim(testEnv, submitted.claimId, "stage5_u2", {
+      decision: "rejected",
+      decisionDate,
+      decisionNote: "Cannot reject signed",
+    });
     expect(locked).toEqual({ ok: false, code: "signed_claim_locked" });
   });
 

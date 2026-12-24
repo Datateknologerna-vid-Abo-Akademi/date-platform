@@ -38,8 +38,6 @@ export interface AdminHelpEntry {
   group: "Workspace" | "Content" | "Community" | "Finance" | "Settings";
   /** Concise one-sentence summary of what this app manages. */
   summary: LocalizedText;
-  /** Legacy-compatible short bullet points for getAdminPageGuide(). */
-  sections: LocalizedList;
   /** Step-by-step recipes for the common jobs board members do in this app. */
   tasks: readonly AdminHelpTask[];
   /** Important rules, edge cases, and gotchas that replace external docs. */

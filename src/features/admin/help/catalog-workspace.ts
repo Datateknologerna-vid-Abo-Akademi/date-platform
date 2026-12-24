@@ -10,13 +10,6 @@ export const WORKSPACE_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Din startsida med aktuella siffror, kommande evenemang, väntande ärenden och snabblänkar till allt du har behörighet att sköta.",
       fi: "Aloitussivusi, joka näyttää ajankohtaiset luvut, tulevat tapahtumat, odottavat tehtävät ja pikalinkit kaikkiin hallittaviin osioihin.",
     },
-    sections: {
-      en: ["Use the overview cards and menu to reach the apps your permissions allow."],
-      sv: ["Använd översiktskorten och menyn för att nå de appar som dina behörigheter tillåter."],
-      fi: [
-        "Siirry yleiskuvan korteista ja valikosta sovelluksiin, joihin käyttöoikeutesi riittävät.",
-      ],
-    },
     tasks: [
       {
         id: "overview-check-attention",
@@ -159,17 +152,6 @@ export const WORKSPACE_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Skapa och publicera föreningsevenemang, styr anmälningstider för medlemmar och övriga, bygg anmälningsformulär och hantera anmälda och kölistor.",
       fi: "Luo ja julkaise yhdistyksen tapahtumia, hallitse ilmoittautumisaikoja, mukauta ilmoittautumislomakkeita ja hallinnoi osallistujia ja jonotuslistoja.",
     },
-    sections: {
-      en: [
-        "Create and edit events, manage registration fields, and open attendees from the change page tabs.",
-      ],
-      sv: [
-        "Skapa och redigera evenemang, hantera anmälningsfält och öppna anmälda från flikarna på redigeringssidan.",
-      ],
-      fi: [
-        "Luo ja muokkaa tapahtumia, hallitse ilmoittautumiskenttiä ja avaa ilmoittautuneet muokkaussivun välilehdistä.",
-      ],
-    },
     tasks: [
       {
         id: "events-create-publish",
@@ -294,17 +276,6 @@ export const WORKSPACE_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Hantera bokningsbara lokaler, granska eller avboka bokningar, lägga in stängningsperioder och redigera bokningsinstruktioner.",
       fi: "Hallitse varattavia tiloja, tarkastele tai peru varauksia, aseta sulkuaikoja ja muokkaa julkisia varausohjeita.",
     },
-    sections: {
-      en: [
-        "Rooms, bookings, and booking instructions have separate pages. Closures live in the room change tabs.",
-      ],
-      sv: [
-        "Rum, bokningar och bokningsinstruktioner har egna sidor. Stängningar finns i flikarna på rummets redigeringssida.",
-      ],
-      fi: [
-        "Tiloilla, tilauksilla ja tilausohjeilla on omat sivut. Sulkuajat ovat tilan muokkaussivun välilehdissä.",
-      ],
-    },
     tasks: [
       {
         id: "booking-add-room",
@@ -412,17 +383,6 @@ export const WORKSPACE_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Track meeting attendance (such as general meetings), link live polls, check in members or non-member guests, and export attendance rolls.",
       sv: "För närvaro vid möten (t.ex. föreningsmöten), koppla omröstningar, pricka av medlemmar och gäster samt exportera närvarolistor.",
       fi: "Seuraa kokousläsnäoloa (esim. yhdistyksen kokoukset), liitä äänestyksiä, kirjaa jäseniä ja vieraita sekä vie läsnäololuetteloita.",
-    },
-    sections: {
-      en: [
-        "Create attendance events, link polls, and manage non-member guests from the section tabs.",
-      ],
-      sv: [
-        "Skapa närvarohändelser, koppla omröstningar och hantera gäster (ej medlemmar) från avsnittsflikarna.",
-      ],
-      fi: [
-        "Luo läsnäolotapahtumia, liitä äänestyksiä ja hallitse ei-jäsenvieraita osiovälilehdistä.",
-      ],
     },
     tasks: [
       {

@@ -11,9 +11,10 @@ import { listHarassmentReportsAdmin, submitHarassmentReport } from "@/features/h
 import {
   createNewsPost,
   deleteNavigationItem,
+  filterPreloadedNavigationForVisitor,
   getStaticPageBySlug,
   listNavigationAdmin,
-  listNavigationForVisitor,
+  loadNavigationItemsForVisitor,
   resolveStaticPageBackgroundImageUrl,
   saveNavigationItem,
   upsertStaticPage,
@@ -26,6 +27,11 @@ interface TestEnv extends PlatformEnv {
 }
 
 const testEnv = env as unknown as TestEnv;
+
+async function listNavigationForVisitor(runtimeEnv: PlatformEnv, isAuthenticated: boolean) {
+  const items = await loadNavigationItemsForVisitor(runtimeEnv);
+  return filterPreloadedNavigationForVisitor(runtimeEnv, items, isAuthenticated);
+}
 
 describe("Stage 3 Workers runtime tests (pages, news Atom feed, functionaries, feedback, harassment)", () => {
   beforeAll(async () => {

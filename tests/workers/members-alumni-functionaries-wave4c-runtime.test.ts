@@ -22,7 +22,6 @@ import {
   eraseGdprDataByEmailAdmin,
   exportGdprDataByEmail,
   exportGdprDataByEmailAdmin,
-  getMemberActiveSubscription,
   getMemberProfileByUserId,
   listMemberAdminOptions,
   searchAdminMembers,
@@ -127,16 +126,13 @@ describe("Wave 4C workers runtime: members, alumni, and functionaries parity", (
       },
     ]);
 
-    const bestLifetime = await getMemberActiveSubscription(testEnv, uid, now);
-    expect(bestLifetime?.id).toBe("w4c_pay_lifetime");
-    expect(bestLifetime?.dateExpires).toBeNull();
-
     const lifetimeProfile = await getMemberProfileByUserId(testEnv, uid);
     expect(lifetimeProfile?.hasActiveSubscription).toBe(true);
     expect(lifetimeProfile?.subscriptionExpiresAt).toBeNull();
 
-    const bestExpiring = await getMemberActiveSubscription(testEnv, uidExp, now);
-    expect(bestExpiring?.id).toBe("w4c_pay_long_exp");
+    const expiringProfile = await getMemberProfileByUserId(testEnv, uidExp);
+    expect(expiringProfile?.hasActiveSubscription).toBe(true);
+    expect(expiringProfile?.subscriptionExpiresAt?.getTime()).toBe(now.getTime() + 400 * DAY_MS);
 
     const options = await listPaymentFormOptionsAdmin(testEnv);
     const annualPlan = options.subscriptions.find((p) => p.id === "w4c_plan_annual");

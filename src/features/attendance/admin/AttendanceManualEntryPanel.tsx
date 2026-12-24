@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import * as React from "react";
 import { AdminSection } from "@/components/admin/admin-ui";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { addManualAttendanceChangeAdminFn } from "@/features/attendance/server-fns";
@@ -123,6 +123,7 @@ export function AttendanceManualEntryPanel({
           <label className="admin-label" htmlFor="manual-timestamp">
             Timestamp (optional)
             <DateTimePicker
+              variant="admin"
               id="manual-timestamp"
               value={manualTimestamp}
               onChange={setManualTimestamp}

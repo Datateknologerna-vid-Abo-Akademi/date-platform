@@ -36,16 +36,6 @@ const GDPR_TABLE_MANIFEST: Record<string, GdprDisposition> = {
   account: { kind: "erased", schemaVar: "account", note: "Credentials/OAuth links deleted" },
   two_factor: { kind: "erased", schemaVar: "twoFactor", note: "TOTP secrets deleted" },
   passkey: { kind: "erased", schemaVar: "passkey", note: "Browser passkeys deleted" },
-  passkey_credentials: {
-    kind: "erased",
-    schemaVar: "passkeyCredentials",
-    note: "Legacy passkeys deleted",
-  },
-  auth_backup_codes: {
-    kind: "erased",
-    schemaVar: "authBackupCodes",
-    note: "Backup codes deleted",
-  },
   staff_group_members: {
     kind: "erased",
     schemaVar: "staffGroupMembers",

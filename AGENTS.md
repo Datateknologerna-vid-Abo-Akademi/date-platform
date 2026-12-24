@@ -29,7 +29,7 @@ Guidance for AI coding agents building **DaTe Platform 3.0** (`date-platform`), 
 - **No module-level request state or singletons**: Never instantiate `createAuth(env)` or `createDb(env.DB)` at module top level; D1/KV/Queue bindings are request-scoped.
 - **Use generated Cloudflare `Env` types**: Never hand-write `Env` bindings. After editing `cloudflare.config.ts`, run `pnpm cf-typegen` to regenerate `.cloudflare/types/index.d.ts`.
 - **D1 Limits & Atomicity**:
-  - D1 does not support interactive PostgreSQL transactions (`BEGIN ... COMMIT` across awaits). Use `db.batch([...])` for atomic multi-statement writes and `EventRegistrationRoom` (Durable Object with synchronous SQLite `transactionSync`) for bursty concurrent coordination.
+  - D1 does not support interactive PostgreSQL transactions (`BEGIN ... COMMIT` across awaits). Use `db.batch([...])` and conditional SQL for atomic multi-statement writes, and notify `EventRegistrationRoom` (Durable Object with Hibernatable WebSockets) post-commit for live attendee and attendance broadcasts.
   - Keep SQL bound parameters under 100 per query (chunk `IN (...)` and bulk inserts into batches of <= 50).
   - Always index lookup columns (`email`, `slug`, `published_at`, foreign keys) so D1 never full-scans.
 - **Post-Commit Side Effects**: Only call `enqueueJob(env, ...)` AFTER the D1 write succeeds so Queue consumers never read uncommitted/missing rows.
@@ -62,7 +62,6 @@ pnpm typecheck                # Strict TypeScript check
 pnpm lint                     # Biome lint & format check
 pnpm test                     # Run unit + parity test suites
 pnpm test:workers             # Run real Workers runtime tests (D1 + DO + Hono)
-pnpm check:feature --all      # Fast feature wiring diagnostic check
 pnpm verify                   # Run full CI-equivalent verification suite
 pnpm migrate:django -- --input <dump.json> --association date --dry-run
 ```

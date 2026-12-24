@@ -19,7 +19,6 @@ export {
   type GdprExportBundle,
 } from "./services/gdpr-export";
 export {
-  getMemberActiveSubscription,
   getMemberProfileByUserId,
   getSignupOptions,
   type MemberSignupResult,
@@ -45,7 +44,6 @@ export {
   buildMemberActivationEmail,
   buildMemberSignupAdminNotificationEmail,
   classifyMemberUniqueConstraintError,
-  isPaymentActive,
   needsSingleMemberSuperuserGuard,
 } from "./services/shared";
 export { buildPhoneSearchVariants } from "./validation";

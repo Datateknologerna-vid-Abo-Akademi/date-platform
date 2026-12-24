@@ -206,31 +206,6 @@ export async function getMemberEffectivePermissions(env: PlatformEnv, targetUser
   };
 }
 
-export async function listPermissionCatalogueWithGroups(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const rows = await db
-    .select({
-      permissionKey: staffGroupPermissions.permissionKey,
-      groupId: staffGroups.id,
-      groupName: staffGroups.name,
-    })
-    .from(staffGroupPermissions)
-    .innerJoin(staffGroups, eq(staffGroups.id, staffGroupPermissions.groupId))
-    .orderBy(asc(staffGroups.name));
-
-  const groupsByKey = new Map<string, Array<{ id: string; name: string }>>();
-  for (const row of rows) {
-    const list = groupsByKey.get(row.permissionKey) ?? [];
-    list.push({ id: row.groupId, name: row.groupName });
-    groupsByKey.set(row.permissionKey, list);
-  }
-
-  return PERMISSION_CATALOGUE.map((entry) => ({
-    ...entry,
-    groups: groupsByKey.get(entry.key) ?? [],
-  }));
-}
-
 export type PermissionCatalogueAdminListParams = {
   query?: string;
   area?: string;

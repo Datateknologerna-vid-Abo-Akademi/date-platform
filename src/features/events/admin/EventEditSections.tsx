@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { CalendarClock, ExternalLink, Globe2, Settings2, Upload } from "lucide-react";
 import type * as React from "react";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import {
@@ -169,6 +169,7 @@ export function EventEditSections({
             <div className="grid gap-4 sm:grid-cols-2">
               <EventFormLabel text="Starts" htmlFor="event-start" required>
                 <DateTimePicker
+                  variant="admin"
                   id="event-start"
                   required
                   value={form.eventDateStart}
@@ -177,6 +178,7 @@ export function EventEditSections({
               </EventFormLabel>
               <EventFormLabel text="Ends" htmlFor="event-end" required>
                 <DateTimePicker
+                  variant="admin"
                   id="event-end"
                   required
                   value={form.eventDateEnd}
@@ -209,6 +211,7 @@ export function EventEditSections({
                     help="Empty means immediately on save."
                   >
                     <DateTimePicker
+                      variant="admin"
                       id="event-published-at"
                       value={form.publishedAt}
                       onChange={(value) => onUpdate("publishedAt", value)}

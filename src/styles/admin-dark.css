@@ -135,8 +135,7 @@ html[data-surface="dark"] :where(select option) {
   border-color: #3a3531;
 }
 
-.admin-shell[data-theme="dark"] .divide-stone-200 > :not([hidden]) ~ :not([hidden]),
-.admin-shell[data-theme="dark"] .divide-zinc-200 > :not([hidden]) ~ :not([hidden]) {
+.admin-shell[data-theme="dark"] .divide-stone-200 > :not([hidden]) ~ :not([hidden]) {
   border-color: #3a3531;
 }
 
@@ -165,12 +164,7 @@ html[data-surface="dark"] :where(select option) {
   background-color: rgba(58, 44, 14, 0.68);
 }
 
-.admin-shell[data-theme="dark"] .bg-amber-50\/50 {
-  background-color: rgba(58, 44, 14, 0.5);
-}
-
-.admin-shell[data-theme="dark"] .hover\:bg-amber-100:hover,
-.admin-shell[data-theme="dark"] .group:hover .group-hover\:bg-amber-100 {
+.admin-shell[data-theme="dark"] .hover\:bg-amber-100:hover {
   background-color: #4f3b14;
 }
 

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -177,6 +177,7 @@ export function NewsPostFields({
             >
               {translateAdminPhrase("Publish date and time (Europe/Helsinki, optional)")}
               <DateTimePicker
+                variant="admin"
                 id={`${idPrefix}-published-at`}
                 value={value.publishedAt}
                 onChange={(publishedAt) => onChange({ publishedAt })}

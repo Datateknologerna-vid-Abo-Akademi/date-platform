@@ -1,13 +1,6 @@
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import type { getAssociationConfig } from "@/platform/env";
 
-export function isPaymentActive(payment: { dateExpires: Date | null }, now = new Date()): boolean {
-  if (payment.dateExpires === null) {
-    return true;
-  }
-  return payment.dateExpires.getTime() >= now.getTime();
-}
-
 type MemberActivationAssociation = Pick<
   ReturnType<typeof getAssociationConfig>,
   "shortName" | "siteUrl" | "defaultLocale"

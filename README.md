@@ -12,7 +12,7 @@ The repository itself ships only the schema, reusable homepage/hero presets, and
 
 - Public site and CMS: multilingual news, static pages, configurable navigation, sponsor banners, campus lunch menus, RSS/Atom news feeds, and iCalendar event feeds.
 - Members and authentication: email and username sign-in, optional GitHub OAuth, TOTP 2FA with backup codes, WebAuthn passkeys, membership types and subscriptions, GDPR export and erasure, and zero-reset password verification for accounts migrated from Django.
-- Events and burst registration: custom registration forms, passcodes, Avec links, waitlists, Finnish 7-3-1 billing reference numbers, and per-event Durable Object slot coordination with live WebSocket updates.
+- Events and burst registration: custom registration forms, passcodes, Avec links, waitlists, Finnish 7-3-1 billing reference numbers, and live attendee WebSocket updates via Durable Objects.
 - Media and archives: photo galleries, private and public document archives, exam banks, PDF publications, and polls, backed by direct presigned Backblaze B2 uploads.
 - Association modules: feature-flagged room booking, five-stage expense claims with PDF signatures, meeting attendance tracking, CTF competitions, alumni directory sync (Google Sheets), feedback and harassment reporting, Instagram embeds, Klotterplanket, and Lucia voting.
 - Board admin and agent access: database-backed staff groups, a typed permission catalogue with audit logging, a localized `/admin` interface, a REST API under `/api/v1/*`, and scoped OAuth 2.1 / MCP endpoints for staff tooling.
@@ -25,10 +25,10 @@ The repository itself ships only the schema, reusable homepage/hero presets, and
 | External HTTP API | Hono (`/api/v1/*`, `/api/auth/*`) |
 | Database and ORM | Cloudflare D1 (EU jurisdiction, per association) + Drizzle ORM |
 | Authentication | Better Auth (Drizzle adapter, 2FA, passkeys, Django `pbkdf2_sha256` migration) |
-| Burst coordination | Cloudflare Durable Objects (`EventRegistrationRoom` with SQLite and Hibernatable WebSockets) |
+| Live updates | Cloudflare Durable Objects (`EventRegistrationRoom` with Hibernatable WebSockets) |
 | Async jobs | Cloudflare Queues + Cron Triggers |
 | Media and caching | Backblaze B2 (S3v4 via `aws4fetch`) + Cloudflare Workers Caching + KV |
-| Admin UI | shadcn/ui + TanStack Table |
+| Admin UI | React + Tailwind CSS |
 | Translations | Paraglide JS (`sv`, `en`, `fi`) + localized D1 columns |
 | Testing and linting | Vitest + `@cloudflare/vitest-plugin` + Playwright + Biome + TypeScript |
 
@@ -67,7 +67,7 @@ docs/           Developer guides, security & performance references, migration g
 messages/       Paraglide UI translation catalogues (sv, en, fi)
 migrations/     Drizzle-generated Cloudflare D1 SQL migrations
 public/         Shared static headers and public assets (per-association branding is staged at deploy time into /branding/)
-scripts/        Deployment config builder, Django -> D1 migration tools, feature scaffold/check, permission sync, superuser CLI
+scripts/        Deployment config builder, Django -> D1 migration tools, permission sync, superuser CLI
 src/
   api/          External Hono HTTP routes (/api/v1/*, /api/auth/*, /mcp)
   components/   Shared UI, public layout, and admin primitives

@@ -5,7 +5,7 @@ import {
   resolveAssociationConfig,
 } from "@associations/index";
 import type { SeedStaffGroupPreset } from "@associations/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import {
@@ -381,17 +381,4 @@ export async function syncAssociationPermissions(
   }
 
   return report;
-}
-
-export async function removeGroupPermissionReference(
-  env: PlatformEnv,
-  permissionKey: string,
-): Promise<void> {
-  const db = createDb(env.DB);
-  await db.batch([
-    db
-      .delete(staffGroupPermissions)
-      .where(and(eq(staffGroupPermissions.permissionKey, permissionKey))),
-    db.delete(memberPermissions).where(and(eq(memberPermissions.permissionKey, permissionKey))),
-  ]);
 }

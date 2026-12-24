@@ -65,7 +65,6 @@ import {
   listAdminEventAttendeePairingOptions,
   listAdminEventAttendeesPage,
   listAdminEventParentOptions,
-  listAdminEvents,
   listAdminEventsPage,
   listEventRegistrationFieldsAdmin,
   listPublishedEvents,
@@ -503,13 +502,6 @@ export const cancelManagedRegistrationFn = createServerFn({ method: "POST" })
     }
     return cancelManagedRegistration(env, data.slug, data.token, new Date(), { isAuthenticated });
   });
-
-export const listAdminEventsFn = createServerFn({ method: "GET" }).handler(async () => {
-  const env = getEnv();
-  const headers = getRequestHeaders();
-  await requirePermission(env, headers, "events.event.view");
-  return listAdminEvents(env);
-});
 
 export const listAdminEventParentOptionsFn = createServerFn({ method: "GET" }).handler(async () => {
   const env = getEnv();

@@ -10,15 +10,6 @@ export const FINANCE_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Granska medlemmars utlägg, kontrollera kvitton, godkänn och signera, lås signerade utlägg och markera utbetalda ersättningar.",
       fi: "Tarkista jäsenten kulukorvaukset, tarkasta kuitit, hyväksy ja allekirjoita, lukitse allekirjoitetut ja merkitse maksetuksi.",
     },
-    sections: {
-      en: ["Review claims, edit unsigned values, sign or unsign, and lock signed claims."],
-      sv: [
-        "Granska utlägg, redigera osignerade uppgifter, signera eller avsignera och lås signerade utlägg.",
-      ],
-      fi: [
-        "Tarkista kulukorvaukset, muokkaa allekirjoittamattomia tietoja, allekirjoita tai poista allekirjoitus ja lukitse allekirjoitetut.",
-      ],
-    },
     tasks: [
       {
         id: "expenses-review-workflow",
@@ -107,17 +98,6 @@ export const FINANCE_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Configure automated event billing (prices, bank details, reference numbers) and inspect or export issued event invoices.",
       sv: "Konfigurera automatisk evenemangsfakturering (priser, bankuppgifter, referensnummer) och granska eller exportera utfärdade fakturor.",
       fi: "Määritä tapahtumalaskutus (hinnat, pankkitiedot, viitenumerot) ja tarkastele tai vie luotuja laskuja.",
-    },
-    sections: {
-      en: [
-        "Configurations hold event pricing. Issued invoices are read-only and can be exported as CSV.",
-      ],
-      sv: [
-        "Konfigurationer innehåller evenemangspriser. Utfärdade fakturor är skrivskyddade och kan exporteras som CSV.",
-      ],
-      fi: [
-        "Asetukset sisältävät tapahtumien hinnat. Laskutetut laskut ovat vain luettavia ja ne voidaan viedä CSV-tiedostoon.",
-      ],
     },
     tasks: [
       {

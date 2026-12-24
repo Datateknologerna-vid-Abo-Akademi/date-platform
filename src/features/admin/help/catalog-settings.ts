@@ -10,17 +10,6 @@ export const SETTINGS_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Samla adminbehörigheter i återanvändbara admingrupper (t.ex. Styrelse, Kassör, Festkommitté, Webmaster) och lägg till medlemmar i dem.",
       fi: "Kokoa hallintaoikeudet uudelleenkäytettäviin ryhmiin (esim. Hallitus, Rahastonhoitaja, Tapahtumatiimi) ja liitä jäseniä niihin.",
     },
-    sections: {
-      en: [
-        "Add or remove permissions and members. Deleting a group can move its members to another group.",
-      ],
-      sv: [
-        "Lägg till eller ta bort behörigheter och medlemmar. När en grupp tas bort kan medlemmarna flyttas till en annan grupp.",
-      ],
-      fi: [
-        "Lisää tai poista oikeuksia ja jäseniä. Ryhmän poiston yhteydessä jäsenet voidaan siirtää toiseen ryhmään.",
-      ],
-    },
     tasks: [
       {
         id: "groups-board-handover",
@@ -106,17 +95,6 @@ export const SETTINGS_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Skrivskyddad översikt över alla behörighetsnycklar i plattformen och vilka admingrupper som har respektive behörighet.",
       fi: "Vain luettava luettelo kaikista alustan käyttöoikeuksista ja siitä, millä ryhmillä mikäkin oikeus on.",
     },
-    sections: {
-      en: [
-        "This catalogue is read-only. Open a group from a listing to grant or remove a permission.",
-      ],
-      sv: [
-        "Katalogen är skrivskyddad. Öppna en grupp från en post för att bevilja eller ta bort en behörighet.",
-      ],
-      fi: [
-        "Luettelo on vain luettava. Avaa ryhmä kohdasta antaaksesi tai poistaaksesi käyttöoikeuden.",
-      ],
-    },
     tasks: [
       {
         id: "permissions-audit-who",
@@ -166,11 +144,6 @@ export const SETTINGS_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       sv: "Granska en oföränderlig historik över behörighets-, grupp- och säkerhetsändringar i föreningen.",
       fi: "Tarkastele muuttumatonta lokia käyttöoikeus-, ryhmä- ja turvallisuusmuutoksista.",
     },
-    sections: {
-      en: ["Search or filter privilege changes. Entries are read-only."],
-      sv: ["Sök eller filtrera behörighetsändringar. Posterna är skrivskyddade."],
-      fi: ["Hae tai suodata käyttöoikeusmuutoksia. Kohdat ovat vain luettavia."],
-    },
     tasks: [
       {
         id: "audit-investigate",
@@ -215,13 +188,6 @@ export const SETTINGS_HELP_ENTRIES: readonly AdminHelpEntry[] = [
       en: "Manage OAuth clients, issued access tokens, agent audit logs, and registration policies for external integrations and AI agents.",
       sv: "Hantera OAuth-klienter, utfärdade åtkomsttoken, agentens ändringslogg och registreringsregler för externa verktyg och AI-agenter.",
       fi: "Hallitse OAuth-asiakkaita, myönnettyjä tunnuksia, agenttilokia ja rekisteröintiasetuksia.",
-    },
-    sections: {
-      en: ["Manage OAuth clients, issued tokens, the agent audit log, and registration settings."],
-      sv: ["Hantera OAuth-klienter, utfärdade token, agentloggen och registreringsinställningar."],
-      fi: [
-        "Hallitse OAuth-asiakkaita, myönnettyjä tunnuksia, agentin tarkastuslokia ja rekisteröintiasetuksia.",
-      ],
     },
     tasks: [
       {

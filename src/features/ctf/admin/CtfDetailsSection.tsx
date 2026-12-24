@@ -3,9 +3,9 @@ import type * as React from "react";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
 import { AdminSection } from "@/components/admin/admin-ui";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -137,6 +137,7 @@ export function CtfDetailsSection({
             <label className="admin-label" htmlFor="ctf-detail-start">
               {translateAdminPhrase("Starts")}
               <DateTimePicker
+                variant="admin"
                 id="ctf-detail-start"
                 required
                 value={draft.startDate}
@@ -146,6 +147,7 @@ export function CtfDetailsSection({
             <label className="admin-label" htmlFor="ctf-detail-end">
               {translateAdminPhrase("Ends")}
               <DateTimePicker
+                variant="admin"
                 id="ctf-detail-end"
                 required
                 value={draft.endDate}
@@ -161,6 +163,7 @@ export function CtfDetailsSection({
               <label className="admin-label min-w-[240px] flex-1" htmlFor="ctf-detail-published-at">
                 {translateAdminPhrase("Publish date and time (Europe/Helsinki, optional)")}
                 <DateTimePicker
+                  variant="admin"
                   id="ctf-detail-published-at"
                   value={draft.publishedAt}
                   onChange={(publishedAt) =>

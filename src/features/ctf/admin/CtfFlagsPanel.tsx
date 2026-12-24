@@ -10,7 +10,7 @@ import {
 } from "@/components/admin/admin-ui";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
 import { onAdminRowClick } from "@/components/admin/clickable-row";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -327,6 +327,7 @@ export function CtfFlagsPanel({
               <label className="admin-label" htmlFor="flag-solved-at">
                 {translateAdminPhrase("Solved date (optional)")}
                 <DateTimePicker
+                  variant="admin"
                   id="flag-solved-at"
                   value={draft.solvedAt}
                   onChange={(solvedAt) => setDraft((current) => ({ ...current, solvedAt }))}

@@ -6,22 +6,10 @@ import { bookableRooms, roomBookings } from "@/features/booking/schema";
 import { eventAttendees, events } from "@/features/events/schema";
 import { memberProfiles } from "@/features/members/schema";
 import { anonymizeGdprDataByEmail, exportGdprDataByEmail } from "@/features/members/service";
-import {
-  authenticateWithPasskey,
-  consumeBackupCode,
-  deletePasskeyForUser,
-  issueWebAuthnChallenge,
-  linkGithubAccount,
-  listPasskeysForUser,
-  memberHas2faEnabled,
-  regenerateBackupCodes,
-  registerPasskeyCredential,
-  unlinkGithubAccount,
-} from "@/platform/auth/passkey";
-import { account, passkeyCredentials, session, user } from "@/platform/auth/schema";
+import { unlinkGithubAccount } from "@/platform/auth/passkey";
+import { account, passkey, session, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { toBase64Url } from "@/platform/security/encoding";
 
 interface TestEnv extends PlatformEnv {
   TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
@@ -29,32 +17,7 @@ interface TestEnv extends PlatformEnv {
 
 const testEnv = env as unknown as TestEnv;
 
-async function generateTestEs256KeyPair() {
-  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair;
-  const spki = new Uint8Array(
-    (await crypto.subtle.exportKey("spki", pair.publicKey)) as ArrayBuffer,
-  );
-  return {
-    privateKey: pair.privateKey,
-    publicKeySpki: toBase64Url(spki),
-  };
-}
-
-async function signChallenge(privateKey: CryptoKey, challenge: string): Promise<string> {
-  const sig = new Uint8Array(
-    await crypto.subtle.sign(
-      { name: "ECDSA", hash: "SHA-256" },
-      privateKey,
-      new TextEncoder().encode(challenge),
-    ),
-  );
-  return toBase64Url(sig);
-}
-
-describe("Milestone 2 Workers runtime parity (Passkeys/WebAuthn, Backup Codes, GitHub OAuth, Multi-Table GDPR)", () => {
+describe("Milestone 2 Workers runtime parity (GitHub unlink guard, Multi-Table GDPR)", () => {
   beforeAll(async () => {
     await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const nowMs = Date.now();
@@ -74,109 +37,61 @@ describe("Milestone 2 Workers runtime parity (Passkeys/WebAuthn, Backup Codes, G
     ]);
   });
 
-  it("WebAuthn Passkeys: registers, authenticates, blocks challenge replay & cloned counters, manages backup codes & GitHub linking", async () => {
+  it("GitHub unlink refuses removing the last login method until a passkey or password exists", async () => {
+    const db = createDb(testEnv.DB);
+    const now = new Date();
     const userId = "m2_passkey_u1";
-    const origin = "https://datateknologerna.org";
-    const { privateKey, publicKeySpki } = await generateTestEs256KeyPair();
 
-    expect(await memberHas2faEnabled(testEnv, userId)).toBe(false);
-
-    // 1. Register passkey with real ES256 Web Crypto signature
-    const regCh = await issueWebAuthnChallenge(testEnv, "register", userId);
-    const regSig = await signChallenge(privateKey, regCh.challenge);
-    const reg = await registerPasskeyCredential(testEnv, {
+    await db.insert(account).values({
+      id: "acc-gh-m2",
+      accountId: "gh-9001",
+      providerId: "github",
       userId,
-      challengeId: regCh.challengeId,
-      credentialId: "cred-yubikey-1",
-      publicKeySpki,
-      signature: regSig,
-      origin,
-      expectedOrigin: origin,
-      name: "YubiKey 5",
-      transports: ["usb", "nfc"],
-    });
-    expect(reg.ok).toBe(true);
-    expect(await memberHas2faEnabled(testEnv, userId)).toBe(true);
-
-    // Replaying the same registration challenge fails (single-use KV challenge)
-    const replayReg = await registerPasskeyCredential(testEnv, {
-      userId,
-      challengeId: regCh.challengeId,
-      credentialId: "cred-yubikey-2",
-      publicKeySpki,
-      signature: regSig,
-      origin,
-      expectedOrigin: origin,
-    });
-    expect(replayReg).toEqual({ ok: false, code: "invalid_or_expired_challenge" });
-
-    // 2. Authenticate with counter=1 succeeds
-    const authCh1 = await issueWebAuthnChallenge(testEnv, "authenticate", "login-sess-1");
-    const authSig1 = await signChallenge(privateKey, authCh1.challenge);
-    const auth1 = await authenticateWithPasskey(testEnv, {
-      challengeId: authCh1.challengeId,
-      subjectKey: "login-sess-1",
-      credentialId: "cred-yubikey-1",
-      signature: authSig1,
-      newCounter: 1,
-      origin,
-      expectedOrigin: origin,
-    });
-    expect(auth1.ok).toBe(true);
-
-    // Cloned authenticator (counter <= storedCounter=1) is rejected!
-    const authCh2 = await issueWebAuthnChallenge(testEnv, "authenticate", "login-sess-2");
-    const authSig2 = await signChallenge(privateKey, authCh2.challenge);
-    const cloned = await authenticateWithPasskey(testEnv, {
-      challengeId: authCh2.challengeId,
-      subjectKey: "login-sess-2",
-      credentialId: "cred-yubikey-1",
-      signature: authSig2,
-      newCounter: 1,
-      origin,
-      expectedOrigin: origin,
-    });
-    expect(cloned).toEqual({ ok: false, code: "cloned_authenticator_detected" });
-
-    // 3. Single-use backup codes
-    const { codes, downloadText } = await regenerateBackupCodes(testEnv, userId, 4);
-    expect(codes).toHaveLength(4);
-    expect(downloadText).toContain(codes[0] ?? "");
-    expect(await consumeBackupCode(testEnv, userId, codes[0] ?? "")).toBe(true);
-    expect(await consumeBackupCode(testEnv, userId, codes[0] ?? "")).toBe(false);
-
-    // 4. GitHub linking prevents hijacking another user's GitHub ID and prevents unlinking last login method
-    expect(await linkGithubAccount(testEnv, userId, "gh-9001")).toEqual({ ok: true });
-    expect(await linkGithubAccount(testEnv, "m2_other_u2", "gh-9001")).toEqual({
-      ok: false,
-      code: "already_linked_elsewhere",
+      createdAt: now,
+      updatedAt: now,
     });
 
-    // User has a passkey -> unlinking GitHub is allowed
-    expect(await unlinkGithubAccount(testEnv, userId)).toEqual({ ok: true });
-
-    // Re-link GitHub, delete the passkey, and ensure unlinking GitHub is blocked when no password/passkey remains
-    expect(await linkGithubAccount(testEnv, userId, "gh-9001")).toEqual({ ok: true });
-    const list = await listPasskeysForUser(testEnv, userId);
-    expect(list).toHaveLength(1);
-    if (list[0]) {
-      expect(await deletePasskeyForUser(testEnv, userId, list[0].id)).toBe(true);
-    }
+    // Only GitHub linked -> unlinking is blocked
     expect(await unlinkGithubAccount(testEnv, userId)).toEqual({
       ok: false,
       code: "cannot_remove_last_login_method",
     });
 
-    // Adding a password lets GitHub unlink succeed
-    const db = createDb(testEnv.DB);
+    // Adding a Better Auth passkey lets GitHub unlink succeed
+    await db.insert(passkey).values({
+      id: "pk-m2-1",
+      name: "YubiKey 5",
+      publicKey: "pub-key-m2",
+      userId,
+      credentialID: "cred-yubikey-m2",
+      counter: 0,
+      createdAt: now,
+    });
+    expect(await unlinkGithubAccount(testEnv, userId)).toEqual({ ok: true });
+
+    // Re-link GitHub, remove passkey, add password -> unlinking succeeds
+    await db.insert(account).values({
+      id: "acc-gh-m2-2",
+      accountId: "gh-9001",
+      providerId: "github",
+      userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.delete(passkey).where(eq(passkey.id, "pk-m2-1"));
+    expect(await unlinkGithubAccount(testEnv, userId)).toEqual({
+      ok: false,
+      code: "cannot_remove_last_login_method",
+    });
+
     await db.insert(account).values({
       id: "acc-pw-m2",
       accountId: userId,
       providerId: "credential",
       userId,
       password: "hashed-password",
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      createdAt: now,
+      updatedAt: now,
     });
     expect(await unlinkGithubAccount(testEnv, userId)).toEqual({ ok: true });
   });
@@ -204,11 +119,11 @@ describe("Milestone 2 Workers runtime parity (Passkeys/WebAuthn, Backup Codes, G
       createdAt: now,
       updatedAt: now,
     });
-    await db.insert(passkeyCredentials).values({
+    await db.insert(passkey).values({
       id: "pk-gdpr-1",
       userId: uid,
-      credentialId: "cred-gdpr-1",
-      publicKeySpki: "spki-key",
+      credentialID: "cred-gdpr-1",
+      publicKey: "pub-key-gdpr",
       name: "Laptop",
       counter: 2,
       createdAt: now,
@@ -302,10 +217,7 @@ describe("Milestone 2 Workers runtime parity (Passkeys/WebAuthn, Backup Codes, G
 
     const remainingSessions = await db.select().from(session).where(eq(session.userId, uid));
     expect(remainingSessions).toHaveLength(0);
-    const remainingPasskeys = await db
-      .select()
-      .from(passkeyCredentials)
-      .where(eq(passkeyCredentials.userId, uid));
+    const remainingPasskeys = await db.select().from(passkey).where(eq(passkey.userId, uid));
     expect(remainingPasskeys).toHaveLength(0);
 
     // Other member untouched

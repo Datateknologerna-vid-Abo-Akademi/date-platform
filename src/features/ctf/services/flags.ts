@@ -1,11 +1,10 @@
 import { and, eq, ne, or } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import { isUniqueConstraintError } from "@/platform/database/errors";
+import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { ctfEvents, ctfFlags } from "../schema";
 import { isCtfEnded, isCtfOpen, isCtfPublished } from "../validation";
-import { isForeignKeyConstraintError, selectCtfFlagsAdmin } from "./shared";
 
 export async function getPublishedCtfFlag(
   env: PlatformEnv,
@@ -54,11 +53,6 @@ export async function getPublishedCtfFlag(
       solvedAt: flag.solvedAt,
     },
   };
-}
-
-export async function listCtfFlagsAdmin(env: PlatformEnv, ctfId: string) {
-  const db = createDb(env.DB);
-  return selectCtfFlagsAdmin(db, ctfId);
 }
 
 export type CtfFlagWriteResult =

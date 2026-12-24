@@ -22,7 +22,6 @@ import {
   listGalleryYearsAdmin,
   setGalleryAlbumCover,
   updateGalleryAlbum,
-  updateGalleryPhoto,
 } from "./service";
 
 const PublicGalleryAlbumsListSchema = z.object({
@@ -231,29 +230,6 @@ export const listGalleryPhotosAdminPageFn = createServerFn({ method: "GET" })
       page: data.page,
       pageSize: data.pageSize,
     });
-  });
-
-export const updateGalleryPhotoFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        albumId: z.string().min(1),
-        photoId: z.string().min(1),
-        captionSv: z.string().trim().max(500).nullable().optional(),
-        captionEn: z.string().trim().max(500).nullable().optional(),
-        captionFi: z.string().trim().max(500).nullable().optional(),
-      })
-      .parse(input),
-  )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "gallery.photo.change");
-    const updated = await updateGalleryPhoto(env, data.albumId, data.photoId, {
-      ...(data.captionSv !== undefined ? { captionSv: data.captionSv } : {}),
-      ...(data.captionEn !== undefined ? { captionEn: data.captionEn } : {}),
-      ...(data.captionFi !== undefined ? { captionFi: data.captionFi } : {}),
-    });
-    return updated ? { ok: true as const } : { ok: false as const };
   });
 
 export const createGalleryAlbumFn = createServerFn({ method: "POST" })

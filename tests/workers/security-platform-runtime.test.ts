@@ -19,11 +19,7 @@ import {
   consumeFeedbackSubmitRateLimit,
   FEEDBACK_SUBMIT_RATE_LIMIT,
 } from "@/features/feedback/service";
-import {
-  consumeBackupCode,
-  deletePasskeyAccountForUser,
-  regenerateBackupCodes,
-} from "@/platform/auth/passkey";
+import { deletePasskeyAccountForUser } from "@/platform/auth/passkey";
 import { account, passkey, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
@@ -281,16 +277,6 @@ describe("Security platform regressions (OAuth client auth, lockouts, feedback, 
     );
     expect(unauthorizedRegister.status).toBe(401);
     expect(unauthorizedRegister.headers.get("Cache-Control")).toBe("no-store");
-  });
-
-  it("consumes backup codes once under concurrent use", async () => {
-    const { codes } = await regenerateBackupCodes(testEnv, "sp_oauth_user", 2);
-    const code = codes[0] ?? "";
-    const results = await Promise.all([
-      consumeBackupCode(testEnv, "sp_oauth_user", code),
-      consumeBackupCode(testEnv, "sp_oauth_user", code),
-    ]);
-    expect(results.filter(Boolean)).toHaveLength(1);
   });
 
   it("turns a concurrent OAuth client id race into duplicate_client_id", async () => {

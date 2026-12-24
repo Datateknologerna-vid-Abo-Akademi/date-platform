@@ -4,11 +4,12 @@ import { getPublishedEventBySlug, listPublishedEvents } from "@/features/events/
 import { getFeedbackIntroSettings, submitFeedback } from "@/features/feedback/service";
 import { submitHarassmentReport } from "@/features/harassment/service";
 import {
+  filterPreloadedNavigationForVisitor,
   getPublishedNewsBySlug,
   getStaticPageBySlug,
   listActiveAdBanners,
-  listNavigationForVisitor,
   listPublishedNews,
+  loadNavigationItemsForVisitor,
 } from "@/features/pages/service";
 import type { PlatformEnv } from "@/platform/env";
 import { FeatureDisabledError } from "@/platform/features";
@@ -73,7 +74,13 @@ describe("association feature flags at runtime", () => {
       expect(await listPublishedNews(testEnv)).toEqual([]);
       expect(await getPublishedNewsBySlug(testEnv, "any-post")).toBeNull();
       expect(await getStaticPageBySlug(testEnv, "any-page")).toBeNull();
-      expect(await listNavigationForVisitor(testEnv, false)).toEqual([]);
+      expect(
+        filterPreloadedNavigationForVisitor(
+          testEnv,
+          await loadNavigationItemsForVisitor(testEnv),
+          false,
+        ),
+      ).toEqual([]);
       expect(await listActiveAdBanners(testEnv)).toEqual([]);
       expect((await getFeedbackIntroSettings(testEnv)).id).toBe("default");
 

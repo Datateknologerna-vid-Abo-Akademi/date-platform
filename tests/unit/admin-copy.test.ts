@@ -5,8 +5,6 @@ import {
   ADMIN_COPY_BY_LOCALE,
   COMMON_FI,
   COMMON_SV,
-  getAdminPageGuide,
-  PAGE_GUIDES,
   TITLE_FI,
   TITLE_SV,
   translateAdminPhrase,
@@ -231,13 +229,6 @@ describe("admin copy", () => {
     expect(translateAdminPhrase("All events", "en")).toBe("All events");
   });
 
-  it("returns route-specific guidance for nested admin routes", () => {
-    const guide = getAdminPageGuide("/admin/ctf/abc", "sv");
-    expect(guide?.label).toBe("CTF");
-    expect(guide?.sections.join(" ")).toContain("Skapa utmaningar");
-    expect(getAdminPageGuide("/admin/settings/groups/123", "en")?.label).toBe("Groups");
-  });
-
   it("keeps shell, group, nav, and segment keys aligned across en, sv, and fi", () => {
     const { en, sv, fi } = ADMIN_COPY_BY_LOCALE;
     for (const section of ["shell", "shared", "groups", "nav", "segments"] as const) {
@@ -247,7 +238,7 @@ describe("admin copy", () => {
     }
   });
 
-  it("covers every ADMIN_NAV_GROUPS group, nav item, and app guide", () => {
+  it("covers every ADMIN_NAV_GROUPS group and nav item", () => {
     const { en, sv, fi } = ADMIN_COPY_BY_LOCALE;
     for (const group of ADMIN_NAV_GROUPS) {
       expect(group.label in en.groups, `group ${group.label}`).toBe(true);
@@ -255,9 +246,6 @@ describe("admin copy", () => {
         expect(item.label in en.nav, `nav ${item.label}`).toBe(true);
         expect(item.label in sv.nav, `nav sv ${item.label}`).toBe(true);
         expect(item.label in fi.nav, `nav fi ${item.label}`).toBe(true);
-        expect(getAdminPageGuide(item.to, "en"), `guide en ${item.to}`).not.toBeNull();
-        expect(getAdminPageGuide(item.to, "sv"), `guide sv ${item.to}`).not.toBeNull();
-        expect(getAdminPageGuide(item.to, "fi"), `guide fi ${item.to}`).not.toBeNull();
       }
     }
   });
@@ -284,18 +272,6 @@ describe("admin copy", () => {
           fiValue.includes("\u2014") || fiValue.includes("\u2013"),
           `${name} fi dash: ${key}`,
         ).toBe(false);
-      }
-    }
-
-    for (const guide of PAGE_GUIDES) {
-      for (const locale of ["en", "sv", "fi"] as const) {
-        expect(guide.sections[locale].length, `guide ${guide.prefix} ${locale}`).toBeGreaterThan(0);
-        for (const text of guide.sections[locale]) {
-          expect(
-            text.includes("\u2014") || text.includes("\u2013"),
-            `guide dash: ${guide.prefix}`,
-          ).toBe(false);
-        }
       }
     }
   });

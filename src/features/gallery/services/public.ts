@@ -322,36 +322,6 @@ export async function listGalleryAlbumsPage(
   };
 }
 
-export async function listGalleryAlbums(
-  env: PlatformEnv,
-  actor: AuthActor | null,
-  options?: { year?: number; limit?: number },
-): Promise<PublicGalleryAlbumItem[]> {
-  const association = getAssociationConfig(env);
-  const now = new Date();
-  const visibility = buildVisibleGalleryAlbumConditions(actor, association, now);
-  if (!visibility.allowed) {
-    return [];
-  }
-
-  const conditions = [...visibility.conditions];
-  if (options?.year !== undefined && Number.isInteger(options.year)) {
-    conditions.push(eq(galleryAlbums.year, options.year));
-  }
-
-  const limit = Math.min(Math.max(options?.limit ?? 500, 1), 500);
-  const db = createDb(env.DB);
-  const rows = await db
-    .select()
-    .from(galleryAlbums)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.publishedAt), desc(galleryAlbums.id))
-    .limit(limit);
-
-  const visible = rows.filter((album) => canViewGalleryAlbum(actor, album, association, now));
-  return hydrateGalleryAlbums(env, visible);
-}
-
 export interface PublicGalleryPhotoInput {
   storageKey: string;
   thumbnailKey?: string | null;

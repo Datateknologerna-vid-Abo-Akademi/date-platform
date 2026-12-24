@@ -4,7 +4,6 @@
   --assoc-primary-mid: #3d3d3d;
   --assoc-primary-lighter: #505050;
   --assoc-primary-transparent: rgba(0, 0, 0, 0.9);
-  --assoc-primary-transparenter: rgba(0, 0, 0, 0.85);
   --assoc-primary-foreground: #ffffff;
   --assoc-button-bg: #000000;
   --assoc-button-fg: #ffffff;
@@ -49,7 +48,6 @@
   --success: #15803d;
   --border: var(--assoc-surface-border);
   --ring: var(--assoc-focus-ring, var(--assoc-accent));
-  --radius: 0.375rem;
 }
 
 html[data-surface="dark"] {

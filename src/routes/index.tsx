@@ -2,13 +2,12 @@ import type { HomepageLayoutVariant } from "@associations/schema";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { BookOpen, MessageSquare, ShieldAlert, Sparkles, Users, Vote } from "lucide-react";
 import { type ComponentType, lazy, Suspense } from "react";
-import { AssociationHomepage } from "@/components/home/AssociationHomepage";
-import associationHomepageCss from "@/components/home/association-homepage.css?url";
 import {
+  AssociationHomepage,
   type HomepageLayoutProps,
   type HomepageQuickLink,
-  StandardHomepage,
-} from "@/components/home/StandardHomepage";
+} from "@/components/home/AssociationHomepage";
+import associationHomepageCss from "@/components/home/association-homepage.css?url";
 import { getHomepageDataFn } from "@/features/events/server-fns";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
@@ -26,7 +25,6 @@ const LazyKkAprilFoolsPage = lazy(() =>
  */
 const HOMEPAGE_LAYOUTS: Record<HomepageLayoutVariant, ComponentType<HomepageLayoutProps>> = {
   editorial: AssociationHomepage,
-  standard: StandardHomepage,
 };
 
 const rootRouteApi = getRouteApi("__root__");

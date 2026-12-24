@@ -4,8 +4,8 @@ import * as React from "react";
 import { formatAdminDateTime, toAdminDateTimeInput } from "@/components/admin/admin-format";
 import { AdminDeleteAction, AdminSection, AdminStatusBadge } from "@/components/admin/admin-ui";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { deleteCtfPostMortemFn, upsertCtfPostMortemFn } from "../server-fns";
@@ -165,6 +165,7 @@ export function CtfPostMortemPanel({
               >
                 {translateAdminPhrase("Publish date and time (Europe/Helsinki, optional)")}
                 <DateTimePicker
+                  variant="admin"
                   id={`postmortem-published-at-${eventId}`}
                   value={publishedAt}
                   onChange={(next) => {

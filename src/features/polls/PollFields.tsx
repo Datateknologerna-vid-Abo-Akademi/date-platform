@@ -1,7 +1,7 @@
 import { Plus, X } from "lucide-react";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
@@ -340,6 +340,7 @@ export function PollFields({
         <label className="admin-label" htmlFor={`${idPrefix}-published-at`}>
           Publish time (optional)
           <DateTimePicker
+            variant="admin"
             id={`${idPrefix}-published-at`}
             value={value.publishedAt}
             onChange={(nextValue) => onChange({ publishedAt: nextValue })}
@@ -351,6 +352,7 @@ export function PollFields({
         <label className="admin-label" htmlFor={`${idPrefix}-closes-at`}>
           Closing time (optional)
           <DateTimePicker
+            variant="admin"
             id={`${idPrefix}-closes-at`}
             value={value.closesAt}
             onChange={(nextValue) => onChange({ closesAt: nextValue })}

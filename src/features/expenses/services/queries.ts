@@ -5,28 +5,6 @@ import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { expenseClaims, expenseReceipts, expenseSignatures } from "../schema";
 import { type ExpenseStage, getExpenseStage } from "../validation";
 
-export const EXPENSE_CLAIMS_FOR_MEMBER_DEFAULT_LIMIT = 200;
-export const EXPENSE_CLAIMS_FOR_MEMBER_MAX_LIMIT = 500;
-
-export async function listExpenseClaimsForMember(
-  env: PlatformEnv,
-  userId: string,
-  limit = EXPENSE_CLAIMS_FOR_MEMBER_DEFAULT_LIMIT,
-) {
-  if (!getAssociationConfig(env).features.expenses) return [];
-  const db = createDb(env.DB);
-  const requestedLimit = Number.isFinite(limit)
-    ? Math.trunc(limit)
-    : EXPENSE_CLAIMS_FOR_MEMBER_DEFAULT_LIMIT;
-  const safeLimit = Math.min(Math.max(requestedLimit, 1), EXPENSE_CLAIMS_FOR_MEMBER_MAX_LIMIT);
-  return db
-    .select()
-    .from(expenseClaims)
-    .where(eq(expenseClaims.submittedById, userId))
-    .orderBy(desc(expenseClaims.createdAt))
-    .limit(safeLimit);
-}
-
 export async function listExpenseClaimsForMemberPage(
   env: PlatformEnv,
   userId: string,
@@ -77,34 +55,6 @@ export async function getExpenseClaimWithReceipts(env: PlatformEnv, claimId: str
   const claim = claimRows[0];
   if (!claim) return null;
   return { claim, receipts };
-}
-
-export async function listExpenseClaimsForReview(env: PlatformEnv, limit = 200) {
-  if (!getAssociationConfig(env).features.expenses) return [];
-  const db = createDb(env.DB);
-  return db
-    .select({
-      id: expenseClaims.id,
-      recipientName: expenseClaims.recipientName,
-      description: expenseClaims.description,
-      amountCents: expenseClaims.amountCents,
-      paymentMethod: expenseClaims.paymentMethod,
-      bankAccount: expenseClaims.bankAccount,
-      status: expenseClaims.status,
-      reviewedAt: expenseClaims.reviewedAt,
-      decisionNote: expenseClaims.decisionNote,
-      signatureId: expenseClaims.signatureId,
-      createdAt: expenseClaims.createdAt,
-      signedById: expenseClaims.signedById,
-      treasurerSignatureDate: expenseClaims.treasurerSignatureDate,
-      paidAt: expenseClaims.paidAt,
-      submitterName: authUsers.name,
-      submitterEmail: authUsers.email,
-    })
-    .from(expenseClaims)
-    .leftJoin(authUsers, eq(authUsers.id, expenseClaims.submittedById))
-    .orderBy(desc(expenseClaims.createdAt))
-    .limit(limit);
 }
 
 export type ExpenseClaimReviewAdminListParams = {
@@ -265,50 +215,4 @@ export async function listExpenseClaimsForReviewAdminPage(
     },
     activeSignature: activeSigRows[0] ?? null,
   };
-}
-
-export async function listExpenseClaimsForReviewPage(
-  env: PlatformEnv,
-  requestedPage = 1,
-  pageSize = 50,
-) {
-  if (!getAssociationConfig(env).features.expenses) {
-    return { claims: [], totalCount: 0, page: 1, pageSize, totalPages: 1 };
-  }
-  const db = createDb(env.DB);
-  const safeRequestedPage = Math.max(1, requestedPage);
-  const buildClaimsQuery = (offset: number) =>
-    db
-      .select({
-        id: expenseClaims.id,
-        recipientName: expenseClaims.recipientName,
-        description: expenseClaims.description,
-        amountCents: expenseClaims.amountCents,
-        paymentMethod: expenseClaims.paymentMethod,
-        bankAccount: expenseClaims.bankAccount,
-        status: expenseClaims.status,
-        createdAt: expenseClaims.createdAt,
-        signedById: expenseClaims.signedById,
-        treasurerSignatureDate: expenseClaims.treasurerSignatureDate,
-        paidAt: expenseClaims.paidAt,
-        submitterName: authUsers.name,
-        submitterEmail: authUsers.email,
-      })
-      .from(expenseClaims)
-      .leftJoin(authUsers, eq(authUsers.id, expenseClaims.submittedById))
-      .orderBy(desc(expenseClaims.createdAt))
-      .limit(pageSize)
-      .offset(offset);
-  const [countRows, initialClaims] = await db.batch([
-    db.select({ total: count() }).from(expenseClaims),
-    buildClaimsQuery((safeRequestedPage - 1) * pageSize),
-  ]);
-  const totalCount = Number(countRows[0]?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const page = Math.min(safeRequestedPage, totalPages);
-  const claims =
-    page === safeRequestedPage || totalCount === 0
-      ? initialClaims
-      : await buildClaimsQuery((page - 1) * pageSize);
-  return { claims, totalCount, page, pageSize, totalPages };
 }

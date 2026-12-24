@@ -9,12 +9,10 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import * as React from "react";
-import {
-  buildAssociationCssVarStyle,
-  CookieBanner,
-  SiteFooter,
-  SiteHeader,
-} from "@/components/layout/site-chrome";
+import { CookieBanner } from "@/components/layout/CookieBanner";
+import { SiteFooter } from "@/components/layout/SiteFooter";
+import { SiteHeader } from "@/components/layout/SiteHeader";
+import { buildAssociationCssVarStyle } from "@/components/layout/site-chrome-helpers";
 import { getPublicSiteContextFn } from "@/features/events/server-fns";
 import { m } from "@/paraglide/messages";
 import { isPublicFeaturePathEnabled } from "@/platform/features";

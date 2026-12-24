@@ -4,7 +4,7 @@ import path from "node:path";
 import { defaultAssociationConfig, resolveAssociationConfig } from "@associations/index";
 import { loadAssociationConfigFile, loadAssociationsDirectory } from "@associations/loader";
 import { describe, expect, it } from "vitest";
-import { buildAssociationCssVarStyle } from "@/components/layout/site-chrome";
+import { buildAssociationCssVarStyle } from "@/components/layout/site-chrome-helpers";
 import { resolveAssociationLocale } from "@/platform/i18n";
 import { TEST_ASSOCIATIONS } from "../fixtures/associations";
 
@@ -77,7 +77,6 @@ describe("Association configuration and external loader", () => {
             svgFile: "hero.svg",
           },
           expensesPdf: {
-            formLogoUrl: "/branding/form-logo.png",
             formLogoFile: "form-logo.png",
           },
         }),

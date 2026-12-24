@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { executeD1Sql } from "../../scripts/d1-exec.mjs";
@@ -36,13 +37,25 @@ function loadSchemaMigrationStatements(): string {
     .readdirSync(migrationsDir)
     .filter((f) => f.endsWith(".sql"))
     .sort();
-  return files
-    .map((file) =>
-      fs
+  const db = new DatabaseSync(":memory:");
+  try {
+    for (const file of files) {
+      const sql = fs
         .readFileSync(path.join(migrationsDir, file), "utf8")
-        .replace(/-->\s*statement-breakpoint\s*/g, "\n"),
-    )
-    .join("\n");
+        .replace(/-->\s*statement-breakpoint\s*/g, "\n");
+      db.exec(sql);
+    }
+    const rows = db
+      .prepare(
+        `SELECT sql FROM sqlite_master
+         WHERE type IN ('table', 'index') AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%'
+         ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid`,
+      )
+      .all() as Array<{ sql: string }>;
+    return rows.map((row) => `${row.sql};`).join("\n");
+  } finally {
+    db.close();
+  }
 }
 
 describe("D1 backup and restore helpers", () => {

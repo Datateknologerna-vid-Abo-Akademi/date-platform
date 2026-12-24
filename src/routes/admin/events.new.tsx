@@ -4,7 +4,7 @@ import * as React from "react";
 import { toAdminDateTimeInput } from "@/components/admin/admin-format";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
@@ -234,6 +234,7 @@ function AdminEventNewPage() {
             <label className="admin-label" htmlFor="new-event-start">
               {translateAdminPhrase("Starts")}
               <DateTimePicker
+                variant="admin"
                 id="new-event-start"
                 required
                 value={startDate}
@@ -242,7 +243,13 @@ function AdminEventNewPage() {
             </label>
             <label className="admin-label" htmlFor="new-event-end">
               {translateAdminPhrase("Ends")}
-              <DateTimePicker id="new-event-end" required value={endDate} onChange={setEndDate} />
+              <DateTimePicker
+                variant="admin"
+                id="new-event-end"
+                required
+                value={endDate}
+                onChange={setEndDate}
+              />
             </label>
             <label className="admin-label" htmlFor="new-event-capacity">
               {translateAdminPhrase("Capacity")}

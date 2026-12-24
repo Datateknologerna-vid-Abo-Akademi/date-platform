@@ -10,14 +10,15 @@ import {
 } from "@/features/attendance/service";
 import {
   deleteEventBillingConfigAdmin,
-  listBillingAdmin,
+  listBillingConfigsAdminPage,
+  listBillingInvoicesAdminPage,
   upsertEventBillingConfigAdmin,
 } from "@/features/billing/service";
 import { roomBookings } from "@/features/booking/schema";
 import {
   adminSetBookingStatus,
   createBookableRoom,
-  listRoomBookingsAdmin,
+  listRoomBookingsAdminPage,
   rotateRoomBookingCodeAdmin,
 } from "@/features/booking/service";
 import { events } from "@/features/events/schema";
@@ -37,9 +38,9 @@ import {
   deleteMembershipTypeAdmin,
   deleteSubscriptionAdmin,
   deleteSubscriptionPaymentAdmin,
-  listMembershipTypesAdmin,
-  listSubscriptionPaymentsAdmin,
-  listSubscriptionsAdmin,
+  listMembershipTypesAdminPage,
+  listSubscriptionPaymentsAdminPage,
+  listSubscriptionsAdminPage,
   updateMembershipTypeAdmin,
 } from "@/features/members/products-service";
 import { memberProfiles } from "@/features/members/schema";
@@ -61,13 +62,7 @@ import {
   getPublicationCollectionDetail,
   verifyPublicationCollectionPassword,
 } from "@/features/publications/service";
-import {
-  authBackupCodes,
-  passkey,
-  passkeyCredentials,
-  twoFactor,
-  user,
-} from "@/platform/auth/schema";
+import { passkey, twoFactor, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor, PermissionKey } from "@/platform/permissions";
@@ -75,14 +70,12 @@ import { permissions, staffGroupPermissions } from "@/platform/permissions/schem
 import { buildPermissionSyncSql, syncAssociationPermissions } from "@/platform/permissions/seed";
 import {
   addMemberToGroup,
-  assertNotLastSuperuser,
   createStaffGroup,
   deleteStaffGroup,
   getMemberEffectivePermissions,
   grantDirectPermission,
-  listAdminAuditLog,
+  listAdminAuditLogPage,
   listStaffGroups,
-  loadEffectivePermissions,
   PermissionGuardError,
   removeMemberFromGroup,
   revokeDirectPermission,
@@ -168,7 +161,9 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     await grantDirectPermission(testEnv, superuserActor, "perm-member-1", "harassment.report.view");
 
     // Effective set is the union of both groups and the direct grant
-    const initialSet = await loadEffectivePermissions(testEnv.DB, "perm-member-1");
+    const getEffectiveKeys = async (uid: string) =>
+      new Set((await getMemberEffectivePermissions(testEnv, uid)).effective.map((e) => e.key));
+    const initialSet = await getEffectiveKeys("perm-member-1");
     expect([...initialSet].sort()).toEqual([
       "events.event.change",
       "events.event.view",
@@ -189,7 +184,7 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     await updateStaffGroup(testEnv, superuserActor, eventsGroup.id, {
       permissionKeys: ["events.event.view"],
     });
-    const afterRevoke = await loadEffectivePermissions(testEnv.DB, "perm-member-1");
+    const afterRevoke = await getEffectiveKeys("perm-member-1");
     expect(afterRevoke.has("events.event.change")).toBe(false);
     expect(afterRevoke.has("events.event.view")).toBe(true);
 
@@ -200,19 +195,19 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
       "perm-member-1",
       "harassment.report.view",
     );
-    const afterDirectRevoke = await loadEffectivePermissions(testEnv.DB, "perm-member-1");
+    const afterDirectRevoke = await getEffectiveKeys("perm-member-1");
     expect(afterDirectRevoke.has("harassment.report.view")).toBe(false);
 
     // Deleting a non-system group cascades its rows and can move members to another group
     await deleteStaffGroup(testEnv, superuserActor, newsGroup.id, {
       moveMembersToGroupId: eventsGroup.id,
     });
-    const afterDelete = await loadEffectivePermissions(testEnv.DB, "perm-member-1");
+    const afterDelete = await getEffectiveKeys("perm-member-1");
     expect(afterDelete.has("news.post.publish")).toBe(false);
     expect(afterDelete.has("events.event.view")).toBe(true);
 
-    const audit = await listAdminAuditLog(testEnv, { limit: 50 });
-    const actions = audit.entries.map((entry) => entry.action);
+    const audit = await listAdminAuditLogPage(testEnv, { pageSize: 50 });
+    const actions = audit.items.map((entry) => entry.action);
     expect(actions).toContain("group.create");
     expect(actions).toContain("member.group.add");
     expect(actions).toContain("member.permission.grant");
@@ -234,7 +229,9 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
       code: "system_group",
     });
 
-    const managerPerms = await loadEffectivePermissions(testEnv.DB, "perm-manager-1");
+    const managerPerms = new Set(
+      (await getMemberEffectivePermissions(testEnv, "perm-manager-1")).effective.map((e) => e.key),
+    );
     const managerActor: AuthActor = {
       id: "perm-manager-1",
       isActive: true,
@@ -272,19 +269,6 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     await expect(
       removeMemberFromGroup(testEnv, managerActor, "perm-manager-1", systemGroup.id),
     ).rejects.toMatchObject({ code: "last_group_manager" });
-
-    // Last active superuser cannot be demoted
-    await expect(assertNotLastSuperuser(testEnv, "perm-super-1")).rejects.toBeInstanceOf(
-      PermissionGuardError,
-    );
-
-    await insertUser({
-      id: "perm-super-2",
-      email: "super2@date.test",
-      name: "Super Two",
-      isSuperuser: true,
-    });
-    await expect(assertNotLastSuperuser(testEnv, "perm-super-1")).resolves.toBeUndefined();
 
     const groups = await listStaffGroups(testEnv);
     expect(groups.some((group) => group.name === "System Managers" && group.isSystem)).toBe(true);
@@ -381,8 +365,8 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
       members: true,
       expenses: true,
     });
-    expect(full.counts.membersTotal).toBeGreaterThanOrEqual(4);
-    expect(full.counts.membersActive).toBeGreaterThanOrEqual(4);
+    expect(full.counts.membersTotal).toBeGreaterThanOrEqual(3);
+    expect(full.counts.membersActive).toBeGreaterThanOrEqual(3);
     expect(full.featuredEvents.length).toBeLessThanOrEqual(4);
 
     // When members is hidden, members counts stay 0 and no full member rows are loaded
@@ -478,8 +462,12 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     const report = mapDjangoDumpToD1Sql(dump, "date", 1_760_000_000_000);
     await testEnv.DB.batch(report.statements.map((entry) => testEnv.DB.prepare(entry.sql)));
 
-    const permsA = await loadEffectivePermissions(testEnv.DB, "legacy_user_901");
-    const permsB = await loadEffectivePermissions(testEnv.DB, "legacy_user_902");
+    const permsA = (await getMemberEffectivePermissions(testEnv, "legacy_user_901")).effective.map(
+      (e) => e.key,
+    );
+    const permsB = (await getMemberEffectivePermissions(testEnv, "legacy_user_902")).effective.map(
+      (e) => e.key,
+    );
 
     expect([...permsA].sort()).toEqual(["events.event.change", "harassment.report.view"]);
     expect([...permsB].sort()).toEqual(["news.post.change"]);
@@ -542,11 +530,12 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     const blockedSubDelete = await deleteSubscriptionAdmin(testEnv, sub.id);
     expect(blockedSubDelete).toEqual({ ok: false, code: "in_use", paymentCount: 1 });
 
-    const typesList = await listMembershipTypesAdmin(testEnv);
+    const typesList = (await listMembershipTypesAdminPage(testEnv, { pageSize: 100 })).items;
     expect(typesList.some((row) => row.id === mt.id && row.memberCount === 1)).toBe(true);
-    const subsList = await listSubscriptionsAdmin(testEnv);
+    const subsList = (await listSubscriptionsAdminPage(testEnv, { pageSize: 100 })).items;
     expect(subsList.some((row) => row.id === sub.id && row.paymentCount === 1)).toBe(true);
-    const paymentsList = await listSubscriptionPaymentsAdmin(testEnv);
+    const paymentsList = (await listSubscriptionPaymentsAdminPage(testEnv, { pageSize: 100 }))
+      .items;
     expect(paymentsList.some((row) => row.id === pay.id)).toBe(true);
 
     await deleteSubscriptionPaymentAdmin(testEnv, pay.id);
@@ -573,12 +562,6 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
         backupCodes: "[]",
         verified: true,
       }),
-      db.insert(authBackupCodes).values({
-        id: "bc-1",
-        userId: "gdpr-target-1",
-        codeHash: "hash-value",
-        createdAt: now,
-      }),
       db.insert(passkey).values({
         id: "pk-plugin-1",
         userId: "gdpr-target-1",
@@ -588,28 +571,17 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
         counter: 0,
         createdAt: now,
       }),
-      db.insert(passkeyCredentials).values({
-        id: "pk-legacy-1",
-        userId: "gdpr-target-1",
-        credentialId: "cred-legacy-1",
-        publicKeySpki: "spki-1",
-        name: "Legacy Security Key",
-        createdAt: now,
-      }),
     ]);
 
     const summaryBefore = await getMemberTwoFactorSummaryAdmin(testEnv, "gdpr-target-1");
     expect(summaryBefore.totpDevices.length).toBe(1);
-    expect(summaryBefore.activeBackupCodeCount).toBe(1);
     expect(summaryBefore.passkeys.length).toBe(1);
-    expect(summaryBefore.legacyPasskeyCount).toBe(1);
 
     await disableMemberTwoFactorAdmin(testEnv, "perm-super-1", "gdpr-target-1");
     const summaryAfter = await getMemberTwoFactorSummaryAdmin(testEnv, "gdpr-target-1");
     expect(summaryAfter.totpDevices.length).toBe(0);
     expect(summaryAfter.activeBackupCodeCount).toBe(0);
     expect(summaryAfter.passkeys.length).toBe(0);
-    expect(summaryAfter.legacyPasskeyCount).toBe(0);
     const targetAfter = await db
       .select({ twoFactorEnabled: user.twoFactorEnabled })
       .from(user)
@@ -623,8 +595,8 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     const erased = await eraseMemberGdprAdmin(testEnv, "perm-super-1", "gdpr-target-1");
     expect(erased.ok).toBe(true);
 
-    const audit = await listAdminAuditLog(testEnv, { targetType: "member", limit: 50 });
-    const targetActions = audit.entries
+    const audit = await listAdminAuditLogPage(testEnv, { targetType: "member", pageSize: 50 });
+    const targetActions = audit.items
       .filter((e) => e.targetId === "gdpr-target-1")
       .map((e) => e.action);
     expect(targetActions).toContain("member.2fa.disable");
@@ -633,7 +605,7 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
 
     // Ensure secrets/PII are never written into audit rows
     const serializedAudit = JSON.stringify(
-      audit.entries.filter((e) => e.targetId === "gdpr-target-1"),
+      audit.items.filter((e) => e.targetId === "gdpr-target-1"),
     );
     expect(serializedAudit).not.toContain("SUPER_SECRET_TOTP_VALUE");
     expect(serializedAudit).not.toContain("gdpr.target@date.test");
@@ -733,7 +705,7 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
       createdAt: new Date(),
     });
     await adminSetBookingStatus(testEnv, bookingId, "cancelled");
-    const bookings = await listRoomBookingsAdmin(testEnv);
+    const bookings = (await listRoomBookingsAdminPage(testEnv, { pageSize: 100 })).items;
     expect(bookings.find((b) => b.id === bookingId)?.status).toBe("cancelled");
 
     // Booking B takes the cancelled slot; restoring A MUST be refused with overlap_conflict.
@@ -837,24 +809,13 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
       currency: "EUR",
     });
 
-    const billing = await listBillingAdmin(testEnv);
-    expect(billing.configs.some((c) => c.eventId === eventId && c.basePriceCents === 2500)).toBe(
-      true,
-    );
+    const billingConfigs = await listBillingConfigsAdminPage(testEnv, { pageSize: 100 });
+    expect(
+      billingConfigs.items.some((c) => c.eventId === eventId && c.basePriceCents === 2500),
+    ).toBe(true);
 
-    // Scoped billing reads keep configs and invoices strictly isolated
-    const configOnly = await listBillingAdmin(testEnv, {
-      includeConfigs: true,
-      includeInvoices: false,
-    });
-    expect(configOnly.configs.some((c) => c.eventId === eventId)).toBe(true);
-    expect(configOnly.invoices).toEqual([]);
-
-    const invoiceOnly = await listBillingAdmin(testEnv, {
-      includeConfigs: false,
-      includeInvoices: true,
-    });
-    expect(invoiceOnly.configs).toEqual([]);
+    const billingInvoices = await listBillingInvoicesAdminPage(testEnv, { pageSize: 100 });
+    expect(billingInvoices.items).toEqual([]);
 
     const deleted = await deleteEventBillingConfigAdmin(testEnv, eventId);
     expect(deleted).toEqual({ ok: true });
@@ -913,14 +874,6 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
             verified: true,
           })),
         ),
-        db.insert(authBackupCodes).values(
-          chunk.map((uid) => ({
-            id: `bc-${uid}`,
-            userId: uid,
-            codeHash: "hash",
-            createdAt: now,
-          })),
-        ),
         db.insert(passkey).values(
           chunk.map((uid) => ({
             id: `pk-${uid}`,
@@ -929,16 +882,6 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
             publicKey: "pub",
             credentialID: `cred-${uid}`,
             counter: 0,
-            createdAt: now,
-          })),
-        ),
-        db.insert(passkeyCredentials).values(
-          chunk.map((uid) => ({
-            id: `pkl-${uid}`,
-            userId: uid,
-            credentialId: `credl-${uid}`,
-            publicKeySpki: "spki",
-            name: "Legacy",
             createdAt: now,
           })),
         ),
@@ -960,7 +903,6 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     const intactSummary = await getMemberTwoFactorSummaryAdmin(testEnv, firstBulkId);
     expect(intactSummary.totpDevices.length).toBe(1);
     expect(intactSummary.passkeys.length).toBe(1);
-    expect(intactSummary.legacyPasskeyCount).toBe(1);
 
     // Superuser bulk-disables 2FA across all 60 members in chunks of <= 50.
     const bulkDisableRes = await bulkDisableMembersTwoFactorAdmin(
@@ -974,10 +916,8 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     expect(clearedFirst.totpDevices.length).toBe(0);
     expect(clearedFirst.activeBackupCodeCount).toBe(0);
     expect(clearedFirst.passkeys.length).toBe(0);
-    expect(clearedFirst.legacyPasskeyCount).toBe(0);
     expect(clearedLast.totpDevices.length).toBe(0);
     expect(clearedLast.passkeys.length).toBe(0);
-    expect(clearedLast.legacyPasskeyCount).toBe(0);
 
     // Localized member signup admin notification email (sv / fi)
     const svEmail = buildMemberSignupAdminNotificationEmail(
@@ -1041,9 +981,8 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
       "perm-super-1",
     );
     expect(addRes.updated).toBe(1);
-    const loadedAfterAdd = await loadEffectivePermissions(testEnv.DB, bulkTargetId);
-    expect(loadedAfterAdd.has("events.event.view")).toBe(true);
     const detailAfterAdd = await getMemberEffectivePermissions(testEnv, bulkTargetId);
+    expect(detailAfterAdd.effective.some((e) => e.key === "events.event.view")).toBe(true);
     expect(detailAfterAdd.groups.some((g) => g.name === "styrelse")).toBe(true);
 
     const removeRes = await bulkSetMemberStaffGroup(
@@ -1054,9 +993,8 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
       "perm-super-1",
     );
     expect(removeRes.updated).toBe(1);
-    const loadedAfterRemove = await loadEffectivePermissions(testEnv.DB, bulkTargetId);
-    expect(loadedAfterRemove.has("events.event.view")).toBe(false);
     const detailAfterRemove = await getMemberEffectivePermissions(testEnv, bulkTargetId);
+    expect(detailAfterRemove.effective.some((e) => e.key === "events.event.view")).toBe(false);
     expect(detailAfterRemove.groups.some((g) => g.name === "styrelse")).toBe(false);
   });
 });

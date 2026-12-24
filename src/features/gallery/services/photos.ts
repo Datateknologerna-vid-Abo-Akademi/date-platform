@@ -148,15 +148,6 @@ export async function deleteGalleryPhoto(env: PlatformEnv, albumId: string, phot
   return true;
 }
 
-export async function listGalleryPhotosAdmin(env: PlatformEnv, albumId: string) {
-  const db = createDb(env.DB);
-  return db
-    .select()
-    .from(galleryPhotos)
-    .where(eq(galleryPhotos.albumId, albumId))
-    .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt));
-}
-
 export async function setGalleryAlbumCover(env: PlatformEnv, albumId: string, photoId: string) {
   const db = createDb(env.DB);
   const updated = await db

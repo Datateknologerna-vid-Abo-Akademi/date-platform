@@ -65,18 +65,14 @@ function renderPartnerLogoTile(
     compact: boolean;
     duplicate?: boolean;
     keySuffix?: string;
-    appearance: "standard" | "date";
   },
 ) {
   const safeHref = toSafeLinkHref(ad.targetUrl);
   const safeImageUrl = toSafeLinkHref(ad.imageUrl);
   const duplicateClass = options.duplicate ? "home-partner-carousel__duplicate" : "";
-  const imgClass =
-    options.appearance === "date"
-      ? "max-h-[4.2rem] w-auto max-w-[175px] object-contain"
-      : options.compact
-        ? "max-h-12 w-auto max-w-[180px] object-contain"
-        : "max-h-12 w-auto max-w-[160px] object-contain";
+  const imgClass = options.compact
+    ? "max-h-12 w-auto max-w-[180px] object-contain"
+    : "max-h-12 w-auto max-w-[160px] object-contain";
 
   const inner = safeImageUrl ? (
     <img
@@ -89,12 +85,9 @@ function renderPartnerLogoTile(
     <span className="text-sm font-semibold text-zinc-800">{ad.name}</span>
   );
 
-  const tileClass =
-    options.appearance === "date"
-      ? `inline-flex items-center justify-center p-1 transition-transform hover:scale-[1.03] ${duplicateClass}`
-      : options.compact
-        ? `flex h-16 w-full items-center justify-center rounded-md bg-white px-4 py-2 shadow-xs transition-transform hover:scale-[1.02] ${duplicateClass}`
-        : `flex h-16 shrink-0 items-center justify-center rounded-md bg-white px-4 py-2 shadow-xs transition-transform hover:scale-[1.03] ${duplicateClass}`;
+  const tileClass = options.compact
+    ? `flex h-16 w-full items-center justify-center rounded-md bg-white px-4 py-2 shadow-xs transition-transform hover:scale-[1.02] ${duplicateClass}`
+    : `flex h-16 shrink-0 items-center justify-center rounded-md bg-white px-4 py-2 shadow-xs transition-transform hover:scale-[1.03] ${duplicateClass}`;
 
   const key = options.keySuffix ? `${ad.id}-${options.keySuffix}` : ad.id;
 
@@ -120,22 +113,12 @@ function renderPartnerLogoTile(
   );
 }
 
-function PartnerCtaLink({
-  cta,
-  locale,
-  appearance,
-}: {
-  cta: HomepagePartnerCta;
-  locale: SupportedLocale;
-  appearance: "standard" | "date";
-}) {
+function PartnerCtaLink({ cta, locale }: { cta: HomepagePartnerCta; locale: SupportedLocale }) {
   const safeHref = toSafeLinkHref(cta.href);
   if (!safeHref) return null;
   const label = resolvePartnerCtaLabel(cta, locale);
   const className =
-    appearance === "date"
-      ? "date-home__text-link"
-      : "inline-flex items-center text-sm font-semibold text-[var(--assoc-link)] transition-colors hover:text-[var(--assoc-link-hover)] hover:underline";
+    "inline-flex items-center text-sm font-semibold text-[var(--assoc-link)] transition-colors hover:text-[var(--assoc-link-hover)] hover:underline";
 
   return (
     <p className="mt-4 text-center">
@@ -162,14 +145,12 @@ export function PartnersSection({
   placement = "bottom",
   style = "grid",
   cta,
-  appearance = "standard",
 }: {
   ads: PartnerBannerItem[];
   locale: SupportedLocale;
   placement?: Exclude<HomepageSectionPlacement, "none">;
   style?: PartnersDisplayStyle;
   cta?: HomepagePartnerCta;
-  appearance?: "standard" | "date";
 }) {
   if (ads.length === 0 && !cta) return null;
 
@@ -178,25 +159,17 @@ export function PartnersSection({
   const heading = partnersHeading(locale);
   const durationSeconds = Math.max(14, ads.length * 4);
 
-  const sectionClass =
-    appearance === "date"
-      ? "date-home__partners"
-      : isSidebar
-        ? "space-y-3"
-        : "mt-8 border-t border-zinc-200 pt-6";
+  const sectionClass = isSidebar ? "space-y-3" : "mt-8 border-t border-zinc-200 pt-6";
 
-  const headingEl =
-    appearance === "date" ? (
-      <h2 className="date-home__section-title">{heading}</h2>
-    ) : isSidebar ? (
-      <h2 className="border-b-2 border-zinc-300 pb-1.5 text-lg font-semibold text-zinc-900">
-        {heading}
-      </h2>
-    ) : (
-      <h2 className="mb-4 text-center text-sm font-semibold uppercase tracking-widest text-zinc-500">
-        {heading}
-      </h2>
-    );
+  const headingEl = isSidebar ? (
+    <h2 className="border-b-2 border-zinc-300 pb-1.5 text-lg font-semibold text-zinc-900">
+      {heading}
+    </h2>
+  ) : (
+    <h2 className="mb-4 text-center text-sm font-semibold uppercase tracking-widest text-zinc-500">
+      {heading}
+    </h2>
+  );
 
   let body: React.ReactNode = null;
   if (ads.length > 0) {
@@ -212,14 +185,11 @@ export function PartnersSection({
           data-partner-layout="sidebar-carousel"
         >
           <div className="home-partner-carousel-y__track">
-            {ads.map((ad) =>
-              renderPartnerLogoTile(ad, { compact: true, appearance, keySuffix: "a" }),
-            )}
+            {ads.map((ad) => renderPartnerLogoTile(ad, { compact: true, keySuffix: "a" }))}
             <div className="contents home-partner-carousel__duplicate" aria-hidden="true">
               {ads.map((ad) =>
                 renderPartnerLogoTile(ad, {
                   compact: true,
-                  appearance,
                   duplicate: true,
                   keySuffix: "b",
                 }),
@@ -240,14 +210,11 @@ export function PartnersSection({
           data-partner-layout="bottom-carousel"
         >
           <div className="home-partner-carousel-x__track">
-            {ads.map((ad) =>
-              renderPartnerLogoTile(ad, { compact: false, appearance, keySuffix: "a" }),
-            )}
+            {ads.map((ad) => renderPartnerLogoTile(ad, { compact: false, keySuffix: "a" }))}
             <div className="contents home-partner-carousel__duplicate" aria-hidden="true">
               {ads.map((ad) =>
                 renderPartnerLogoTile(ad, {
                   compact: false,
-                  appearance,
                   duplicate: true,
                   keySuffix: "b",
                 }),
@@ -262,13 +229,7 @@ export function PartnersSection({
           className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-2"
           data-partner-layout="sidebar-grid"
         >
-          {ads.map((ad) => renderPartnerLogoTile(ad, { compact: true, appearance }))}
-        </div>
-      );
-    } else if (appearance === "date") {
-      body = (
-        <div className="date-home__logos" data-partner-layout="bottom-grid">
-          {ads.map((ad) => renderPartnerLogoTile(ad, { compact: false, appearance }))}
+          {ads.map((ad) => renderPartnerLogoTile(ad, { compact: true }))}
         </div>
       );
     } else {
@@ -277,7 +238,7 @@ export function PartnersSection({
           className="flex flex-wrap items-center justify-center gap-6"
           data-partner-layout="bottom-grid"
         >
-          {ads.map((ad) => renderPartnerLogoTile(ad, { compact: false, appearance }))}
+          {ads.map((ad) => renderPartnerLogoTile(ad, { compact: false }))}
         </div>
       );
     }
@@ -287,18 +248,7 @@ export function PartnersSection({
     <section className={sectionClass} aria-label={heading}>
       {headingEl}
       {body}
-      {cta ? <PartnerCtaLink cta={cta} locale={locale} appearance={appearance} /> : null}
+      {cta ? <PartnerCtaLink cta={cta} locale={locale} /> : null}
     </section>
   );
-}
-
-/** Backwards-compatible alias for full-width bottom partner strip. */
-export function PartnerCarousel({
-  ads,
-  locale,
-}: {
-  ads: PartnerBannerItem[];
-  locale: SupportedLocale;
-}) {
-  return <PartnersSection ads={ads} locale={locale} placement="bottom" style="grid" />;
 }

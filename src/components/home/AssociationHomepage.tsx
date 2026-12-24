@@ -1,4 +1,5 @@
 import {
+  type AssociationConfig,
   type HomepageBottomSectionKey,
   type HomepagePartnerCta,
   type HomepageSidebarSectionKey,
@@ -7,6 +8,7 @@ import {
   type SupportedLocale,
 } from "@associations/schema";
 import { Link } from "@tanstack/react-router";
+import type * as React from "react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { AssociationHero } from "@/components/heroes/AssociationHero";
@@ -17,9 +19,22 @@ import { EventCalendar } from "./EventCalendar";
 import { InstagramSection } from "./InstagramSection";
 import { LunchWidget } from "./LunchWidget";
 import { isInternalPath, PartnersSection, toSafeLinkHref } from "./PartnerCarousel";
-import type { HomepageLayoutProps } from "./StandardHomepage";
 
-type HomepageData = Awaited<ReturnType<typeof getHomepageDataFn>>;
+export type HomepageData = Awaited<ReturnType<typeof getHomepageDataFn>>;
+
+export interface HomepageQuickLink {
+  to: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+export interface HomepageLayoutProps {
+  association: AssociationConfig;
+  locale: SupportedLocale;
+  data: HomepageData;
+  aboutParagraphs: readonly string[];
+  quickLinks: readonly HomepageQuickLink[];
+}
 
 const HOME_COPY: Record<
   SupportedLocale,
@@ -123,7 +138,7 @@ function HomepageNews({
               { sv: post.bodySv, en: post.bodyEn, fi: post.bodyFi },
               locale,
             );
-            const excerptHtml = buildRichHtmlExcerpt(body, 50);
+            const { html: excerptHtml } = buildRichHtmlExcerpt(body, 50);
             const published = new Date(post.publishedAt ?? post.createdAt);
             return (
               <article className="assoc-home__post" key={post.id}>
@@ -454,14 +469,7 @@ function HomepagePartners({
   if (!isSidebar && style === "carousel" && ads.length > 1) {
     return (
       <div className="assoc-home__partners assoc-home__partners--full">
-        <PartnersSection
-          ads={ads}
-          locale={locale}
-          placement="bottom"
-          style="carousel"
-          cta={cta}
-          appearance="standard"
-        />
+        <PartnersSection ads={ads} locale={locale} placement="bottom" style="carousel" cta={cta} />
       </div>
     );
   }

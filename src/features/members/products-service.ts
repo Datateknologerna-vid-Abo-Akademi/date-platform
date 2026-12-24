@@ -2,33 +2,10 @@ import type { PermissionProfile } from "@associations/schema";
 import { and, asc, count, desc, eq, ne, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import { isUniqueConstraintError } from "@/platform/database/errors";
+import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
 import { LIFETIME_MEMBERSHIP_TYPE_NAME } from "@/platform/permissions";
 import { memberProfiles, membershipTypes, subscriptionPayments, subscriptions } from "./schema";
-
-function isForeignKeyConstraintError(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    const message =
-      current instanceof Error
-        ? current.message.toLowerCase()
-        : typeof current === "string"
-          ? current.toLowerCase()
-          : "";
-    if (
-      message.includes("foreign key constraint") ||
-      message.includes("constraint failed: foreign key")
-    ) {
-      return true;
-    }
-    if (typeof current !== "object" || current === null) break;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
 
 export class SubscriptionPaymentInputError extends Error {
   readonly code: "invalid_date_range" | "invalid_reference";
@@ -37,27 +14,6 @@ export class SubscriptionPaymentInputError extends Error {
     this.name = "SubscriptionPaymentInputError";
     this.code = code;
   }
-}
-
-export async function listMembershipTypesAdmin(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const [types, counts] = await db.batch([
-    db.select().from(membershipTypes).orderBy(asc(membershipTypes.name)),
-    db
-      .select({ membershipTypeId: memberProfiles.membershipTypeId, total: count() })
-      .from(memberProfiles)
-      .groupBy(memberProfiles.membershipTypeId),
-  ]);
-  const countMap = new Map<string, number>();
-  for (const row of counts) {
-    if (row.membershipTypeId) {
-      countMap.set(row.membershipTypeId, Number(row.total));
-    }
-  }
-  return types.map((mt) => ({
-    ...mt,
-    memberCount: countMap.get(mt.id) ?? 0,
-  }));
 }
 
 export type MembershipTypeAdminListParams = {
@@ -242,22 +198,6 @@ export async function deleteMembershipTypeAdmin(
     : { ok: false, code: "not_found" };
 }
 
-export async function listSubscriptionsAdmin(env: PlatformEnv) {
-  const db = createDb(env.DB);
-  const [plans, counts] = await db.batch([
-    db.select().from(subscriptions).orderBy(asc(subscriptions.name)),
-    db
-      .select({ subscriptionId: subscriptionPayments.subscriptionId, total: count() })
-      .from(subscriptionPayments)
-      .groupBy(subscriptionPayments.subscriptionId),
-  ]);
-  const countMap = new Map(counts.map((row) => [row.subscriptionId, Number(row.total)]));
-  return plans.map((plan) => ({
-    ...plan,
-    paymentCount: countMap.get(plan.id) ?? 0,
-  }));
-}
-
 export type SubscriptionAdminListParams = {
   query?: string;
   expiry?: "all" | "expiring" | "lifetime";
@@ -430,30 +370,6 @@ export async function deleteSubscriptionAdmin(
   return existing.length > 0
     ? { ok: false, code: "in_use", paymentCount: 1 }
     : { ok: false, code: "not_found" };
-}
-
-export async function listSubscriptionPaymentsAdmin(env: PlatformEnv, limit = 200) {
-  const db = createDb(env.DB);
-  return db
-    .select({
-      id: subscriptionPayments.id,
-      userId: subscriptionPayments.userId,
-      memberName: user.name,
-      memberEmail: user.email,
-      memberUsername: user.username,
-      subscriptionId: subscriptionPayments.subscriptionId,
-      subscriptionName: subscriptions.name,
-      priceCents: subscriptions.priceCents,
-      datePaid: subscriptionPayments.datePaid,
-      dateExpires: subscriptionPayments.dateExpires,
-      amountPaidCents: subscriptionPayments.amountPaidCents,
-      createdAt: subscriptionPayments.createdAt,
-    })
-    .from(subscriptionPayments)
-    .innerJoin(user, eq(user.id, subscriptionPayments.userId))
-    .innerJoin(subscriptions, eq(subscriptions.id, subscriptionPayments.subscriptionId))
-    .orderBy(desc(subscriptionPayments.datePaid))
-    .limit(limit);
 }
 
 export type SubscriptionPaymentAdminListParams = {

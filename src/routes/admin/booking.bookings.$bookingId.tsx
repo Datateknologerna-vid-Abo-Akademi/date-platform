@@ -8,7 +8,7 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -343,6 +343,7 @@ function BookingDetailView({ data }: { data: BookingDetailData }) {
               <label className="admin-label" htmlFor="booking-starts-at">
                 {translateAdminPhrase("Starts")}
                 <DateTimePicker
+                  variant="admin"
                   id="booking-starts-at"
                   value={draft.startsAt}
                   onChange={(startsAt) => patchDraft({ startsAt })}
@@ -352,6 +353,7 @@ function BookingDetailView({ data }: { data: BookingDetailData }) {
               <label className="admin-label" htmlFor="booking-ends-at">
                 {translateAdminPhrase("Ends")}
                 <DateTimePicker
+                  variant="admin"
                   id="booking-ends-at"
                   value={draft.endsAt}
                   onChange={(endsAt) => patchDraft({ endsAt })}

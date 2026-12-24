@@ -290,49 +290,6 @@ export const listExpenseClaimsForReviewAdminPageFn = createServerFn({ method: "G
     return listExpenseClaimsForReviewAdminPage(env, data);
   });
 
-export const reviewExpenseClaimFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        claimId: z.string().min(1),
-        status: z.enum(["pending", "approved", "rejected"]),
-        decisionNote: z.string().trim().max(2000).optional(),
-      })
-      .superRefine((data, ctx) => {
-        if (data.status === "rejected" && !(data.decisionNote && data.decisionNote.length > 0)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["decisionNote"],
-            message: "Rejection requires a reason.",
-          });
-        }
-      })
-      .parse(input),
-  )
-  .handler(async ({ data }) => {
-    const env = getEnv();
-    const headers = getRequestHeaders();
-    const { actor } = await requireAnyPermission(env, headers, [
-      "expenses.claim.review",
-      "expenses.claim.change",
-    ]);
-    if (data.status === "pending") {
-      return resetExpenseClaimToPending(env, data.claimId, actor.id);
-    }
-    const association = getAssociationConfig(env);
-    return decideExpenseClaim(
-      env,
-      data.claimId,
-      actor.id,
-      {
-        decision: data.status,
-        decisionDate: new Date().toISOString().slice(0, 10),
-        decisionNote: data.decisionNote ?? "",
-      },
-      { originUrl: resolveTrustedSiteOrigin(env, association.siteUrl) },
-    );
-  });
-
 export const decideExpenseClaimFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     ExpenseDecisionInputSchema.and(z.object({ claimId: z.string().min(1) })).parse(input),

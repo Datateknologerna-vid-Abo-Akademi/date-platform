@@ -7,9 +7,8 @@ import {
   generateAttendanceReportCsv,
   getLatestAttendanceSnapshot,
   getPresentAtEnd,
-  getPresentCount,
+  getPresentAttendees,
   recordAttendanceChange,
-  wasAttendeePresent,
 } from "@/features/attendance/service";
 import { generateAttendanceTotp } from "@/features/attendance/validation";
 import { bookableRooms, roomBookings } from "@/features/booking/schema";
@@ -348,7 +347,9 @@ describe("Milestone 1 Workers runtime parity (booking races/grace/edit/cancel, a
     expect(guestDup.ok).toBe(false);
     if (!guestDup.ok) expect(guestDup.status).toBe(409);
 
-    expect(await getPresentCount(testEnv, eventId, new Date(t1.getTime() + 60_000))).toBe(2);
+    expect(
+      (await getPresentAttendees(testEnv, eventId, new Date(t1.getTime() + 60_000))).length,
+    ).toBe(2);
 
     // 3. Linked attendance poll: Member1 (in room) can vote; Member2 (not in room) gets not_present
     const pollId = "m1_room_poll";
@@ -443,9 +444,6 @@ describe("Milestone 1 Workers runtime parity (booking races/grace/edit/cancel, a
 
     const atEnd = await getPresentAtEnd(testEnv, eventId);
     expect(atEnd.map((a) => a.key)).toEqual(["user-m1_member1"]);
-    expect(await wasAttendeePresent(testEnv, eventId, { kind: "user", id: "m1_member1" })).toBe(
-      true,
-    );
 
     // Snapshot includes LEAVE tombstones
     const snap = await getLatestAttendanceSnapshot(testEnv, eventId);

@@ -1,5 +1,5 @@
 import { Users } from "lucide-react";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Input } from "@/components/ui/input";
 import {
   type EventEditFormState,
@@ -70,6 +70,7 @@ export function EventRegistrationSettingsSection({
         </EventFormLabel>
         <EventFormLabel text="Sign-up opens (members)" htmlFor="event-open-members">
           <DateTimePicker
+            variant="admin"
             id="event-open-members"
             value={form.signUpOpenMembers}
             onChange={(value) => onUpdate("signUpOpenMembers", value)}
@@ -77,6 +78,7 @@ export function EventRegistrationSettingsSection({
         </EventFormLabel>
         <EventFormLabel text="Sign-up opens (others)" htmlFor="event-open-others">
           <DateTimePicker
+            variant="admin"
             id="event-open-others"
             value={form.signUpOpenOthers}
             onChange={(value) => onUpdate("signUpOpenOthers", value)}
@@ -84,6 +86,7 @@ export function EventRegistrationSettingsSection({
         </EventFormLabel>
         <EventFormLabel text="Sign-up closes" htmlFor="event-deadline">
           <DateTimePicker
+            variant="admin"
             id="event-deadline"
             value={form.signUpDeadline}
             onChange={(value) => onUpdate("signUpDeadline", value)}
@@ -95,6 +98,7 @@ export function EventRegistrationSettingsSection({
           help="Empty follows the sign-up deadline."
         >
           <DateTimePicker
+            variant="admin"
             id="event-cancel-deadline"
             value={form.signUpCancellingDeadline}
             onChange={(value) => onUpdate("signUpCancellingDeadline", value)}

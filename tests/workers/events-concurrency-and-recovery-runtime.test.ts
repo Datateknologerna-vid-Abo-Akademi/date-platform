@@ -9,7 +9,7 @@ import {
   buildManagementExpiry,
   cancelManagedRegistration,
   getPublishedEventLiveAttendees,
-  listAdminEventAttendees,
+  listAdminEventAttendeesPage,
   registerEventSignup,
   signSignupManagementToken,
 } from "@/features/events/service";
@@ -22,6 +22,10 @@ interface TestEnv extends PlatformEnv {
 }
 
 const testEnv = env as unknown as TestEnv;
+
+async function listAdminEventAttendees(runtimeEnv: PlatformEnv, eventId: string) {
+  return (await listAdminEventAttendeesPage(runtimeEnv, eventId, { pageSize: 100 })).items;
+}
 
 function makeQuietEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
   return {

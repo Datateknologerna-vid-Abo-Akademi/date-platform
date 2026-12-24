@@ -1,7 +1,7 @@
 import { Upload } from "lucide-react";
 import * as React from "react";
 import { CkeditorField } from "@/components/admin/ckeditor-field";
-import { DateTimePicker } from "@/components/admin/date-time-picker";
+import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -158,6 +158,7 @@ export function LuciaCandidateFields({
           <label className="admin-label min-w-[240px] flex-1" htmlFor={`${idPrefix}-published-at`}>
             {translateAdminPhrase("Publish date and time (Europe/Helsinki, optional)")}
             <DateTimePicker
+              variant="admin"
               id={`${idPrefix}-published-at`}
               value={value.publishedAt}
               onChange={(publishedAt) =>

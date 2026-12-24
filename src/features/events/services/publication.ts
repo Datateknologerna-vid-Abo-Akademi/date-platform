@@ -630,12 +630,3 @@ export async function resolveEventLiveSocketAccess(
     passcodeHash,
   };
 }
-
-export async function canAccessEventLiveSocket(
-  env: PlatformEnv,
-  storageEventKey: string,
-  cookieHeader: string | null,
-): Promise<boolean> {
-  const result = await resolveEventLiveSocketAccess(env, storageEventKey, cookieHeader);
-  return result.allowed;
-}

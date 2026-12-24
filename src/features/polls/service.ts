@@ -8,7 +8,6 @@ export {
 export { getPollDetail, listPublishedPolls } from "./services/public";
 export {
   getPollAdmin,
-  listPollsAdmin,
   listPollsAdminPage,
   type PollAdminListParams,
   type PollAdminVoter,

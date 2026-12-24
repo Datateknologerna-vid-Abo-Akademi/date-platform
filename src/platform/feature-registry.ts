@@ -189,12 +189,6 @@ export const FEATURE_REGISTRY = {
     adminRoutes: [],
     permissionPrefixes: [],
   },
-  staticPageBodyBackground: {
-    kind: "behavior",
-    publicRoutes: [],
-    adminRoutes: [],
-    permissionPrefixes: [],
-  },
   archiveRequiresEligibility: {
     kind: "behavior",
     publicRoutes: [],

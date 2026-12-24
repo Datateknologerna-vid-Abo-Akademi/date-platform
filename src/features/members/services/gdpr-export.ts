@@ -20,7 +20,7 @@ import {
 } from "@/features/functionaries/gdpr";
 import { exportPagesGdprData, type GdprAuthoredNewsRow } from "@/features/pages/gdpr";
 import { exportPollsGdprData } from "@/features/polls/gdpr";
-import { passkey, passkeyCredentials, user } from "@/platform/auth/schema";
+import { passkey, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { chunkGdprValues, type GdprExportContext } from "@/platform/gdpr/types";
@@ -100,7 +100,6 @@ export async function exportGdprDataByEmail(
   const [
     profiles,
     payments,
-    legacyPasskeys,
     pluginPasskeys,
     eventData,
     roomBookings,
@@ -120,20 +119,6 @@ export async function exportGdprDataByEmail(
     Promise.all(
       userIdChunks.map((chunk) =>
         db.select().from(subscriptionPayments).where(inArray(subscriptionPayments.userId, chunk)),
-      ),
-    ).then((rows) => rows.flat()),
-    Promise.all(
-      userIdChunks.map((chunk) =>
-        db
-          .select({
-            id: passkeyCredentials.id,
-            name: passkeyCredentials.name,
-            algorithm: passkeyCredentials.algorithm,
-            createdAt: passkeyCredentials.createdAt,
-            lastUsedAt: passkeyCredentials.lastUsedAt,
-          })
-          .from(passkeyCredentials)
-          .where(inArray(passkeyCredentials.userId, chunk)),
       ),
     ).then((rows) => rows.flat()),
     Promise.all(
@@ -163,16 +148,13 @@ export async function exportGdprDataByEmail(
   const attendeeIds = eventData.eventRegistrations.map((r) => r.id);
   const billingInvoices = await exportBillingGdprData(ctx, attendeeIds);
 
-  const passkeys = [
-    ...legacyPasskeys,
-    ...pluginPasskeys.map((row) => ({
-      id: row.id,
-      name: row.name ?? "Passkey",
-      algorithm: "ES256",
-      createdAt: row.createdAt ?? new Date(0),
-      lastUsedAt: row.lastUsedAt,
-    })),
-  ];
+  const passkeys = pluginPasskeys.map((row) => ({
+    id: row.id,
+    name: row.name ?? "Passkey",
+    algorithm: "ES256",
+    createdAt: row.createdAt ?? new Date(0),
+    lastUsedAt: row.lastUsedAt,
+  }));
 
   return {
     email: normalizedEmail,

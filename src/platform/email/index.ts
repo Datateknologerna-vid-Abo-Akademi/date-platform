@@ -170,12 +170,6 @@ export async function sendEmail(
   return { ok: false, reason: "rejected", provider: "resend", status: response.status };
 }
 
-export function isEmailConfigured(env: PlatformEnv): boolean {
-  return Boolean(
-    (env as PlatformEnv & { EMAIL?: CloudflareEmailBinding }).EMAIL || env.EMAIL_API_KEY,
-  );
-}
-
 function sanitizeEmailHeaderValue(value: string): string {
   return value.replace(/[\r\n]+/g, " ").trim();
 }

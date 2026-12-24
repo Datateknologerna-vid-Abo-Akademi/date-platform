@@ -133,7 +133,7 @@ export interface AlertCacheLike {
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 }
 
-async function deliverOperationalAlert(
+export async function deliverOperationalAlert(
   env: Pick<PlatformEnv, "ASSOCIATION_ID" | "ALERT_WEBHOOK_URL"> & {
     CACHE?: AlertCacheLike;
   },
@@ -161,21 +161,17 @@ async function deliverOperationalAlert(
   }
 
   const payload = buildAlertWebhookPayload(env.ASSOCIATION_ID, input);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ALERT_TIMEOUT_MS);
   try {
     const response = await fetch(webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      redirect: "error",
-      signal: controller.signal,
+      redirect: "manual",
+      signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
     });
-    return response.ok;
+    return response.status >= 200 && response.status < 300;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

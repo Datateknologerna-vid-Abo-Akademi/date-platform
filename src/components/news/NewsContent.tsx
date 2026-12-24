@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { m } from "@/paraglide/messages";
 import { pickLocalizedText } from "@/platform/i18n";
-import { buildRichHtmlExcerpt, countRichHtmlWords } from "@/platform/security/rich-excerpt";
+import { buildRichHtmlExcerpt } from "@/platform/security/rich-excerpt";
 import { formatNewsPublishedAt, getNewsSurfaceClass } from "./news-format";
 
 export interface NewsCardPost {
@@ -39,8 +39,7 @@ export function NewsListCard({
 }) {
   const title = pickLocalizedText({ sv: post.titleSv, en: post.titleEn, fi: post.titleFi }, locale);
   const body = pickLocalizedText({ sv: post.bodySv, en: post.bodyEn, fi: post.bodyFi }, locale);
-  const excerpt = buildRichHtmlExcerpt(body, 50);
-  const hasMore = countRichHtmlWords(body) > 50;
+  const { html: excerpt, truncated: hasMore } = buildRichHtmlExcerpt(body, 50);
   const byline = [
     post.authorName,
     formatNewsPublishedAt(post.publishedAt ?? post.createdAt, locale),

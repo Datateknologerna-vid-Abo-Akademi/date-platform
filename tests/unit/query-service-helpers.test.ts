@@ -6,12 +6,7 @@ import {
   AGENT_TOKEN_LAST_USED_THROTTLE_MS,
   shouldTouchAgentTokenLastUsed,
 } from "@/features/agentaccess/service";
-import {
-  type AttendanceTimelineRow,
-  attendanceListingWindow,
-  deriveAttendanceSnapshotFromChanges,
-  selectRecentAttendanceChanges,
-} from "@/features/attendance/service";
+import { attendanceListingWindow } from "@/features/attendance/service";
 import { isAttendanceEventListed } from "@/features/attendance/validation";
 import {
   buildMemberActivationEmail,
@@ -22,114 +17,6 @@ import { filterPreloadedNavigationForVisitor } from "@/features/pages/service";
 import type { PlatformEnv } from "@/platform/env";
 
 describe("Query service helper regressions", () => {
-  const baseMs = Date.UTC(2026, 11, 17, 12, 0, 0);
-  const at = (offsetMs: number) => new Date(baseMs + offsetMs);
-
-  it("derives the attendance snapshot and bounded changes from one history read", () => {
-    const rows: AttendanceTimelineRow[] = [
-      {
-        id: "c5",
-        changeType: 1,
-        timestamp: at(5000),
-        userId: "u1",
-        userName: "Ada",
-        nonMemberId: null,
-        nonMemberName: null,
-      },
-      {
-        id: "c4",
-        changeType: 0,
-        timestamp: at(4000),
-        userId: "u1",
-        userName: "Ada",
-        nonMemberId: null,
-        nonMemberName: null,
-      },
-      {
-        id: "c6",
-        changeType: 1,
-        timestamp: at(3500),
-        userId: "u3",
-        userName: "Bo",
-        nonMemberId: null,
-        nonMemberName: null,
-      },
-      {
-        id: "c3",
-        changeType: 0,
-        timestamp: at(3000),
-        userId: null,
-        userName: null,
-        nonMemberId: "g1",
-        nonMemberName: "Guest One",
-      },
-      {
-        id: "c2",
-        changeType: 1,
-        timestamp: at(2000),
-        userId: null,
-        userName: null,
-        nonMemberId: "g1",
-        nonMemberName: "Guest One",
-      },
-      {
-        id: "c1",
-        changeType: 0,
-        timestamp: at(1000),
-        userId: "u2",
-        userName: null,
-        nonMemberId: null,
-        nonMemberName: null,
-      },
-      {
-        id: "c7",
-        changeType: 0,
-        timestamp: at(500),
-        userId: "u3",
-        userName: "Bo",
-        nonMemberId: null,
-        nonMemberName: null,
-      },
-    ];
-
-    const cutOffSnapshot = deriveAttendanceSnapshotFromChanges(rows, at(4500));
-    expect(cutOffSnapshot.map((entry) => [entry.key, entry.name, entry.type])).toEqual([
-      ["user-u1", "Ada", "ENTER"],
-      ["user-u3", "Bo", "LEAVE"],
-      ["non-member-g1", "Guest One", "ENTER"],
-      ["user-u2", "u2", "ENTER"],
-    ]);
-    expect(cutOffSnapshot.filter((entry) => entry.present).map((entry) => entry.key)).toEqual([
-      "user-u1",
-      "non-member-g1",
-      "user-u2",
-    ]);
-
-    const fullSnapshot = deriveAttendanceSnapshotFromChanges(rows);
-    expect(fullSnapshot.find((entry) => entry.key === "user-u1")?.present).toBe(false);
-
-    const recent = selectRecentAttendanceChanges(rows, 3);
-    expect(recent.map((row) => row.id)).toEqual(["c5", "c4", "c6"]);
-
-    const sampleRow: AttendanceTimelineRow = {
-      id: "sample",
-      changeType: 0,
-      timestamp: at(0),
-      userId: "u1",
-      userName: "Ada",
-      nonMemberId: null,
-      nonMemberName: null,
-    };
-    const oversized: AttendanceTimelineRow[] = Array.from({ length: 150 }, (_, index) => ({
-      ...sampleRow,
-      id: `row-${150 - index}`,
-    }));
-    const bounded = selectRecentAttendanceChanges(oversized);
-    expect(bounded).toHaveLength(100);
-    expect(bounded[0]?.id).toBe("row-150");
-    expect(bounded[99]?.id).toBe("row-51");
-  });
-
   it("matches the attendance listing SQL bounds to the shared listing predicate", () => {
     const now = new Date("2026-12-17T12:00:00.000Z");
     const { cutoff } = attendanceListingWindow(now);

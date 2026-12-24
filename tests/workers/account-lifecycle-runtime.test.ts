@@ -7,11 +7,11 @@ import {
   bulkSetMembersActive,
   createAdminMember,
   exportGdprDataByEmail,
+  getMemberTwoFactorSummaryAdmin,
   setMemberActiveStatus,
   updateAdminMember,
 } from "@/features/members/service";
 import { createAuth } from "@/platform/auth";
-import { memberHas2faEnabled } from "@/platform/auth/passkey";
 import { account, passkey, user, verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isPlaceholderEmail } from "@/platform/email/placeholder";
@@ -136,7 +136,8 @@ describe("Account lifecycle runtime", () => {
       createdAt: now,
     });
 
-    expect(await memberHas2faEnabled(testEnv, "user_passkey_test")).toBe(true);
+    const summary = await getMemberTwoFactorSummaryAdmin(testEnv, "user_passkey_test");
+    expect(summary.passkeys).toHaveLength(1);
 
     const exported = await exportGdprDataByEmail(testEnv, "passkey-test@example.org");
     expect(exported.passkeys.some((row) => row.id === "passkey_test_row")).toBe(true);

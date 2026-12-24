@@ -1,15 +1,11 @@
 import { eq, or } from "drizzle-orm";
 import { createDb } from "@/platform/database";
+import { isForeignKeyConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
 import { getFeatureFlags } from "@/platform/features";
 import { eventAttendees } from "../schema";
 import { eventRequiresAuthForManagement, getManagedRegistration } from "./management";
-import {
-  getEventSlugById,
-  isForeignKeyConstraintError,
-  notifyEventRoomInvalidated,
-  purgeEventPublicCache,
-} from "./shared";
+import { getEventSlugById, notifyEventRoomInvalidated, purgeEventPublicCache } from "./shared";
 
 export async function cancelManagedRegistration(
   env: PlatformEnv,
