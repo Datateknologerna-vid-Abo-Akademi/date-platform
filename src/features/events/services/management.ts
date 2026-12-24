@@ -14,10 +14,10 @@ import {
   mergeDynamicRegistrationPreferences,
   parseStoredPreferenceRecord,
 } from "../validation";
-import { notifyEventRoomInvalidated } from "./reconciliation";
 import {
   formatDynamicValidationError,
   getEventSlugById,
+  notifyEventRoomInvalidated,
   purgeEventPublicCache,
   resolveEventBillingPriceSelector,
   toDynamicFieldSpecs,

@@ -38,24 +38,35 @@ export function isForeignKeyConstraintError(error: unknown): boolean {
   return false;
 }
 
-export function isAttendeeNrUniqueError(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    const message =
-      current instanceof Error
-        ? current.message.toLowerCase()
-        : typeof current === "string"
-          ? current.toLowerCase()
-          : "";
-    if (message.includes("attendee_nr")) {
-      return true;
+export async function notifyEventRoomInvalidated(
+  env: PlatformEnv,
+  storageEventId: string,
+  eventSlugs?: Array<string | null | undefined>,
+  waitUntil?: ((promise: Promise<unknown>) => void) | null,
+): Promise<void> {
+  const work = (async () => {
+    try {
+      const roomStub = env.EVENT_ROOM.getByName(storageEventId);
+      if (typeof roomStub.broadcastRoomInvalidate === "function") {
+        await roomStub.broadcastRoomInvalidate(eventSlugs);
+      }
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "events.do_invalidate_broadcast_failed",
+          storageEventId,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
     }
-    if (typeof current !== "object" || current === null) break;
-    current = (current as { cause?: unknown }).cause;
+  })();
+
+  if (waitUntil) {
+    waitUntil(work);
+    return;
   }
-  return false;
+  await work;
 }
 
 export async function deleteEventBackgroundBestEffort(

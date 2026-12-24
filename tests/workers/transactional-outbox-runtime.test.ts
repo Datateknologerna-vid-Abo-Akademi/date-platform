@@ -403,7 +403,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
     expect(emailRecipients).toContain("outbox-new-member@example.org");
   });
 
-  it("reconciles EventRegistrationRoom DO on GDPR erasure and failed self-cancellation", async () => {
+  it("keeps GDPR erasure, self-cancellation, and legacy event.reconcile_room acks independent of DO state", async () => {
     await clearOutbox();
     const db = createDb(testEnv.DB);
     const now = new Date();
@@ -412,8 +412,8 @@ describe("Transactional job outbox and cross-store consistency", () => {
     await db.insert(events).values({
       id: eventId,
       slug: "outbox-do-reconcile",
-      titleSv: "DO Reconcile Event",
-      contentSv: "Event for DO reconciliation checks.",
+      titleSv: "Pure D1 Cancel Event",
+      contentSv: "Event for pure-D1 GDPR and cancellation checks.",
       eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
       eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
       signUpEnabled: true,
@@ -432,8 +432,8 @@ describe("Transactional job outbox and cross-store consistency", () => {
 
     const { env: okEnv } = makeCaptureQueueEnv();
 
-    // 1. GDPR erasure must clear the erased email from EventRegistrationRoom DO claimed_emails
-    //    AND purge any pending job_outbox entries containing that email.
+    // 1. GDPR erasure purges pending email outbox entries and immediately frees the
+    //    email in D1 without needing any DO state reconciliation.
     const gdprReg = await registerEventSignup(
       okEnv,
       {
@@ -448,7 +448,6 @@ describe("Transactional job outbox and cross-store consistency", () => {
     );
     expect(gdprReg.ok).toBe(true);
 
-    // Seed a pending outbox row referencing that email to confirm GDPR erasure removes it.
     const pendingEmailEntry = prepareOutboxEntry(
       {
         type: "email.send",
@@ -470,7 +469,6 @@ describe("Transactional job outbox and cross-store consistency", () => {
       .where(eq(jobOutbox.id, pendingEmailEntry.id));
     expect(remainingOutboxForEmail).toHaveLength(0);
 
-    // Because DO was reconciled, registering again with that email is no longer blocked by DO.
     const reRegisterAfterGdpr = await registerEventSignup(
       okEnv,
       {
@@ -485,8 +483,8 @@ describe("Transactional job outbox and cross-store consistency", () => {
     );
     expect(reRegisterAfterGdpr.ok).toBe(true);
 
-    // 2. Self-cancellation when DO release fails: outbox persists event.reconcile_room,
-    //    and executing that job heals the DO so the user can re-register.
+    // 2. Self-cancellation when the live WS DO is unreachable still deletes cleanly in D1
+    //    and immediately allows re-registration with zero reconcile outbox rows.
     const cancelReg = await registerEventSignup(
       okEnv,
       {
@@ -522,7 +520,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
       SIGNING_SECRET: testEnv.SIGNING_SECRET ?? "test-secret",
       EVENT_ROOM: {
         getByName: () => ({
-          releaseClaimedEmail: async () => {
+          broadcastRoomInvalidate: async () => {
             throw new Error("DO temporarily unreachable");
           },
         }),
@@ -537,8 +535,8 @@ describe("Transactional job outbox and cross-store consistency", () => {
     );
     expect(cancelled).toEqual({ ok: true });
 
-    // Before reconciliation, the DO still holds cancel-do-fail@example.org and rejects re-registration.
-    const blockedBeforeReconcile = await registerEventSignup(
+    // Re-registration succeeds immediately in D1 without waiting on any DO reconciliation.
+    const allowedImmediately = await registerEventSignup(
       okEnv,
       {
         eventSlug: "outbox-do-reconcile",
@@ -550,35 +548,20 @@ describe("Transactional job outbox and cross-store consistency", () => {
       },
       { isMember: true },
     );
-    expect(blockedBeforeReconcile).toEqual({ ok: false, code: "duplicate_email" });
+    expect(allowedImmediately.ok).toBe(true);
 
-    // Drain outbox and run the event.reconcile_room job on the queue consumer.
-    const { env: reconcileCaptureEnv, jobs: reconcileJobs } = makeCaptureQueueEnv();
-    await drainJobOutbox(reconcileCaptureEnv, undefined, { now: new Date(Date.now() + 60_000) });
-    const reconcileJob = reconcileJobs.find((job) => job.type === "event.reconcile_room");
-    expect(reconcileJob).toBeDefined();
-
-    const reconcileBatch = makeQueueBatch([{ id: "reconcile-msg-1", body: reconcileJob }]);
-    await handleQueueBatch(reconcileBatch.batch, okEnv, {} as ExecutionContext);
-    expect(reconcileBatch.acks[0]).toHaveBeenCalledOnce();
-
-    // After reconciliation, the user can register again cleanly.
-    const allowedAfterReconcile = await registerEventSignup(
-      okEnv,
+    // 3. Any in-flight legacy event.reconcile_room queue message is safely acked as a no-op.
+    const legacyReconcileBatch = makeQueueBatch([
       {
-        eventSlug: "outbox-do-reconcile",
-        firstName: "Cancel",
-        lastName: "Target",
-        email: "cancel-do-fail@example.org",
-        anonymous: false,
-        preferences: {},
+        id: "reconcile-msg-legacy-1",
+        body: { type: "event.reconcile_room", storageEventId: eventId },
       },
-      { isMember: true },
-    );
-    expect(allowedAfterReconcile.ok).toBe(true);
+    ]);
+    await handleQueueBatch(legacyReconcileBatch.batch, okEnv, {} as ExecutionContext);
+    expect(legacyReconcileBatch.acks[0]).toHaveBeenCalledOnce();
   });
 
-  it("drops failed public and admin registration ghost reservations on immediate reconciliation", async () => {
+  it("leaves zero ghost rows or leaked capacity when a pure-D1 registration batch fails transiently", async () => {
     await clearOutbox();
     const db = createDb(testEnv.DB);
     const now = new Date();
@@ -591,7 +574,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
         id: parentEventId,
         slug: "outbox-ghost-parent",
         titleSv: "Ghost Parent Event",
-        contentSv: "Parent event for ghost reservation regression test.",
+        contentSv: "Parent event for transient batch failure regression test.",
         eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
         eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
         signUpEnabled: true,
@@ -610,7 +593,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
         slug: "outbox-ghost-child",
         parentEventId,
         titleSv: "Ghost Child Event",
-        contentSv: "Capacity-1 child event for ghost reservation regression test.",
+        contentSv: "Capacity-1 child event for transient batch failure regression test.",
         eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
         eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
         signUpEnabled: true,
@@ -628,7 +611,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
         id: adminEventId,
         slug: "outbox-ghost-admin",
         titleSv: "Ghost Admin Event",
-        contentSv: "Admin add/delete ghost reservation regression test.",
+        contentSv: "Admin add/delete transient batch failure regression test.",
         eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
         eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
         signUpEnabled: true,
@@ -644,7 +627,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
       },
     ]);
 
-    function makeFailingWriteAndReleaseEnv(captureJobs: PlatformJob[]): PlatformEnv {
+    function makeFailingWriteEnv(): PlatformEnv {
       const failingDb = {
         prepare: (query: string) => testEnv.DB.prepare(query),
         exec: (query: string) => testEnv.DB.exec(query),
@@ -658,37 +641,18 @@ describe("Transactional job outbox and cross-store consistency", () => {
       return {
         ...testEnv,
         DB: failingDb,
-        JOBS: {
-          send: async (job: PlatformJob) => {
-            captureJobs.push(job);
-          },
-        },
-        EVENT_ROOM: {
-          getByName: (name: string) => {
-            const realStub = testEnv.EVENT_ROOM.getByName(name);
-            return {
-              reserveSlot: (...args: Parameters<typeof realStub.reserveSlot>) =>
-                realStub.reserveSlot(...args),
-              reconcileFromD1: (...args: Parameters<typeof realStub.reconcileFromD1>) =>
-                realStub.reconcileFromD1(...args),
-              getRoomSnapshot: () => realStub.getRoomSnapshot(),
-              releaseClaimedEmail: async () => {
-                throw new Error("Simulated DO release failure");
-              },
-            };
-          },
-        },
+        JOBS: { send: async () => undefined },
       } as unknown as PlatformEnv;
     }
 
-    // 1. Public registration on capacity-1 child event: DO reserves seat, D1 batch fails,
-    //    DO release fails, fallback reconcile executes immediately (< 10s).
-    const publicFallbackJobs: PlatformJob[] = [];
-    const failingPublicEnv = makeFailingWriteAndReleaseEnv(publicFallbackJobs);
+    const failingEnv = makeFailingWriteEnv();
+    const { env: okEnv } = makeCaptureQueueEnv();
 
+    // 1. Public registration on capacity-1 child event fails transiently -> 0 attendees, 0 outbox rows,
+    //    and immediate retry succeeds with #10.
     await expect(
       registerEventSignup(
-        failingPublicEnv,
+        failingEnv,
         {
           eventSlug: "outbox-ghost-child",
           firstName: "Ghost",
@@ -701,34 +665,11 @@ describe("Transactional job outbox and cross-store consistency", () => {
       ),
     ).rejects.toThrow("Simulated transient D1 batch failure");
 
-    const publicReconcileJob = publicFallbackJobs.find(
-      (job): job is Extract<PlatformJob, { type: "event.reconcile_room" }> =>
-        job.type === "event.reconcile_room",
-    );
-    expect(publicReconcileJob).toBeDefined();
-    expect(publicReconcileJob?.storageEventId).toBe(parentEventId);
-    expect(publicReconcileJob?.dropAttendeeNrs).toEqual([10]);
-    expect(publicReconcileJob?.dropReservationId).toBeTruthy();
+    expect(
+      await db.select().from(eventAttendees).where(eq(eventAttendees.eventId, parentEventId)),
+    ).toHaveLength(0);
+    expect(await db.select().from(jobOutbox)).toHaveLength(0);
 
-    // Execute the fallback reconciliation job immediately (within the 10-second in-flight window).
-    const { env: okEnv } = makeCaptureQueueEnv();
-    const publicReconcileBatch = makeQueueBatch([
-      { id: "ghost-public-reconcile-1", body: publicReconcileJob },
-    ]);
-    await handleQueueBatch(publicReconcileBatch.batch, okEnv, {} as ExecutionContext);
-    expect(publicReconcileBatch.acks[0]).toHaveBeenCalledOnce();
-
-    const d1ChildAttendees = await db
-      .select()
-      .from(eventAttendees)
-      .where(eq(eventAttendees.eventId, parentEventId));
-    expect(d1ChildAttendees).toHaveLength(0);
-
-    const parentRoomSnapshot = await testEnv.EVENT_ROOM.getByName(parentEventId).getRoomSnapshot();
-    expect(parentRoomSnapshot.attendeeCount).toBe(0);
-
-    // A subsequent registration on the capacity-1 child event succeeds instead of hitting child_event_full
-    // and receives a monotonic attendeeNr (#20, not reusing #10).
     const recoveredPublicSignup = await registerEventSignup(
       okEnv,
       {
@@ -743,15 +684,13 @@ describe("Transactional job outbox and cross-store consistency", () => {
     );
     expect(recoveredPublicSignup.ok).toBe(true);
     if (recoveredPublicSignup.ok) {
-      expect(recoveredPublicSignup.attendeeNr).toBe(20);
+      expect(recoveredPublicSignup.attendeeNr).toBe(10);
     }
 
-    // 2. Public registration with avec (2 seats): both assigned numbers are dropped on fallback.
-    const avecFallbackJobs: PlatformJob[] = [];
-    const failingAvecEnv = makeFailingWriteAndReleaseEnv(avecFallbackJobs);
+    // 2. Public registration with avec fails transiently -> 0 new attendees, parent count stays 1.
     await expect(
       registerEventSignup(
-        failingAvecEnv,
+        failingEnv,
         {
           eventSlug: "outbox-ghost-parent",
           firstName: "Ghost",
@@ -771,31 +710,14 @@ describe("Transactional job outbox and cross-store consistency", () => {
       ),
     ).rejects.toThrow("Simulated transient D1 batch failure");
 
-    const avecReconcileJob = avecFallbackJobs.find(
-      (job): job is Extract<PlatformJob, { type: "event.reconcile_room" }> =>
-        job.type === "event.reconcile_room",
-    );
-    expect(avecReconcileJob?.dropAttendeeNrs).toEqual([30, 40]);
-    expect(avecReconcileJob?.dropReservationId).toBeTruthy();
+    expect(
+      await db.select().from(eventAttendees).where(eq(eventAttendees.eventId, parentEventId)),
+    ).toHaveLength(1);
 
-    const avecReconcileBatch = makeQueueBatch([
-      { id: "ghost-avec-reconcile-1", body: avecReconcileJob },
-    ]);
-    await handleQueueBatch(avecReconcileBatch.batch, okEnv, {} as ExecutionContext);
-    expect(avecReconcileBatch.acks[0]).toHaveBeenCalledOnce();
-
-    const afterAvecReconcileSnapshot =
-      await testEnv.EVENT_ROOM.getByName(parentEventId).getRoomSnapshot();
-    expect(afterAvecReconcileSnapshot.attendeeCount).toBe(1);
-
-    // 3. Admin registration fallback: DO reserves seat, D1 batch fails, DO release fails,
-    //    fallback reconcile executes immediately and clears the ghost reservation.
-    const adminFallbackJobs: PlatformJob[] = [];
-    const failingAdminEnv = makeFailingWriteAndReleaseEnv(adminFallbackJobs);
-
+    // 3. Admin registration fails transiently -> 0 attendees, retry succeeds cleanly.
     await expect(
       adminAddEventAttendee(
-        failingAdminEnv,
+        failingEnv,
         adminEventId,
         {
           firstName: "Ghost",
@@ -807,23 +729,9 @@ describe("Transactional job outbox and cross-store consistency", () => {
       ),
     ).rejects.toThrow("Simulated transient D1 batch failure");
 
-    const adminReconcileJob = adminFallbackJobs.find(
-      (job): job is Extract<PlatformJob, { type: "event.reconcile_room" }> =>
-        job.type === "event.reconcile_room",
-    );
-    expect(adminReconcileJob).toBeDefined();
-    expect(adminReconcileJob?.storageEventId).toBe(adminEventId);
-    expect(adminReconcileJob?.dropAttendeeNrs).toEqual([10]);
-    expect(adminReconcileJob?.dropReservationId).toBeTruthy();
-
-    const adminReconcileBatch = makeQueueBatch([
-      { id: "ghost-admin-reconcile-1", body: adminReconcileJob },
-    ]);
-    await handleQueueBatch(adminReconcileBatch.batch, okEnv, {} as ExecutionContext);
-    expect(adminReconcileBatch.acks[0]).toHaveBeenCalledOnce();
-
-    const adminRoomSnapshot = await testEnv.EVENT_ROOM.getByName(adminEventId).getRoomSnapshot();
-    expect(adminRoomSnapshot.attendeeCount).toBe(0);
+    expect(
+      await db.select().from(eventAttendees).where(eq(eventAttendees.eventId, adminEventId)),
+    ).toHaveLength(0);
 
     const retryAdminAdd = await adminAddEventAttendee(
       okEnv,
@@ -838,39 +746,27 @@ describe("Transactional job outbox and cross-store consistency", () => {
     );
     expect(retryAdminAdd.ok).toBe(true);
     if (!retryAdminAdd.ok) return;
-    expect(retryAdminAdd.attendeeNr).toBe(20);
+    expect(retryAdminAdd.attendeeNr).toBe(10);
 
-    // 4. Admin deletion within 10s when DO release fails: immediate syncEventRoomWithD1
-    //    passes dropAttendeeNrs so the just-deleted attendee does not linger as a ghost.
-    const failingDeleteReleaseEnv = {
+    // 4. Admin deletion when DO broadcast throws still deletes cleanly in D1 and allows re-adding.
+    const failingDeleteBroadcastEnv = {
       ...okEnv,
       EVENT_ROOM: {
-        getByName: (name: string) => {
-          const realStub = testEnv.EVENT_ROOM.getByName(name);
-          return {
-            reserveSlot: (...args: Parameters<typeof realStub.reserveSlot>) =>
-              realStub.reserveSlot(...args),
-            reconcileFromD1: (...args: Parameters<typeof realStub.reconcileFromD1>) =>
-              realStub.reconcileFromD1(...args),
-            getRoomSnapshot: () => realStub.getRoomSnapshot(),
-            releaseClaimedEmail: async () => {
-              throw new Error("Simulated DO delete release failure");
-            },
-          };
-        },
+        getByName: () => ({
+          broadcastRoomInvalidate: async () => {
+            throw new Error("Simulated DO invalidate failure");
+          },
+        }),
       },
     } as unknown as PlatformEnv;
 
     const deleted = await adminDeleteEventAttendee(
-      failingDeleteReleaseEnv,
+      failingDeleteBroadcastEnv,
       adminEventId,
       retryAdminAdd.id,
       "outbox_reviewer",
     );
     expect(deleted).toEqual({ ok: true, deletedCount: 1 });
-
-    const adminRoomAfterDelete = await testEnv.EVENT_ROOM.getByName(adminEventId).getRoomSnapshot();
-    expect(adminRoomAfterDelete.attendeeCount).toBe(0);
 
     const reAddAfterDelete = await adminAddEventAttendee(
       okEnv,
@@ -884,6 +780,9 @@ describe("Transactional job outbox and cross-store consistency", () => {
       "outbox_reviewer",
     );
     expect(reAddAfterDelete.ok).toBe(true);
+    if (reAddAfterDelete.ok) {
+      expect(reAddAfterDelete.attendeeNr).toBe(20);
+    }
   });
 
   it("dead-letters outbox entries after max attempts, cleans expired rows on daily cron, and skips permanently failed alumni rows", async () => {
@@ -1164,7 +1063,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
     ]);
   });
 
-  it("persists GDPR event reconciliation outbox entries atomically within each 25-row anonymization batch", async () => {
+  it("anonymizes large GDPR event histories in resumable 25-row batches without requiring DO reconciliation outbox rows", async () => {
     await clearOutbox();
     const db = createDb(testEnv.DB);
     const now = new Date();
@@ -1177,7 +1076,7 @@ describe("Transactional job outbox and cross-store consistency", () => {
         id: `gdpr_batch_evt_${suffix}`,
         slug: `gdpr-batch-evt-${suffix}`,
         titleSv: `GDPR Batch Event ${suffix}`,
-        contentSv: "Event for atomic GDPR batch reconciliation test.",
+        contentSv: "Event for atomic GDPR batch anonymization test.",
         eventDateStart: new Date(now.getTime() + 7 * 86_400_000),
         eventDateEnd: new Date(now.getTime() + 7 * 86_400_000 + 7_200_000),
         signUpEnabled: true,
@@ -1220,14 +1119,14 @@ describe("Transactional job outbox and cross-store consistency", () => {
       }
     }
 
-    // Intercept D1 batch calls so the 3rd event_attendees anonymization batch fails
+    // Intercept D1 batch calls so the 3rd 25-row event_attendees anonymization batch fails
     // after the first two 25-row batches (50 rows) commit.
     let attendeeBatchCount = 0;
     const failingThirdBatchDb = new Proxy(testEnv.DB, {
       get(target, prop, receiver) {
         if (prop === "batch") {
           return async (statements: D1PreparedStatement[]) => {
-            if (statements.length === 50) {
+            if (statements.length === 25) {
               attendeeBatchCount++;
               if (attendeeBatchCount === 3) {
                 throw new Error("Simulated D1 failure between GDPR anonymization batches");
@@ -1249,9 +1148,6 @@ describe("Transactional job outbox and cross-store consistency", () => {
       anonymizeGdprDataByEmail(failingEnv, targetEmail, { dryRun: false }),
     ).rejects.toThrow("Simulated D1 failure between GDPR anonymization batches");
 
-    // Every single one of the 50 anonymized registrations from batches 1-2 must already
-    // have its matching event.reconcile_room entry persisted in job_outbox, and none of
-    // the 55 still-unanonymized events should have been queued yet.
     const attendeesAfterFailure = await db
       .select({
         id: eventAttendees.id,
@@ -1266,22 +1162,12 @@ describe("Transactional job outbox and cross-store consistency", () => {
       .sort();
     expect(committedAnonymizedEventIds).toHaveLength(50);
 
-    const outboxAfterFailure = await db
-      .select()
-      .from(jobOutbox)
-      .where(eq(jobOutbox.jobType, "event.reconcile_room"));
-    const queuedEventIdsAfterFailure = outboxAfterFailure
-      .map((row) => (JSON.parse(row.payloadJson) as { storageEventId: string }).storageEventId)
-      .sort();
-    expect(queuedEventIdsAfterFailure).toEqual(committedAnonymizedEventIds);
-
-    // Retrying GDPR erasure completes the remaining 55 registrations and leaves
-    // reconciliation outbox entries covering all 105 events when DO sync is unavailable.
+    // Retrying GDPR erasure completes the remaining 55 registrations even when DO is unavailable.
     const unavailableDoEnv = {
       ...makeBrokenQueueEnv(),
       EVENT_ROOM: {
         getByName: () => ({
-          reconcileFromD1: async () => {
+          broadcastRoomInvalidate: async () => {
             throw new Error("DO unavailable");
           },
         }),
@@ -1293,17 +1179,20 @@ describe("Transactional job outbox and cross-store consistency", () => {
     });
     expect(retrySummary.eventRegistrationsAffected).toBe(55);
 
-    const outboxAfterRetry = await db
+    const attendeesAfterRetry = await db
+      .select({ eventId: eventAttendees.eventId })
+      .from(eventAttendees)
+      .where(eq(eventAttendees.firstName, "Anonym"));
+    const allAnonymizedEventIds = attendeesAfterRetry
+      .filter((row) => row.eventId.startsWith("gdpr_batch_evt_"))
+      .map((row) => row.eventId)
+      .sort();
+    expect(allAnonymizedEventIds).toEqual(eventRows.map((evt) => evt.id).sort());
+
+    const reconcileOutboxRows = await db
       .select()
       .from(jobOutbox)
       .where(eq(jobOutbox.jobType, "event.reconcile_room"));
-    const allQueuedEventIds = Array.from(
-      new Set(
-        outboxAfterRetry.map(
-          (row) => (JSON.parse(row.payloadJson) as { storageEventId: string }).storageEventId,
-        ),
-      ),
-    ).sort();
-    expect(allQueuedEventIds).toEqual(eventRows.map((evt) => evt.id).sort());
+    expect(reconcileOutboxRows).toHaveLength(0);
   });
 });

@@ -13,7 +13,7 @@ import {
 import { enqueueJob } from "@/platform/jobs/producer";
 import type { EventManagementLinkJob, EventReconcileRoomJob } from "@/platform/jobs/types";
 import { eventAttendees, events } from "./schema";
-import { buildManagementExpiry, signSignupManagementToken, syncEventRoomWithD1 } from "./service";
+import { buildManagementExpiry, signSignupManagementToken } from "./service";
 import { isEventPublished } from "./validation";
 
 export async function handleEventSendManagementLinkJob(
@@ -119,14 +119,14 @@ export async function handleEventSendManagementLinkJob(
   });
 }
 
+/**
+ * Legacy no-op handler retained so any in-flight `event.reconcile_room` queue
+ * messages during a rolling deploy from DO+D1 to pure-D1 are cleanly acked
+ * rather than retried into the DLQ.
+ */
 export async function handleEventReconcileRoomJob(
-  job: EventReconcileRoomJob,
-  context: QueueJobContext,
+  _job: EventReconcileRoomJob,
+  _context: QueueJobContext,
 ): Promise<QueueJobOutcome> {
-  await syncEventRoomWithD1(context.env, job.storageEventId, {
-    throwOnError: true,
-    dropAttendeeNrs: job.dropAttendeeNrs,
-    dropReservationId: job.dropReservationId,
-  });
   return "ack";
 }

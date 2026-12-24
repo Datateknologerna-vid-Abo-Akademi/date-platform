@@ -4,15 +4,8 @@ import {
   type GdprErasureContext,
   type GdprExportContext,
 } from "@/platform/gdpr/types";
-import {
-  buildOutboxInsertStmt,
-  deleteOutboxEntry,
-  dispatchOutboxEntriesFastPath,
-  type PreparedOutboxEntry,
-  prepareOutboxEntry,
-} from "@/platform/jobs/outbox";
 import { eventAttendees, events } from "./schema";
-import { syncEventRoomWithD1 } from "./services/reconciliation";
+import { notifyEventRoomInvalidated } from "./services/shared";
 
 export interface GdprEventRegistrationRow {
   id: string;
@@ -164,7 +157,7 @@ export async function anonymizeEventGdprData(
   const sortedEventRegistrations = [...eventRegistrations].sort((a, b) =>
     a.eventId.localeCompare(b.eventId),
   );
-  const reconcileEntriesByEventId = new Map<string, PreparedOutboxEntry[]>();
+  const affectedEventIds = new Set<string>();
 
   for (let i = 0; i < sortedEventRegistrations.length; i += 25) {
     const chunk = sortedEventRegistrations.slice(i, i + 25);
@@ -183,52 +176,16 @@ export async function anonymizeEventGdprData(
         })
         .where(and(eq(eventAttendees.id, reg.id), eq(eventAttendees.eventId, reg.eventId))),
     );
-    const chunkEventIds = Array.from(new Set(chunk.map((reg) => reg.eventId)));
-    const chunkReconcileEntries = chunkEventIds.map((storageEventId) =>
-      prepareOutboxEntry(
-        {
-          type: "event.reconcile_room",
-          storageEventId,
-        },
-        { now },
-      ),
-    );
-    const chunkReconcileStmts = chunkReconcileEntries.map((entry) =>
-      buildOutboxInsertStmt(db, entry),
-    );
-    const batchStmts = [...stmts, ...chunkReconcileStmts];
-    if (batchStmts[0]) {
-      await db.batch([batchStmts[0], ...batchStmts.slice(1)]);
+    if (stmts[0]) {
+      await db.batch([stmts[0], ...stmts.slice(1)]);
     }
-    for (const entry of chunkReconcileEntries) {
-      if (entry.job.type !== "event.reconcile_room") continue;
-      const existing = reconcileEntriesByEventId.get(entry.job.storageEventId) ?? [];
-      existing.push(entry);
-      reconcileEntriesByEventId.set(entry.job.storageEventId, existing);
+    for (const reg of chunk) {
+      affectedEventIds.add(reg.eventId);
     }
   }
 
-  // Immediately reconcile affected EventRegistrationRoom Durable Objects so erased
-  // emails are removed from DO SQLite `claimed_emails`; any failed reconcile stays
-  // durable in `job_outbox` for automatic queue/cron recovery.
-  for (const [storageEventId, entries] of reconcileEntriesByEventId) {
-    const synced = await syncEventRoomWithD1(env, storageEventId, {
-      scheduleFallbackOnError: false,
-      notifyInvalidate: true,
-    });
-    if (synced) {
-      for (const entry of entries) {
-        await deleteOutboxEntry(env, entry.id).catch(() => undefined);
-      }
-    } else {
-      const [primaryEntry, ...duplicateEntries] = entries;
-      if (primaryEntry) {
-        await dispatchOutboxEntriesFastPath(env, [primaryEntry], { now });
-      }
-      for (const duplicate of duplicateEntries) {
-        await deleteOutboxEntry(env, duplicate.id).catch(() => undefined);
-      }
-    }
+  for (const storageEventId of affectedEventIds) {
+    await notifyEventRoomInvalidated(env, storageEventId);
   }
 
   return { affectedCount: eventRegistrations.length };
