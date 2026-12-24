@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { apiMethodNotAllowedResponse, handleHealthRequest, runApiHandler } from "@/api/app";
+import { apiMethodNotAllowedResponse, handleHealthRequest, runApiHandler } from "@/api/runtime";
 
 export const Route = createFileRoute("/api/v1/health")({
   server: {

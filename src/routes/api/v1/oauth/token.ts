@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { apiMethodNotAllowedResponse, runApiHandler } from "@/api/app";
 import { handleOauthTokenRequest } from "@/api/routes/agentaccess";
+import { apiMethodNotAllowedResponse, runApiHandler } from "@/api/runtime";
 
 export const Route = createFileRoute("/api/v1/oauth/token")({
   server: {

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { handleAuthRequest, runApiHandler } from "@/api/app";
+import { handleAuthRequest, runApiHandler } from "@/api/runtime";
 
 export const Route = createFileRoute("/api/auth/$")({
   server: {
