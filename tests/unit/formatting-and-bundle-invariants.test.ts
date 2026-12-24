@@ -96,15 +96,15 @@ describe("Bundle lazy-loading and admin lexicon invariants", () => {
     expect(src).toContain('import("./use-hf-logo-animation")');
   });
 
-  it("removes empty admin lexicon stub files", () => {
-    const dir = path.join(ROOT, "src/features/admin/lexicon");
-    const files = fs.readdirSync(dir).filter((f) => f.endsWith(".ts") && f !== "index.ts");
-    expect(files.length).toBeGreaterThanOrEqual(27);
-    for (const file of files) {
-      const content = fs.readFileSync(path.join(dir, file), "utf8");
-      expect(content).not.toMatch(/export const sv[^=]*=\s*\{\s*\};/);
-      expect(content).not.toMatch(/export const fi[^=]*=\s*\{\s*\};/);
-      expect(content).not.toMatch(/defineAdminPhrases\(\s*\{\s*\}\s*\)/);
-    }
+  it("stores admin phrases in a single compact JSON dictionary and lazy-loads admin help", () => {
+    const lexDir = path.join(ROOT, "src/features/admin/lexicon");
+    const lexFiles = fs.readdirSync(lexDir).filter((f) => f.endsWith(".ts") && f !== "index.ts");
+    expect(lexFiles).toEqual([]);
+    const phrasesPath = path.join(ROOT, "src/features/admin/copy/phrases.json");
+    expect(fs.existsSync(phrasesPath)).toBe(true);
+
+    const adminRoute = fs.readFileSync(path.join(ROOT, "src/routes/admin/route.tsx"), "utf8");
+    expect(adminRoute).not.toMatch(/import\s+\{[^}]*AdminHelpOverlay[^}]*\}\s+from/);
+    expect(adminRoute).toContain('import("@/components/admin/help/AdminHelpOverlay")');
   });
 });

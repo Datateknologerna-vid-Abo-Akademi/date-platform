@@ -53,18 +53,8 @@ function EventManagementRequestPage() {
   const [captchaReset, setCaptchaReset] = React.useState(0);
   const [submitting, setSubmitting] = React.useState(false);
 
-  const closedText =
-    locale === "en"
-      ? "It is no longer possible to change or cancel a registration for this event. Contact the board if you need help with your registration."
-      : locale === "fi"
-        ? "Tämän tapahtuman ilmoittautumisen muokkaaminen tai peruminen ei ole enää mahdollista. Ota yhteyttä hallitukseen, jos tarvitset apua ilmoittautumisesi kanssa."
-        : "Det går inte längre att ändra eller avanmäla anmälan för det här evenemanget. Kontakta styrelsen om du behöver hjälp med din anmälan.";
-  const genericError =
-    locale === "en"
-      ? "Could not send the link. Try again."
-      : locale === "fi"
-        ? "Linkin lähettäminen epäonnistui. Yritä uudelleen."
-        : "Det gick inte att skicka länken. Försök igen.";
+  const closedText = m.events_manage_closed();
+  const genericError = m.events_manage_send_error();
 
   async function handleSubmit(eventSubmit: React.FormEvent<HTMLFormElement>) {
     eventSubmit.preventDefault();
@@ -81,19 +71,11 @@ function EventManagementRequestPage() {
           result.code === "captcha_failed"
             ? m.form_captcha_failed()
             : result.code === "rate_limited"
-              ? locale === "en"
-                ? "Too many requests right now. Try again later."
-                : locale === "fi"
-                  ? "Liian monta pyyntöä juuri nyt. Yritä myöhemmin uudelleen."
-                  : "För många förfrågningar just nu. Försök igen om en stund."
+              ? m.events_manage_rate_limited()
               : result.code === "closed"
                 ? closedText
                 : result.code === "login_required"
-                  ? locale === "en"
-                    ? "You need to log in to manage a registration for this event."
-                    : locale === "fi"
-                      ? "Kirjaudu sisään hallinnoidaksesi tämän tapahtuman ilmoittautumista."
-                      : "Du måste logga in för att hantera din anmälan till detta evenemang."
+                  ? m.events_manage_login_required()
                   : genericError,
         );
       }
@@ -109,13 +91,7 @@ function EventManagementRequestPage() {
   return (
     <Card className="mx-auto max-w-md">
       <CardHeader>
-        <CardTitle>
-          {locale === "en"
-            ? "Manage your registration"
-            : locale === "fi"
-              ? "Hallinnoi ilmoittautumistasi"
-              : "Hantera din anmälan"}
-        </CardTitle>
+        <CardTitle>{m.events_manage_title()}</CardTitle>
         <CardDescription>
           <Link
             to="/events/$slug"
@@ -133,38 +109,20 @@ function EventManagementRequestPage() {
           </p>
         ) : sent ? (
           <div role="status" className="space-y-2 text-sm">
+            <p>{m.events_manage_sent_detail()}</p>
             <p>
-              {locale === "en"
-                ? "If the address belongs to a registration, we have sent an email with a link. Check your inbox and spam folder."
-                : locale === "fi"
-                  ? "Jos osoite liittyy ilmoittautumiseen, olemme lähettäneet sähköpostilla linkin. Tarkista saapuneet ja roskaposti."
-                  : "Om adressen hör till en anmälan har vi skickat ett mejl med en länk. Kolla din inkorg och skräpposten."}
-            </p>
-            <p>
-              {locale === "en"
-                ? `The link works until ${formatRegistrationDeadline(context.deadline ?? "")}.`
-                : locale === "fi"
-                  ? `Linkki toimii ${formatRegistrationDeadline(context.deadline ?? "")} asti.`
-                  : `Länken fungerar till ${formatRegistrationDeadline(context.deadline ?? "")}.`}
+              {m.events_manage_link_valid_until({
+                deadline: formatRegistrationDeadline(context.deadline ?? ""),
+              })}
             </p>
           </div>
         ) : (
           <>
-            <p className="text-sm text-[var(--muted-foreground)]">
-              {locale === "en"
-                ? "Enter the email address you registered with. We will send a link you can use to change the details or cancel your registration."
-                : locale === "fi"
-                  ? "Syötä sähköpostiosoite, jolla ilmoittauduit. Lähetämme linkin, jolla voit muuttaa tietoja tai perua ilmoittautumisesi."
-                  : "Ange e-postadressen som du anmälde dig med. Vi skickar en länk som du kan använda för att ändra uppgifterna eller avanmäla dig."}
-            </p>
+            <p className="text-sm text-[var(--muted-foreground)]">{m.events_manage_intro()}</p>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <label htmlFor="manage-email" className="text-sm font-medium">
-                  {locale === "en"
-                    ? "Email used at signup"
-                    : locale === "fi"
-                      ? "Ilmoittautumisessa käytetty sähköposti"
-                      : "E-postadress använd vid anmälan"}
+                  {m.events_manage_email_label()}
                 </label>
                 <Input
                   id="manage-email"
@@ -185,13 +143,7 @@ function EventManagementRequestPage() {
                 </p>
               ) : null}
               <Button type="submit" disabled={submitting} className="w-full">
-                {submitting
-                  ? "..."
-                  : locale === "en"
-                    ? "Send link"
-                    : locale === "fi"
-                      ? "Lähetä linkki"
-                      : "Skicka länken"}
+                {submitting ? "..." : m.events_manage_send_link()}
               </Button>
             </form>
           </>
@@ -202,11 +154,7 @@ function EventManagementRequestPage() {
           params={{ slug }}
           className="inline-block text-xs font-medium text-[var(--assoc-link)] hover:underline"
         >
-          {locale === "en"
-            ? "Back to event"
-            : locale === "fi"
-              ? "Takaisin tapahtumaan"
-              : "Tillbaka till evenemanget"}
+          {m.events_back_to_event()}
         </Link>
       </CardContent>
     </Card>

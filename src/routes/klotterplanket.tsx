@@ -7,16 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { createKlotterPostFn, listKlotterPostsFn } from "@/features/klotterplanket/server-fns";
 import { m } from "@/paraglide/messages";
-import { getActiveLocale } from "@/platform/i18n";
 import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
-
-function klotterRateLimitedMessage(locale: string): string {
-  if (locale === "en") return "Too many posts in a short time. Please wait a moment and try again.";
-  if (locale === "fi")
-    return "Liian monta viestiä lyhyessä ajassa. Odota hetki ja yritä uudelleen.";
-  return "För många inlägg på kort tid. Vänta en stund och försök igen.";
-}
 
 function formatHelsinkiTimestamp(value: Date | string): string {
   return formatHelsinkiDateTimeDot(value);
@@ -43,7 +35,6 @@ export const Route = createFileRoute("/klotterplanket")({
 function KlotterplanketPage() {
   const posts = Route.useLoaderData();
   const { turnstileSiteKey } = rootRouteApi.useLoaderData();
-  const locale = getActiveLocale();
   const router = useRouter();
   const [pseudonym, setPseudonym] = React.useState("");
   const [content, setContent] = React.useState("");
@@ -65,7 +56,7 @@ function KlotterplanketPage() {
       if (!result.ok) {
         setError(
           result.code === "rate_limited"
-            ? klotterRateLimitedMessage(locale)
+            ? m.klotter_rate_limited()
             : result.code === "captcha_failed"
               ? m.klotter_captcha_failed()
               : result.code === "validation_failed"

@@ -13,12 +13,6 @@ import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
 const rootRouteApi = getRouteApi("__root__");
 
-function feedbackRateLimitedMessage(locale: string): string {
-  if (locale === "en") return "Too many submissions. Please try again later.";
-  if (locale === "fi") return "Liian monta palautetta. Yritä uudelleen myöhemmin.";
-  return "För många inskickade svar. Försök igen senare.";
-}
-
 export const Route = createFileRoute("/forms")({
   loader: () => getFeedbackIntroFn(),
   head: ({ matches }) =>
@@ -59,7 +53,7 @@ function FeedbackFormPage() {
       if (!result.ok) {
         setError(
           result.code === "rate_limited"
-            ? feedbackRateLimitedMessage(locale)
+            ? m.feedback_rate_limited()
             : result.code === "captcha_failed"
               ? m.form_captcha_failed()
               : result.code === "validation_failed"

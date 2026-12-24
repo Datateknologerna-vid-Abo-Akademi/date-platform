@@ -41,13 +41,9 @@ function formatShortHelsinkiDateTime(value: Date | string): string {
 }
 
 function formatRemainingPlaces(count: number, locale: "sv" | "en" | "fi"): string {
-  if (locale === "fi") {
-    return `${count} ${count === 1 ? "paikka" : "paikkaa"} jäljellä!`;
-  }
-  if (locale === "en") {
-    return `${count} ${count === 1 ? "spot" : "spots"} left!`;
-  }
-  return `Det finns ${count} ${count === 1 ? "plats" : "platser"} kvar!`;
+  return count === 1
+    ? m.events_remaining_one({}, { locale })
+    : m.events_remaining_other({ count: String(count) }, { locale });
 }
 
 function attendeeTableCellClass(isFirst: boolean, isLast: boolean): string {
@@ -203,7 +199,7 @@ function UnlockedEventDetailPage({
   const rootSearch = rootRouteApi.useSearch();
   const { event, fields, registrationState, attendees: initialAttendees } = detail;
   const locale = getActiveLocale();
-  const anonymousLabel = locale === "en" ? "Anonymous" : locale === "fi" ? "Anonyymi" : "Anonymt";
+  const anonymousLabel = m.events_anonymous();
   const handleResyncAttendees = React.useCallback(async () => {
     const fresh = await getEventLiveAttendeesFn({ data: event.slug });
     if (!fresh) return null;
@@ -297,18 +293,8 @@ function UnlockedEventDetailPage({
     event.signUpMaxParticipants > 0 && effectiveAttendeeCount >= event.signUpMaxParticipants;
   const isChildFull = isFull && event.parentEventId !== null;
   const requiresTerms = association.features.registrationTerms && event.requireRegistrationTerms;
-  const termsError =
-    locale === "en"
-      ? "Accept the event registration terms to register."
-      : locale === "fi"
-        ? "Hyväksy tapahtuman ilmoittautumisehdot ilmoittautuaksesi."
-        : "Godkänn anmälningsvillkoren för att anmäla dig.";
-  const avecSameEmailError =
-    locale === "en"
-      ? "Your avec's email address cannot be the same as yours."
-      : locale === "fi"
-        ? "Avecin sähköpostiosoite ei voi olla sama kuin omasi."
-        : "Avecs email kan inte vara samma som din!";
+  const termsError = m.events_terms_error();
+  const avecSameEmailError = m.events_avec_same_email_error();
   const seasonalTheme = detectSeasonalTheme(
     event.slug,
     rootSearch.theme,
@@ -408,11 +394,7 @@ function UnlockedEventDetailPage({
             : result.code === "avec_same_email"
               ? avecSameEmailError
               : result.code === "invalid_field"
-                ? locale === "en"
-                  ? "Please check your registration form answers."
-                  : locale === "fi"
-                    ? "Tarkista ilmoittautumislomakkeen vastaukset."
-                    : "Kontrollera dina svar i anmälningsformuläret."
+                ? m.events_invalid_answers()
                 : result.code === "child_event_full"
                   ? m.events_signup_full()
                   : result.code === "captcha_failed"
@@ -570,37 +552,25 @@ function UnlockedEventDetailPage({
             className="mt-0.5"
           />
           <span>
-            {locale === "en"
-              ? "I have read and agree to the "
-              : locale === "fi"
-                ? "Olen lukenut ja hyväksyn "
-                : "Jag har läst och godkänner "}
+            {m.events_terms_prefix()}
             <Link
               to="/registration-terms"
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium underline underline-offset-2"
             >
-              {locale === "en"
-                ? "event registration terms"
-                : locale === "fi"
-                  ? "tapahtuman ilmoittautumisehdot"
-                  : "anmälningsvillkoren för evenemanget"}
+              {m.events_terms_link()}
             </Link>
             .
             <span className="mt-1 block text-xs text-[var(--muted-foreground)]">
-              {locale === "en" ? "Read more: " : locale === "fi" ? "Lue myös: " : "Läs också: "}
+              {m.events_read_more_prefix()}
               <Link
                 to="/equality-plan"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline underline-offset-2"
               >
-                {locale === "en"
-                  ? "Equality plan"
-                  : locale === "fi"
-                    ? "Yhdenvertaisuussuunnitelma"
-                    : "Jämlikhetsplan"}
+                {m.events_equality_plan()}
               </Link>
             </span>
           </span>
@@ -624,13 +594,7 @@ function UnlockedEventDetailPage({
               id="avec-information"
               className="space-y-4 rounded-md border border-[var(--border)] p-4"
             >
-              <legend className="px-1.5 text-sm font-semibold">
-                {locale === "en"
-                  ? "Avec information"
-                  : locale === "fi"
-                    ? "Avecin tiedot"
-                    : "Avec information"}
-              </legend>
+              <legend className="px-1.5 text-sm font-semibold">{m.events_avec_info()}</legend>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -676,9 +640,7 @@ function UnlockedEventDetailPage({
                   checked={avecAnonymous}
                   onChange={(e) => setAvecAnonymous(e.target.checked)}
                 />
-                <span>
-                  {locale === "en" ? "Anonymous" : locale === "fi" ? "Anonyymi" : "Anonymt"}
-                </span>
+                <span>{anonymousLabel}</span>
               </label>
 
               {avecFields.map((field) =>
@@ -713,11 +675,7 @@ function UnlockedEventDetailPage({
       </Button>
 
       <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
-        {locale === "en"
-          ? `By registering, you agree that ${association.fullName} stores your name, email address, and any other required information. During the registration period your name is shown in the attendee list below. After the event the information is retained for statistical purposes and visible only to site administrators.`
-          : locale === "fi"
-            ? `Ilmoittautumalla hyväksyt, että ${association.fullName} tallentaa nimesi, sähköpostiosoitteesi sekä muut tarvittavat tiedot. Ilmoittautumisaikana nimesi näkyy alla olevassa osallistujalistassa. Tapahtuman jälkeen tiedot säilytetään tilastointia varten vain sivuston ylläpitäjien nähtävillä.`
-            : `Genom att anmäla dig godkänner du att ${association.fullName} lagrar ditt namn, din e-post samt eventuell annan nödvändig information. Under anmälningstiden syns den anmäldas namn i listan nedan. Efter evenemanget sparas informationen för statistiska ändamål och syns endast för hemsidans administratörer.`}
+        {m.events_privacy_notice({ association: association.fullName })}
       </p>
     </form>
   );
@@ -751,28 +709,17 @@ function UnlockedEventDetailPage({
           <>
             {event.signUpDeadline ? (
               <p className="text-sm font-medium">
-                {locale === "en"
-                  ? `Registration closes ${formatShortHelsinkiDateTime(event.signUpDeadline)}, in ${closingDuration}`
-                  : locale === "fi"
-                    ? `Ilmoittautuminen sulkeutuu ${formatShortHelsinkiDateTime(event.signUpDeadline)}, ${closingDuration} kuluttua`
-                    : `Anmälan stängs ${formatShortHelsinkiDateTime(event.signUpDeadline)}, om ${closingDuration}`}
+                {m.events_closes_in({
+                  time: formatShortHelsinkiDateTime(event.signUpDeadline),
+                  duration: closingDuration,
+                })}
               </p>
             ) : null}
             <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
-              {locale === "en"
-                ? "Note: Registration is binding unless stated otherwise. Please cancel as soon as possible if you are unable to attend."
-                : locale === "fi"
-                  ? "HUOM! Ilmoittautuminen on sitova, ellei toisin mainita. Muista perua mahdollisimman pian, jos et pääsekään osallistumaan."
-                  : "OBS! Anmälningen är bindande om inget annat meddelas. Kom ihåg att avanmäla dig så snabbt som möjligt i fall du stöter på förhinder."}
+              {m.events_binding_notice()}
             </p>
             {isChildFull ? (
-              <p className={warningClass}>
-                {locale === "en"
-                  ? "This event is unfortunately full. Please contact the event organizer."
-                  : locale === "fi"
-                    ? "Tapahtuma on valitettavasti täynnä! Ota yhteyttä tapahtuman yhteyshenkilöön."
-                    : "Evenemanget är tyvärr fullt! Vänligen kontakta evenemangets kontaktperson."}
-              </p>
+              <p className={warningClass}>{m.events_child_full_notice()}</p>
             ) : (
               <>
                 {isFull ? <p className={reserveClass}>{m.events_reserve_notice()}</p> : null}
@@ -782,21 +729,11 @@ function UnlockedEventDetailPage({
           </>
         ) : registrationState.registrationClosed ? (
           <p id="no-registration" className="text-base font-semibold">
-            {locale === "en"
-              ? `Registration closed ${closedDuration} ago`
-              : locale === "fi"
-                ? `Ilmoittautumisaika päättyi ${closedDuration} sitten`
-                : `Anmälningstiden gick ut för ${closedDuration} sedan`}
+            {m.events_closed_ago({ duration: closedDuration })}
           </p>
         ) : registrationState.membersOnlyBlocked ? (
           <div className="space-y-2 text-sm">
-            <p className="font-medium">
-              {locale === "en"
-                ? "Registration for this event is open to active members only."
-                : locale === "fi"
-                  ? "Ilmoittautuminen tähän tapahtumaan on avoinna vain aktiivijäsenille."
-                  : "Anmälan till detta evenemang är öppen endast för aktiva medlemmar."}
-            </p>
+            <p className="font-medium">{m.events_members_only_notice()}</p>
             {!currentUser ? (
               <p>
                 <Link
@@ -804,22 +741,17 @@ function UnlockedEventDetailPage({
                   search={{ redirect: `/events/${event.slug}` }}
                   className="font-medium text-[var(--assoc-link)] underline underline-offset-2"
                 >
-                  {locale === "en"
-                    ? "Log in to register"
-                    : locale === "fi"
-                      ? "Kirjaudu sisään ilmoittautuaksesi"
-                      : "Logga in för att anmäla dig"}
+                  {m.events_login_to_register()}
                 </Link>
               </p>
             ) : null}
           </div>
         ) : registrationState.nextSignupTime && openingDuration ? (
           <p className="text-base font-medium">
-            {locale === "en"
-              ? `Registration opens ${formatShortHelsinkiDateTime(registrationState.nextSignupTime)}, in ${openingDuration}`
-              : locale === "fi"
-                ? `Ilmoittautuminen avautuu ${formatShortHelsinkiDateTime(registrationState.nextSignupTime)}, ${openingDuration} kuluttua`
-                : `Anmälan öppnas ${formatShortHelsinkiDateTime(registrationState.nextSignupTime)}, om ${openingDuration}`}
+            {m.events_opens_in({
+              time: formatShortHelsinkiDateTime(registrationState.nextSignupTime),
+              duration: openingDuration,
+            })}
           </p>
         ) : (
           <p className="text-sm font-medium">{m.events_closed()}</p>
@@ -832,11 +764,7 @@ function UnlockedEventDetailPage({
               params={{ slug: event.slug }}
               className="text-sm font-medium text-[var(--assoc-link)] hover:underline"
             >
-              {locale === "en"
-                ? "Already registered? Change or cancel your registration"
-                : locale === "fi"
-                  ? "Jo ilmoittautunut? Muokkaa tai peru ilmoittautumisesi"
-                  : "Redan anmäld? Ändra eller avanmäl din anmälan"}
+              {m.events_already_registered_manage()}
             </Link>
           </p>
         ) : null}
@@ -1108,11 +1036,7 @@ function UnlockedEventDetailPage({
                 attendeeListBody
               ) : (
                 <p className="text-sm text-[var(--muted-foreground)]">
-                  {locale === "en"
-                    ? "The attendee list has been hidden because this is a past event. Contact the board if needed."
-                    : locale === "fi"
-                      ? "Osallistujalista on piilotettu, koska tapahtuma on jo mennyt. Ota tarvittaessa yhteyttä hallitukseen."
-                      : "Deltagarlistan har gömts eftersom det är ett gammalt evenemang, kontakta styrelsen vid behov."}
+                  {m.events_attendees_hidden_past()}
                 </p>
               )}
             </section>

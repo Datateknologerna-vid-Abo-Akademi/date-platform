@@ -4,6 +4,7 @@ import { ArrowLeft, TreePine } from "lucide-react";
 import * as React from "react";
 import { m } from "@/paraglide/messages";
 import { toSafeCssBackgroundUrl } from "@/platform/security/css-url";
+import "@/styles/arsfest.css";
 
 export type SeasonalEventTheme =
   "default" | "arsfest" | "baal" | "kk100" | "tomtejakt" | "wappmiddag";

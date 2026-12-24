@@ -310,47 +310,7 @@
     max-block-size: 6.25rem;
   }
 
-  & .assoc-home__partner-carousel {
-    block-size: var(--carousel-height);
-    overflow: hidden;
-    border-top: 2px solid #b4b4b4;
-    border-bottom: 2px solid #b4b4b4;
-  }
-
-  & .assoc-home__carousel-track {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    will-change: transform;
-  }
-
-  & .assoc-home__carousel-slide {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    block-size: 116px;
-    padding-block: 8px;
-  }
-
-  & .assoc-home__partner-carousel .assoc-home__carousel-slide img {
-    display: block;
-    inline-size: auto;
-    block-size: auto;
-    max-inline-size: min(15rem, 100cqi);
-    max-block-size: 100px;
-    object-fit: contain;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    & .assoc-home__partner-carousel {
-      block-size: auto;
-      overflow: visible;
-    }
-
-    & .assoc-home__carousel-clone {
-      display: none;
-    }
-
     & .assoc-home__logo,
     & .assoc-home__event,
     & .assoc-home__event .fa-chevron-right {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { parseSafeGalleryRedirectUrl } from "@/features/gallery/policy";
 import { getGalleryAlbumFn } from "@/features/gallery/server-fns";
 import type { GalleryAlbumAccessResult } from "@/features/gallery/service";
+import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import {
   buildLocalizedRouteHead,
@@ -113,33 +114,18 @@ interface MasonryPosition {
 function GalleryAlbumDetailPage() {
   const { association } = rootRouteApi.useLoaderData();
   const detail = Route.useLoaderData();
-  const locale = getActiveLocale();
 
   if (detail.status !== "ok") {
     return (
       <div className="mx-auto max-w-xl rounded-md border border-[var(--border)] bg-[var(--card)] p-6 text-center text-[var(--card-foreground)]">
         <p className="text-base font-semibold">
-          {detail.status === "gulis_hidden"
-            ? locale === "en"
-              ? "Freshmen do not have access to this album."
-              : locale === "fi"
-                ? "Fuksit eivät pääse tähän albumiin."
-                : "Gulisar har inte tillgång till detta album!"
-            : locale === "en"
-              ? "You do not have permission to view this album."
-              : locale === "fi"
-                ? "Sinulla ei ole oikeutta nähdä tätä albumia."
-                : "Du har inte behörighet att se detta album."}
+          {detail.status === "gulis_hidden" ? m.gallery_gulis_hidden() : m.gallery_no_permission()}
         </p>
         <Link
           to="/gallery"
           className="mt-4 inline-block text-sm font-semibold text-[var(--assoc-link)] hover:underline"
         >
-          {locale === "en"
-            ? "Back to gallery"
-            : locale === "fi"
-              ? "Takaisin galleriaan"
-              : "Tillbaka till bildgalleriet"}
+          {m.gallery_back_to_gallery()}
         </Link>
       </div>
     );
@@ -244,13 +230,7 @@ function GalleryAlbumPhotosView({
         }
         return 0;
       } catch {
-        setLoadMoreError(
-          locale === "en"
-            ? "Could not load more photos."
-            : locale === "fi"
-              ? "Lisää kuvia ei voitu ladata."
-              : "Kunde inte ladda fler bilder.",
-        );
+        setLoadMoreError(m.gallery_load_more_photos_error({}, { locale }));
         return 0;
       } finally {
         setLoadingMore(false);
@@ -565,53 +545,21 @@ function GalleryAlbumPhotosView({
     }
   }
 
-  const backLabel = locale === "en" ? "Back" : locale === "fi" ? "Takaisin" : "Tillbaka";
+  const backLabel = m.common_back();
   const countLabel =
-    locale === "en"
-      ? `${totalCount} ${totalCount === 1 ? "photo" : "photos"}`
-      : locale === "fi"
-        ? `${totalCount} ${totalCount === 1 ? "kuva" : "kuvaa"}`
-        : `${totalCount} ${totalCount === 1 ? "bild" : "bilder"}`;
+    totalCount === 1
+      ? m.gallery_photo_count_lower_one()
+      : m.gallery_photo_count_lower_other({ count: String(totalCount) });
 
-  const closeLabel =
-    locale === "en" ? "Close lightbox" : locale === "fi" ? "Sulje kuvaesitys" : "Stäng bildvisning";
-  const shareLabel = canNativeShare
-    ? locale === "en"
-      ? "Share photo"
-      : locale === "fi"
-        ? "Jaa kuva"
-        : "Dela bild"
-    : locale === "en"
-      ? "Copy link"
-      : locale === "fi"
-        ? "Kopioi linkki"
-        : "Kopiera länk";
-  const copiedLabel = locale === "en" ? "Copied" : locale === "fi" ? "Kopioitu" : "Kopierad";
-  const downloadLabel =
-    locale === "en" ? "Download photo" : locale === "fi" ? "Lataa kuva" : "Ladda ner bild";
-  const previousLabel =
-    locale === "en" ? "Previous photo" : locale === "fi" ? "Edellinen kuva" : "Föregående bild";
-  const nextLabel =
-    locale === "en" ? "Next photo" : locale === "fi" ? "Seuraava kuva" : "Nästa bild";
-  const dialogLabel =
-    locale === "en" ? "Photo lightbox" : locale === "fi" ? "Kuvakatselin" : "Bildvisning";
-  const zoomLabel = zoomed
-    ? locale === "en"
-      ? "Zoom out"
-      : locale === "fi"
-        ? "Loitonna"
-        : "Zooma ut"
-    : locale === "en"
-      ? "Zoom in"
-      : locale === "fi"
-        ? "Lähennä"
-        : "Zooma in";
-  const loadMoreLabel =
-    locale === "en"
-      ? "Load more photos"
-      : locale === "fi"
-        ? "Lataa lisää kuvia"
-        : "Ladda fler bilder";
+  const closeLabel = m.gallery_lightbox_close();
+  const shareLabel = canNativeShare ? m.gallery_lightbox_share() : m.gallery_lightbox_copy_link();
+  const copiedLabel = m.common_copied();
+  const downloadLabel = m.gallery_lightbox_download();
+  const previousLabel = m.gallery_lightbox_previous();
+  const nextLabel = m.gallery_lightbox_next();
+  const dialogLabel = m.gallery_lightbox_dialog();
+  const zoomLabel = zoomed ? m.gallery_lightbox_zoom_out() : m.gallery_lightbox_zoom_in();
+  const loadMoreLabel = m.gallery_load_more_photos();
 
   return (
     <div className="mx-auto max-w-6xl py-2 sm:py-4">
@@ -638,11 +586,7 @@ function GalleryAlbumPhotosView({
 
       {photos.length === 0 ? (
         <p className="py-12 text-center text-base text-[var(--assoc-canvas-foreground)]/80">
-          {locale === "en"
-            ? "No photos in this album yet."
-            : locale === "fi"
-              ? "Tässä albumissa ei ole vielä kuvia."
-              : "Inga bilder i detta album ännu."}
+          {m.gallery_no_photos()}
         </p>
       ) : (
         <div

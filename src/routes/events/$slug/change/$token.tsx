@@ -12,6 +12,7 @@ import {
   formatRegistrationDeadline,
   parseStoredPreferenceRecord,
 } from "@/features/events/validation";
+import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
@@ -72,20 +73,8 @@ function ManagedRegistrationPage() {
     return (
       <Card className="mx-auto max-w-md">
         <CardHeader>
-          <CardTitle>
-            {locale === "en"
-              ? "Link expired or invalid"
-              : locale === "fi"
-                ? "Linkki on vanhentunut tai virheellinen"
-                : "Länken är ogiltig eller har gått ut"}
-          </CardTitle>
-          <CardDescription>
-            {locale === "en"
-              ? "This registration management link is no longer valid. Request a fresh link if registration changes are still open."
-              : locale === "fi"
-                ? "Tämä hallintalinkki ei ole enää voimassa. Pyydä uusi linkki, jos muokkaus on vielä auki."
-                : "Denna hanteringslänk gäller inte längre. Begär en ny länk om ändringar fortfarande är öppna."}
-          </CardDescription>
+          <CardTitle>{m.events_manage_invalid_title()}</CardTitle>
+          <CardDescription>{m.events_manage_invalid_desc()}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-4">
           <Link
@@ -93,22 +82,14 @@ function ManagedRegistrationPage() {
             params={{ slug }}
             className="text-sm font-medium text-[var(--assoc-link)] hover:underline"
           >
-            {locale === "en"
-              ? "Back to event"
-              : locale === "fi"
-                ? "Takaisin tapahtumaan"
-                : "Tillbaka till evenemanget"}
+            {m.events_back_to_event()}
           </Link>
           <Link
             to="/events/$slug/change"
             params={{ slug }}
             className="text-sm font-medium text-[var(--assoc-link)] hover:underline"
           >
-            {locale === "en"
-              ? "Request a new management link"
-              : locale === "fi"
-                ? "Pyydä uusi hallintalinkki"
-                : "Begär en ny hanteringslänk"}
+            {m.events_manage_request_new()}
           </Link>
         </CardContent>
       </Card>
@@ -124,20 +105,8 @@ function ManagedRegistrationPage() {
     return (
       <Card className="mx-auto max-w-md">
         <CardHeader>
-          <CardTitle>
-            {locale === "en"
-              ? "Registration cancelled"
-              : locale === "fi"
-                ? "Ilmoittautuminen peruttu"
-                : "Anmälan avbokad"}
-          </CardTitle>
-          <CardDescription>
-            {locale === "en"
-              ? `Your registration for ${eventTitle} has been removed.`
-              : locale === "fi"
-                ? `Ilmoittautumisesi tapahtumaan ${eventTitle} on poistettu.`
-                : `Din anmälan till ${eventTitle} har tagits bort.`}
-          </CardDescription>
+          <CardTitle>{m.events_manage_cancelled_title()}</CardTitle>
+          <CardDescription>{m.events_manage_cancelled_desc({ event: eventTitle })}</CardDescription>
         </CardHeader>
         <CardContent>
           <Link
@@ -145,11 +114,7 @@ function ManagedRegistrationPage() {
             params={{ slug }}
             className="text-sm font-medium text-[var(--assoc-link)] hover:underline"
           >
-            {locale === "en"
-              ? "Back to event"
-              : locale === "fi"
-                ? "Takaisin tapahtumaan"
-                : "Tillbaka till evenemanget"}
+            {m.events_back_to_event()}
           </Link>
         </CardContent>
       </Card>
@@ -189,12 +154,7 @@ function ManagedRegistrationPage() {
       if (result.ok) {
         setStatus({
           kind: "success",
-          text:
-            locale === "en"
-              ? "Registration updated."
-              : locale === "fi"
-                ? "Ilmoittautuminen päivitetty."
-                : "Anmälan uppdaterad.",
+          text: m.events_manage_updated(),
         });
       } else if (result.code === "auth_required") {
         window.location.assign(
@@ -205,34 +165,16 @@ function ManagedRegistrationPage() {
           kind: "error",
           text:
             result.code === "validation_failed"
-              ? result.message ||
-                (locale === "en"
-                  ? "Please check your registration form answers."
-                  : locale === "fi"
-                    ? "Tarkista ilmoittautumislomakkeen vastaukset."
-                    : "Kontrollera dina svar i anmälningsformuläret.")
+              ? result.message || m.events_invalid_answers()
               : result.code === "invoiced_price_locked"
-                ? locale === "en"
-                  ? "The selected price option cannot be changed because an invoice has already been issued."
-                  : locale === "fi"
-                    ? "Valittua hintavaihtoehtoa ei voi muuttaa, koska lasku on jo luotu."
-                    : "Det valda prisalternativet kan inte ändras eftersom en faktura redan har skapats."
-                : locale === "en"
-                  ? "Changes are no longer allowed for this registration."
-                  : locale === "fi"
-                    ? "Muutokset eivät ole enää sallittuja tälle ilmoittautumiselle."
-                    : "Ändringar tillåts inte längre för denna anmälan.",
+                ? m.events_manage_price_locked()
+                : m.events_manage_changes_closed(),
         });
       }
     } catch {
       setStatus({
         kind: "error",
-        text:
-          locale === "en"
-            ? "Could not save changes. Please try again."
-            : locale === "fi"
-              ? "Muutosten tallentaminen epäonnistui. Yritä uudelleen."
-              : "Det gick inte att spara ändringarna. Försök igen.",
+        text: m.events_manage_save_error(),
       });
     } finally {
       setBusy(false);
@@ -255,27 +197,14 @@ function ManagedRegistrationPage() {
           kind: "error",
           text:
             result.code === "invoiced_cannot_cancel"
-              ? locale === "en"
-                ? "This registration cannot be cancelled because an invoice has already been issued. Please contact the board."
-                : locale === "fi"
-                  ? "Ilmoittautumista ei voi perua, koska lasku on jo luotu. Ota yhteyttä hallitukseen."
-                  : "Anmälan kan inte avbokas eftersom en faktura redan har skapats. Kontakta styrelsen."
-              : locale === "en"
-                ? "Cancellation is closed for this event."
-                : locale === "fi"
-                  ? "Peruminen ei ole auki tälle tapahtumalle."
-                  : "Avbokning är stängd för detta evenemang.",
+              ? m.events_manage_invoiced_cannot_cancel()
+              : m.events_manage_cancel_closed(),
         });
       }
     } catch {
       setStatus({
         kind: "error",
-        text:
-          locale === "en"
-            ? "Could not cancel the registration. Please try again."
-            : locale === "fi"
-              ? "Ilmoittautumisen peruminen epäonnistui. Yritä uudelleen."
-              : "Det gick inte att avboka anmälan. Försök igen.",
+        text: m.events_manage_cancel_error(),
       });
     } finally {
       setBusy(false);
@@ -373,52 +302,33 @@ function ManagedRegistrationPage() {
   return (
     <Card className="mx-auto max-w-lg">
       <CardHeader>
-        <CardTitle>
-          {locale === "en"
-            ? `Manage registration: ${eventTitle}`
-            : locale === "fi"
-              ? `Hallinnoi ilmoittautumista: ${eventTitle}`
-              : `Hantera anmälan: ${eventTitle}`}
-        </CardTitle>
+        <CardTitle>{m.events_manage_heading({ event: eventTitle })}</CardTitle>
         <CardDescription>
           #{state.attendee.attendeeNr} ({state.attendee.email})
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <p className="text-sm text-[var(--muted-foreground)]">
-          {locale === "en"
-            ? `${state.attendee.firstName} ${state.attendee.lastName} is registered (${state.attendee.email}).`
-            : locale === "fi"
-              ? `${state.attendee.firstName} ${state.attendee.lastName} on ilmoittautunut (${state.attendee.email}).`
-              : `${state.attendee.firstName} ${state.attendee.lastName} är anmäld (${state.attendee.email}).`}
+          {m.events_manage_registered_summary({
+            name: `${state.attendee.firstName} ${state.attendee.lastName}`,
+            email: state.attendee.email,
+          })}
         </p>
         <div className="space-y-1">
-          <h2 className="text-base font-semibold">
-            {locale === "en"
-              ? "Edit details"
-              : locale === "fi"
-                ? "Muokkaa tietoja"
-                : "Ändra uppgifterna"}
-          </h2>
+          <h2 className="text-base font-semibold">{m.events_manage_edit_heading()}</h2>
           <p className="text-sm text-[var(--muted-foreground)]">
             {state.canEdit
-              ? locale === "en"
-                ? `You can change the details until ${formatRegistrationDeadline(state.changeDeadline)}.`
-                : locale === "fi"
-                  ? `Voit muuttaa tietoja ${formatRegistrationDeadline(state.changeDeadline)} asti.`
-                  : `Du kan ändra uppgifterna till ${formatRegistrationDeadline(state.changeDeadline)}.`
-              : locale === "en"
-                ? "Changes are no longer possible for this registration."
-                : locale === "fi"
-                  ? "Tämän ilmoittautumisen tietoja ei voi enää muuttaa."
-                  : "Det går inte längre att ändra uppgifterna."}
+              ? m.events_manage_edit_until({
+                  deadline: formatRegistrationDeadline(state.changeDeadline),
+                })
+              : m.events_manage_edit_disabled()}
           </p>
         </div>
         <form onSubmit={handleUpdate} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="m-first" className="text-sm font-medium">
-                {locale === "en" ? "First name" : locale === "fi" ? "Etunimi" : "Förnamn"}
+                {m.common_first_name()}
               </label>
               <Input
                 id="m-first"
@@ -430,7 +340,7 @@ function ManagedRegistrationPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor="m-last" className="text-sm font-medium">
-                {locale === "en" ? "Last name" : locale === "fi" ? "Sukunimi" : "Efternamn"}
+                {m.common_last_name()}
               </label>
               <Input
                 id="m-last"
@@ -449,13 +359,7 @@ function ManagedRegistrationPage() {
               checked={anonymous}
               onChange={(e) => setAnonymous(e.target.checked)}
             />
-            <span>
-              {locale === "en"
-                ? "Hide my name on the public attendee list"
-                : locale === "fi"
-                  ? "Piilota nimeni julkiselta osallistujalistalta"
-                  : "Dölj mitt namn på den offentliga deltagarlistan"}
-            </span>
+            <span>{m.events_hide_name()}</span>
           </label>
 
           {primaryFields.map((field) =>
@@ -465,13 +369,7 @@ function ManagedRegistrationPage() {
           {state.avec ? (
             <div className="space-y-4 rounded-md border border-[var(--border)] p-4">
               <div>
-                <h3 className="text-sm font-semibold">
-                  {locale === "en"
-                    ? "Avec information"
-                    : locale === "fi"
-                      ? "Avecin tiedot"
-                      : "Avec information"}
-                </h3>
+                <h3 className="text-sm font-semibold">{m.events_avec_info()}</h3>
                 <p className="text-xs text-[var(--muted-foreground)]">
                   #{state.avec.attendeeNr} ({state.avec.email})
                 </p>
@@ -479,7 +377,7 @@ function ManagedRegistrationPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor="m-avec-first" className="text-sm font-medium">
-                    {locale === "en" ? "First name" : locale === "fi" ? "Etunimi" : "Förnamn"}
+                    {m.common_first_name()}
                   </label>
                   <Input
                     id="m-avec-first"
@@ -491,7 +389,7 @@ function ManagedRegistrationPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="m-avec-last" className="text-sm font-medium">
-                    {locale === "en" ? "Last name" : locale === "fi" ? "Sukunimi" : "Efternamn"}
+                    {m.common_last_name()}
                   </label>
                   <Input
                     id="m-avec-last"
@@ -509,13 +407,7 @@ function ManagedRegistrationPage() {
                   checked={avecAnonymous}
                   onChange={(e) => setAvecAnonymous(e.target.checked)}
                 />
-                <span>
-                  {locale === "en"
-                    ? "Hide avec name on the public attendee list"
-                    : locale === "fi"
-                      ? "Piilota avecin nimi julkiselta osallistujalistalta"
-                      : "Dölj avecs namn på den offentliga deltagarlistan"}
-                </span>
+                <span>{m.events_manage_hide_avec()}</span>
               </label>
               {avecFields.map((field) =>
                 renderFieldControl(
@@ -541,43 +433,29 @@ function ManagedRegistrationPage() {
           ) : null}
 
           <Button type="submit" disabled={!state.canEdit || busy}>
-            {locale === "en"
-              ? "Save changes"
-              : locale === "fi"
-                ? "Tallenna muutokset"
-                : "Spara ändringar"}
+            {m.common_save_changes()}
           </Button>
         </form>
         <div className="space-y-2 border-t border-[var(--border)] pt-4">
-          <h2 className="text-base font-semibold">
-            {locale === "en"
-              ? "Cancel registration"
-              : locale === "fi"
-                ? "Peru ilmoittautuminen"
-                : "Avanmäl"}
-          </h2>
+          <h2 className="text-base font-semibold">{m.events_manage_cancel_heading()}</h2>
           {state.hasInvoice ? (
             <p className="text-sm text-[var(--muted-foreground)]">
-              {locale === "en"
-                ? "An invoice has been issued for this registration, so self-service cancellation is disabled. Contact the board if you need to cancel."
-                : locale === "fi"
-                  ? "Tästä ilmoittautumisesta on luotu lasku, joten itsepalveluperuminen ei ole käytössä. Ota yhteyttä hallitukseen."
-                  : "En faktura har skapats för denna anmälan och självbetjäningsavbokning är därför avstängd. Kontakta styrelsen vid behov."}
+              {m.events_manage_cancel_invoiced_note()}
             </p>
           ) : state.canCancel ? (
             <>
               <p className="text-sm text-[var(--muted-foreground)]">
                 {state.avec
-                  ? locale === "en"
-                    ? `Cancelling your registration will also cancel your linked avec. You can cancel until ${formatRegistrationDeadline(state.cancelDeadline ?? state.changeDeadline)}.`
-                    : locale === "fi"
-                      ? `Ilmoittautumisen peruminen poistaa myös liitetyn avecin. Voit perua ${formatRegistrationDeadline(state.cancelDeadline ?? state.changeDeadline)} asti.`
-                      : `Avbokning av din anmälan avbokar också din kopplade avec. Du kan avanmäla dig till ${formatRegistrationDeadline(state.cancelDeadline ?? state.changeDeadline)}.`
-                  : locale === "en"
-                    ? `You can cancel until ${formatRegistrationDeadline(state.cancelDeadline ?? state.changeDeadline)}. Cancellation cannot be undone.`
-                    : locale === "fi"
-                      ? `Voit perua ${formatRegistrationDeadline(state.cancelDeadline ?? state.changeDeadline)} asti. Perumista ei voi perua.`
-                      : `Du kan avanmäla dig till ${formatRegistrationDeadline(state.cancelDeadline ?? state.changeDeadline)}. Det går inte att ångra.`}
+                  ? m.events_manage_cancel_with_avec({
+                      deadline: formatRegistrationDeadline(
+                        state.cancelDeadline ?? state.changeDeadline,
+                      ),
+                    })
+                  : m.events_manage_cancel_solo({
+                      deadline: formatRegistrationDeadline(
+                        state.cancelDeadline ?? state.changeDeadline,
+                      ),
+                    })}
               </p>
               {confirmingCancel ? (
                 <div className="flex items-center gap-2">
@@ -587,11 +465,7 @@ function ManagedRegistrationPage() {
                     disabled={busy}
                     onClick={handleCancel}
                   >
-                    {locale === "en"
-                      ? "Confirm cancellation"
-                      : locale === "fi"
-                        ? "Vahvista peruminen"
-                        : "Bekräfta avbokning"}
+                    {m.events_manage_confirm_cancel()}
                   </Button>
                   <Button
                     type="button"
@@ -599,7 +473,7 @@ function ManagedRegistrationPage() {
                     disabled={busy}
                     onClick={() => setConfirmingCancel(false)}
                   >
-                    {locale === "en" ? "Keep" : locale === "fi" ? "Peruuta" : "Avbryt"}
+                    {m.events_manage_keep()}
                   </Button>
                 </div>
               ) : (
@@ -609,21 +483,13 @@ function ManagedRegistrationPage() {
                   disabled={busy}
                   onClick={() => setConfirmingCancel(true)}
                 >
-                  {locale === "en"
-                    ? "Cancel registration"
-                    : locale === "fi"
-                      ? "Peru ilmoittautuminen"
-                      : "Avboka anmälan"}
+                  {m.events_manage_cancel_button()}
                 </Button>
               )}
             </>
           ) : (
             <p className="text-sm text-[var(--muted-foreground)]">
-              {locale === "en"
-                ? "Cancellation is closed."
-                : locale === "fi"
-                  ? "Peruminen on suljettu."
-                  : "Avanmälningen är stängd."}
+              {m.events_manage_cancel_closed_short()}
             </p>
           )}
         </div>
@@ -632,11 +498,7 @@ function ManagedRegistrationPage() {
           params={{ slug }}
           className="inline-block text-xs font-medium text-[var(--assoc-link)] hover:underline"
         >
-          {locale === "en"
-            ? "Back to event"
-            : locale === "fi"
-              ? "Takaisin tapahtumaan"
-              : "Tillbaka till evenemanget"}
+          {m.events_back_to_event()}
         </Link>
       </CardContent>
     </Card>

@@ -2,6 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ArrowLeft, Trophy } from "lucide-react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listPostMortemsFn } from "@/features/ctf/server-fns";
+import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
@@ -32,31 +33,19 @@ function PostMortemIndexPage() {
         className="inline-flex items-center gap-1 text-sm font-medium text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
       >
         <ArrowLeft className="h-4 w-4" />
-        {locale === "en"
-          ? "All CTF events"
-          : locale === "fi"
-            ? "Kaikki CTF-tapahtumat"
-            : "Alla CTF-evenemang"}
+        {m.ctf_all_events()}
       </Link>
 
       <div className="border-b-2 border-[var(--border)] pb-3">
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <Trophy className="h-6 w-6" />
-          {locale === "en"
-            ? "CTF post-mortems"
-            : locale === "fi"
-              ? "CTF-postmortemit"
-              : "CTF-postmortems"}
+          {m.ctf_post_mortems_title()}
         </h1>
       </div>
 
       {postMortems.length === 0 ? (
         <p className="rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)] py-12 text-center text-sm text-[var(--muted-foreground)]">
-          {locale === "en"
-            ? "No published post-mortems yet."
-            : locale === "fi"
-              ? "Ei vielä julkaistuja post-mortemeja."
-              : "Inga publicerade post-mortems ännu."}
+          {m.ctf_no_post_mortems()}
         </p>
       ) : (
         <div className="space-y-3">

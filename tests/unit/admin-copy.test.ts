@@ -1,15 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  ADMIN_COPY_BY_LOCALE,
-  COMMON_FI,
-  COMMON_SV,
-  TITLE_FI,
-  TITLE_SV,
-  translateAdminPhrase,
-} from "@/features/admin/copy";
-import { APP_FI, APP_SV } from "@/features/admin/lexicon";
+import { ADMIN_COPY_BY_LOCALE, ADMIN_PHRASES, translateAdminPhrase } from "@/features/admin/copy";
 import { ADMIN_NAV_GROUPS } from "@/features/admin/nav";
 
 const SRC_DIR = path.resolve(import.meta.dirname, "../../src");
@@ -250,74 +242,41 @@ describe("admin copy", () => {
     }
   });
 
-  it("keeps COMMON and TITLE translation dictionaries aligned with matching placeholders and no em/en dashes", () => {
-    for (const [name, svDict, fiDict] of [
-      ["COMMON", COMMON_SV, COMMON_FI],
-      ["TITLE", TITLE_SV, TITLE_FI],
-    ] as const) {
-      expect(Object.keys(svDict).sort(), `${name} key parity`).toEqual(Object.keys(fiDict).sort());
-      for (const [key, svValue] of Object.entries(svDict)) {
-        const fiValue = fiDict[key] ?? "";
-        expect(placeholders(fiValue), `${name} placeholders: ${key}`).toEqual(
-          placeholders(svValue),
-        );
-        expect(placeholders(svValue), `${name} sv vs key placeholders: ${key}`).toEqual(
-          placeholders(key),
-        );
-        expect(
-          svValue.includes("\u2014") || svValue.includes("\u2013"),
-          `${name} sv dash: ${key}`,
-        ).toBe(false);
-        expect(
-          fiValue.includes("\u2014") || fiValue.includes("\u2013"),
-          `${name} fi dash: ${key}`,
-        ).toBe(false);
-      }
+  it("keeps ADMIN_PHRASES dictionary aligned with non-empty values, matching placeholders, and no em/en dashes", () => {
+    const entries = Object.entries(ADMIN_PHRASES);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [key, pair] of entries) {
+      expect(pair.length, `tuple length: ${key}`).toBe(2);
+      const [svValue, fiValue] = pair;
+      expect(svValue.trim().length, `empty sv: ${key}`).toBeGreaterThan(0);
+      expect(fiValue.trim().length, `empty fi: ${key}`).toBeGreaterThan(0);
+      expect(placeholders(fiValue), `placeholders fi vs sv: ${key}`).toEqual(placeholders(svValue));
+      expect(placeholders(svValue), `placeholders sv vs key: ${key}`).toEqual(placeholders(key));
+      expect(svValue.includes("\u2014") || svValue.includes("\u2013"), `sv dash: ${key}`).toBe(
+        false,
+      );
+      expect(fiValue.includes("\u2014") || fiValue.includes("\u2013"), `fi dash: ${key}`).toBe(
+        false,
+      );
     }
   });
 
-  it("registers every static translateAdminPhrase and translateAdminTitle literal in sv and fi dictionaries", () => {
-    const svKeys = new Set([
-      ...Object.keys(COMMON_SV),
-      ...Object.keys(TITLE_SV),
-      ...Object.keys(APP_SV),
-    ]);
-    const fiKeys = new Set([
-      ...Object.keys(COMMON_FI),
-      ...Object.keys(TITLE_FI),
-      ...Object.keys(APP_FI),
-    ]);
-
-    const missingSv = new Set<string>();
-    const missingFi = new Set<string>();
+  it("registers every static translateAdminPhrase and translateAdminTitle literal in ADMIN_PHRASES", () => {
+    const missing = new Set<string>();
     for (const file of walkTsFiles(SRC_DIR)) {
       const content = fs.readFileSync(file, "utf8");
       for (const match of content.matchAll(/translateAdmin(?:Phrase|Title)\(\s*"([^"]+)"/g)) {
         const phrase = match[1];
         if (!phrase) continue;
-        if (!svKeys.has(phrase)) missingSv.add(phrase);
-        if (!fiKeys.has(phrase)) missingFi.add(phrase);
+        if (!Object.hasOwn(ADMIN_PHRASES, phrase)) missing.add(phrase);
       }
     }
 
-    expect([...missingSv].sort()).toEqual([]);
-    expect([...missingFi].sort()).toEqual([]);
+    expect([...missing].sort()).toEqual([]);
   });
 
-  it("registers every static Admin UI prop literal in sv and fi dictionaries", () => {
-    const svKeys = new Set([
-      ...Object.keys(COMMON_SV),
-      ...Object.keys(TITLE_SV),
-      ...Object.keys(APP_SV),
-    ]);
-    const fiKeys = new Set([
-      ...Object.keys(COMMON_FI),
-      ...Object.keys(TITLE_FI),
-      ...Object.keys(APP_FI),
-    ]);
-
-    const missingSv = new Set<string>();
-    const missingFi = new Set<string>();
+  it("registers every static Admin UI prop literal in ADMIN_PHRASES", () => {
+    const missing = new Set<string>();
     let checkedProps = 0;
 
     for (const file of walkTsFiles(SRC_DIR)) {
@@ -325,13 +284,11 @@ describe("admin copy", () => {
       const content = fs.readFileSync(file, "utf8");
       for (const phrase of extractAdminUiStaticProps(content)) {
         checkedProps++;
-        if (!svKeys.has(phrase)) missingSv.add(phrase);
-        if (!fiKeys.has(phrase)) missingFi.add(phrase);
+        if (!Object.hasOwn(ADMIN_PHRASES, phrase)) missing.add(phrase);
       }
     }
 
     expect(checkedProps).toBeGreaterThan(0);
-    expect([...missingSv].sort()).toEqual([]);
-    expect([...missingFi].sort()).toEqual([]);
+    expect([...missing].sort()).toEqual([]);
   });
 });

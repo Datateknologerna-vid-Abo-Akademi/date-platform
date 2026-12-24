@@ -33,13 +33,7 @@ export const Route = createFileRoute("/news/author/$author")({
     if (!authorName) {
       return buildLocalizedRouteHead({ sv: "Nyheter", en: "News", fi: "Uutiset" }, matches);
     }
-    const locale = getActiveLocale();
-    const title =
-      locale === "en"
-        ? `News by ${authorName}`
-        : locale === "fi"
-          ? `Uutiset: ${authorName}`
-          : `Nyheter av ${authorName}`;
+    const title = m.news_author_page_title({ author: authorName });
     return {
       meta: buildOgMetaTags({
         title,

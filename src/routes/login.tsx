@@ -41,7 +41,6 @@ function LoginPage() {
   const { redirect: redirectTarget } = Route.useSearch();
   const { githubEnabled } = Route.useLoaderData();
   const { association } = rootRouteApi.useLoaderData();
-  const locale = getActiveLocale();
   const [supportsPasskeys, setSupportsPasskeys] = React.useState(false);
   React.useEffect(() => {
     setSupportsPasskeys(
@@ -165,12 +164,7 @@ function LoginPage() {
   }
 
   const anyBusy = submitting || passkeyBusy || githubBusy;
-  const githubSignInLabel =
-    locale === "sv"
-      ? "Logga in med GitHub"
-      : locale === "fi"
-        ? "Kirjaudu GitHubilla"
-        : "Sign in with GitHub";
+  const githubSignInLabel = m.auth_github_login();
 
   const passkeyButton = supportsPasskeys ? (
     <button

@@ -11,6 +11,7 @@ import associationHomepageCss from "@/components/home/association-homepage.css?u
 import { getHomepageDataFn } from "@/features/events/server-fns";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
+import homepageCarouselsCss from "@/styles/homepage-carousels.css?url";
 
 const LazyKkAprilFoolsPage = lazy(() =>
   import("@/components/home/KkAprilFoolsPage").then((mod) => ({ default: mod.KkAprilFoolsPage })),
@@ -31,7 +32,12 @@ const rootRouteApi = getRouteApi("__root__");
 
 export const Route = createFileRoute("/")({
   loader: async () => getHomepageDataFn(),
-  head: () => ({ links: [{ rel: "stylesheet", href: associationHomepageCss }] }),
+  head: () => ({
+    links: [
+      { rel: "stylesheet", href: associationHomepageCss },
+      { rel: "stylesheet", href: homepageCarouselsCss },
+    ],
+  }),
   component: HomePage,
 });
 

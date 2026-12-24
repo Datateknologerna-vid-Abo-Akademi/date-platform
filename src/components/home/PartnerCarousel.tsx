@@ -6,6 +6,8 @@ import type {
 } from "@associations/schema";
 import { Link } from "@tanstack/react-router";
 import type * as React from "react";
+import { m } from "@/paraglide/messages";
+import { pickLocalizedText } from "@/platform/i18n";
 
 export interface PartnerBannerItem {
   id: string;
@@ -47,22 +49,11 @@ export function isInternalPath(href: string): boolean {
   return href.startsWith("/") && !href.startsWith("//");
 }
 
-function partnersHeading(locale: SupportedLocale): string {
-  if (locale === "fi") return "Yhteistyökumppanit";
-  if (locale === "en") return "Partners";
-  return "Samarbetspartners";
-}
-
-function resolvePartnerCtaLabel(cta: HomepagePartnerCta, locale: SupportedLocale): string {
-  if (locale === "fi" && cta.labelFi) return cta.labelFi;
-  if (locale === "en" && cta.labelEn) return cta.labelEn;
-  return cta.labelSv;
-}
-
 function renderPartnerLogoTile(
   ad: PartnerBannerItem,
   options: {
     compact: boolean;
+    editorial?: boolean;
     duplicate?: boolean;
     keySuffix?: string;
   },
@@ -70,32 +61,39 @@ function renderPartnerLogoTile(
   const safeHref = toSafeLinkHref(ad.targetUrl);
   const safeImageUrl = toSafeLinkHref(ad.imageUrl);
   const duplicateClass = options.duplicate ? "home-partner-carousel__duplicate" : "";
-  const imgClass = options.compact
-    ? "max-h-12 w-auto max-w-[180px] object-contain"
-    : "max-h-12 w-auto max-w-[160px] object-contain";
+  const imgClass = options.editorial
+    ? undefined
+    : options.compact
+      ? "max-h-12 w-auto max-w-[180px] object-contain"
+      : "max-h-12 w-auto max-w-[160px] object-contain";
 
   const inner = safeImageUrl ? (
     <img
       src={safeImageUrl}
       alt={options.duplicate ? "" : ad.name}
       loading="lazy"
+      decoding="async"
       className={imgClass}
     />
+  ) : options.editorial ? (
+    ad.name
   ) : (
     <span className="text-sm font-semibold text-zinc-800">{ad.name}</span>
   );
 
-  const tileClass = options.compact
-    ? `flex h-16 w-full items-center justify-center rounded-md bg-white px-4 py-2 shadow-xs transition-transform hover:scale-[1.02] ${duplicateClass}`
-    : `flex h-16 shrink-0 items-center justify-center rounded-md bg-white px-4 py-2 shadow-xs transition-transform hover:scale-[1.03] ${duplicateClass}`;
+  const tileClass = options.editorial
+    ? `assoc-home__logo ${duplicateClass}`.trim()
+    : options.compact
+      ? `flex h-16 w-full items-center justify-center rounded-md bg-white px-4 py-2 shadow-xs transition-transform hover:scale-[1.02] ${duplicateClass}`
+      : `flex h-16 shrink-0 items-center justify-center rounded-md bg-white px-4 py-2 shadow-xs transition-transform hover:scale-[1.03] ${duplicateClass}`;
 
   const key = options.keySuffix ? `${ad.id}-${options.keySuffix}` : ad.id;
 
   if (!safeHref) {
     return (
-      <div key={key} className={tileClass} aria-hidden={options.duplicate || undefined}>
+      <span key={key} className={tileClass} aria-hidden={options.duplicate || undefined}>
         {inner}
-      </div>
+      </span>
     );
   }
   return (
@@ -105,7 +103,7 @@ function renderPartnerLogoTile(
       target="_blank"
       rel="noopener noreferrer"
       className={tileClass}
-      aria-label={ad.name}
+      aria-label={options.duplicate ? undefined : ad.name}
       tabIndex={options.duplicate ? -1 : undefined}
     >
       {inner}
@@ -113,15 +111,31 @@ function renderPartnerLogoTile(
   );
 }
 
-function PartnerCtaLink({ cta, locale }: { cta: HomepagePartnerCta; locale: SupportedLocale }) {
+function PartnerCtaLink({
+  cta,
+  locale,
+  editorial,
+}: {
+  cta: HomepagePartnerCta;
+  locale: SupportedLocale;
+  editorial: boolean;
+}) {
   const safeHref = toSafeLinkHref(cta.href);
   if (!safeHref) return null;
-  const label = resolvePartnerCtaLabel(cta, locale);
-  const className =
-    "inline-flex items-center text-sm font-semibold text-[var(--assoc-link)] transition-colors hover:text-[var(--assoc-link-hover)] hover:underline";
+  const label = pickLocalizedText(
+    {
+      sv: cta.labelSv,
+      en: cta.labelEn ?? cta.labelSv,
+      fi: cta.labelFi ?? cta.labelSv,
+    },
+    locale,
+  );
+  const className = editorial
+    ? "assoc-home__text-link"
+    : "inline-flex items-center text-sm font-semibold text-[var(--assoc-link)] transition-colors hover:text-[var(--assoc-link-hover)] hover:underline";
 
   return (
-    <p className="mt-4 text-center">
+    <p className={editorial ? "assoc-home__partners-cta" : "mt-4 text-center"}>
       {isInternalPath(safeHref) ? (
         <Link to={safeHref as string} className={className}>
           {label}
@@ -137,31 +151,51 @@ function PartnerCtaLink({ cta, locale }: { cta: HomepagePartnerCta; locale: Supp
 
 /**
  * Modular homepage partners/ads section.
- * Supports `placement: "sidebar" | "bottom"`, `style: "grid" | "carousel"`, and an optional CTA link.
+ * Supports `placement: "sidebar" | "bottom"`, `style: "grid" | "carousel"`,
+ * `appearance: "standard" | "editorial"`, and an optional CTA link.
  */
 export function PartnersSection({
   ads,
   locale,
   placement = "bottom",
   style = "grid",
+  appearance = "standard",
   cta,
 }: {
   ads: PartnerBannerItem[];
   locale: SupportedLocale;
   placement?: Exclude<HomepageSectionPlacement, "none">;
   style?: PartnersDisplayStyle;
+  appearance?: "standard" | "editorial";
   cta?: HomepagePartnerCta;
 }) {
   if (ads.length === 0 && !cta) return null;
 
   const isSidebar = placement === "sidebar";
+  const isEditorial = appearance === "editorial";
   const shouldAnimateCarousel = style === "carousel" && ads.length > 1;
-  const heading = partnersHeading(locale);
+  const heading = m.home_partners({}, { locale });
   const durationSeconds = Math.max(14, ads.length * 4);
 
-  const sectionClass = isSidebar ? "space-y-3" : "mt-8 border-t border-zinc-200 pt-6";
+  const sectionClass = isEditorial
+    ? isSidebar
+      ? "assoc-home__partners assoc-home__partners--sidebar"
+      : "assoc-home__partners assoc-home__partners--full"
+    : isSidebar
+      ? "space-y-3"
+      : "mt-8 border-t border-zinc-200 pt-6";
 
-  const headingEl = isSidebar ? (
+  const headingEl = isEditorial ? (
+    <h2
+      className={
+        isSidebar && style === "carousel"
+          ? "assoc-home__section-title assoc-home__section-title--plain"
+          : "assoc-home__section-title"
+      }
+    >
+      {heading}
+    </h2>
+  ) : isSidebar ? (
     <h2 className="border-b-2 border-zinc-300 pb-1.5 text-lg font-semibold text-zinc-900">
       {heading}
     </h2>
@@ -223,6 +257,15 @@ export function PartnersSection({
           </div>
         </div>
       );
+    } else if (isEditorial) {
+      body = (
+        <div
+          className="assoc-home__logos"
+          data-partner-layout={isSidebar ? "sidebar-grid" : "bottom-grid"}
+        >
+          {ads.map((ad) => renderPartnerLogoTile(ad, { compact: isSidebar, editorial: true }))}
+        </div>
+      );
     } else if (isSidebar) {
       body = (
         <div
@@ -248,7 +291,7 @@ export function PartnersSection({
     <section className={sectionClass} aria-label={heading}>
       {headingEl}
       {body}
-      {cta ? <PartnerCtaLink cta={cta} locale={locale} /> : null}
+      {cta ? <PartnerCtaLink cta={cta} locale={locale} editorial={isEditorial} /> : null}
     </section>
   );
 }

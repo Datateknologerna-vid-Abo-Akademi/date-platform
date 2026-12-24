@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPostMortemFn } from "@/features/ctf/server-fns";
 import { formatRelativeDuration } from "@/features/events/validation";
+import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import {
   buildLocalizedRouteHead,
@@ -62,11 +63,7 @@ function PostMortemDetailPage() {
         className="inline-flex items-center gap-1 text-sm font-medium text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
       >
         <ArrowLeft className="h-4 w-4" />
-        {locale === "en"
-          ? "All post-mortems"
-          : locale === "fi"
-            ? "Kaikki post-mortemit"
-            : "Alla post-mortems"}
+        {m.ctf_all_post_mortems()}
       </Link>
 
       <div className="border-b-2 border-[var(--border)] pb-3">
@@ -75,11 +72,7 @@ function PostMortemDetailPage() {
           {ctfTitle}
         </h1>
         <p className="mt-1 text-sm text-[var(--assoc-canvas-muted,var(--muted-foreground))]">
-          {locale === "en"
-            ? `${totalGuesses} total guesses`
-            : locale === "fi"
-              ? `Yhteensä ${totalGuesses} arvausta`
-              : `Totalt ${totalGuesses} gissningar`}
+          {m.ctf_total_guesses({ count: String(totalGuesses) })}
         </p>
       </div>
 
@@ -109,35 +102,23 @@ function PostMortemDetailPage() {
                   {challenge.solverId ? (
                     <Badge variant="secondary" className="gap-1">
                       <CheckCircle2 className="h-3 w-3" />
-                      {locale === "en" ? "Solved" : locale === "fi" ? "Ratkaistu" : "Löst"}
+                      {m.ctf_solved()}
                     </Badge>
                   ) : (
-                    <Badge variant="outline">
-                      {locale === "en" ? "Unsolved" : locale === "fi" ? "Ratkaisematta" : "Olöst"}
-                    </Badge>
+                    <Badge variant="outline">{m.ctf_unsolved()}</Badge>
                   )}
                 </div>
                 <CardDescription>
-                  {locale === "en"
-                    ? `${challenge.guessCount} guesses`
-                    : locale === "fi"
-                      ? `${challenge.guessCount} arvausta`
-                      : `${challenge.guessCount} gissningar`}
+                  {m.ctf_flag_guesses({ count: String(challenge.guessCount) })}
                   {challenge.solverName
-                    ? locale === "en"
-                      ? ` · First blood: ${challenge.solverName}`
-                      : locale === "fi"
-                        ? ` · Ratkaisija: ${challenge.solverName}`
-                        : ` · Löst av: ${challenge.solverName}`
+                    ? m.ctf_post_mortem_first_blood({ solver: challenge.solverName })
                     : ""}
                   {solveDuration ? ` · ${solveDuration}` : ""}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <p>
-                  <span className="font-semibold">
-                    {locale === "en" ? "Flag:" : locale === "fi" ? "Lippu:" : "Flagga:"}
-                  </span>{" "}
+                  <span className="font-semibold">{m.ctf_flag_colon()}</span>{" "}
                   <code className="rounded bg-[var(--muted)] px-1.5 py-0.5">
                     {challenge.flagValue}
                   </code>
@@ -146,31 +127,19 @@ function PostMortemDetailPage() {
                 {challenge.clues ? (
                   <div>
                     <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
-                      {locale === "en" ? "Clues" : locale === "fi" ? "Vihjeet" : "Ledtrådar"}
+                      {m.ctf_clues()}
                     </p>
                     <RichHtmlContent html={challenge.clues} />
                   </div>
                 ) : null}
 
                 <details className="rounded-md border border-[var(--border)] p-3">
-                  <summary className="cursor-pointer font-medium">
-                    {locale === "en"
-                      ? "Show solution"
-                      : locale === "fi"
-                        ? "Näytä ratkaisu"
-                        : "Visa lösning"}
-                  </summary>
+                  <summary className="cursor-pointer font-medium">{m.ctf_show_solution()}</summary>
                   <div className="mt-3">
                     {challenge.solution ? (
                       <RichHtmlContent html={challenge.solution} />
                     ) : (
-                      <p className="text-[var(--muted-foreground)]">
-                        {locale === "en"
-                          ? "No written solution was published for this challenge."
-                          : locale === "fi"
-                            ? "Tälle haasteelle ei ole julkaistu ratkaisua."
-                            : "Ingen lösning publicerad för denna utmaning."}
-                      </p>
+                      <p className="text-[var(--muted-foreground)]">{m.ctf_no_solution()}</p>
                     )}
                   </div>
                 </details>

@@ -156,17 +156,7 @@ function AgentAccessPage() {
               }}
             >
               {copiedToken ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedToken
-                ? locale === "en"
-                  ? "Copied"
-                  : locale === "fi"
-                    ? "Kopioitu"
-                    : "Kopierad"
-                : locale === "en"
-                  ? "Copy"
-                  : locale === "fi"
-                    ? "Kopioi"
-                    : "Kopiera"}
+              {copiedToken ? m.common_copied() : m.common_copy()}
             </Button>
           </CardHeader>
           <CardContent>

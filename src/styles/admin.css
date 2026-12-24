@@ -323,3 +323,35 @@
   color: #8a857d;
   font-size: 0.75rem;
 }
+
+.admin-help-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2rem;
+  min-width: 2rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border, #e4e0d7);
+  background: var(--card, #ffffff);
+  padding: 0 0.5rem;
+  color: #57534e;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.admin-help-trigger:hover {
+  border-color: #a8a29e;
+  background: #f5f3ee;
+  color: #1c1917;
+}
+
+.admin-help-trigger:focus-visible {
+  outline: 2px solid var(--assoc-admin-accent-hover, #c99b2e);
+  outline-offset: 2px;
+}

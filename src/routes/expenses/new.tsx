@@ -14,7 +14,7 @@ import {
   MAX_TOTAL_RECEIPT_BYTES,
   parsePositiveEurToCents,
 } from "@/features/expenses/validation";
-import { getActiveLocale } from "@/platform/i18n";
+import { m } from "@/paraglide/messages";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
 const rootRouteApi = getRouteApi("__root__");
@@ -62,7 +62,6 @@ export const Route = createFileRoute("/expenses/new")({
 function NewExpenseClaimPage() {
   const { currentUser } = rootRouteApi.useLoaderData();
   const navigate = useNavigate();
-  const locale = getActiveLocale();
   const [recipientName, setRecipientName] = React.useState(currentUser?.name ?? "");
   const [description, setDescription] = React.useState("");
   const [amount, setAmount] = React.useState("");
@@ -76,92 +75,44 @@ function NewExpenseClaimPage() {
     event.preventDefault();
     setError(null);
     if (files.length === 0) {
-      setError(
-        locale === "en"
-          ? "Attach at least one receipt."
-          : locale === "fi"
-            ? "Liitä vähintään yksi kuitti."
-            : "Bifoga minst ett kvitto.",
-      );
+      setError(m.expenses_err_no_receipt());
       return;
     }
     if (files.length > MAX_RECEIPTS_PER_CLAIM) {
-      setError(
-        locale === "en"
-          ? `Attach at most ${MAX_RECEIPTS_PER_CLAIM} receipts.`
-          : locale === "fi"
-            ? `Voit liittää enintään ${MAX_RECEIPTS_PER_CLAIM} kuittia.`
-            : `Bifoga högst ${MAX_RECEIPTS_PER_CLAIM} kvitton.`,
-      );
+      setError(m.expenses_err_too_many_receipts({ max: String(MAX_RECEIPTS_PER_CLAIM) }));
       return;
     }
 
     let totalBytes = 0;
     for (const file of files) {
       if (file.size <= 0 || file.size > MAX_RECEIPT_BYTES) {
-        setError(
-          locale === "en"
-            ? `Each receipt must be at most 10 MB (${file.name}).`
-            : locale === "fi"
-              ? `Kukin kuitti saa olla enintään 10 Mt (${file.name}).`
-              : `Varje kvitto får vara högst 10 MB (${file.name}).`,
-        );
+        setError(m.expenses_err_receipt_too_large({ name: file.name }));
         return;
       }
       const dot = file.name.lastIndexOf(".");
       const ext = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : "";
       if (!ALLOWED_RECEIPT_EXTENSIONS.has(ext)) {
-        setError(
-          locale === "en"
-            ? `Unsupported receipt file type (${file.name}). Use JPG, PNG, GIF, WEBP, or PDF.`
-            : locale === "fi"
-              ? `Tiedostotyyppiä ei tueta (${file.name}). Käytä JPG, PNG, GIF, WEBP tai PDF.`
-              : `Filtypen stöds inte (${file.name}). Använd JPG, PNG, GIF, WEBP eller PDF.`,
-        );
+        setError(m.expenses_err_receipt_type({ name: file.name }));
         return;
       }
       totalBytes += file.size;
     }
     if (totalBytes > MAX_TOTAL_RECEIPT_BYTES) {
-      setError(
-        locale === "en"
-          ? "Combined receipt size cannot exceed 30 MB."
-          : locale === "fi"
-            ? "Kuittien yhteenlaskettu koko saa olla enintään 30 Mt."
-            : "Den sammanlagda storleken på kvittona får inte överstiga 30 MB.",
-      );
+      setError(m.expenses_err_total_size());
       return;
     }
 
     const amountCents = parsePositiveEurToCents(amount);
     if (amountCents === null) {
-      setError(
-        locale === "en"
-          ? "Enter a valid amount."
-          : locale === "fi"
-            ? "Syötä kelvollinen summa."
-            : "Ange ett giltigt belopp.",
-      );
+      setError(m.expenses_err_invalid_amount());
       return;
     }
     if (paymentMethod !== "bank" && paymentMethod !== "cash") {
-      setError(
-        locale === "en"
-          ? "Select a payment method."
-          : locale === "fi"
-            ? "Valitse maksutapa."
-            : "Välj betalningsmetod.",
-      );
+      setError(m.expenses_err_select_payment());
       return;
     }
     if (paymentMethod === "bank" && !isValidIban(bankAccount)) {
-      setError(
-        locale === "en"
-          ? "Enter a valid IBAN account number."
-          : locale === "fi"
-            ? "Syötä kelvollinen IBAN-tilinumero."
-            : "Ange ett giltigt IBAN-kontonummer.",
-      );
+      setError(m.expenses_err_invalid_iban());
       return;
     }
 
@@ -181,30 +132,14 @@ function NewExpenseClaimPage() {
       if (!result.ok) {
         setError(
           result.code === "expenses_disabled"
-            ? locale === "en"
-              ? "Expense claims are disabled for this association."
-              : locale === "fi"
-                ? "Kulukorvaukset eivät ole käytössä tälle yhdistykselle."
-                : "Kostnadsersättningar är avstängda för denna förening."
-            : locale === "en"
-              ? "Could not submit the claim. Check the amount, IBAN, and receipts."
-              : locale === "fi"
-                ? "Hakemusta ei voitu lähettää. Tarkista summa, IBAN ja kuitit."
-                : "Kunde inte skicka in ersättningsansökan. Kontrollera belopp, IBAN och kvitton.",
+            ? m.expenses_err_disabled()
+            : m.expenses_err_submit_check(),
         );
         return;
       }
       await navigate({ to: "/expenses/$claimId", params: { claimId: result.claimId } });
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : locale === "en"
-            ? "Could not submit the claim."
-            : locale === "fi"
-              ? "Hakemusta ei voitu lähettää."
-              : "Kunde inte skicka in ersättningsansökan.",
-      );
+      setError(err instanceof Error ? err.message : m.expenses_err_submit_failed());
     } finally {
       setBusy(false);
     }
@@ -217,46 +152,26 @@ function NewExpenseClaimPage() {
         className="inline-flex items-center gap-1 text-sm font-medium text-[var(--assoc-canvas-link,var(--assoc-link))] hover:underline"
       >
         <ArrowLeft className="h-4 w-4" />
-        {locale === "en"
-          ? "All claims"
-          : locale === "fi"
-            ? "Kaikki kulukorvaukset"
-            : "Alla kostnadsersättningar"}
+        {m.expenses_all_claims()}
       </Link>
 
       <div className="border-b-2 border-[var(--border)] pb-3">
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <Receipt className="h-6 w-6" />
-          {locale === "en"
-            ? "New expense claim"
-            : locale === "fi"
-              ? "Uusi kulukorvaus"
-              : "Ny kostnadsersättning"}
+          {m.expenses_new_title()}
         </h1>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            {locale === "en" ? "Claim details" : locale === "fi" ? "Tiedot" : "Uppgifter"}
-          </CardTitle>
-          <CardDescription>
-            {locale === "en"
-              ? "Attach photos or PDFs of the receipts (max 10 MB each, 30 MB total)."
-              : locale === "fi"
-                ? "Liitä kuvat tai PDF-tiedostot kuiteista (enintään 10 Mt / tiedosto, 30 Mt yhteensä)."
-                : "Bifoga bilder eller PDF-filer på kvittona (max 10 MB per fil, 30 MB totalt)."}
-          </CardDescription>
+          <CardTitle className="text-base">{m.expenses_claim_details()}</CardTitle>
+          <CardDescription>{m.expenses_receipts_hint()}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="expense-recipient" className="text-sm font-medium">
-                {locale === "en"
-                  ? "Recipient name"
-                  : locale === "fi"
-                    ? "Saajan nimi"
-                    : "Mottagarens namn"}
+                {m.expenses_recipient_name()}
               </label>
               <Input
                 id="expense-recipient"
@@ -270,7 +185,7 @@ function NewExpenseClaimPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="expense-description" className="text-sm font-medium">
-                  {locale === "en" ? "Description" : locale === "fi" ? "Kuvaus" : "Beskrivning"}
+                  {m.expenses_description()}
                 </label>
                 <span className="text-xs tabular-nums text-[var(--muted-foreground)]">
                   {description.length} / 2000
@@ -290,11 +205,7 @@ function NewExpenseClaimPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="expense-amount" className="text-sm font-medium">
-                  {locale === "en"
-                    ? "Amount (EUR)"
-                    : locale === "fi"
-                      ? "Summa (EUR)"
-                      : "Belopp (EUR)"}
+                  {m.expenses_amount_eur()}
                 </label>
                 <Input
                   id="expense-amount"
@@ -307,11 +218,7 @@ function NewExpenseClaimPage() {
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="expense-payment" className="text-sm font-medium">
-                  {locale === "en"
-                    ? "Payment method"
-                    : locale === "fi"
-                      ? "Maksutapa"
-                      : "Betalningsmetod"}
+                  {m.expenses_payment_method()}
                 </label>
                 <select
                   id="expense-payment"
@@ -320,23 +227,9 @@ function NewExpenseClaimPage() {
                   onChange={(event) => setPaymentMethod(event.target.value as "bank" | "cash" | "")}
                   className="flex h-9 w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-1 text-sm"
                 >
-                  <option value="">
-                    {locale === "en"
-                      ? "Select payment method"
-                      : locale === "fi"
-                        ? "Valitse maksutapa"
-                        : "Välj betalningsmetod"}
-                  </option>
-                  <option value="bank">
-                    {locale === "en"
-                      ? "Bank transfer"
-                      : locale === "fi"
-                        ? "Tilisiirto"
-                        : "Banköverföring"}
-                  </option>
-                  <option value="cash">
-                    {locale === "en" ? "Cash" : locale === "fi" ? "Käteinen" : "Kontant"}
-                  </option>
+                  <option value="">{m.expenses_err_select_payment().replace(/\.$/, "")}</option>
+                  <option value="bank">{m.expenses_bank_transfer()}</option>
+                  <option value="cash">{m.expenses_cash()}</option>
                 </select>
               </div>
             </div>
@@ -358,7 +251,7 @@ function NewExpenseClaimPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="expense-receipts" className="text-sm font-medium">
-                {locale === "en" ? "Receipts" : locale === "fi" ? "Kuitit" : "Kvitton"}
+                {m.expenses_receipts()}
               </label>
               <Input
                 id="expense-receipts"
@@ -371,11 +264,9 @@ function NewExpenseClaimPage() {
               />
               {files.length > 0 ? (
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  {locale === "en"
-                    ? `${files.length} file${files.length === 1 ? "" : "s"} selected`
-                    : locale === "fi"
-                      ? `${files.length} tiedosto${files.length === 1 ? "" : "a"} valittu`
-                      : `${files.length} ${files.length === 1 ? "fil" : "filer"} vald`}
+                  {files.length === 1
+                    ? m.expenses_files_selected_one()
+                    : m.expenses_files_selected_other({ count: String(files.length) })}
                 </p>
               ) : null}
             </div>
@@ -389,23 +280,13 @@ function NewExpenseClaimPage() {
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={busy}>
                 <Upload className="mr-1.5 h-4 w-4" />
-                {busy
-                  ? locale === "en"
-                    ? "Uploading..."
-                    : locale === "fi"
-                      ? "Ladataan..."
-                      : "Laddar upp..."
-                  : locale === "en"
-                    ? "Submit claim"
-                    : locale === "fi"
-                      ? "Lähetä"
-                      : "Skicka in"}
+                {busy ? m.common_uploading() : m.expenses_submit_claim()}
               </Button>
               <Link
                 to="/expenses"
                 className="text-sm font-medium text-[var(--muted-foreground)] hover:underline"
               >
-                {locale === "en" ? "Cancel" : locale === "fi" ? "Peruuta" : "Avbryt"}
+                {m.common_cancel()}
               </Link>
             </div>
           </form>
