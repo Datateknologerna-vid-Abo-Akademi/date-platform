@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   createAlumniUpdateToken,
@@ -37,12 +36,7 @@ import {
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { mapDjangoDumpToD1Sql } from "../../scripts/migrate-from-django/mappers";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { type TestEnv, testEnv } from "./setup";
 
 const TINY_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -79,8 +73,6 @@ async function withB2UploadStub<T>(run: () => Promise<T>): Promise<T> {
 
 describe("Stage 5 Workers runtime tests (booking, expenses, alumni, attendance, CTF, klotterplanket, lucia)", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-
     // Seed two base users for FK-linked Stage 5 workflows.
     const nowMs = Date.now();
     await testEnv.DB.batch([

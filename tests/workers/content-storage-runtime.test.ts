@@ -1,5 +1,4 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { archiveCollections, archiveDocuments } from "@/features/archive/schema";
 import {
   createArchiveCollection,
@@ -50,14 +49,8 @@ import {
   verifyPublicationCollectionPassword,
 } from "@/features/publications/service";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 function unwrapOk<T extends { ok: boolean }>(result: T): Extract<T, { ok: true }> {
   if (!result.ok) {
@@ -78,10 +71,6 @@ const member: AuthActor = {
 };
 
 describe("Content visibility, storage cleanup, chunking, and lockout regressions", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("hides unpublished and future archive collections from public surfaces while admin lists all", async () => {
     unwrapOk(
       await createArchiveCollection(testEnv, {

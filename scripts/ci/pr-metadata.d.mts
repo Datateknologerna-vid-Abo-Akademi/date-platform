@@ -34,53 +34,41 @@ export interface PullRequestSnapshot {
   labels?: Array<{ name: string }>;
 }
 
-export interface PrSizeResult {
-  label: string;
-  changedLines: number;
-  ignoredFiles: string[];
-}
-
-export interface TitleCheckResult {
-  valid: boolean;
-  skippedForDraft: boolean;
-  message: string;
-  parsed: ParsedConventionalTitle;
-}
-
 export interface PrMetadataPlan {
   labelsToAdd: string[];
   labelsToRemove: string[];
   assigneeToAdd: string | null;
-  size: PrSizeResult;
-  titleCheck: TitleCheckResult;
-  reviewHighlights: string[];
+  size: { label: string; changedLines: number };
+  titleCheck: {
+    valid: boolean;
+    skippedForDraft: boolean;
+    message: string;
+    parsed: ParsedConventionalTitle;
+  };
 }
 
 export const CONVENTIONAL_TYPES: readonly string[];
 
 export function parseConventionalTitle(title: string): ParsedConventionalTitle;
 export function isBotUser(user: PullRequestUser | null | undefined): boolean;
-export function isGeneratedOrIgnoredForSize(filePath: string): boolean;
-export function computePrSizeLabel(files: readonly PullRequestFile[]): PrSizeResult;
+export function computePrSizeLabel(files: readonly PullRequestFile[]): {
+  label: string;
+  changedLines: number;
+};
 export function computeTitleLabels(input: {
   title: string;
   body?: string | null;
   authorLogin?: string | null;
 }): string[];
 export function computePathLabels(files: readonly PullRequestFile[]): string[];
-export function evaluatePrTitle(input: { title: string; draft?: boolean }): TitleCheckResult;
+export function evaluatePrTitle(input: { title: string; draft?: boolean }): {
+  valid: boolean;
+  skippedForDraft: boolean;
+  message: string;
+  parsed: ParsedConventionalTitle;
+};
 export function planPrMetadataUpdates(input: {
   pr: PullRequestSnapshot;
   files: readonly PullRequestFile[];
 }): PrMetadataPlan;
 export function loadLabelCatalog(catalogPath?: string): LabelSpec[];
-export function formatPrMetadataSummary(input: {
-  pr: PullRequestSnapshot;
-  plan: PrMetadataPlan;
-  applied: {
-    addedLabels: string[];
-    removedLabels: string[];
-    assignedUser: string | null;
-    assigneeNote: string | null;
-  };
-}): string;

@@ -57,10 +57,8 @@ export interface BenchCellResult {
   billingDispatchDrainMs?: number;
   isStress?: boolean;
   initialExisting?: number;
-  existingCount?: number;
   initialSeeded?: number;
   includesAvec?: boolean;
-  compositeIndexEnabled?: boolean;
   concurrency?: number;
   maxChild?: number;
   totalRequests?: number;

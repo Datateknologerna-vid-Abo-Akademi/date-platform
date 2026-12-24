@@ -1,18 +1,7 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
-import type { PlatformEnv } from "@/platform/env";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { describe, expect, it } from "vitest";
+import { testEnv } from "./setup";
 
 describe("Initial schema foreign keys and unique index constraints", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("rebuilds news_posts with an ON DELETE SET NULL category foreign key", async () => {
     const fks = await testEnv.DB.prepare("PRAGMA foreign_key_list('news_posts')").all<{
       table: string;

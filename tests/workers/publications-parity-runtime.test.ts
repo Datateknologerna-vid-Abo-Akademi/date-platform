@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { publicationsApiRoutes } from "@/api/routes/publications";
 import { publicationCollections, publications } from "@/features/publications/schema";
@@ -11,17 +10,12 @@ import {
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
+import { testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const ORIGINAL_FETCH = globalThis.fetch;
 
 describe("Publications Wave 3B parity (Range streaming, visible-issue filtering, issue publishedAt)", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const db = createDb(testEnv.DB);
     const now = Date.now();
     const day = 86_400_000;

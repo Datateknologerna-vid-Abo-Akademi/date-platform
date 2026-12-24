@@ -78,7 +78,7 @@ jobs:
         with:
           node-version: 24
 
-      - name: Compute next version, verify CI, and generate release notes
+      - name: Compute next version, verify CI, and inspect migrations
         id: plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -88,15 +88,15 @@ jobs:
           CUSTOM_VERSION: ${{ inputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}
           ALLOW_UNVERIFIED_CI: ${{ inputs.allow_unverified_ci }}
-          RELEASE_NOTES_PATH: ${{ runner.temp }}/release-notes.md
+          MIGRATION_NOTES_PATH: ${{ runner.temp }}/migration-notes.md
         run: node scripts/ci/release.mjs prepare
 
-      - name: Upload generated release notes artifact
-        if: steps.plan.outputs.should_release == 'true'
+      - name: Upload migration notice artifact
+        if: steps.plan.outputs.should_release == 'true' && steps.plan.outputs.has_migrations == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: release-notes
-          path: ${{ runner.temp }}/release-notes.md
+          name: migration-notes
+          path: ${{ runner.temp }}/migration-notes.md
           retention-days: 1
 
   create_release:
@@ -112,10 +112,11 @@ jobs:
           fetch-depth: 0
           ref: ${{ needs.prepare.outputs.target_sha }}
 
-      - name: Download release notes artifact
+      - name: Download migration notice artifact
+        if: needs.prepare.outputs.has_migrations == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-notes
+          name: migration-notes
           path: ${{ runner.temp }}
 
       - name: Create and push annotated release tag
@@ -144,8 +145,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NEXT_TAG: ${{ needs.prepare.outputs.next_tag }}
+          LAST_TAG: ${{ needs.prepare.outputs.last_tag }}
           IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
-          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+          NOTES_FILE: ${{ runner.temp }}/migration-notes.md
         run: |
           set -euo pipefail
 
@@ -158,8 +160,14 @@ jobs:
             release create "${NEXT_TAG}"
             --title "${NEXT_TAG}"
             --verify-tag
-            --notes-file "${NOTES_FILE}"
+            --generate-notes
           )
+          if [ "${LAST_TAG}" != "none" ]; then
+            ARGS+=(--notes-start-tag "${LAST_TAG}")
+          fi
+          if [ -s "${NOTES_FILE}" ]; then
+            ARGS+=(--notes-file "${NOTES_FILE}")
+          fi
           if [ "${IS_PRERELEASE}" = "true" ]; then
             ARGS+=(--prerelease)
           else

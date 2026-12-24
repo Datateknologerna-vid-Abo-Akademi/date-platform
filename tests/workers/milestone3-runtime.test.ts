@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { hashPassword } from "better-auth/crypto";
 import { PDFDocument } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -15,12 +14,7 @@ import { createAuth } from "@/platform/auth";
 import { account, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 function extractCookieHeader(res: Response): string {
   const raw = res.headers.get("set-cookie") ?? "";
@@ -84,7 +78,6 @@ describe("Milestone 3 Workers runtime parity (Expenses PDF & receipt limits, Dir
   let memberCookie = "";
 
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const authEnv: PlatformEnv = {
       ...testEnv,
       BETTER_AUTH_SECRET: testEnv.BETTER_AUTH_SECRET || "test-secret-for-m3-workers-32-chars",

@@ -1,7 +1,6 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { apiApp } from "@/api/app";
 import { handleAgentAccessRootRequest } from "@/api/routes/agentaccess";
 import {
@@ -25,19 +24,10 @@ import { verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { signAccessGrantToken } from "@/platform/security/grants";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 describe("Consistency-sensitive state runs without KV (D1 DCR + signed grant cookies)", () => {
   const noKvEnv: PlatformEnv = testEnv;
-
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
 
   it("persists DCR toggle, registration access token, expiry, and revocation in D1 without touching KV", async () => {
     expect(await isDynamicClientRegistrationEnabled(noKvEnv)).toBe(false);

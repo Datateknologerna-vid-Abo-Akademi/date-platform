@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { apiApp } from "@/api/app";
@@ -25,14 +24,8 @@ import { bookableRooms, roomBookings } from "@/features/booking/schema";
 import { ctfEvents, ctfFlags } from "@/features/ctf/schema";
 import { events } from "@/features/events/schema";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
 import { syncAssociationPermissions } from "@/platform/permissions/seed";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 async function computePkceChallenge(verifier: string): Promise<string> {
   const digest = new Uint8Array(
@@ -45,7 +38,6 @@ async function computePkceChallenge(verifier: string): Promise<string> {
 
 describe("Milestone 4 Workers runtime parity (OAuth2 PKCE metadata/exchange + MCP JSON-RPC 2.0 protocol)", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const now = new Date();
     const nowMs = now.getTime();
     await testEnv.DB.prepare(

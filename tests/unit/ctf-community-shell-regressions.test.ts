@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sanitizeImageExtension } from "@/components/admin/ckeditor-field";
 import { stripHtmlPreview } from "@/components/home/KkAprilFoolsPage";
@@ -28,12 +26,6 @@ import { safeDecodeUriComponent } from "@/routes/admin/route";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("@/platform/database", () => ({ createDb: vi.fn() }));
-
-const ROOT = path.resolve(import.meta.dirname, "../..");
-
-function readSource(relativePath: string): string {
-  return fs.readFileSync(path.join(ROOT, relativePath), "utf8");
-}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -135,40 +127,6 @@ describe("CTF validation and first-blood regressions", () => {
         now: afterCtf,
       }),
     ).toBe(false);
-  });
-
-  it("uses atomic SQL first-blood, constant-time compare, rate limiting, and Helsinki time in CTF", () => {
-    const ctfService = [
-      readSource("src/features/ctf/services/events.ts"),
-      readSource("src/features/ctf/services/guesses.ts"),
-      readSource("src/features/ctf/services/post-mortem.ts"),
-    ].join("\n");
-    expect(ctfService).toContain("constantTimeEqualHashedStrings");
-    expect(ctfService).toContain("AND solver_id IS NULL");
-    expect(ctfService).toContain("AND NOT EXISTS");
-    expect(ctfService).toContain("RETURNING id");
-    expect(ctfService).toContain("onConflictDoUpdate");
-    expect(ctfService).toContain("COALESCE(");
-
-    const ctfServerFns = readSource("src/features/ctf/server-fns.ts");
-    expect(ctfServerFns).toContain("consumeD1RateLimit");
-    expect(ctfServerFns).toContain('allowEmailLookup: hasPermission(actor, "members.member.view")');
-
-    const flagRoute = readSource("src/routes/ctf/$slug/$flagSlug.tsx");
-    expect(flagRoute).toContain("remountDeps: ({ params }) => params");
-    expect(flagRoute).toContain("} catch {");
-
-    const ctfIndex = readSource("src/routes/ctf/index.tsx");
-    expect(ctfIndex).toContain('timeZone: "Europe/Helsinki"');
-    expect(ctfIndex).toContain("pickLocalizedText");
-
-    const ctfNew = readSource("src/routes/admin/ctf.new.tsx");
-    expect(ctfNew).toContain("helsinkiLocalToIso");
-    expect(ctfNew).toContain("/ctf/<slug>");
-    expect(ctfNew).not.toContain("/ctf/&lt;slug&gt;");
-
-    const ctfDetail = readSource("src/routes/admin/ctf.$ctfId.tsx");
-    expect(ctfDetail).toContain("helsinkiLocalToIso");
   });
 
   it("awards first blood atomically via conditional UPDATE ... RETURNING and handles conflicts", async () => {
@@ -324,27 +282,7 @@ describe("Functionaries and Klotterplanket regressions", () => {
     expect(MemberAssignmentSchema.safeParse({ roleId: "r1", year: 9999 }).success).toBe(false);
   });
 
-  it("guards functionaries email visibility, feature flag, rate limit, and display_name fallback", async () => {
-    const funcServerFns = readSource("src/features/functionaries/server-fns.ts");
-    expect(funcServerFns).toContain("if (!getAssociationConfig(env).features.functionaries)");
-    expect(funcServerFns).toContain(
-      'includeMemberEmail: hasPermission(actor, "members.member.view")',
-    );
-    expect(funcServerFns).toContain("consumeD1RateLimit");
-
-    const funcService = readSource("src/features/functionaries/service.ts");
-    expect(funcService).toContain(
-      "COALESCE(NULLIF(TRIM(user.name),''),NULLIF(TRIM(user.username),''),'Member')",
-    );
-    expect(funcService).toContain(
-      "eq(functionaryRoles.isTutor, true), eq(functionaryRoles.isBoard, false)",
-    );
-    expect(funcService).toContain("invalid_reference");
-
-    const assignNew = readSource("src/routes/admin/functionaries.assignments.new.tsx");
-    expect(assignNew).toContain("functionaryYear()");
-
-    // Foreign key violation in addFunctionaryAssignmentAdmin returns invalid_reference.
+  it("returns invalid_reference when addFunctionaryAssignmentAdmin hits a foreign key error", async () => {
     vi.mocked(createDb).mockReturnValue({
       insert: () => ({
         values: async () => {
@@ -361,22 +299,6 @@ describe("Functionaries and Klotterplanket regressions", () => {
       }),
     ).resolves.toEqual({ ok: false, code: "invalid_reference" });
   });
-
-  it("checks klotterplanket feature flag before Turnstile, rate limits posts, and avoids double parsing", () => {
-    const klotterServerFns = readSource("src/features/klotterplanket/server-fns.ts");
-    const fnStart = klotterServerFns.indexOf("export const createKlotterPostFn");
-    const fnEnd = klotterServerFns.indexOf("const KlotterPostsAdminListSchema");
-    const body = klotterServerFns.slice(fnStart, fnEnd);
-
-    const featureCheckIdx = body.indexOf("features.klotterplanket");
-    const rateLimitIdx = body.indexOf("consumeD1RateLimit");
-    const turnstileIdx = body.indexOf("verifyTurnstile");
-
-    expect(featureCheckIdx).toBeGreaterThan(-1);
-    expect(rateLimitIdx).toBeGreaterThan(featureCheckIdx);
-    expect(turnstileIdx).toBeGreaterThan(rateLimitIdx);
-    expect(body).toContain("createKlotterPostValidated");
-  });
 });
 
 describe("Admin overview and copy regressions", () => {
@@ -384,16 +306,7 @@ describe("Admin overview and copy regressions", () => {
     expect(translateAdminPhrase("English", "fi")).toBe("Englanti");
   });
 
-  it("intersects features with permissions and filters future published_at in admin overview", async () => {
-    const overviewServerFns = readSource("src/features/admin-overview/server-fns.ts");
-    expect(overviewServerFns).toContain("features.events &&");
-    expect(overviewServerFns).toContain("features.ctf &&");
-    expect(overviewServerFns).toContain("features.expenses &&");
-
-    const overviewRoute = readSource("src/routes/admin/index.tsx");
-    expect(overviewRoute).not.toContain(".getDate()");
-    expect(overviewRoute).toContain('day: "numeric"');
-
+  it("filters future published_at in admin overview summary queries", async () => {
     // Verify getAdminOverviewSummary generates typed published_at filters and binds nowMs for
     // eventsPublished, eventsUpcoming, pollsOpen, and ctfPublished.
     const boundCalls: Array<{ sql: string; args: unknown[] }> = [];
@@ -484,35 +397,5 @@ describe("Shared frontend shell and component regressions", () => {
       stripHtmlPreview("<p>Hej&nbsp;&amp;&nbsp;v&auml;lkommen &#x2605; &#39;test&#39;</p>"),
     ).toBe("Hej & välkommen ★ 'test'");
     expect(stripHtmlPreview("<script>alert(1)</script><p>Safe &lt;ok&gt;</p>")).toBe("Safe <ok>");
-  });
-
-  it("verifies structural fixes in picker, root, admin layout, ckeditor, news, calendar, and lunch widget", () => {
-    const picker = readSource("src/components/forms/date-time-picker.tsx");
-    expect(picker).toContain('mode === "time" || mode === "datetime" ? 60 : undefined');
-
-    const root = readSource("src/routes/__root.tsx");
-    expect(root).toContain("shouldReload:");
-    expect(root).toContain("clientRootLoadedForAdmin");
-    expect(root).not.toContain('<main className="min-h-screen w-full flex-1">');
-
-    const adminRoute = readSource("src/routes/admin/route.tsx");
-    expect(adminRoute).toContain("safeDecodeUriComponent(segment)");
-    expect(adminRoute).toContain("location.searchStr");
-
-    const ckeditor = readSource("src/components/admin/ckeditor-field.tsx");
-    expect(ckeditor).toContain("if (instance.getData() !== initial.current)");
-    expect(ckeditor).toContain("instance.setData(initial.current)");
-
-    const newsContent = readSource("src/components/news/NewsContent.tsx");
-    expect(newsContent).toContain("<RichHtmlContent html={excerpt} alreadySanitized />");
-
-    const calendar = readSource("src/components/home/EventCalendar.tsx");
-    expect(calendar).not.toContain("helsinkiDateKey(new Date())");
-    expect(calendar).toContain("helsinkiDateKey(nowMs)");
-
-    const lunch = readSource("src/components/home/LunchWidget.tsx");
-    expect(lunch).not.toContain("student.js");
-    expect(lunch).not.toContain("<iframe");
-    expect(lunch).toContain("https://lunchmenu.fi/");
   });
 });

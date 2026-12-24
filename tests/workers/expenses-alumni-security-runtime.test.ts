@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -19,12 +18,7 @@ import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { sha256Hex } from "@/platform/security/encoding";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 interface B2RequestRecord {
   method: string;
@@ -91,7 +85,6 @@ function b2Env(): PlatformEnv {
 
 describe("Expense guards, signed PDF storage, and alumni token hashing", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const now = Date.now();
     await testEnv.DB.batch([
       testEnv.DB.prepare(

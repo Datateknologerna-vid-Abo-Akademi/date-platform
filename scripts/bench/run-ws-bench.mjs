@@ -23,6 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "../lib/parse-args.mjs";
+import { benchRequest, parseIntList, summarizeLatency } from "./bench-utils.mjs";
 import { provisionBenchWorker } from "./deploy-bench-worker.mjs";
 
 const BENCH_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -35,7 +36,6 @@ const DEFAULT_BROADCASTS = 10;
 const DEFAULT_REVERIFY_OFFSET_MS = 90_000;
 const CONNECT_TIMEOUT_MS = 20_000;
 const FANOUT_TIMEOUT_MS = 25_000;
-const HTTP_TIMEOUT_MS = 30_000;
 
 const INITIAL_BACKOFF_MS = 1_000;
 const MIN_RECONNECT_DELAY_MS = 500;
@@ -174,32 +174,6 @@ function computeReconnectDelayMs(backoffMs = INITIAL_BACKOFF_MS, randomValue = M
   return Math.min(MAX_BACKOFF_MS, Math.max(MIN_RECONNECT_DELAY_MS, jittered));
 }
 
-function percentile(sortedValues, p) {
-  if (sortedValues.length === 0) return 0;
-  const idx = Math.min(
-    sortedValues.length - 1,
-    Math.max(0, Math.ceil((p / 100) * sortedValues.length) - 1),
-  );
-  return Number(sortedValues[idx].toFixed(2));
-}
-
-function summarizeLatency(values) {
-  if (values.length === 0) {
-    return { count: 0, min: 0, p50: 0, p95: 0, p99: 0, max: 0, mean: 0 };
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const sum = sorted.reduce((acc, v) => acc + v, 0);
-  return {
-    count: sorted.length,
-    min: Number(sorted[0].toFixed(2)),
-    p50: percentile(sorted, 50),
-    p95: percentile(sorted, 95),
-    p99: percentile(sorted, 99),
-    max: Number(sorted[sorted.length - 1].toFixed(2)),
-    mean: Number((sum / sorted.length).toFixed(2)),
-  };
-}
-
 function toWsBaseUrl(httpBaseUrl) {
   const normalized = httpBaseUrl.replace(/\/+$/, "");
   if (normalized.startsWith("https://")) {
@@ -209,42 +183,6 @@ function toWsBaseUrl(httpBaseUrl) {
     return `ws://${normalized.slice("http://".length)}`;
   }
   return normalized;
-}
-
-async function benchRequest(baseUrl, token, method, routePath, body) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS);
-  const startedAt = performance.now();
-  try {
-    const response = await fetch(`${baseUrl}${routePath}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      signal: controller.signal,
-    });
-    const clientMs = Number((performance.now() - startedAt).toFixed(2));
-    const text = await response.text();
-    let data = null;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { rawText: text.slice(0, 300) };
-    }
-    return { status: response.status, ok: response.ok, clientMs, data, transportError: null };
-  } catch (error) {
-    return {
-      status: 0,
-      ok: false,
-      clientMs: Number((performance.now() - startedAt).toFixed(2)),
-      data: null,
-      transportError: error instanceof Error ? error.message : String(error),
-    };
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function runControls(baseUrl, token) {
@@ -933,15 +871,6 @@ async function runCell({ baseUrl, token, viewerCount, broadcastCount, reverifyOf
     reverifyBurst: reverifyFanout,
     reconnectStorm,
   };
-}
-
-function parseIntList(raw, fallback) {
-  if (typeof raw !== "string" || !raw.trim()) return fallback;
-  const parsed = raw
-    .split(",")
-    .map((part) => Number.parseInt(part.trim(), 10))
-    .filter((n) => Number.isFinite(n) && n > 0);
-  return parsed.length > 0 ? parsed : fallback;
 }
 
 function printSummaryTable(cells, verdict) {

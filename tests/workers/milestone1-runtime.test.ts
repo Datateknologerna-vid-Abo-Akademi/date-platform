@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { attendanceEvents, attendancePolls } from "@/features/attendance/schema";
 import {
@@ -26,18 +25,11 @@ import { deriveRoomBookingCode } from "@/features/booking/validation";
 import { pollChoices, pollQuestions } from "@/features/polls/schema";
 import { castPollVote, getPollAttendanceRequirement } from "@/features/polls/service";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 describe("Milestone 1 Workers runtime parity (booking races/grace/edit/cancel, attendance WS/lockout/reports, polls presence)", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const nowMs = Date.now();
     await testEnv.DB.batch([
       testEnv.DB.prepare(

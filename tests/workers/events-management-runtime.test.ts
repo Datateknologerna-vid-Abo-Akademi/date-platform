@@ -1,10 +1,9 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { TEST_ASSOCIATIONS } from "../fixtures/associations";
 
 const dateConfig = TEST_ASSOCIATIONS.date;
 
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { events } from "@/features/events/schema";
 import {
   getEventManagementRequestContext,
@@ -12,18 +11,9 @@ import {
 } from "@/features/events/service";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 describe("Event management request guard and rate limits", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("gates management requests by event lifecycle, membership, deadlines, and rate limits", async () => {
     const db = createDb(testEnv.DB);
     const now = new Date();

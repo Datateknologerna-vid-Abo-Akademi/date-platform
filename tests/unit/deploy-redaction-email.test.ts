@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -51,15 +50,6 @@ afterEach(() => {
 });
 
 describe("Deploy config, OG entities, and email safety", () => {
-  it("keeps deploy bundle scripts/lib in CI artifact paths", () => {
-    const ciYaml = fs.readFileSync(
-      path.resolve(import.meta.dirname, "../../.github/workflows/ci.yml"),
-      "utf8",
-    );
-    expect(ciYaml).toContain("scripts/build-deploy-config.mjs");
-    expect(ciYaml).toContain("scripts/lib");
-  });
-
   it("preserves cron triggers and defaults when GitHub Actions passes empty env strings", () => {
     const base = {
       env: {

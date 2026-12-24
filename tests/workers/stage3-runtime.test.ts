@@ -1,5 +1,5 @@
-import { applyD1Migrations, env, SELF } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
 import { listFeedbackSubmissionsAdmin, submitFeedback } from "@/features/feedback/service";
 import {
   addOwnFunctionary,
@@ -21,12 +21,7 @@ import {
 } from "@/features/pages/service";
 import type { PlatformEnv } from "@/platform/env";
 import { mapDjangoDumpToD1Sql } from "../../scripts/migrate-from-django/mappers";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 async function listNavigationForVisitor(runtimeEnv: PlatformEnv, isAuthenticated: boolean) {
   const items = await loadNavigationItemsForVisitor(runtimeEnv);
@@ -34,10 +29,6 @@ async function listNavigationForVisitor(runtimeEnv: PlatformEnv, isAuthenticated
 }
 
 describe("Stage 3 Workers runtime tests (pages, news Atom feed, functionaries, feedback, harassment)", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("persists static pages, publishes news posts, and serves Atom feed via Hono", async () => {
     await upsertStaticPage(testEnv, {
       slug: "om-date",

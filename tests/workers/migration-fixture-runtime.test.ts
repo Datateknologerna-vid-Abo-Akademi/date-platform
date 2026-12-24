@@ -1,5 +1,4 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { getBookableRoomById } from "@/features/booking/service";
 import { getMemberTwoFactorSummaryAdmin } from "@/features/members/service";
 import { createAuth } from "@/platform/auth";
@@ -13,18 +12,9 @@ import {
 import type { DjangoDumpObject } from "../../scripts/migrate-from-django/types";
 import dump from "../fixtures/django/anonymized-dump.json";
 import postgresSeededDump from "../fixtures/django/postgres-seeded-dump.json";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 describe("Anonymized Django dump import", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("maps and applies the representative anonymized fixture without FK failures", async () => {
     const report = mapDjangoDumpToD1Sql(dump as DjangoDumpObject[], "date", 1_760_000_000_000);
     expect(report.counts.users).toBe(3);

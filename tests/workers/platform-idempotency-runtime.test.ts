@@ -1,14 +1,8 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PlatformEnv } from "@/platform/env";
 import { handleQueueBatch, handleScheduledEvent } from "@/platform/jobs/consumer";
 import { deliverOperationalAlert } from "@/platform/observability/alerts";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 function cloudflareEnv(
   send: (payload: Record<string, unknown>) => Promise<{ messageId: string }>,
@@ -49,10 +43,6 @@ function emailBatch(messageId: string, overrides: Record<string, unknown> = {}) 
 }
 
 describe("D1 job idempotency and scheduled cleanup", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("skips duplicate email deliveries, releases retryable failures, and cleans old markers", async () => {
     const send = vi.fn(async () => ({ messageId: "cf-email-1" }));
     const provider = cloudflareEnv(send);

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { mapDjangoDumpToD1Sql } from "../../scripts/migrate-from-django/mappers";
 import type { DjangoDumpObject } from "../../scripts/migrate-from-django/types";
@@ -608,6 +609,12 @@ describe("Django -> D1 migration pipeline parity", () => {
     expect(feedbackSql).toContain("'Kerro mielipiteesi'");
 
     const tokenSql = report.statements.find((s) => s.table === "alumni_update_tokens")?.sql ?? "";
+    const expectedTokenHash = crypto
+      .createHash("sha256")
+      .update("11111111-2222-3333-4444-555555555555")
+      .digest("hex");
+    expect(tokenSql).not.toContain("11111111-2222-3333-4444-555555555555");
+    expect(tokenSql).toContain(expectedTokenHash);
     expect(tokenSql).toContain("'alum@example.test'");
     expect(tokenSql).toContain("1796983200000"); // 2026-12-10T10:00:00Z + 24h
 
@@ -645,5 +652,210 @@ describe("Django -> D1 migration pipeline parity", () => {
     expect(eventStatements[0]?.sql).not.toContain("a".repeat(1_000));
     expect(eventStatements[1]?.sql).toContain("UPDATE events SET content_sv =");
     expect(eventStatements[2]?.sql).toContain("UPDATE events SET content_sv = content_sv ||");
+  });
+
+  it("maps booking, expenses, alumni, attendance, CTF, klotterplanket, and lucia records deterministically", () => {
+    const dump: DjangoDumpObject[] = [
+      {
+        model: "members.member",
+        pk: 10,
+        fields: {
+          username: "treasurer",
+          email: "treasurer@abo.fi",
+          first_name: "T",
+          last_name: "Kassor",
+          is_active: true,
+        },
+      },
+      {
+        model: "booking.room",
+        pk: 1,
+        fields: { slug: "axelia", name_sv: "Axelia", code_generation: 3, is_active: true },
+      },
+      {
+        model: "booking.closure",
+        pk: 2,
+        fields: {
+          room: 1,
+          start: "2026-12-24T00:00:00Z",
+          end: "2026-12-26T00:00:00Z",
+          description: "Christmas",
+        },
+      },
+      {
+        model: "booking.booking",
+        pk: 3,
+        fields: {
+          room: 1,
+          author: 10,
+          title: "Board sync",
+          booker_name: "T Kassor",
+          booker_email: "treasurer@abo.fi",
+          description: "Monthly meeting",
+          start: "2026-11-10T16:00:00Z",
+          end: "2026-11-10T18:00:00Z",
+        },
+      },
+      {
+        model: "expenses.expenseclaim",
+        pk: 4,
+        fields: {
+          submitted_by: 10,
+          recipient_name: "T Kassor",
+          description: "Snacks",
+          amount: "24.90",
+          payment_method: "bank",
+          bank_account: "FI21 1234 5600 0007 85",
+          status: "approved",
+          signed_by: 10,
+          treasurer_signature_date: "2026-11-05T10:00:00Z",
+        },
+      },
+      {
+        model: "expenses.expensereceipt",
+        pk: 5,
+        fields: {
+          claim: 4,
+          file: "expenses/receipts/2026/opaque-uuid.pdf",
+          size_bytes: 12345,
+        },
+      },
+      {
+        model: "alumni.alumniemailrecipient",
+        pk: 6,
+        fields: { email: "alumn@abo.fi" },
+      },
+      {
+        model: "attendance.attendanceevent",
+        pk: 7,
+        fields: {
+          slug: "hostmote-2026",
+          title: "Höstmöte 2026",
+          start_datetime: "2026-11-15T17:00:00Z",
+          end_datetime: "2026-11-15T20:00:00Z",
+          code_secret: "totp-secret-hex",
+          code_validity_time: 30,
+        },
+      },
+      {
+        model: "ctf.ctf",
+        pk: 8,
+        fields: {
+          slug: "date-ctf-2026",
+          title_sv: "DaTe CTF 2026",
+          start_date: "2026-10-01T12:00:00Z",
+          end_date: "2026-10-02T12:00:00Z",
+          published_time: "2026-09-20T12:00:00Z",
+        },
+      },
+      {
+        model: "ctf.flag",
+        pk: 9,
+        fields: {
+          ctf: 8,
+          slug: "warmup",
+          title: "Warmup",
+          flag: "DATE{hello_world}",
+          solver: 10,
+          solved_date: "2026-10-01T12:05:00Z",
+        },
+      },
+      {
+        model: "ctf.postmortem",
+        pk: 11,
+        fields: {
+          ctf: 8,
+          overview: "Writeups for 2026",
+          published_time: "2026-10-03T12:00:00Z",
+        },
+      },
+      {
+        model: "attendance.nonmemberattendee",
+        pk: 14,
+        fields: { name: "Gäst Gästsson" },
+      },
+      {
+        model: "attendance.attendancechange",
+        pk: 15,
+        fields: {
+          event: 7,
+          non_member: 14,
+          type: 0,
+          timestamp: "2026-11-15T17:05:00Z",
+        },
+      },
+      {
+        model: "ctf.guess",
+        pk: 16,
+        fields: {
+          ctf: 8,
+          flag: 9,
+          user: 10,
+          guess: "DATE{hello_world}",
+          correct: true,
+          timestamp: "2026-10-01T12:05:00Z",
+        },
+      },
+      {
+        model: "exambank.exambankaccesssettings",
+        pk: 17,
+        fields: { require_sign_in: false, password_hash: "pbkdf2_sha256$1$salt$hash" },
+      },
+      {
+        model: "klotterplanket.post",
+        pk: 12,
+        fields: {
+          pseudonym: "SF-Gulis",
+          content: "Hej alla!",
+          created_at: "2026-11-01T10:00:00Z",
+        },
+      },
+      {
+        model: "lucia.candidate",
+        pk: 13,
+        fields: {
+          slug: "kandidat-1",
+          title: "Kandidat 1",
+          content: "Presentation",
+          published_time: "2026-11-20T10:00:00Z",
+        },
+      },
+    ];
+
+    const report = mapDjangoDumpToD1Sql(dump, "date", 1_760_000_000_000);
+    expect(report.counts.bookingRooms).toBe(1);
+    expect(report.counts.roomClosures).toBe(1);
+    expect(report.counts.roomBookings).toBe(1);
+    expect(report.counts.expenseClaims).toBe(1);
+    expect(report.counts.expenseReceipts).toBe(1);
+    expect(report.counts.alumniRecipients).toBe(1);
+    expect(report.counts.attendanceEvents).toBe(1);
+    expect(report.counts.attendanceNonMembers).toBe(1);
+    expect(report.counts.attendanceChanges).toBe(1);
+    expect(report.counts.examBankSettings).toBe(1);
+    expect(report.counts.ctfEvents).toBe(1);
+    expect(report.counts.ctfFlags).toBe(1);
+    expect(report.counts.ctfPostMortems).toBe(1);
+    expect(report.counts.ctfGuesses).toBe(1);
+    expect(report.counts.klotterPosts).toBe(1);
+    expect(report.counts.luciaCandidates).toBe(1);
+
+    const sql = report.statements.map((s) => s.sql).join("\n");
+    expect(sql).toContain("INSERT INTO bookable_rooms");
+    expect(sql).toContain("INSERT INTO room_closures");
+    expect(sql).toContain("INSERT INTO room_bookings");
+    expect(sql).toContain("INSERT INTO expense_claims");
+    expect(sql).toContain("2490"); // 24.90 EUR in cents
+    expect(sql).toContain("INSERT INTO expense_receipts");
+    expect(sql).toContain("INSERT INTO alumni_email_recipients");
+    expect(sql).toContain("INSERT INTO attendance_events");
+    expect(sql).toContain("INSERT INTO attendance_changes");
+    expect(sql).toContain("INSERT INTO ctf_guesses");
+    expect(sql).toContain("INSERT INTO exam_bank_settings");
+    expect(sql).toContain("INSERT INTO ctf_events");
+    expect(sql).toContain("DATE{hello_world}");
+    expect(sql).toContain("INSERT INTO ctf_post_mortems");
+    expect(sql).toContain("INSERT INTO klotter_posts");
+    expect(sql).toContain("INSERT INTO lucia_candidates");
   });
 });

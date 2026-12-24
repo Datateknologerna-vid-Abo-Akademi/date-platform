@@ -1,6 +1,6 @@
-import { applyD1Migrations, env, SELF } from "cloudflare:test";
+import { SELF } from "cloudflare:test";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   addAlumniRecipient,
   deleteAlumniRecipient,
@@ -195,12 +195,7 @@ import type { PlatformEnv } from "@/platform/env";
 import { adminAuditLog } from "@/platform/permissions/schema";
 import { mapDjangoDumpToD1Sql } from "../../scripts/migrate-from-django/mappers";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 async function withB2UploadStub<T>(
   run: () => Promise<T>,
@@ -229,10 +224,6 @@ async function withB2UploadStub<T>(
 }
 
 describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", () => {
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
-
   it("serves Hono /api/v1/health with active association metadata", async () => {
     const response = await SELF.fetch("http://localhost/api/v1/health");
     expect(response.status).toBe(200);

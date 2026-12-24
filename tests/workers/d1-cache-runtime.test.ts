@@ -1,5 +1,4 @@
-import { applyD1Migrations, env } from "cloudflare:test";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getEqualityPlanDocument } from "@/features/pages/service";
 import {
   claimD1DedupKey,
@@ -11,19 +10,10 @@ import {
 import type { PlatformEnv } from "@/platform/env";
 import { handleScheduledEvent } from "@/platform/jobs/consumer";
 import { notifyOperationalAlert } from "@/platform/observability/alerts";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 describe("D1 app_cache TTL cache Workers runtime", () => {
   const originalFetch = globalThis.fetch;
-
-  beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-  });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;

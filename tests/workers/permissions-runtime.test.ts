@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getAdminOverviewSummary } from "@/features/admin-overview/service";
@@ -64,7 +63,6 @@ import {
 } from "@/features/publications/service";
 import { passkey, twoFactor, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor, PermissionKey } from "@/platform/permissions";
 import { syncAssociationPermissions } from "@/platform/permissions/seed";
 import {
@@ -83,12 +81,7 @@ import {
 } from "@/platform/permissions/service";
 import { mapDjangoDumpToD1Sql } from "../../scripts/migrate-from-django/mappers";
 import type { DjangoDumpObject } from "../../scripts/migrate-from-django/types";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 async function insertUser(params: {
   id: string;
@@ -123,7 +116,6 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
   };
 
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     await syncPermissionCatalogue(testEnv);
     await insertUser({
       id: "perm-super-1",

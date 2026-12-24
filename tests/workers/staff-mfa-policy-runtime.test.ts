@@ -1,23 +1,16 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { twoFactor, user } from "@/platform/auth/schema";
 import { loadActorByUserId } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
-import type { PlatformEnv } from "@/platform/env";
 import { canAccessAdmin } from "@/platform/permissions";
 import { memberPermissions, permissions } from "@/platform/permissions/schema";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
+import { testEnv } from "./setup";
 
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
 const now = Date.now();
 
 describe("Association staff MFA policy runtime", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const db = createDb(testEnv.DB);
     await db.insert(permissions).values({
       key: "news.post.change",

@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
  * Builds, provisions, deploys, and tears down an ephemeral remote EU Cloudflare
- * Worker + EU D1 database for benchmarking event registration against any
- * date-platform worktree (`main` DO+D1 or `exp/pure-d1-event-registration`).
+ * Worker + EU D1 database for permanent performance regression benchmarking.
  *
  * Safety guardrails:
  *   - Ephemeral resources are always prefixed with `date-platform-bench-`.

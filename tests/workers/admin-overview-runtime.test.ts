@@ -1,4 +1,3 @@
-import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   type AdminOverviewVisibility,
@@ -17,12 +16,7 @@ import { pollQuestions } from "@/features/polls/schema";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-
-interface TestEnv extends PlatformEnv {
-  TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
-}
-
-const testEnv = env as unknown as TestEnv;
+import { testEnv } from "./setup";
 
 const ALL_VISIBLE: AdminOverviewVisibility = {
   events: true,
@@ -60,7 +54,6 @@ const DAY = 86_400_000;
 
 describe("Admin overview Workers runtime", () => {
   beforeAll(async () => {
-    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
     const db = createDb(testEnv.DB);
     const createdAt = new Date(BASE_NOW_MS - 30 * DAY);
 

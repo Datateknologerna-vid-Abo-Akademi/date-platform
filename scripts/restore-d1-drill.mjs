@@ -19,12 +19,12 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { deriveMetaPath, extractD1Rows, sha256Hex } from "./d1-backup-utils.mjs";
 import { executeD1Sql, isD1DatabaseId, resolveCfBin } from "./d1-exec.mjs";
 import {
   DEFAULT_B2_ENDPOINT,
@@ -91,28 +91,6 @@ function printUsage() {
       "  --json                       Emit only JSON summary to stdout",
     ].join("\n"),
   );
-}
-
-function sha256Hex(buffer) {
-  return createHash("sha256").update(buffer).digest("hex");
-}
-
-function extractD1Rows(results) {
-  if (!Array.isArray(results)) return [];
-  const rows = [];
-  for (const entry of results) {
-    if (entry && Array.isArray(entry.results)) {
-      rows.push(...entry.results);
-    }
-  }
-  return rows;
-}
-
-function deriveMetaPath(inputPath) {
-  if (inputPath.endsWith(".sql.gz")) {
-    return `${inputPath.slice(0, -".sql.gz".length)}.meta.json`;
-  }
-  return `${inputPath}.meta.json`;
 }
 
 function isGzipBuffer(buf) {
