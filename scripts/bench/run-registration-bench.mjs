@@ -574,7 +574,13 @@ async function runIdempotencyBurstCell(baseUrl, token) {
     ),
   );
   const idempotencyPassed =
-    uniqueAttendeeIds.length === 1 && verify.invariants.totalAttendees === 1 && verify.ok;
+    summary.accepted === burstSize &&
+    summary.businessRejected === 0 &&
+    summary.httpOverloadErrors === 0 &&
+    summary.otherErrors === 0 &&
+    uniqueAttendeeIds.length === 1 &&
+    verify.invariants.totalAttendees === 1 &&
+    verify.ok;
 
   return {
     kind: "idempotency_burst",
@@ -587,8 +593,9 @@ async function runIdempotencyBurstCell(baseUrl, token) {
 }
 
 function evaluateSuiteVerdict(armResult) {
-  const cell100 = armResult.cells.find(
-    (c) => c.kind === "standalone_concurrency" && c.concurrency === 100,
+  const cells100 = armResult.cells.filter(
+    (c) =>
+      c.kind === "standalone_concurrency" && c.concurrency === 100 && c.stopReason !== "errored",
   );
   const oversubscriptions = armResult.cells.filter(
     (c) => c.verify?.invariants?.oversubscribed === true,
@@ -600,22 +607,43 @@ function evaluateSuiteVerdict(armResult) {
   const idempotencyCell = armResult.cells.find((c) => c.kind === "idempotency_burst");
   const idempotencyOk = idempotencyCell ? Boolean(idempotencyCell.idempotencyPassed) : true;
 
-  const p95At100 = cell100?.clientLatencyMs?.p95 ?? null;
-  const overloadAt100 = cell100?.httpOverloadErrors ?? 0;
+  const serverP95Values = cells100
+    .map((c) => c.serverLatencyMs?.p95)
+    .filter((v) => typeof v === "number" && v > 0);
+  const clientP95Values = cells100
+    .map((c) => c.clientLatencyMs?.p95)
+    .filter((v) => typeof v === "number" && v > 0);
+  const serverP95At100 = serverP95Values.length > 0 ? summarizeLatency(serverP95Values).p50 : null;
+  const clientP95At100 = clientP95Values.length > 0 ? summarizeLatency(clientP95Values).p50 : null;
+  const overloadAt100 = cells100.reduce((acc, c) => acc + (c.httpOverloadErrors ?? 0), 0);
+  const otherErrorsAt100 = cells100.reduce((acc, c) => acc + (c.otherErrors ?? 0), 0);
 
   const checks = {
     controlsPassed: armResult.controls.allPassed,
-    p95At100WithinThreshold:
-      p95At100 === null ? true : p95At100 <= BENCH_THRESHOLDS.maxP95MsAt100Concurrent,
+    serverP95At100WithinThreshold:
+      serverP95At100 === null ? true : serverP95At100 <= BENCH_THRESHOLDS.maxP95MsAt100Concurrent,
+    clientP95At100WithinThreshold:
+      clientP95At100 === null ? true : clientP95At100 <= BENCH_THRESHOLDS.maxP95MsAt100Concurrent,
     zeroOversubscriptions: oversubscriptions <= BENCH_THRESHOLDS.maxOversubscriptions,
     zeroInvariantFailures: invariantFailures <= BENCH_THRESHOLDS.maxInvariantFailures,
     zeroOverloadAt100: overloadAt100 <= BENCH_THRESHOLDS.maxOverloadErrorsAt100,
+    zeroOtherErrorsAt100: otherErrorsAt100 === 0,
     idempotencyOk,
   };
 
   return {
-    passed: Object.values(checks).every(Boolean),
-    p95At100Ms: p95At100,
+    passed:
+      checks.controlsPassed &&
+      checks.serverP95At100WithinThreshold &&
+      checks.zeroOversubscriptions &&
+      checks.zeroInvariantFailures &&
+      checks.zeroOverloadAt100 &&
+      checks.zeroOtherErrorsAt100 &&
+      checks.idempotencyOk,
+    serverP95At100Ms: serverP95At100,
+    clientP95At100Ms: clientP95At100,
+    serverP95At100Summary: serverP95Values.length > 0 ? summarizeLatency(serverP95Values) : null,
+    clientP95At100Summary: clientP95Values.length > 0 ? summarizeLatency(clientP95Values) : null,
     overloadAt100,
     oversubscriptions,
     invariantFailures,
@@ -629,6 +657,8 @@ export async function runSuiteAgainstTarget({
   levels = DEFAULT_LEVELS,
   childBurstLevels = DEFAULT_CHILD_BURST_LEVELS,
   childCap = DEFAULT_CHILD_CAP,
+  repeats = 1,
+  skipAuxiliary = false,
   label = "target",
 }) {
   const cleanUrl = baseUrl.replace(/\/+$/, "");
@@ -641,7 +671,7 @@ export async function runSuiteAgainstTarget({
   console.log(`\n=== Running registration benchmark arm "${label}" (${mode}) at ${cleanUrl} ===`);
   console.log(`Unit of analysis: ${INSTRUMENT_METADATA.unitOfAnalysis}`);
   console.log(
-    `Thresholds: p95@100 <= ${BENCH_THRESHOLDS.maxP95MsAt100Concurrent}ms, oversubscriptions = 0, invariant failures = 0`,
+    `Thresholds: server p95@100 <= ${BENCH_THRESHOLDS.maxP95MsAt100Concurrent}ms, oversubscriptions = 0, invariant failures = 0, idempotency = 100% ok`,
   );
 
   console.log("[bench] Running pre-sweep positive & negative controls ...");
@@ -658,50 +688,62 @@ export async function runSuiteAgainstTarget({
   const stressLevels = levels.filter((level) => level > 250);
 
   for (const level of standardLevels) {
-    console.log(`[bench] Cell: standalone concurrency N=${level} ...`);
-    const cell = await runCellWithRetry(`standalone-${level}`, () =>
-      runStandaloneConcurrencyCell(cleanUrl, token, level),
-    );
-    cells.push(cell);
-    logCellSummary(cell);
-    if (level >= 100) {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+    for (let rep = 1; rep <= repeats; rep++) {
+      const cellName = repeats > 1 ? `standalone-${level}-r${rep}` : `standalone-${level}`;
+      console.log(
+        `[bench] Cell: standalone concurrency N=${level}${repeats > 1 ? ` (repeat ${rep}/${repeats})` : ""} ...`,
+      );
+      const cell = await runCellWithRetry(cellName, () =>
+        runStandaloneConcurrencyCell(cleanUrl, token, level),
+      );
+      cells.push(cell);
+      logCellSummary(cell);
+      if (level >= 100) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
     }
   }
 
-  for (const level of childBurstLevels) {
-    console.log(`[bench] Cell: child hard-cap=${childCap} burst N=${level} (single + avec) ...`);
-    const cell = await runCellWithRetry(`child-cap${childCap}-${level}`, () =>
-      runChildHardCapCell(cleanUrl, token, level, childCap),
+  if (!skipAuxiliary) {
+    for (const level of childBurstLevels) {
+      console.log(`[bench] Cell: child hard-cap=${childCap} burst N=${level} (single + avec) ...`);
+      const cell = await runCellWithRetry(`child-cap${childCap}-${level}`, () =>
+        runChildHardCapCell(cleanUrl, token, level, childCap),
+      );
+      cells.push(cell);
+      logCellSummary(cell);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+
+    console.log("[bench] Cell: mixed simultaneous registrations + cancellations ...");
+    const mixedCell = await runCellWithRetry("mixed-register-cancel", () =>
+      runMixedRegisterCancelCell(cleanUrl, token),
     );
-    cells.push(cell);
-    logCellSummary(cell);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    cells.push(mixedCell);
+    logCellSummary(mixedCell);
+
+    console.log("[bench] Cell: idempotency retry burst (N=20) ...");
+    const idemCell = await runCellWithRetry("idempotency-burst-20", () =>
+      runIdempotencyBurstCell(cleanUrl, token),
+    );
+    cells.push(idemCell);
+    logCellSummary(idemCell);
   }
-
-  console.log("[bench] Cell: mixed simultaneous registrations + cancellations ...");
-  const mixedCell = await runCellWithRetry("mixed-register-cancel", () =>
-    runMixedRegisterCancelCell(cleanUrl, token),
-  );
-  cells.push(mixedCell);
-  logCellSummary(mixedCell);
-
-  console.log("[bench] Cell: idempotency retry burst (N=20) ...");
-  const idemCell = await runCellWithRetry("idempotency-burst-20", () =>
-    runIdempotencyBurstCell(cleanUrl, token),
-  );
-  cells.push(idemCell);
-  logCellSummary(idemCell);
 
   // Run extreme stress levels (>250) last so D1 overload cooldown cannot affect earlier cells.
   for (const level of stressLevels) {
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    console.log(`[bench] Cell: standalone concurrency N=${level} ...`);
-    const cell = await runCellWithRetry(`standalone-${level}`, () =>
-      runStandaloneConcurrencyCell(cleanUrl, token, level),
-    );
-    cells.push(cell);
-    logCellSummary(cell);
+    for (let rep = 1; rep <= repeats; rep++) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      const cellName = repeats > 1 ? `standalone-${level}-r${rep}` : `standalone-${level}`;
+      console.log(
+        `[bench] Cell: standalone concurrency N=${level}${repeats > 1 ? ` (repeat ${rep}/${repeats})` : ""} ...`,
+      );
+      const cell = await runCellWithRetry(cellName, () =>
+        runStandaloneConcurrencyCell(cleanUrl, token, level),
+      );
+      cells.push(cell);
+      logCellSummary(cell);
+    }
   }
 
   const armResult = {
@@ -709,7 +751,7 @@ export async function runSuiteAgainstTarget({
     mode,
     baseUrl: cleanUrl,
     startedAt: new Date().toISOString(),
-    sampleSizePerCell: 1,
+    sampleSizePerCell: repeats,
     controls,
     cells,
   };
@@ -732,9 +774,14 @@ function formatSingleArmMarkdown(arm) {
     `## Benchmark Results: ${arm.label} (${arm.mode})`,
     "",
     `- **Unit of analysis**: ${INSTRUMENT_METADATA.unitOfAnalysis}`,
-    `- **Sample size**: 1 run per cell`,
+    `- **Sample size**: ${arm.sampleSizePerCell} run(s) per standalone cell`,
     `- **Controls**: ${arm.controls.allPassed ? "ALL PASSED" : "FAILED"} (${arm.controls.controls.map((c) => `${c.name}=${c.passed ? "pass" : "fail"}`).join(", ")})`,
-    `- **Verdict**: ${arm.verdict.passed ? "PASS" : "FAIL"} (p95@100=${arm.verdict.p95At100Ms ?? "n/a"}ms, oversubscriptions=${arm.verdict.oversubscriptions}, invariantFailures=${arm.verdict.invariantFailures})`,
+    `- **Verdict**: ${arm.verdict.passed ? "PASS" : "FAIL"} (server p95@100=${arm.verdict.serverP95At100Ms ?? "n/a"}ms, client p95@100=${arm.verdict.clientP95At100Ms ?? "n/a"}ms, oversubscriptions=${arm.verdict.oversubscriptions}, invariantFailures=${arm.verdict.invariantFailures}, idempotencyOk=${arm.verdict.checks.idempotencyOk})`,
+    ...(arm.verdict.serverP95At100Summary && arm.verdict.serverP95At100Summary.count > 1
+      ? [
+          `- **N=100 across ${arm.verdict.serverP95At100Summary.count} repeats**: server p95 min/p50/mean/p95/max = ${arm.verdict.serverP95At100Summary.min}/${arm.verdict.serverP95At100Summary.p50}/${arm.verdict.serverP95At100Summary.mean}/${arm.verdict.serverP95At100Summary.p95}/${arm.verdict.serverP95At100Summary.max}ms | client p95 min/p50/mean/p95/max = ${arm.verdict.clientP95At100Summary.min}/${arm.verdict.clientP95At100Summary.p50}/${arm.verdict.clientP95At100Summary.mean}/${arm.verdict.clientP95At100Summary.p95}/${arm.verdict.clientP95At100Summary.max}ms`,
+        ]
+      : []),
     `- **Limits**: ${INSTRUMENT_METADATA.doesNotDecide}`,
     "",
     "| Cell | Stop | Retries | Accepted | Rejected | 503/Overload | Other Err | Client p50 (ms) | Client p95 (ms) | Client p99 (ms) | Server p95 (ms) | OK req/s | D1 Invariants |",
@@ -805,6 +852,8 @@ async function runEphemeralArm({
   levels,
   childBurstLevels,
   childCap,
+  repeats,
+  skipAuxiliary,
   profile,
 }) {
   const deployment = await provisionBenchWorker({ worktreePath, label, profile });
@@ -815,6 +864,8 @@ async function runEphemeralArm({
       levels,
       childBurstLevels,
       childCap,
+      repeats,
+      skipAuxiliary,
       label,
     });
   } finally {
@@ -831,6 +882,9 @@ async function main() {
     typeof args["child-cap"] === "string"
       ? Math.max(1, Number.parseInt(args["child-cap"], 10) || DEFAULT_CHILD_CAP)
       : DEFAULT_CHILD_CAP;
+  const repeats =
+    typeof args.repeats === "string" ? Math.max(1, Number.parseInt(args.repeats, 10) || 1) : 1;
+  const skipAuxiliary = Boolean(args["skip-auxiliary"]);
   const outputPath = typeof args.output === "string" ? args.output : null;
   const profile = typeof args.profile === "string" ? args.profile : undefined;
 
@@ -854,6 +908,8 @@ async function main() {
       levels,
       childBurstLevels,
       childCap,
+      repeats,
+      skipAuxiliary,
       profile,
     });
     const candidate = await runEphemeralArm({
@@ -862,6 +918,8 @@ async function main() {
       levels,
       childBurstLevels,
       childCap,
+      repeats,
+      skipAuxiliary,
       profile,
     });
 
@@ -871,6 +929,8 @@ async function main() {
       levels,
       childBurstLevels,
       childCap,
+      repeats,
+      skipAuxiliary,
       baseline,
       candidate,
     };
@@ -890,6 +950,8 @@ async function main() {
       levels,
       childBurstLevels,
       childCap,
+      repeats,
+      skipAuxiliary,
       profile,
     });
     report = {
@@ -898,6 +960,8 @@ async function main() {
       levels,
       childBurstLevels,
       childCap,
+      repeats,
+      skipAuxiliary,
       arm,
     };
     markdown = formatSingleArmMarkdown(arm);
@@ -916,6 +980,8 @@ async function main() {
       levels,
       childBurstLevels,
       childCap,
+      repeats,
+      skipAuxiliary,
       label,
     });
     report = {

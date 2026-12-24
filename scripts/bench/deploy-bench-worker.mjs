@@ -179,39 +179,48 @@ function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId }) {
   return workerConfigPath;
 }
 
-async function waitForHealth(url, token, timeoutMs = 45_000) {
+async function waitForHealth(url, token, timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs;
   let lastError = "no response";
-  let consecutiveOk = 0;
   let lastData = null;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`${url}/bench/health`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        if (data?.ok) {
-          consecutiveOk += 1;
-          lastData = data;
-          if (consecutiveOk >= 4) {
-            await new Promise((resolve) => setTimeout(resolve, 3000));
-            return lastData;
-          }
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          continue;
+      // Probe with a 20-way concurrent burst so all edge pool workers serving this
+      // freshly deployed *.workers.dev hostname have propagated before timed cells run.
+      const probes = await Promise.all(
+        Array.from({ length: 20 }, async () => {
+          const response = await fetch(`${url}/bench/health`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!response.ok) return { ok: false, status: response.status, data: null };
+          const data = await response.json().catch(() => null);
+          return { ok: Boolean(data?.ok), status: response.status, data };
+        }),
+      );
+      const passed = probes.filter((p) => p.ok).length;
+      if (passed === probes.length) {
+        lastData = probes[0].data;
+        // Require two consecutive clean 20-way bursts spaced 2s apart.
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const confirm = await Promise.all(
+          Array.from({ length: 20 }, async () => {
+            const response = await fetch(`${url}/bench/health`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            return response.ok;
+          }),
+        );
+        if (confirm.every(Boolean)) {
+          return lastData;
         }
-        consecutiveOk = 0;
-        lastError = `unexpected payload: ${JSON.stringify(data)}`;
+        lastError = `confirm burst ${confirm.filter(Boolean).length}/20`;
       } else {
-        consecutiveOk = 0;
-        lastError = `HTTP ${response.status}`;
+        lastError = `health burst ${passed}/${probes.length} ok`;
       }
     } catch (error) {
-      consecutiveOk = 0;
       lastError = error instanceof Error ? error.message : String(error);
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
   }
   throw new Error(`Timed out waiting for ${url}/bench/health (${lastError})`);
 }
