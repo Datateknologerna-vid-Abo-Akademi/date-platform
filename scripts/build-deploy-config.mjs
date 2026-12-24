@@ -227,7 +227,6 @@ export function buildDeployConfigObject({
   );
   const d1DatabaseName = pickString(env.D1_DATABASE_NAME, fileConfig.d1DatabaseName, workerName);
   const d1DatabaseId = pickString(env.D1_DATABASE_ID, fileConfig.d1DatabaseId);
-  const kvNamespaceId = pickString(env.KV_NAMESPACE_ID, fileConfig.kvNamespaceId);
 
   if (
     !d1DatabaseId ||
@@ -236,15 +235,6 @@ export function buildDeployConfigObject({
   ) {
     throw new Error(
       `Refusing deploy config: missing or placeholder D1_DATABASE_ID for ${workerName}.`,
-    );
-  }
-  if (
-    !kvNamespaceId ||
-    kvNamespaceId.startsWith("00000000") ||
-    kvNamespaceId.startsWith("replace-")
-  ) {
-    throw new Error(
-      `Refusing deploy config: missing or placeholder KV_NAMESPACE_ID for ${workerName}.`,
     );
   }
 
@@ -291,8 +281,9 @@ export function buildDeployConfigObject({
     throw new Error("Base Worker config is missing Durable Object export EventRegistrationRoom.");
   }
 
+  const { CACHE: _legacyKvCache, ...baseEnv } = base.env ?? {};
   const nextEnv = {
-    ...(base.env ?? {}),
+    ...baseEnv,
     ASSOCIATION_ID: textBinding(associationId),
     ENABLE_LANGUAGE_FEATURES: textBinding(enableLanguageFeatures),
     PUBLIC_SITE_URL: textBinding(publicSiteUrl),
@@ -352,10 +343,6 @@ export function buildDeployConfigObject({
       type: "d1",
       name: d1DatabaseName,
       id: d1DatabaseId,
-    },
-    CACHE: {
-      type: "kv",
-      id: kvNamespaceId,
     },
     EMAIL: {
       type: "send-email",

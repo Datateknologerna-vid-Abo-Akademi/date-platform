@@ -1,5 +1,6 @@
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
+import { getD1CacheText, setD1CacheText } from "@/platform/cache/d1-cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
@@ -297,6 +298,7 @@ export const EQUALITY_PLAN_RAW_URL =
 export const EQUALITY_PLAN_GITHUB_URL =
   "https://github.com/Datateknologerna-vid-Abo-Akademi/styrdocs/blob/main/j%C3%A4mlikhetsplan.md";
 const EQUALITY_PLAN_CACHE_KEY = "policy:equality-plan:v1";
+const EQUALITY_PLAN_CACHE_TTL_SECONDS = 900;
 
 export async function getEqualityPlanDocument(env: PlatformEnv): Promise<{
   enabled: boolean;
@@ -318,7 +320,7 @@ export async function getEqualityPlanDocument(env: PlatformEnv): Promise<{
   }
 
   try {
-    const cached = await env.CACHE.get(EQUALITY_PLAN_CACHE_KEY);
+    const cached = await getD1CacheText(env, EQUALITY_PLAN_CACHE_KEY).catch(() => null);
     if (cached) {
       return {
         enabled: true,
@@ -339,7 +341,12 @@ export async function getEqualityPlanDocument(env: PlatformEnv): Promise<{
     if (!markdown.trim()) {
       throw new Error("Empty equality plan document");
     }
-    await env.CACHE.put(EQUALITY_PLAN_CACHE_KEY, markdown, { expirationTtl: 900 });
+    await setD1CacheText(
+      env,
+      EQUALITY_PLAN_CACHE_KEY,
+      markdown,
+      EQUALITY_PLAN_CACHE_TTL_SECONDS,
+    ).catch(() => undefined);
     return {
       enabled: true,
       title: plan.title,

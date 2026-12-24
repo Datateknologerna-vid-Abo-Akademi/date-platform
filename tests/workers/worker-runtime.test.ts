@@ -189,6 +189,7 @@ import {
 } from "@/features/publications/service";
 import { account, session } from "@/platform/auth/schema";
 import { requirePermission, UnauthorizedError } from "@/platform/auth/session";
+import { setD1CacheText } from "@/platform/cache/d1-cache";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { adminAuditLog } from "@/platform/permissions/schema";
@@ -2082,9 +2083,11 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
     expect(savedPage?.bodyFi).toBe("<p>FI</p>");
 
     // 3. Hosted equality plan renders cached markdown for DaTe and disables for other associations
-    await testEnv.CACHE.put(
+    await setD1CacheText(
+      testEnv,
       "policy:equality-plan:v1",
       "# Jämlikhetsplan\n\nAlla ska känna sig välkomna.",
+      900,
     );
     const eqDate = await getEqualityPlanDocument(testEnv);
     expect(eqDate.enabled).toBe(true);

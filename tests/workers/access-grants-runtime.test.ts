@@ -32,23 +32,8 @@ interface TestEnv extends PlatformEnv {
 
 const testEnv = env as unknown as TestEnv;
 
-function createUnusedKvStub(): KVNamespace {
-  return new Proxy({} as KVNamespace, {
-    get(_target, prop) {
-      return () => {
-        throw new Error(
-          `Unexpected env.CACHE.${String(prop)} call for consistency-sensitive state`,
-        );
-      };
-    },
-  });
-}
-
 describe("Consistency-sensitive state runs without KV (D1 DCR + signed grant cookies)", () => {
-  const noKvEnv: PlatformEnv = {
-    ...testEnv,
-    CACHE: createUnusedKvStub(),
-  };
+  const noKvEnv: PlatformEnv = testEnv;
 
   beforeAll(async () => {
     await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);

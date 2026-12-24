@@ -15,7 +15,7 @@ export { resolveTrustedSiteOrigin } from "@/platform/security/origin";
 /**
  * Per-deployment runtime vars injected by `scripts/build-deploy-config.mjs` (or
  * set to local defaults in `cloudflare.config.ts`). Widening these here keeps all
- * Cloudflare resource bindings (`DB`, `CACHE`, `JOBS`, `EMAIL`, `EVENT_ROOM`)
+ * Cloudflare resource bindings (`DB`, `JOBS`, `EMAIL`, `EVENT_ROOM`)
  * strictly typed from generated `Env` without narrowing configurable
  * string vars to a single local literal.
  */

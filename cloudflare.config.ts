@@ -1,7 +1,7 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 // Base Cloudflare Worker topology for local development, tests, and typegen.
-// Production and staging association targets (domains, D1/KV IDs, queues, B2 buckets)
+// Production and staging association targets (domains, D1 IDs, queues, B2 buckets)
 // are injected at deploy time via `scripts/build-deploy-config.mjs` from
 // GitHub Environment vars/secrets or an external target JSON file.
 export default defineConfig({
@@ -55,9 +55,6 @@ export default defineConfig({
       DB: bindings.d1({
         name: "date-platform-local",
         id: "00000000-0000-4000-8000-000000000001",
-      }),
-      CACHE: bindings.kv({
-        id: "00000000000000000000000000000001",
       }),
       EMAIL: bindings.sendEmail({}),
       JOBS: bindings.queue({

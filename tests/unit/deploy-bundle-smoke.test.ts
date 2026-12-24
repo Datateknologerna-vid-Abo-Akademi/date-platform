@@ -80,7 +80,6 @@ describe("CI deploy bundle artifact smoke test", () => {
             ENABLE_LANGUAGE_FEATURES: { type: "text", value: "false" },
             B2_PUBLIC_CUSTOM_DOMAIN: { type: "text", value: "cdn.example.org" },
             DB: { type: "d1", name: "date-db", id: "00000000-0000-4000-8000-000000000001" },
-            CACHE: { type: "kv", id: "00000000000000000000000000000001" },
             EMAIL: { type: "send-email" },
             JOBS: { type: "queue", name: "base-queue" },
             EVENT_ROOM: {
@@ -111,7 +110,6 @@ describe("CI deploy bundle artifact smoke test", () => {
             WORKER_NAME: "date-platform-date",
             D1_DATABASE_ID: "11111111-1111-4111-8111-111111111111",
             D1_DATABASE_NAME: "date-platform-date",
-            KV_NAMESPACE_ID: "22222222222222222222222222222222",
             JOBS_QUEUE_NAME: "date-platform-date-jobs",
             SITE_ORIGIN: "https://datateknologerna.org",
             B2_ENDPOINT_URL: "https://s3.eu-central-003.backblazeb2.com",
@@ -138,6 +136,7 @@ describe("CI deploy bundle artifact smoke test", () => {
       expect(generated.env?.ENABLE_LANGUAGE_FEATURES?.value).toBe("false");
       expect(generated.env?.B2_PUBLIC_CUSTOM_DOMAIN?.value).toBe("cdn.example.org");
       expect(generated.env?.EVENT_ROOM?.worker).toBe("date-platform-date");
+      expect(generated.env).not.toHaveProperty("CACHE");
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
@@ -184,7 +183,6 @@ describe("CI deploy bundle artifact smoke test", () => {
             ASSOCIATION_ID: { type: "text", value: "default" },
             ENABLE_LANGUAGE_FEATURES: { type: "text", value: "true" },
             DB: { type: "d1", name: "local", id: "00000000-0000-4000-8000-000000000001" },
-            CACHE: { type: "kv", id: "00000000000000000000000000000001" },
             EMAIL: { type: "send-email" },
             JOBS: { type: "queue", name: "local-jobs" },
             EVENT_ROOM: {
@@ -234,6 +232,10 @@ describe("CI deploy bundle artifact smoke test", () => {
       );
 
       expect(result.status, result.stderr).toBe(0);
+      const generatedTarget = JSON.parse(fs.readFileSync(baseConfigPath, "utf8")) as {
+        env?: Record<string, unknown>;
+      };
+      expect(generatedTarget.env).not.toHaveProperty("CACHE");
       expect(fs.existsSync(path.join(clientDir, "branding/stale-other-assoc.png"))).toBe(false);
       expect(fs.existsSync(path.join(clientDir, "branding/logo.png"))).toBe(true);
 
