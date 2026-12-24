@@ -2,15 +2,14 @@ import { applyD1Migrations, env } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getEqualityPlanDocument } from "@/features/pages/service";
 import {
-  APP_CACHE_IDENTIFIER,
   claimD1DedupKey,
   getD1CacheJson,
   getD1CacheText,
   setD1CacheJson,
   setD1CacheText,
-  toD1CacheRowId,
 } from "@/platform/cache/d1-cache";
 import type { PlatformEnv } from "@/platform/env";
+import { handleScheduledEvent } from "@/platform/jobs/consumer";
 import { notifyOperationalAlert } from "@/platform/observability/alerts";
 
 interface TestEnv extends PlatformEnv {
@@ -19,7 +18,7 @@ interface TestEnv extends PlatformEnv {
 
 const testEnv = env as unknown as TestEnv;
 
-describe("D1 verification-backed TTL cache Workers runtime", () => {
+describe("D1 app_cache TTL cache Workers runtime", () => {
   const originalFetch = globalThis.fetch;
 
   beforeAll(async () => {
@@ -31,7 +30,7 @@ describe("D1 verification-backed TTL cache Workers runtime", () => {
     vi.restoreAllMocks();
   });
 
-  it("supports text and JSON roundtrips, expiry boundaries, upsert overwrites, and namespace isolation", async () => {
+  it("supports text and JSON roundtrips, expiry boundaries, upsert overwrites, and table isolation", async () => {
     const t0 = 1_750_000_000_000;
 
     // Seed an unrelated verification row (e.g. Better Auth / upload_pending_key) to prove isolation.
@@ -45,7 +44,7 @@ describe("D1 verification-backed TTL cache Workers runtime", () => {
     expect(await getD1CacheText(testEnv, "plain:key", t0 + 59_999)).toBe("cached-text");
     expect(await getD1CacheText(testEnv, "plain:key", t0 + 60_000)).toBeNull();
 
-    // Unrelated row with the unprefixed id remains untouched.
+    // Unrelated verification row with the same key remains untouched.
     const unrelated = await testEnv.DB.prepare(
       "SELECT identifier, value FROM verification WHERE id = ?",
     )
@@ -58,20 +57,21 @@ describe("D1 verification-backed TTL cache Workers runtime", () => {
     expect(await getD1CacheText(testEnv, "plain:key", t0 + 179_999)).toBe("updated-text");
     expect(await getD1CacheText(testEnv, "plain:key", t0 + 180_000)).toBeNull();
 
-    // JSON helper roundtrips and stores with identifier = "app_cache".
+    // JSON helper roundtrips and stores directly in app_cache.
     await setD1CacheJson(testEnv, "json:sample", { items: ["a", "b"], version: 2 }, 300, t0);
     expect(
       await getD1CacheJson<{ items: string[]; version: number }>(testEnv, "json:sample", t0 + 1000),
     ).toEqual({ items: ["a", "b"], version: 2 });
 
     const storedMeta = await testEnv.DB.prepare(
-      "SELECT identifier, expires_at FROM verification WHERE id = ?",
+      "SELECT key, expires_at, updated_at FROM app_cache WHERE key = ?",
     )
-      .bind(toD1CacheRowId("json:sample"))
-      .first<{ identifier: string; expires_at: number }>();
+      .bind("json:sample")
+      .first<{ key: string; expires_at: number; updated_at: number }>();
     expect(storedMeta).toEqual({
-      identifier: APP_CACHE_IDENTIFIER,
+      key: "json:sample",
       expires_at: t0 + 300_000,
+      updated_at: t0,
     });
   });
 
@@ -97,6 +97,32 @@ describe("D1 verification-backed TTL cache Workers runtime", () => {
     );
     expect(secondWave.filter(Boolean)).toHaveLength(1);
     expect(secondWave.filter((claimed) => !claimed)).toHaveLength(9);
+  });
+
+  it("prunes expired app_cache rows during daily scheduled cleanup while preserving live entries", async () => {
+    const nowMs = Date.now();
+    await setD1CacheText(testEnv, "cron:expired", "stale", 1, nowMs - 10_000);
+    await setD1CacheText(testEnv, "cron:live", "fresh", 300, nowMs);
+
+    await handleScheduledEvent(
+      {
+        cron: "0 3 * * *",
+        scheduledTime: nowMs,
+        noRetry: () => {},
+      } as unknown as ScheduledController,
+      testEnv,
+      {} as ExecutionContext,
+    );
+
+    const expiredRow = await testEnv.DB.prepare("SELECT key FROM app_cache WHERE key = ?")
+      .bind("cron:expired")
+      .first();
+    expect(expiredRow).toBeNull();
+
+    const liveRow = await testEnv.DB.prepare("SELECT key, value FROM app_cache WHERE key = ?")
+      .bind("cron:live")
+      .first<{ key: string; value: string }>();
+    expect(liveRow).toEqual({ key: "cron:live", value: "fresh" });
   });
 
   it("deduplicates concurrent operational alerts and caches equality plan markdown in real D1", async () => {

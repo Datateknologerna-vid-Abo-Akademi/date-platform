@@ -1,83 +1,69 @@
 import { describe, expect, it } from "vitest";
 import {
-  APP_CACHE_IDENTIFIER,
-  APP_CACHE_KEY_PREFIX,
   claimD1DedupKey,
   getD1CacheJson,
   getD1CacheText,
   setD1CacheJson,
   setD1CacheText,
-  toD1CacheRowId,
 } from "@/platform/cache/d1-cache";
 import type { PlatformEnv } from "@/platform/env";
 
-interface MockVerificationRow {
-  id: string;
-  identifier: string;
+interface MockAppCacheRow {
+  key: string;
   value: string;
   expiresAt: number;
-  createdAt: number;
   updatedAt: number;
 }
 
-function createMockVerificationDb() {
-  const rows = new Map<string, MockVerificationRow>();
+function createMockAppCacheDb() {
+  const rows = new Map<string, MockAppCacheRow>();
   const db = {
     prepare(sql: string) {
       return {
         bind(...params: unknown[]) {
           return {
             async first<T>() {
-              if (sql.includes("SELECT value FROM verification")) {
-                const [id, identifier, nowMs] = params as [string, string, number];
-                const row = rows.get(id);
-                if (!row || row.identifier !== identifier || row.expiresAt <= nowMs) {
+              if (sql.includes("SELECT value FROM app_cache")) {
+                const [key, nowMs] = params as [string, number];
+                const row = rows.get(key);
+                if (!row || row.expiresAt <= nowMs) {
                   return null;
                 }
                 return { value: row.value } as T;
               }
-              if (sql.includes("RETURNING id")) {
-                const [id, identifier, expiresAt, createdAt, updatedAt, nowMs] = params as [
+              if (sql.includes("RETURNING key")) {
+                const [key, expiresAt, updatedAt, nowMs] = params as [
                   string,
-                  string,
-                  number,
                   number,
                   number,
                   number,
                 ];
-                const existing = rows.get(id);
+                const existing = rows.get(key);
                 if (existing && existing.expiresAt > nowMs) {
                   return null;
                 }
-                rows.set(id, {
-                  id,
-                  identifier,
+                rows.set(key, {
+                  key,
                   value: "1",
                   expiresAt,
-                  createdAt: existing?.createdAt ?? createdAt,
                   updatedAt,
                 });
-                return { id } as T;
+                return { key } as T;
               }
               throw new Error(`Unexpected SQL first(): ${sql}`);
             },
             async run() {
-              if (sql.includes("INSERT INTO verification")) {
-                const [id, identifier, value, expiresAt, createdAt, updatedAt] = params as [
+              if (sql.includes("INSERT INTO app_cache")) {
+                const [key, value, expiresAt, updatedAt] = params as [
                   string,
                   string,
-                  string,
-                  number,
                   number,
                   number,
                 ];
-                const existing = rows.get(id);
-                rows.set(id, {
-                  id,
-                  identifier,
+                rows.set(key, {
+                  key,
                   value,
                   expiresAt,
-                  createdAt: existing?.createdAt ?? createdAt,
                   updatedAt,
                 });
                 return { success: true };
@@ -93,27 +79,23 @@ function createMockVerificationDb() {
   return { env: { DB: db } as Pick<PlatformEnv, "DB">, rows };
 }
 
-describe("D1 verification-backed TTL cache helpers", () => {
-  it("prefixes keys with app_cache: and tags rows with identifier app_cache", async () => {
-    const { env, rows } = createMockVerificationDb();
+describe("D1 app_cache TTL cache helpers", () => {
+  it("stores entries directly in app_cache keyed by cache key", async () => {
+    const { env, rows } = createMockAppCacheDb();
     const t0 = 1_700_000_000_000;
 
     await setD1CacheText(env, "policy:equality-plan:v1", "# Plan", 900, t0);
 
-    const rowId = toD1CacheRowId("policy:equality-plan:v1");
-    expect(rowId).toBe(`${APP_CACHE_KEY_PREFIX}policy:equality-plan:v1`);
-    expect(rows.get(rowId)).toEqual({
-      id: rowId,
-      identifier: APP_CACHE_IDENTIFIER,
+    expect(rows.get("policy:equality-plan:v1")).toEqual({
+      key: "policy:equality-plan:v1",
       value: "# Plan",
       expiresAt: t0 + 900_000,
-      createdAt: t0,
       updatedAt: t0,
     });
   });
 
   it("enforces TTL expiry, clamps sub-second TTLs to 1s, and overwrites on upsert", async () => {
-    const { env } = createMockVerificationDb();
+    const { env } = createMockAppCacheDb();
     const t0 = 1_700_000_000_000;
 
     await setD1CacheText(env, "k1", "v1", 0.2, t0);
@@ -126,7 +108,7 @@ describe("D1 verification-backed TTL cache helpers", () => {
   });
 
   it("serializes JSON values and returns null on corrupt stored JSON", async () => {
-    const { env, rows } = createMockVerificationDb();
+    const { env, rows } = createMockAppCacheDb();
     const t0 = 1_700_000_000_000;
 
     await setD1CacheJson(env, "json:key", { ok: true, count: 3 }, 120, t0);
@@ -134,13 +116,13 @@ describe("D1 verification-backed TTL cache helpers", () => {
       await getD1CacheJson<{ ok: boolean; count: number }>(env, "json:key", t0 + 1000),
     ).toEqual({ ok: true, count: 3 });
 
-    const row = rows.get(toD1CacheRowId("json:key"));
+    const row = rows.get("json:key");
     if (row) row.value = "{not valid json";
     expect(await getD1CacheJson(env, "json:key", t0 + 1000)).toBeNull();
   });
 
   it("claims deduplication keys once per TTL window and allows reclaim at expiry", async () => {
-    const { env } = createMockVerificationDb();
+    const { env } = createMockAppCacheDb();
     const t0 = 1_700_000_000_000;
 
     expect(await claimD1DedupKey(env, "alert:fp1", 300, t0)).toBe(true);

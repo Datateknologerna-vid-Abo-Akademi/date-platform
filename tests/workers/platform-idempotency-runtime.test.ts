@@ -135,6 +135,14 @@ describe("D1 job idempotency and scheduled cleanup", () => {
         `INSERT INTO job_idempotency (key, job_type, message_id, status, created_at, updated_at)
          VALUES ('email.send:sp-recent-marker', 'email.send', 'sp-recent-marker', 'completed', ?, ?)`,
       ).bind(recentMs, recentMs),
+      testEnv.DB.prepare(
+        `INSERT INTO app_cache (key, value, expires_at, updated_at)
+         VALUES ('sp-cron-expired', 'stale', ?, ?)`,
+      ).bind(nowMs - 1_000, nowMs - 61_000),
+      testEnv.DB.prepare(
+        `INSERT INTO app_cache (key, value, expires_at, updated_at)
+         VALUES ('sp-cron-live', 'fresh', ?, ?)`,
+      ).bind(nowMs + 300_000, nowMs),
     ]);
 
     await handleScheduledEvent(
@@ -155,6 +163,14 @@ describe("D1 job idempotency and scheduled cleanup", () => {
       "SELECT key FROM job_idempotency WHERE key = 'email.send:sp-recent-marker'",
     ).first<{ key: string }>();
     expect(recentMarker?.key).toBe("email.send:sp-recent-marker");
+    const expiredCache = await testEnv.DB.prepare(
+      "SELECT key FROM app_cache WHERE key = 'sp-cron-expired'",
+    ).first();
+    expect(expiredCache).toBeNull();
+    const liveCache = await testEnv.DB.prepare(
+      "SELECT key FROM app_cache WHERE key = 'sp-cron-live'",
+    ).first<{ key: string }>();
+    expect(liveCache?.key).toBe("sp-cron-live");
   });
 
   it("rejects 3xx alert webhook redirects in workerd without throwing and accepts 2xx", async () => {

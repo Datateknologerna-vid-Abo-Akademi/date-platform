@@ -1,6 +1,5 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { APP_CACHE_IDENTIFIER, toD1CacheRowId } from "@/platform/cache/d1-cache";
 import type { PlatformEnv } from "@/platform/env";
 import {
   LUNCH_COLD_MISS_TIMEOUT_MS,
@@ -17,10 +16,8 @@ interface TestEnv extends PlatformEnv {
 const testEnv = env as unknown as TestEnv;
 
 async function readStoredLunchRow(cacheKey: string) {
-  const row = await testEnv.DB.prepare(
-    "SELECT value, expires_at FROM verification WHERE id = ? AND identifier = ?",
-  )
-    .bind(toD1CacheRowId(cacheKey), APP_CACHE_IDENTIFIER)
+  const row = await testEnv.DB.prepare("SELECT value, expires_at FROM app_cache WHERE key = ?")
+    .bind(cacheKey)
     .first<{ value: string; expires_at: number }>();
   if (!row) return null;
   return {

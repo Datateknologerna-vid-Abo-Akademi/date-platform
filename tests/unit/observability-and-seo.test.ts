@@ -84,20 +84,18 @@ describe("Operational error alerting (PII scrubbing & deduplication)", () => {
           bind(...params: unknown[]) {
             return {
               async first<T>() {
-                const [id, _identifier, expiresAt, _createdAt, _updatedAt, nowMs] = params as [
+                const [key, expiresAt, _updatedAt, nowMs] = params as [
                   string,
-                  string,
-                  number,
                   number,
                   number,
                   number,
                 ];
-                const existingExpiry = claims.get(id);
+                const existingExpiry = claims.get(key);
                 if (existingExpiry !== undefined && existingExpiry > nowMs) {
                   return null;
                 }
-                claims.set(id, expiresAt);
-                return { id } as T;
+                claims.set(key, expiresAt);
+                return { key } as T;
               },
             };
           },

@@ -289,27 +289,26 @@ function createMockD1CacheEnv() {
         bind(...params: unknown[]) {
           return {
             async first<T>() {
-              if (sql.includes("SELECT value FROM verification")) {
-                const [id, _identifier, nowMs] = params as [string, string, number];
-                const entry = store.get(id);
+              if (sql.includes("SELECT value FROM app_cache")) {
+                const [key, nowMs] = params as [string, number];
+                const entry = store.get(key);
                 if (!entry || entry.expiresAtMs <= nowMs) return null;
                 return { value: entry.value } as T;
               }
               throw new Error(`Unexpected SQL first(): ${sql}`);
             },
             async run() {
-              if (sql.includes("INSERT INTO verification")) {
-                const [id, _identifier, value, expiresAtMs, createdAtMs] = params as [
-                  string,
+              if (sql.includes("INSERT INTO app_cache")) {
+                const [key, value, expiresAtMs, updatedAtMs] = params as [
                   string,
                   string,
                   number,
                   number,
                 ];
-                store.set(id, {
+                store.set(key, {
                   value,
                   expiresAtMs,
-                  ttlSeconds: Math.round((expiresAtMs - createdAtMs) / 1000),
+                  ttlSeconds: Math.round((expiresAtMs - updatedAtMs) / 1000),
                 });
                 return { success: true };
               }
