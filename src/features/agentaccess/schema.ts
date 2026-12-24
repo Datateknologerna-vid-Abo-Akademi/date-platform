@@ -1,6 +1,12 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { user } from "@/platform/auth/schema";
 
+export const agentSettings = sqliteTable("agent_settings", {
+  id: text("id").primaryKey(),
+  dcrEnabled: integer("dcr_enabled", { mode: "boolean" }).notNull().default(false),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const agentOauthClients = sqliteTable(
   "agent_oauth_clients",
   {

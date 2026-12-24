@@ -5,6 +5,7 @@ import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
+import { verifyAccessGrantToken } from "@/platform/security/grants";
 import {
   createPresignedDownloadUrl,
   deleteMediaObjectsBestEffort,
@@ -14,6 +15,7 @@ import {
 import { examArchives, examBankSettings, examFiles } from "./schema";
 import {
   canActorAccessGulisHiddenExamArchive,
+  EXAM_BANK_GRANT_RESOURCE,
   EXAM_BANK_PASSWORD_ATTEMPT_LIMIT,
   EXAM_BANK_PASSWORD_LOCKOUT_SECONDS,
   type ExamBankPolicy,
@@ -42,9 +44,10 @@ export async function resolveExamBankRequestAccess(
 ) {
   const association = getAssociationConfig(env);
   const policy = await getExamBankPolicy(env);
-  const sessionPasswordHash = grantToken
-    ? await env.CACHE.get(`exambank:grant:${grantToken}`)
-    : null;
+  const sessionPasswordHash = await verifyAccessGrantToken(env, grantToken, {
+    scope: "exambank",
+    resource: EXAM_BANK_GRANT_RESOURCE,
+  });
   const access = evaluateExamBankAccess({
     actor,
     association,

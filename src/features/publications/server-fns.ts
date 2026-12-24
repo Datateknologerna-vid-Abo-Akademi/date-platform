@@ -6,6 +6,7 @@ import { PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
+import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
 import {
   addPublicationAdmin,
   createPublicationCollectionAdmin,
@@ -38,8 +39,10 @@ async function readPublicationGrant(
   slug: string,
 ): Promise<string | null> {
   const token = getCookie(publicationCookieNameForSlug(slug));
-  if (!token) return null;
-  return env.CACHE.get(`pub:grant:${slug}:${token}`);
+  return verifyAccessGrantToken(env, token, {
+    scope: "publication",
+    resource: slug,
+  });
 }
 
 export const listPublicationCollectionsFn = createServerFn({ method: "GET" }).handler(async () => {
@@ -144,9 +147,11 @@ export const unlockPublicationCollectionFn = createServerFn({ method: "POST" })
       return result;
     }
 
-    const token = crypto.randomUUID();
-    await env.CACHE.put(`pub:grant:${data.slug}:${token}`, result.passwordHash, {
-      expirationTtl: GRANT_TTL_SECONDS,
+    const token = await signAccessGrantToken(env, {
+      scope: "publication",
+      resource: data.slug,
+      passwordHash: result.passwordHash,
+      ttlSeconds: GRANT_TTL_SECONDS,
     });
     setCookie(publicationCookieNameForSlug(data.slug), token, {
       httpOnly: true,

@@ -317,8 +317,8 @@ export async function purgePublicCache(tags: readonly string[]): Promise<void> {
 }
 
 /**
- * KV-backed JSON read-through cache for read-heavy, infrequently mutated domain snapshots
- * (navigation menus, published event feeds, lunch widget results).
+ * KV-backed JSON read-through cache for pure-TTL external HTTP fetches
+ * (such as the lunch widget API) where eventual consistency is acceptable.
  */
 export async function getOrSetKvJson<T>(
   env: Pick<PlatformEnv, "CACHE">,
@@ -336,8 +336,4 @@ export async function getOrSetKvJson<T>(
     expirationTtl: Math.max(60, ttlSeconds),
   });
   return fresh;
-}
-
-export async function invalidateKvKey(env: Pick<PlatformEnv, "CACHE">, key: string): Promise<void> {
-  await env.CACHE.delete(key);
 }

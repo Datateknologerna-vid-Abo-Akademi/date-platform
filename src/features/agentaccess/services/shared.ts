@@ -5,13 +5,12 @@ import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
 import { randomHex, sha256Hex } from "@/platform/security/encoding";
 import { encodeMcpCursor, sanitizeArgumentsForAudit } from "../policy";
-import { agentAuditLogs, agentHandleMappings, agentOauthClients } from "../schema";
+import { agentAuditLogs, agentHandleMappings, agentOauthClients, agentSettings } from "../schema";
 
 export const AGENT_TOKEN_LAST_USED_THROTTLE_MS = 5 * 60_000;
 export const AUDIT_TOOL_NAME_MAX_LENGTH = 120;
 
-export const DCR_ENABLED_KV_KEY = "agentaccess:dcr_enabled";
-export const DCR_TOKEN_KV_PREFIX = "oauth:dcr:token:";
+export const AGENT_SETTINGS_ROW_ID = "default";
 export const DCR_TOKEN_TTL_SECONDS = 90 * 24 * 60 * 60;
 export const DCR_MAX_ACTIVE_CLIENTS = 500;
 export const DCR_MAX_REDIRECT_URIS = 20;
@@ -67,6 +66,10 @@ export function shouldTouchAgentTokenLastUsed(
   now: Date,
 ): boolean {
   return !lastUsedAt || now.getTime() - lastUsedAt.getTime() > AGENT_TOKEN_LAST_USED_THROTTLE_MS;
+}
+
+export function oauthDcrTokenIdentifier(clientId: string): string {
+  return `oauth_dcr_token:${clientId}`;
 }
 
 export function oauthRefreshIdentifier(clientId: string, userId: string): string {
@@ -136,8 +139,13 @@ export async function getOauthClientByClientId(env: PlatformEnv, clientId: strin
 }
 
 export async function isDynamicClientRegistrationEnabled(env: PlatformEnv): Promise<boolean> {
-  const value = await env.CACHE.get(DCR_ENABLED_KV_KEY);
-  return value === "1";
+  const db = createDb(env.DB);
+  const rows = await db
+    .select({ dcrEnabled: agentSettings.dcrEnabled })
+    .from(agentSettings)
+    .where(eq(agentSettings.id, AGENT_SETTINGS_ROW_ID))
+    .limit(1);
+  return rows[0]?.dcrEnabled ?? false;
 }
 
 export async function recordAgentAudit(

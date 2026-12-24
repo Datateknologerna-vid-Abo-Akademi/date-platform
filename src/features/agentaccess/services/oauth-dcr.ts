@@ -1,4 +1,5 @@
-import { count, like } from "drizzle-orm";
+import { and, count, eq, gt, like } from "drizzle-orm";
+import { verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { constantTimeEqualHashedStrings, randomHex, sha256Hex } from "@/platform/security/encoding";
@@ -9,10 +10,10 @@ import {
   DCR_MAX_ACTIVE_CLIENTS,
   DCR_MAX_REDIRECT_URI_LENGTH,
   DCR_MAX_REDIRECT_URIS,
-  DCR_TOKEN_KV_PREFIX,
   DCR_TOKEN_TTL_SECONDS,
   getOauthClientByClientId,
   isDynamicClientRegistrationEnabled,
+  oauthDcrTokenIdentifier,
   parseJsonStringArray,
 } from "./shared";
 
@@ -135,9 +136,27 @@ export async function registerDynamicOauthClient(
     isPublic: true,
   });
 
-  await env.CACHE.put(`${DCR_TOKEN_KV_PREFIX}${clientId}`, tokenHash, {
-    expirationTtl: DCR_TOKEN_TTL_SECONDS,
-  });
+  const dcrTokenIdentifier = oauthDcrTokenIdentifier(clientId);
+  const expiresAt = new Date(now.getTime() + DCR_TOKEN_TTL_SECONDS * 1000);
+  await db
+    .insert(verification)
+    .values({
+      id: dcrTokenIdentifier,
+      identifier: dcrTokenIdentifier,
+      value: tokenHash,
+      expiresAt,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: verification.id,
+      set: {
+        identifier: dcrTokenIdentifier,
+        value: tokenHash,
+        expiresAt,
+        updatedAt: now,
+      },
+    });
 
   return {
     ok: true,
@@ -155,10 +174,27 @@ export async function verifyDynamicRegistrationAccess(
   clientId: string,
   rawToken: string,
 ) {
-  const storedHash = await env.CACHE.get(`${DCR_TOKEN_KV_PREFIX}${clientId}`);
-  if (!storedHash || !rawToken.trim()) return null;
-  const candidateHash = await sha256Hex(rawToken.trim());
-  if (!(await constantTimeEqualHashedStrings(storedHash, candidateHash))) return null;
+  const trimmedToken = rawToken.trim();
+  if (!trimmedToken) return null;
+  const db = createDb(env.DB);
+  const now = new Date();
+  const rows = await db
+    .select({
+      value: verification.value,
+      expiresAt: verification.expiresAt,
+    })
+    .from(verification)
+    .where(
+      and(
+        eq(verification.identifier, oauthDcrTokenIdentifier(clientId)),
+        gt(verification.expiresAt, now),
+      ),
+    )
+    .limit(1);
+  const stored = rows[0];
+  if (!stored || stored.expiresAt.getTime() <= now.getTime()) return null;
+  const candidateHash = await sha256Hex(trimmedToken);
+  if (!(await constantTimeEqualHashedStrings(stored.value, candidateHash))) return null;
   const client = await getOauthClientByClientId(env, clientId);
   if (!client) return null;
   return {

@@ -40,6 +40,7 @@ import {
 } from "@/platform/permissions";
 import { readCookieValue } from "@/platform/security/cookies";
 import { isValidBackgroundImageKey } from "@/platform/security/css-url";
+import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import { events } from "./schema";
 import {
@@ -212,8 +213,10 @@ async function readEventPasscodeGrant(
   slug: string,
 ): Promise<string | null> {
   const token = getCookie(eventPasscodeCookieName(slug));
-  if (!token) return null;
-  return env.CACHE.get(`event:passcode:grant:${slug}:${token}`);
+  return verifyAccessGrantToken(env, token, {
+    scope: "event_passcode",
+    resource: slug,
+  });
 }
 
 export const getEventBySlugFn = createServerFn({ method: "GET" })
@@ -288,9 +291,11 @@ export const unlockEventPasscodeFn = createServerFn({ method: "POST" })
       return result;
     }
 
-    const token = crypto.randomUUID();
-    await env.CACHE.put(`event:passcode:grant:${data.slug}:${token}`, result.passcodeHash, {
-      expirationTtl: EVENT_PASSCODE_GRANT_TTL_SECONDS,
+    const token = await signAccessGrantToken(env, {
+      scope: "event_passcode",
+      resource: data.slug,
+      passwordHash: result.passcodeHash,
+      ttlSeconds: EVENT_PASSCODE_GRANT_TTL_SECONDS,
     });
     setCookie(eventPasscodeCookieName(data.slug), token, {
       httpOnly: true,
