@@ -39,6 +39,7 @@ describe("Initial schema foreign keys and unique index constraints", () => {
 
   it("replaces inline 0005 unique constraints with snapshot-named unique indexes", async () => {
     for (const indexName of [
+      "passkey_credentials_credential_id_unique",
       "agent_oauth_clients_client_id_unique",
       "agent_access_tokens_token_hash_unique",
     ]) {

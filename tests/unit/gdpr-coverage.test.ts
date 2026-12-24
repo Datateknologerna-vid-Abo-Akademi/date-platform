@@ -18,7 +18,8 @@ type GdprDisposition =
       note: string;
     }
   | { kind: "retained"; note: string }
-  | { kind: "config"; note: string };
+  | { kind: "config"; note: string }
+  | { kind: "deprecated"; note: string };
 
 /**
  * Every table with a foreign key to `user.id` or an `*email*` column must be
@@ -36,6 +37,14 @@ const GDPR_TABLE_MANIFEST: Record<string, GdprDisposition> = {
   account: { kind: "erased", schemaVar: "account", note: "Credentials/OAuth links deleted" },
   two_factor: { kind: "erased", schemaVar: "twoFactor", note: "TOTP secrets deleted" },
   passkey: { kind: "erased", schemaVar: "passkey", note: "Browser passkeys deleted" },
+  passkey_credentials: {
+    kind: "deprecated",
+    note: "Unused legacy passkey table (no longer read or written by app code); scheduled for follow-up drop migration after rollout",
+  },
+  auth_backup_codes: {
+    kind: "deprecated",
+    note: "Unused legacy backup-code table (no longer read or written by app code); scheduled for follow-up drop migration after rollout",
+  },
   staff_group_members: {
     kind: "erased",
     schemaVar: "staffGroupMembers",

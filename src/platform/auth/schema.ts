@@ -100,6 +100,50 @@ export const twoFactor = sqliteTable(
 );
 
 /**
+ * Legacy custom passkey table. Unused by application code (replaced by Better
+ * Auth's `passkey` table) and kept in schema only until the follow-up drop
+ * migration runs after rollout.
+ */
+export const passkeyCredentials = sqliteTable(
+  "passkey_credentials",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialId: text("credential_id").notNull().unique(),
+    publicKeySpki: text("public_key_spki").notNull(),
+    algorithm: text("algorithm").notNull().default("ES256"),
+    name: text("name").notNull().default("Passkey"),
+    counter: integer("counter").notNull().default(0),
+    transportsJson: text("transports_json").notNull().default("[]"),
+    backedUp: integer("backed_up", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [index("idx_passkey_credentials_user").on(table.userId)],
+);
+
+/**
+ * Legacy custom backup-code table. Unused by application code (replaced by
+ * Better Auth's `two_factor.backup_codes`) and kept in schema only until the
+ * follow-up drop migration runs after rollout.
+ */
+export const authBackupCodes = sqliteTable(
+  "auth_backup_codes",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("idx_auth_backup_codes_user").on(table.userId)],
+);
+
+/**
  * Better Auth passkey plugin table for registered browser passkeys.
  */
 export const passkey = sqliteTable(
@@ -131,4 +175,22 @@ export const authRateLimit = sqliteTable(
     resetAt: integer("reset_at").notNull(),
   },
   (table) => [index("idx_auth_rate_limits_reset_at").on(table.resetAt)],
+);
+
+/**
+ * Legacy custom WebAuthn challenge table. Unused by application code (replaced
+ * by Better Auth's passkey plugin) and kept in schema only until the follow-up
+ * drop migration runs after rollout.
+ */
+export const webauthnChallenges = sqliteTable(
+  "webauthn_challenges",
+  {
+    id: text("id").primaryKey(),
+    purpose: text("purpose").notNull(),
+    subjectKey: text("subject_key").notNull(),
+    challenge: text("challenge").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("idx_webauthn_challenges_expires_at").on(table.expiresAt)],
 );
