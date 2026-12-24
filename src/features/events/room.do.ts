@@ -19,9 +19,9 @@ import { eventAttendees, events } from "./schema";
 import { isEventPublished } from "./validation";
 
 const MAX_WS_LIFETIME_MS = 12 * 60 * 60 * 1000;
-const WS_REVERIFY_INTERVAL_MS = 60 * 1000;
-export const WS_REVERIFY_MIN_MS = 45 * 1000;
-export const WS_REVERIFY_MAX_MS = 75 * 1000;
+export const WS_REVERIFY_MAX_WINDOW_MS = 60 * 1000;
+export const WS_REVERIFY_MIN_INTERVAL_MS = 35 * 1000;
+export const WS_REVERIFY_MAX_INTERVAL_MS = 55 * 1000;
 export const WS_VERIFY_CACHE_TTL_MS = 5 * 1000;
 const WS_VERIFY_CACHE_MAX_ENTRIES = 512;
 const MIN_CODE_REQUEST_INTERVAL_MS = 1000;
@@ -29,7 +29,10 @@ const WS_VERIFY_CONCURRENCY = 10;
 
 export function computeReverifyIntervalMs(randomValue = Math.random()): number {
   const clamped = Number.isFinite(randomValue) ? Math.min(1, Math.max(0, randomValue)) : 0.5;
-  return Math.round(WS_REVERIFY_MIN_MS + clamped * (WS_REVERIFY_MAX_MS - WS_REVERIFY_MIN_MS));
+  return Math.round(
+    WS_REVERIFY_MIN_INTERVAL_MS +
+      clamped * (WS_REVERIFY_MAX_INTERVAL_MS - WS_REVERIFY_MIN_INTERVAL_MS),
+  );
 }
 
 interface AttendanceWsAttachment {
@@ -139,6 +142,7 @@ function setBoundedCacheEntry<T>(
  * duplicated registration state.
  */
 export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
+  private eventVerifyEpoch = 0;
   private readonly eventStateCache = new Map<string, CacheEntry<EventVerifyState>>();
   private readonly eventStateInFlight = new Map<string, Promise<EventVerifyState | null>>();
   private readonly sessionValidCache = new Map<string, CacheEntry<true>>();
@@ -216,7 +220,9 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
     if (existing) {
       return existing;
     }
-    const pending = (async () => {
+    const requestEpoch = this.eventVerifyEpoch;
+    let pending: Promise<EventVerifyState | null> | undefined;
+    pending = (async () => {
       try {
         const db = createDb(this.env.DB);
         const rows = await db
@@ -230,7 +236,9 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
           .limit(1);
         const row = rows[0];
         if (!row || !isEventPublished(row, new Date(nowMs))) {
-          this.eventStateCache.delete(eventId);
+          if (this.eventVerifyEpoch === requestEpoch) {
+            this.eventStateCache.delete(eventId);
+          }
           return null;
         }
         const passcodeHash =
@@ -240,20 +248,26 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
           passcodeHash,
           signUpMembersOnly: row.signUpMembersOnly,
         };
-        setBoundedCacheEntry(
-          this.eventStateCache,
-          eventId,
-          state,
-          nowMs,
-          WS_VERIFY_CACHE_TTL_MS,
-          WS_VERIFY_CACHE_MAX_ENTRIES,
-        );
+        if (this.eventVerifyEpoch === requestEpoch) {
+          setBoundedCacheEntry(
+            this.eventStateCache,
+            eventId,
+            state,
+            nowMs,
+            WS_VERIFY_CACHE_TTL_MS,
+            WS_VERIFY_CACHE_MAX_ENTRIES,
+          );
+        }
         return state;
       } catch {
-        this.eventStateCache.delete(eventId);
+        if (this.eventVerifyEpoch === requestEpoch) {
+          this.eventStateCache.delete(eventId);
+        }
         return null;
       } finally {
-        this.eventStateInFlight.delete(eventId);
+        if (pending && this.eventStateInFlight.get(eventId) === pending) {
+          this.eventStateInFlight.delete(eventId);
+        }
       }
     })();
     this.eventStateInFlight.set(eventId, pending);
@@ -391,7 +405,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       return null;
     }
     let lastVerifiedAt = attachment.lastVerifiedAt ?? 0;
-    if (nowMs - lastVerifiedAt >= WS_REVERIFY_INTERVAL_MS) {
+    if (nowMs - lastVerifiedAt >= WS_REVERIFY_MAX_INTERVAL_MS) {
       const sessionOk = await this.isSessionStillValid(
         attachment.sessionId,
         attachment.userId,
@@ -432,7 +446,11 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
     };
   }
 
-  private async verifyEventSocket(ws: WebSocket, nowMs: number): Promise<boolean> {
+  private async verifyEventSocket(
+    ws: WebSocket,
+    nowMs: number,
+    options?: { forceReverify?: boolean },
+  ): Promise<boolean> {
     if (typeof ws.deserializeAttachment !== "function") {
       return true;
     }
@@ -448,8 +466,8 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
     const nextVerifyAt =
       typeof attachment.nextVerifyAt === "number" && Number.isFinite(attachment.nextVerifyAt)
         ? attachment.nextVerifyAt
-        : lastVerifiedAt + WS_REVERIFY_INTERVAL_MS;
-    if (nowMs < nextVerifyAt) {
+        : lastVerifiedAt + WS_REVERIFY_MAX_INTERVAL_MS;
+    if (!options?.forceReverify && nowMs < nextVerifyAt) {
       return true;
     }
     if (attachment.eventId) {
@@ -505,6 +523,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
   private async deliverToEventSockets(
     matchingSockets: WebSocket[],
     serialized: string,
+    options?: { forceReverify?: boolean },
   ): Promise<number> {
     if (matchingSockets.length === 0) {
       return 0;
@@ -516,7 +535,7 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       const batch = matchingSockets.slice(i, i + WS_VERIFY_CONCURRENCY);
       const results = await Promise.all(
         batch.map(async (socket) => {
-          if (!(await this.verifyEventSocket(socket, nowMs))) {
+          if (!(await this.verifyEventSocket(socket, nowMs, options))) {
             return 0;
           }
           try {
@@ -555,7 +574,9 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
    * admin/GDPR mutations change the attendee list so connected pages resync from D1.
    */
   async broadcastRoomInvalidate(eventSlugs?: Array<string | null | undefined>): Promise<number> {
+    this.eventVerifyEpoch += 1;
     this.eventStateCache.clear();
+    this.eventStateInFlight.clear();
     const normalizedSlugs = Array.from(
       new Set(
         (eventSlugs ?? []).filter((slug): slug is string => Boolean(slug && slug.length > 0)),
@@ -577,7 +598,9 @@ export class EventRegistrationRoom extends DurableObject<PlatformEnv> {
       ...(normalizedSlugs.length === 1 ? { eventSlug: normalizedSlugs[0] } : {}),
       timestamp: new Date().toISOString(),
     };
-    return this.deliverToEventSockets(matchingSockets, JSON.stringify(payload));
+    return this.deliverToEventSockets(matchingSockets, JSON.stringify(payload), {
+      forceReverify: true,
+    });
   }
 
   /**

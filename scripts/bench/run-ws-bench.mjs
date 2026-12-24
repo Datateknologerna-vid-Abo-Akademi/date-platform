@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Remote Cloudflare WebSocket fan-out, 65s revalidation stampede, and jittered
- * reconnect storm benchmark runner for EventRegistrationRoom.
+ * Remote Cloudflare WebSocket fan-out, 90s revalidation stampede, and jittered
+ * reconnect + attendee resync storm benchmark runner for EventRegistrationRoom.
  *
  * Safety guardrails:
  *   - Ephemeral resources always use the `date-platform-bench-ws-` prefix.
@@ -32,7 +32,7 @@ const WS_BENCH_PREFIX = "date-platform-bench-ws-";
 
 const DEFAULT_VIEWER_LEVELS = [50, 100, 200];
 const DEFAULT_BROADCASTS = 10;
-const DEFAULT_REVERIFY_OFFSET_MS = 65_000;
+const DEFAULT_REVERIFY_OFFSET_MS = 90_000;
 const CONNECT_TIMEOUT_MS = 20_000;
 const FANOUT_TIMEOUT_MS = 25_000;
 const HTTP_TIMEOUT_MS = 30_000;
@@ -40,6 +40,132 @@ const HTTP_TIMEOUT_MS = 30_000;
 const INITIAL_BACKOFF_MS = 1_000;
 const MIN_RECONNECT_DELAY_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
+
+export function computeDeliveryCompletenessPct(
+  connectedViewers,
+  expectedMessages,
+  receivedMessages,
+) {
+  if (
+    !Number.isFinite(connectedViewers) ||
+    connectedViewers <= 0 ||
+    !Number.isFinite(expectedMessages) ||
+    expectedMessages <= 0
+  ) {
+    return 0;
+  }
+  const safeReceived = Number.isFinite(receivedMessages) ? Math.max(0, receivedMessages) : 0;
+  return Number(((Math.min(safeReceived, expectedMessages) / expectedMessages) * 100).toFixed(2));
+}
+
+function resolveBurstDeliveryPct(phase) {
+  const connected = Number(phase?.connectedViewers ?? 0);
+  if (!Number.isFinite(connected) || connected <= 0) {
+    return 0;
+  }
+  if (phase?.expectedMessages !== undefined) {
+    const expected = Number(phase.expectedMessages);
+    const received = Number(phase?.receivedMessages ?? 0);
+    return computeDeliveryCompletenessPct(connected, expected, received);
+  }
+  const rawPct = Number(phase?.completenessPct ?? 0);
+  return Number.isFinite(rawPct) ? rawPct : 0;
+}
+
+export function evaluateWsBenchResult(report) {
+  const cells = Array.isArray(report?.cells) ? report.cells : [];
+  if (cells.length === 0) {
+    return {
+      passed: false,
+      reasons: ["no benchmark cells recorded"],
+      cells: [],
+    };
+  }
+
+  const evaluatedCells = cells.map((cell) => {
+    const targetViewers = Number(cell?.viewerCount ?? 0);
+    const reasons = [];
+
+    const setupConnected = Number(cell?.steadySetup?.connected ?? 0);
+    const agedConnected = Number(
+      cell?.reverifySetup?.connected ?? cell?.reverifyBurst?.connectedViewers ?? 0,
+    );
+    const steadyConnected = Number(cell?.steadyFanout?.connectedViewers ?? 0);
+    const revalConnected = Number(cell?.reverifyBurst?.connectedViewers ?? 0);
+    const stormRecovered = Number(cell?.reconnectStorm?.reconnected ?? 0);
+
+    const steadyDeliveryPct = resolveBurstDeliveryPct(cell?.steadyFanout);
+    const revalDeliveryPct = resolveBurstDeliveryPct(cell?.reverifyBurst);
+    const postRecoveryDeliveryPct =
+      stormRecovered > 0 && Number.isFinite(Number(cell?.reconnectStorm?.postRecoveryDeliveryPct))
+        ? Number(cell.reconnectStorm.postRecoveryDeliveryPct)
+        : 0;
+    const hasResyncMetric = Boolean(cell?.reconnectStorm && "resyncOk" in cell.reconnectStorm);
+    const resyncOk = hasResyncMetric ? Number(cell.reconnectStorm.resyncOk ?? 0) : null;
+
+    if (!Number.isFinite(targetViewers) || targetViewers <= 0) {
+      reasons.push(`invalid targetViewers (${targetViewers})`);
+    }
+    if (setupConnected !== targetViewers) {
+      reasons.push(`setupConnected ${setupConnected} !== targetViewers ${targetViewers}`);
+    }
+    if (steadyConnected !== targetViewers) {
+      reasons.push(`steadyConnected ${steadyConnected} !== targetViewers ${targetViewers}`);
+    }
+    if (steadyDeliveryPct !== 100) {
+      reasons.push(`steadyDeliveryPct ${steadyDeliveryPct}% !== 100%`);
+    }
+    if (cell?.steadyFanout?.timedOut) {
+      reasons.push("steadyFanout timed out");
+    }
+    if (agedConnected !== targetViewers) {
+      reasons.push(`agedConnected ${agedConnected} !== targetViewers ${targetViewers}`);
+    }
+    if (revalConnected !== targetViewers) {
+      reasons.push(`revalConnected ${revalConnected} !== targetViewers ${targetViewers}`);
+    }
+    if (revalDeliveryPct !== 100) {
+      reasons.push(`revalDeliveryPct ${revalDeliveryPct}% !== 100%`);
+    }
+    if (cell?.reverifyBurst?.timedOut) {
+      reasons.push("reverifyBurst timed out");
+    }
+    if (stormRecovered !== targetViewers) {
+      reasons.push(`stormRecovered ${stormRecovered} !== targetViewers ${targetViewers}`);
+    }
+    if (postRecoveryDeliveryPct !== 100) {
+      reasons.push(`postRecoveryDeliveryPct ${postRecoveryDeliveryPct}% !== 100%`);
+    }
+    if (resyncOk !== null && resyncOk !== targetViewers) {
+      reasons.push(`resyncOk ${resyncOk} !== targetViewers ${targetViewers}`);
+    }
+
+    return {
+      viewerCount: targetViewers,
+      passed: reasons.length === 0,
+      reasons,
+      metrics: {
+        setupConnected,
+        agedConnected,
+        stormRecovered,
+        steadyDeliveryPct,
+        revalDeliveryPct,
+        postRecoveryDeliveryPct,
+        resyncOk,
+      },
+    };
+  });
+
+  const allReasons = evaluatedCells.flatMap((entry) =>
+    entry.reasons.map((reason) => `[${entry.viewerCount} viewers] ${reason}`),
+  );
+
+  return {
+    passed: allReasons.length === 0,
+    reasons: allReasons,
+    cells: evaluatedCells,
+  };
+}
 
 function computeReconnectDelayMs(backoffMs = INITIAL_BACKOFF_MS, randomValue = Math.random()) {
   const safeBackoff = Math.min(MAX_BACKOFF_MS, Math.max(MIN_RECONNECT_DELAY_MS, backoffMs));
@@ -351,6 +477,7 @@ async function runBroadcastBurst({
   storageEventId,
   eventSlug,
   clients,
+  targetViewers = clients.length,
   broadcastCount,
   startAttendeeNr,
 }) {
@@ -363,6 +490,27 @@ async function runBroadcastBurst({
   const unexpectedCloses = [];
   let totalReceived = 0;
   let burstStartedAt = 0;
+
+  if (clients.length === 0 || expectedTotalMessages === 0) {
+    return {
+      targetViewers,
+      connectedViewers: clients.length,
+      broadcastCount,
+      expectedMessages: expectedTotalMessages,
+      receivedMessages: 0,
+      completenessPct: 0,
+      passed: false,
+      timedOut: false,
+      unexpectedCloseCount: 0,
+      unexpectedCloseSamples: [],
+      d1Queries: 0,
+      serverTotalMs: 0,
+      serverReportedDelivered: 0,
+      serverCallLatencyMs: summarizeLatency([]),
+      clientWallMs: 0,
+      endToEndLatencyMs: summarizeLatency([]),
+    };
+  }
 
   let resolveWait = null;
   const allReceivedPromise = new Promise((resolve) => {
@@ -392,6 +540,8 @@ async function runBroadcastBurst({
       }),
     );
   }
+
+  await benchRequest(baseUrl, token, "POST", "/bench/reset-metrics", { storageEventId });
 
   burstStartedAt = performance.now();
   const broadcastRes = await benchRequest(baseUrl, token, "POST", "/bench/broadcast", {
@@ -423,20 +573,31 @@ async function runBroadcastBurst({
   const wallMs = Number((performance.now() - burstStartedAt).toFixed(2));
   for (const unsub of unsubscribers) unsub();
 
-  const completenessPct =
-    expectedTotalMessages > 0
-      ? Number(((totalReceived / expectedTotalMessages) * 100).toFixed(2))
-      : 100;
+  const completenessPct = computeDeliveryCompletenessPct(
+    clients.length,
+    expectedTotalMessages,
+    totalReceived,
+  );
+  const passed =
+    clients.length > 0 &&
+    clients.length === targetViewers &&
+    expectedTotalMessages > 0 &&
+    completenessPct === 100 &&
+    waitResult !== "timeout" &&
+    unexpectedCloses.length === 0;
 
   return {
+    targetViewers,
     connectedViewers: clients.length,
     broadcastCount,
     expectedMessages: expectedTotalMessages,
     receivedMessages: totalReceived,
     completenessPct,
+    passed,
     timedOut: waitResult === "timeout",
     unexpectedCloseCount: unexpectedCloses.length,
     unexpectedCloseSamples: unexpectedCloses.slice(0, 5),
+    d1Queries: typeof broadcastRes.data.d1Queries === "number" ? broadcastRes.data.d1Queries : null,
     serverTotalMs: broadcastRes.data.totalServerMs,
     serverReportedDelivered: broadcastRes.data.totalDelivered,
     serverCallLatencyMs: summarizeLatency(broadcastRes.data.callServerMs ?? []),
@@ -452,8 +613,37 @@ async function runReconnectStorm({
   storageEventId,
   eventSlug,
   clients,
+  targetViewers = clients.length,
   startAttendeeNr,
 }) {
+  if (clients.length === 0) {
+    return {
+      targetViewers,
+      includesAttendeeResync: true,
+      initialConnected: 0,
+      serverClosed: 0,
+      clientObservedDrops: 0,
+      reconnected: 0,
+      failed: targetViewers,
+      errorSamples: ["no initial connected clients"],
+      jitterDelayMs: summarizeLatency([]),
+      reconnectSetupLatencyMs: summarizeLatency([]),
+      resyncOk: 0,
+      resyncFailed: targetViewers,
+      resyncErrorSamples: ["no initial connected clients"],
+      resyncLatencyMs: summarizeLatency([]),
+      resyncP95Ms: 0,
+      d1QueriesDo: 0,
+      d1QueriesResync: 0,
+      d1Queries: 0,
+      recoveryWallMs: 0,
+      postRecoveryDeliveryPct: 0,
+      passed: false,
+    };
+  }
+
+  await benchRequest(baseUrl, token, "POST", "/bench/reset-metrics", { storageEventId });
+
   const stormStartedAt = performance.now();
   let droppedCount = 0;
 
@@ -471,6 +661,10 @@ async function runReconnectStorm({
             reconnectMs: null,
             error: "close event timeout",
             client: null,
+            resyncOk: false,
+            resyncMs: null,
+            resyncD1Queries: 0,
+            resyncError: "skipped (reconnect did not run)",
           });
         }, CONNECT_TIMEOUT_MS);
 
@@ -486,12 +680,50 @@ async function runReconnectStorm({
               eventSlug,
               viewer: client.viewer,
             });
+            if (!reconnected.ok || !reconnected.client) {
+              resolve({
+                ok: false,
+                jitterDelayMs,
+                reconnectMs: reconnected.setupMs,
+                error: reconnected.error,
+                client: null,
+                resyncOk: false,
+                resyncMs: null,
+                resyncD1Queries: 0,
+                resyncError: "skipped (reconnect failed)",
+              });
+              return;
+            }
+
+            // Mirror useLiveAttendees: on reconnect open, resync the canonical attendee list via getPublishedEventBySlug.
+            const resyncParams = new URLSearchParams({
+              slug: eventSlug,
+              userId: client.viewer.userId,
+              sessionId: client.viewer.sessionId,
+            });
+            const resyncRes = await benchRequest(
+              baseUrl,
+              token,
+              "GET",
+              `/bench/resync?${resyncParams.toString()}`,
+            );
+            const resyncOk = Boolean(resyncRes.ok && resyncRes.data?.ok);
+            const resyncD1Queries =
+              typeof resyncRes.data?.d1Queries === "number" ? resyncRes.data.d1Queries : 0;
+
             resolve({
-              ok: reconnected.ok,
+              ok: true,
               jitterDelayMs,
               reconnectMs: reconnected.setupMs,
-              error: reconnected.error,
+              error: null,
               client: reconnected.client,
+              resyncOk,
+              resyncMs: resyncRes.clientMs,
+              resyncD1Queries,
+              resyncError: resyncOk
+                ? null
+                : (resyncRes.transportError ??
+                  `HTTP ${resyncRes.status} ${JSON.stringify(resyncRes.data)}`),
             });
           }, jitterDelayMs);
         });
@@ -511,8 +743,27 @@ async function runReconnectStorm({
 
   const outcomes = await Promise.all(reconnectPromises);
   const recoveryWallMs = Number((performance.now() - stormStartedAt).toFixed(2));
+  const metricsRes = await benchRequest(
+    baseUrl,
+    token,
+    "GET",
+    `/bench/metrics?storageEventId=${encodeURIComponent(storageEventId)}`,
+  );
+  const d1QueriesDo =
+    metricsRes.ok && typeof metricsRes.data?.d1Queries === "number"
+      ? metricsRes.data.d1Queries
+      : null;
+
   const reconnectedClients = outcomes.filter((o) => o.ok && o.client).map((o) => o.client);
   const failed = outcomes.filter((o) => !o.ok);
+  const resyncSucceeded = outcomes.filter((o) => o.resyncOk);
+  const resyncFailedList = outcomes.filter((o) => !o.resyncOk);
+  const resyncLatencies = resyncSucceeded
+    .filter((o) => typeof o.resyncMs === "number")
+    .map((o) => o.resyncMs);
+  const resyncLatencySummary = summarizeLatency(resyncLatencies);
+  const d1QueriesResync = outcomes.reduce((sum, o) => sum + (o.resyncD1Queries ?? 0), 0);
+  const d1Queries = (d1QueriesDo ?? 0) + d1QueriesResync;
 
   const postRecoveryBroadcast = await runBroadcastBurst({
     baseUrl,
@@ -520,13 +771,23 @@ async function runReconnectStorm({
     storageEventId,
     eventSlug,
     clients: reconnectedClients,
+    targetViewers,
     broadcastCount: 1,
     startAttendeeNr,
   });
 
   closeAllClients(reconnectedClients);
 
+  const passed =
+    clients.length === targetViewers &&
+    reconnectedClients.length === targetViewers &&
+    resyncSucceeded.length === targetViewers &&
+    postRecoveryBroadcast.completenessPct === 100 &&
+    postRecoveryBroadcast.passed;
+
   return {
+    targetViewers,
+    includesAttendeeResync: true,
     initialConnected: clients.length,
     serverClosed: disconnectRes.data.closed,
     clientObservedDrops: droppedCount,
@@ -537,8 +798,17 @@ async function runReconnectStorm({
     reconnectSetupLatencyMs: summarizeLatency(
       outcomes.filter((o) => o.ok && o.reconnectMs !== null).map((o) => o.reconnectMs),
     ),
+    resyncOk: resyncSucceeded.length,
+    resyncFailed: resyncFailedList.length,
+    resyncErrorSamples: resyncFailedList.slice(0, 5).map((f) => f.resyncError),
+    resyncLatencyMs: resyncLatencySummary,
+    resyncP95Ms: resyncLatencySummary.p95,
+    d1QueriesDo,
+    d1QueriesResync,
+    d1Queries,
     recoveryWallMs,
     postRecoveryDeliveryPct: postRecoveryBroadcast.completenessPct,
+    passed,
   };
 }
 
@@ -580,6 +850,7 @@ async function runCell({ baseUrl, token, viewerCount, broadcastCount, reverifyOf
       storageEventId: event.id,
       eventSlug: event.slug,
       clients: steadyPool.clients,
+      targetViewers: viewerCount,
       broadcastCount,
       startAttendeeNr: 10,
     });
@@ -589,7 +860,7 @@ async function runCell({ baseUrl, token, viewerCount, broadcastCount, reverifyOf
 
   await new Promise((resolve) => setTimeout(resolve, 500));
 
-  // 2. Simultaneous 65s revalidation burst (`initialLastVerifiedOffsetMs=65000`).
+  // 2. Simultaneous aged-socket revalidation burst (default 90s, strictly past the 60s window for every socket).
   console.log(
     `[ws-bench] [${viewerCount} viewers] Opening aged WebSockets (offset=${reverifyOffsetMs}ms) ...`,
   );
@@ -605,7 +876,7 @@ async function runCell({ baseUrl, token, viewerCount, broadcastCount, reverifyOf
   let reconnectStorm = null;
   try {
     console.log(
-      `[ws-bench] [${viewerCount} viewers] Firing ${broadcastCount} concurrent broadcasts into ${reverifyOffsetMs}ms-aged room ...`,
+      `[ws-bench] [${viewerCount} viewers] Connected ${reverifyPool.connected}/${reverifyPool.requested} aged sockets. Firing ${broadcastCount} concurrent broadcasts into ${reverifyOffsetMs}ms-aged room ...`,
     );
     reverifyFanout = await runBroadcastBurst({
       baseUrl,
@@ -613,13 +884,14 @@ async function runCell({ baseUrl, token, viewerCount, broadcastCount, reverifyOf
       storageEventId: event.id,
       eventSlug: event.slug,
       clients: reverifyPool.clients,
+      targetViewers: viewerCount,
       broadcastCount,
       startAttendeeNr: 10 + broadcastCount * 10,
     });
 
-    // 3. Reconnect storm recovery with equal-jitter reconnects.
+    // 3. Reconnect storm recovery with equal-jitter reconnects + real getPublishedEventBySlug attendee resync.
     console.log(
-      `[ws-bench] [${viewerCount} viewers] Triggering simultaneous disconnect + jittered reconnect storm ...`,
+      `[ws-bench] [${viewerCount} viewers] Triggering simultaneous disconnect + jittered reconnect + attendee resync storm ...`,
     );
     reconnectStorm = await runReconnectStorm({
       baseUrl,
@@ -628,6 +900,7 @@ async function runCell({ baseUrl, token, viewerCount, broadcastCount, reverifyOf
       storageEventId: event.id,
       eventSlug: event.slug,
       clients: reverifyPool.clients,
+      targetViewers: viewerCount,
       startAttendeeNr: 10 + broadcastCount * 20,
     });
   } finally {
@@ -642,11 +915,21 @@ async function runCell({ baseUrl, token, viewerCount, broadcastCount, reverifyOf
       requested: steadyPool.requested,
       connected: steadyPool.connected,
       failed: steadyPool.failed,
+      passed: steadyPool.connected === viewerCount && steadyPool.connected > 0,
       wallMs: steadyPool.wallMs,
       latencyMs: steadyPool.setupLatencyMs,
       errorSamples: steadyPool.errorSamples,
     },
     steadyFanout,
+    reverifySetup: {
+      requested: reverifyPool.requested,
+      connected: reverifyPool.connected,
+      failed: reverifyPool.failed,
+      passed: reverifyPool.connected === viewerCount && reverifyPool.connected > 0,
+      wallMs: reverifyPool.wallMs,
+      latencyMs: reverifyPool.setupLatencyMs,
+      errorSamples: reverifyPool.errorSamples,
+    },
     reverifyBurst: reverifyFanout,
     reconnectStorm,
   };
@@ -661,34 +944,51 @@ function parseIntList(raw, fallback) {
   return parsed.length > 0 ? parsed : fallback;
 }
 
-function printSummaryTable(cells) {
+function printSummaryTable(cells, verdict) {
+  const offsetSec = Math.round((cells[0]?.reverifyOffsetMs ?? DEFAULT_REVERIFY_OFFSET_MS) / 1000);
   console.log("\n=== Remote EU Cloudflare WebSocket Benchmark Summary ===");
+  console.log(
+    "Note: Reconnect storm exercises both WSS reconnect (equal jitter) and real GET /bench/resync (getPublishedEventBySlug).",
+  );
   const header = [
     "Viewers",
     "Setup OK",
-    "Setup p95",
     "Steady Deliv%",
     "Steady p50/p95/p99",
-    "65s Reval Deliv%",
-    "65s Reval Srv",
-    "65s Reval p95",
+    "Steady D1Q",
+    `${offsetSec}s Reval Deliv%`,
+    `${offsetSec}s Reval Srv/p95`,
+    `${offsetSec}s Reval D1Q`,
     "Storm Recov",
+    "Resync OK / p95",
+    "Storm D1Q",
+    "Verdict",
   ];
   console.log(header.join(" | "));
   console.log(header.map((col) => "-".repeat(col.length)).join("-|-"));
-  for (const cell of cells) {
+  cells.forEach((cell, index) => {
+    const cellVerdict = verdict?.cells?.[index];
     const row = [
       String(cell.viewerCount),
       `${cell.steadySetup.connected}/${cell.steadySetup.requested}`,
-      `${cell.steadySetup.latencyMs.p95}ms`,
       `${cell.steadyFanout.completenessPct}%`,
       `${cell.steadyFanout.endToEndLatencyMs.p50}/${cell.steadyFanout.endToEndLatencyMs.p95}/${cell.steadyFanout.endToEndLatencyMs.p99}ms`,
+      String(cell.steadyFanout.d1Queries ?? "n/a"),
       `${cell.reverifyBurst.completenessPct}%`,
-      `${cell.reverifyBurst.serverTotalMs}ms`,
-      `${cell.reverifyBurst.endToEndLatencyMs.p95}ms`,
-      `${cell.reconnectStorm.reconnected}/${cell.reconnectStorm.initialConnected} in ${cell.reconnectStorm.recoveryWallMs}ms`,
+      `${cell.reverifyBurst.serverTotalMs}ms/${cell.reverifyBurst.endToEndLatencyMs.p95}ms`,
+      String(cell.reverifyBurst.d1Queries ?? "n/a"),
+      `${cell.reconnectStorm.reconnected}/${cell.viewerCount} in ${cell.reconnectStorm.recoveryWallMs}ms`,
+      `${cell.reconnectStorm.resyncOk}/${cell.viewerCount} / ${cell.reconnectStorm.resyncP95Ms}ms`,
+      String(cell.reconnectStorm.d1Queries ?? "n/a"),
+      cellVerdict?.passed ? "PASS" : "FAIL",
     ];
     console.log(row.join(" | "));
+  });
+  if (verdict && !verdict.passed) {
+    console.error("\n[ws-bench] FAILED verdict reasons:");
+    for (const reason of verdict.reasons) {
+      console.error(`  - ${reason}`);
+    }
   }
 }
 
@@ -763,8 +1063,6 @@ async function main() {
       cells.push(cell);
     }
 
-    printSummaryTable(cells);
-
     const report = {
       generatedAt: new Date().toISOString(),
       target: {
@@ -776,15 +1074,24 @@ async function main() {
         viewerLevels,
         broadcastCount,
         reverifyOffsetMs,
+        stormIncludesAttendeeResync: true,
       },
       controls,
       cells,
     };
+    const verdict = evaluateWsBenchResult(report);
+    report.verdict = verdict;
+
+    printSummaryTable(cells, verdict);
 
     if (outputPath) {
       fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
       fs.writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
       console.log(`\n[ws-bench] Wrote JSON report to ${outputPath}`);
+    }
+
+    if (!verdict.passed) {
+      process.exitCode = 1;
     }
   } finally {
     process.off("SIGINT", handleSignal);

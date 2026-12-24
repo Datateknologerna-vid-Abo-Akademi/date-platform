@@ -21,8 +21,9 @@ import {
 import {
   computeReverifyIntervalMs,
   EventRegistrationRoom,
-  WS_REVERIFY_MAX_MS,
-  WS_REVERIFY_MIN_MS,
+  WS_REVERIFY_MAX_INTERVAL_MS,
+  WS_REVERIFY_MAX_WINDOW_MS,
+  WS_REVERIFY_MIN_INTERVAL_MS,
   WS_VERIFY_CACHE_TTL_MS,
 } from "@/features/events/room.do";
 import { events } from "@/features/events/schema";
@@ -525,7 +526,9 @@ describe("Events Durable Object live hub, billing, and attendance regressions", 
 
         // Unpublish event and advance past cache TTL + jitter window.
         state.eventRow = { publishedAt: null, passcode: null, signUpMembersOnly: false };
-        dateNowSpy.mockReturnValue(baseNow + WS_REVERIFY_MAX_MS + WS_VERIFY_CACHE_TTL_MS + 100);
+        dateNowSpy.mockReturnValue(
+          baseNow + WS_REVERIFY_MAX_INTERVAL_MS + WS_VERIFY_CACHE_TTL_MS + 100,
+        );
         expect(
           await room.broadcastRegistration({
             type: "attendee.registered",
@@ -544,10 +547,24 @@ describe("Events Durable Object live hub, billing, and attendance regressions", 
     }
   });
 
-  it("jitters nextVerifyAt across sockets within [45s, 75s] around the 60s average", async () => {
-    expect(computeReverifyIntervalMs(0)).toBe(WS_REVERIFY_MIN_MS);
-    expect(computeReverifyIntervalMs(0.5)).toBe(60_000);
-    expect(computeReverifyIntervalMs(1)).toBe(WS_REVERIFY_MAX_MS);
+  it("jitters nextVerifyAt strictly within [35s, 55s] so interval + 5s cache stays <= 60s", async () => {
+    expect(WS_REVERIFY_MIN_INTERVAL_MS).toBe(35_000);
+    expect(WS_REVERIFY_MAX_INTERVAL_MS).toBe(55_000);
+    expect(WS_REVERIFY_MAX_WINDOW_MS).toBe(60_000);
+    expect(WS_REVERIFY_MAX_INTERVAL_MS + WS_VERIFY_CACHE_TTL_MS).toBeLessThanOrEqual(
+      WS_REVERIFY_MAX_WINDOW_MS,
+    );
+    expect(computeReverifyIntervalMs(0)).toBe(WS_REVERIFY_MIN_INTERVAL_MS);
+    expect(computeReverifyIntervalMs(0.5)).toBe(45_000);
+    expect(computeReverifyIntervalMs(1)).toBe(WS_REVERIFY_MAX_INTERVAL_MS);
+    expect(computeReverifyIntervalMs(-1)).toBe(WS_REVERIFY_MIN_INTERVAL_MS);
+    expect(computeReverifyIntervalMs(2)).toBe(WS_REVERIFY_MAX_INTERVAL_MS);
+    for (let step = 0; step <= 20; step++) {
+      const interval = computeReverifyIntervalMs(step / 20);
+      expect(interval).toBeGreaterThanOrEqual(35_000);
+      expect(interval).toBeLessThanOrEqual(55_000);
+      expect(interval + WS_VERIFY_CACHE_TTL_MS).toBeLessThanOrEqual(60_000);
+    }
 
     const mock = createMockDurableObjectState();
     const room = new EventRegistrationRoom(mock.ctx, { DB: {} } as PlatformEnv);
@@ -568,7 +585,18 @@ describe("Events Durable Object live hub, billing, and attendance regressions", 
     });
 
     try {
-      for (let i = 0; i < randomValues.length; i++) {
+      // Legacy attachment missing nextVerifyAt must reverify at lastVerifiedAt + 55s (so +5s cache <= 60s).
+      mock.attachMockSocket(["event:jitter-gala"], {
+        kind: "event",
+        eventId: "evt_jitter",
+        requiresAuth: false,
+        userId: null,
+        sessionId: null,
+        passcodeHash: null,
+        connectedAt: now - 120_000,
+        lastVerifiedAt: now - WS_REVERIFY_MAX_INTERVAL_MS,
+      });
+      for (let i = 1; i < randomValues.length; i++) {
         mock.attachMockSocket(["event:jitter-gala"], {
           kind: "event",
           eventId: "evt_jitter",
@@ -590,20 +618,201 @@ describe("Events Durable Object live hub, billing, and attendance regressions", 
         timestamp: new Date(now).toISOString(),
       });
       expect(delivered).toBe(randomValues.length);
+      expect(dbMock.counts.events).toBe(1);
 
       const scheduledIntervals = mock.sockets.map((entry) => {
         const att = entry.attachment as { lastVerifiedAt: number; nextVerifyAt: number };
+        expect(att.lastVerifiedAt).toBe(now);
         return att.nextVerifyAt - att.lastVerifiedAt;
       });
       expect(new Set(scheduledIntervals).size).toBe(randomValues.length);
       for (const interval of scheduledIntervals) {
-        expect(interval).toBeGreaterThanOrEqual(WS_REVERIFY_MIN_MS);
-        expect(interval).toBeLessThanOrEqual(WS_REVERIFY_MAX_MS);
+        expect(interval).toBeGreaterThanOrEqual(WS_REVERIFY_MIN_INTERVAL_MS);
+        expect(interval).toBeLessThanOrEqual(WS_REVERIFY_MAX_INTERVAL_MS);
+        expect(interval + WS_VERIFY_CACHE_TTL_MS).toBeLessThanOrEqual(WS_REVERIFY_MAX_WINDOW_MS);
       }
     } finally {
       randomSpy.mockRestore();
       dateNowSpy.mockRestore();
       dbMock.spy.mockRestore();
+    }
+  });
+
+  it("forces immediate re-verification on broadcastRoomInvalidate within 1s and ignores stale in-flight cache writes", async () => {
+    const oldPasscodeHash = await sha256Hex("pass-v1");
+    const newPasscodeHash = await sha256Hex("pass-v2");
+    const baseNow = Date.now();
+    const dateNowSpy = vi.spyOn(Date, "now").mockReturnValue(baseNow);
+
+    // Custom controllable DB mock to simulate an overlapping pre-invalidation in-flight query.
+    const slowQuery: { resolve: ((rows: unknown[]) => void) | null } = { resolve: null };
+    let queryMode: "slow_old_passcode" | "fast_rotated_passcode" | "fast_unpublished" =
+      "slow_old_passcode";
+    let eventQueryCount = 0;
+
+    const createDbSpy = vi.spyOn(databaseModule, "createDb").mockImplementation(() => {
+      const fakeDb = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: () => {
+                eventQueryCount++;
+                if (queryMode === "slow_old_passcode") {
+                  return new Promise((resolve) => {
+                    slowQuery.resolve = resolve;
+                  });
+                }
+                if (queryMode === "fast_rotated_passcode") {
+                  return Promise.resolve([
+                    {
+                      publishedAt: new Date(baseNow - 60_000),
+                      passcode: "pass-v2",
+                      signUpMembersOnly: false,
+                    },
+                  ]);
+                }
+                return Promise.resolve([
+                  {
+                    publishedAt: null,
+                    passcode: null,
+                    signUpMembersOnly: false,
+                  },
+                ]);
+              },
+            }),
+          }),
+        }),
+      };
+      return fakeDb as unknown as ReturnType<typeof databaseModule.createDb>;
+    });
+
+    try {
+      const mock = createMockDurableObjectState();
+      const room = new EventRegistrationRoom(mock.ctx, { DB: {} } as PlatformEnv);
+
+      // Socket 0 is due so a broadcast starts an in-flight event verification query at epoch 0.
+      mock.attachMockSocket(["event:live-gala"], {
+        kind: "event",
+        eventId: "evt_race",
+        requiresAuth: false,
+        userId: null,
+        sessionId: null,
+        passcodeHash: oldPasscodeHash,
+        connectedAt: baseNow - 60_000,
+        lastVerifiedAt: baseNow - 56_000,
+        nextVerifyAt: baseNow - 1_000,
+      });
+
+      // Socket 1 was verified only 500ms ago (nextVerifyAt is 50s in the future) with the old passcode.
+      mock.attachMockSocket(["event:live-gala"], {
+        kind: "event",
+        eventId: "evt_race",
+        requiresAuth: false,
+        userId: null,
+        sessionId: null,
+        passcodeHash: oldPasscodeHash,
+        connectedAt: baseNow - 1_000,
+        lastVerifiedAt: baseNow - 500,
+        nextVerifyAt: baseNow + 50_000,
+      });
+
+      // Socket 2 was verified 500ms ago and already holds the rotated passcode (should survive invalidate).
+      mock.attachMockSocket(["event:live-gala"], {
+        kind: "event",
+        eventId: "evt_race",
+        requiresAuth: false,
+        userId: null,
+        sessionId: null,
+        passcodeHash: newPasscodeHash,
+        connectedAt: baseNow - 1_000,
+        lastVerifiedAt: baseNow - 500,
+        nextVerifyAt: baseNow + 50_000,
+      });
+
+      // Start a broadcast that triggers an in-flight epoch-0 query for evt_race.
+      const slowBroadcastPromise = room.broadcastRegistration({
+        type: "attendee.registered",
+        eventSlug: "live-gala",
+        displayName: "Pre-invalidation",
+        attendeeNr: 10,
+        totalCount: 1,
+        timestamp: new Date(baseNow).toISOString(),
+      });
+
+      // Wait a microtask so the epoch-0 D1 query is in-flight.
+      await Promise.resolve();
+      expect(slowQuery.resolve).toBeTypeOf("function");
+
+      // Rotate passcode in D1 and invoke broadcastRoomInvalidate 500ms after lastVerifiedAt.
+      queryMode = "fast_rotated_passcode";
+      dateNowSpy.mockReturnValue(baseNow + 500);
+      const deliveredInvalidate = await room.broadcastRoomInvalidate(["live-gala"]);
+
+      // Both old-passcode sockets (including the one verified <1s ago!) are closed immediately.
+      expect(deliveredInvalidate).toBe(1);
+      expect(mock.sockets[0]?.closes).toEqual([{ code: 4403, reason: "Passcode changed" }]);
+      expect(mock.sockets[1]?.closes).toEqual([{ code: 4403, reason: "Passcode changed" }]);
+      expect(mock.sockets[2]?.closes).toEqual([]);
+      expect(
+        mock.sockets[2]?.messages.map((m) => (JSON.parse(m) as { type: string }).type),
+      ).toEqual(["attendee.registered", "room.invalidate"]);
+      const survivingAtt = mock.sockets[2]?.attachment as {
+        lastVerifiedAt: number;
+        nextVerifyAt: number;
+      };
+      expect(survivingAtt.lastVerifiedAt).toBe(baseNow + 500);
+      expect(survivingAtt.nextVerifyAt - survivingAtt.lastVerifiedAt).toBeGreaterThanOrEqual(
+        WS_REVERIFY_MIN_INTERVAL_MS,
+      );
+      expect(survivingAtt.nextVerifyAt - survivingAtt.lastVerifiedAt).toBeLessThanOrEqual(
+        WS_REVERIFY_MAX_INTERVAL_MS,
+      );
+
+      // Now let the stale epoch-0 in-flight query resolve with the old passcode.
+      slowQuery.resolve?.([
+        {
+          publishedAt: new Date(baseNow - 60_000),
+          passcode: "pass-v1",
+          signUpMembersOnly: false,
+        },
+      ]);
+      await slowBroadcastPromise;
+
+      // Verify the stale epoch-0 response did NOT overwrite eventStateCache:
+      // a fresh due socket with the old passcode must still be rejected using the epoch-1 cached state.
+      mock.attachMockSocket(["event:live-gala"], {
+        kind: "event",
+        eventId: "evt_race",
+        requiresAuth: false,
+        userId: null,
+        sessionId: null,
+        passcodeHash: oldPasscodeHash,
+        connectedAt: baseNow - 60_000,
+        lastVerifiedAt: baseNow - 56_000,
+        nextVerifyAt: baseNow,
+      });
+      const queryCountBeforeCheck = eventQueryCount;
+      await room.broadcastRegistration({
+        type: "attendee.registered",
+        eventSlug: "live-gala",
+        displayName: "Post-race",
+        attendeeNr: 20,
+        totalCount: 2,
+        timestamp: new Date(baseNow + 500).toISOString(),
+      });
+      // Served from epoch-1 cache (pass-v2), not polluted by stale epoch-0 (pass-v1)!
+      expect(eventQueryCount).toBe(queryCountBeforeCheck);
+      expect(mock.sockets[3]?.closes).toEqual([{ code: 4403, reason: "Passcode changed" }]);
+
+      // Unpublish event and trigger broadcastRoomInvalidate 200ms later: surviving socket closes immediately.
+      queryMode = "fast_unpublished";
+      dateNowSpy.mockReturnValue(baseNow + 700);
+      const deliveredAfterUnpublish = await room.broadcastRoomInvalidate(["live-gala"]);
+      expect(deliveredAfterUnpublish).toBe(0);
+      expect(mock.sockets[2]?.closes).toEqual([{ code: 4404, reason: "Event unavailable" }]);
+    } finally {
+      createDbSpy.mockRestore();
+      dateNowSpy.mockRestore();
     }
   });
 });

@@ -6,7 +6,7 @@ import { session as authSessions, user as authUsers } from "@/platform/auth/sche
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { sha256Hex } from "@/platform/security/encoding";
-import wsBenchWorker from "../../scripts/bench/ws-bench-worker";
+import wsBenchWorker, { wrapD1WithCounter } from "../../scripts/bench/ws-bench-worker";
 
 interface TestEnv extends PlatformEnv {
   TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
@@ -220,15 +220,14 @@ describe("WebSocket revalidation and ws-bench-worker runtime", () => {
     expect(await revokedClosePromise).toEqual({ code: 4401, reason: "Session revoked" });
     expect(await inactiveClosePromise).toEqual({ code: 4403, reason: "Forbidden" });
 
-    // Rotate passcode in real D1 and verify room.invalidate clears eventStateCache and closes socket with 4403.
+    // Rotate passcode in real D1 and verify room.invalidate forces immediate revalidation WITHOUT aging sockets!
     await db.update(events).set({ passcode: "sitz-pass-v2" }).where(eq(events.id, event.id));
-    await ageAllRoomSockets(event.id, 70_000);
     const passcodeClosePromise = waitForWsClose(activeWs);
     const stub = testEnv.EVENT_ROOM.getByName(event.id);
     expect(await stub.broadcastRoomInvalidate([event.slug])).toBe(0);
     expect(await passcodeClosePromise).toEqual({ code: 4403, reason: "Passcode changed" });
 
-    // Reconnect active viewer with the new passcode, then unpublish event -> 4404 "Event unavailable".
+    // Reconnect active viewer with the new passcode, then unpublish event -> immediate 4404 "Event unavailable" without aging!
     const rotatedHash = await sha256Hex("sitz-pass-v2");
     const wsReq2 = new Request(
       `https://bench.example.invalid/ws/events/${encodeURIComponent(event.slug)}?token=${encodeURIComponent(TOKEN)}&userId=${encodeURIComponent(activeViewer.userId)}&sessionId=${encodeURIComponent(activeViewer.sessionId)}&passcodeHash=${encodeURIComponent(rotatedHash)}`,
@@ -244,9 +243,59 @@ describe("WebSocket revalidation and ws-bench-worker runtime", () => {
     await snap2;
 
     await db.update(events).set({ publishedAt: null }).where(eq(events.id, event.id));
-    await ageAllRoomSockets(event.id, 70_000);
     const unpublishClosePromise = waitForWsClose(activeWs2);
     expect(await stub.broadcastRoomInvalidate([event.slug])).toBe(0);
     expect(await unpublishClosePromise).toEqual({ code: 4404, reason: "Event unavailable" });
+  });
+
+  it("exercises GET /bench/resync via getPublishedEventBySlug and counts D1 queries across prepare and batch", async () => {
+    const seeded = await callWsBench("POST", "/bench/seed", {
+      token: TOKEN,
+      body: { runId: "resync1", viewerCount: 2, membersOnly: true, reset: false },
+    });
+    expect(seeded.status).toBe(200);
+    const event = seeded.data.event as { id: string; slug: string };
+    const viewers = seeded.data.viewers as Array<{ userId: string; sessionId: string }>;
+    const viewer = viewers[0];
+    expect(viewer).toBeTruthy();
+    if (!viewer) return;
+
+    // Authorized member resync succeeds and reports real D1 query volume (> 0).
+    const okResync = await callWsBench(
+      "GET",
+      `/bench/resync?slug=${encodeURIComponent(event.slug)}&userId=${encodeURIComponent(viewer.userId)}&sessionId=${encodeURIComponent(viewer.sessionId)}`,
+      { token: TOKEN },
+    );
+    expect(okResync.status).toBe(200);
+    expect(okResync.data).toMatchObject({
+      ok: true,
+      slug: event.slug,
+      attendeeCount: 0,
+    });
+    expect(typeof okResync.data.d1Queries).toBe("number");
+    expect(Number(okResync.data.d1Queries)).toBeGreaterThan(0);
+
+    // Unauthenticated resync against members-only event returns 403 requires_auth.
+    const anonResync = await callWsBench(
+      "GET",
+      `/bench/resync?slug=${encodeURIComponent(event.slug)}`,
+      { token: TOKEN },
+    );
+    expect(anonResync.status).toBe(403);
+    expect(anonResync.data).toMatchObject({ ok: false, status: "requires_auth" });
+
+    // Verify wrapD1WithCounter accurately counts native workerd D1 prepare + batch queries.
+    const metrics = { queries: 0 };
+    const countingDb = wrapD1WithCounter(testEnv.DB, metrics);
+    const single = await countingDb.prepare("SELECT 1 AS n").first<{ n: number }>();
+    expect(single?.n).toBe(1);
+    expect(metrics.queries).toBe(1);
+
+    const batched = await countingDb.batch([
+      countingDb.prepare("SELECT 1 AS n"),
+      countingDb.prepare("SELECT 2 AS n"),
+    ]);
+    expect(batched).toHaveLength(2);
+    expect(metrics.queries).toBe(3);
   });
 });

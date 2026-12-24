@@ -1,9 +1,11 @@
-import { eq, getTableName } from "drizzle-orm";
+import { and, eq, getTableName, gt } from "drizzle-orm";
 import {
   EventRegistrationRoom as BaseEventRegistrationRoom,
   type LiveAttendeeBroadcast,
+  WS_REVERIFY_MAX_INTERVAL_MS,
 } from "@/features/events/room.do";
 import { eventAttendees, events } from "@/features/events/schema";
+import { getPublishedEventBySlug } from "@/features/events/services/publication";
 import { session as authSessions, user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
@@ -12,6 +14,82 @@ import { constantTimeEqualHashedStrings, sha256Hex } from "@/platform/security/e
 interface WsBenchEnv extends Omit<PlatformEnv, "EVENT_ROOM"> {
   EVENT_ROOM: DurableObjectNamespace<EventRegistrationRoom>;
   BENCH_TOKEN?: string;
+}
+
+const RAW_D1_STMT = Symbol("rawD1Stmt");
+
+interface WrappedD1Stmt {
+  [RAW_D1_STMT]: D1PreparedStatement;
+}
+
+export interface D1QueryMetrics {
+  queries: number;
+}
+
+function wrapPreparedStatement(
+  rawStmt: D1PreparedStatement,
+  metrics: D1QueryMetrics,
+): D1PreparedStatement {
+  return new Proxy(rawStmt, {
+    get(target, prop) {
+      if (prop === RAW_D1_STMT) {
+        return target;
+      }
+      if (prop === "bind") {
+        return (...values: unknown[]) => wrapPreparedStatement(target.bind(...values), metrics);
+      }
+      if (prop === "first" || prop === "run" || prop === "all" || prop === "raw") {
+        return (...args: unknown[]) => {
+          metrics.queries += 1;
+          const fn = target[prop] as (...callArgs: unknown[]) => unknown;
+          return fn.apply(target, args);
+        };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+export function wrapD1WithCounter(rawDb: D1Database, metrics: D1QueryMetrics): D1Database {
+  return new Proxy(rawDb, {
+    get(target, prop) {
+      if (prop === "prepare") {
+        return (query: string) => wrapPreparedStatement(target.prepare(query), metrics);
+      }
+      if (prop === "batch") {
+        return <T = unknown>(statements: D1PreparedStatement[]) => {
+          const unwrapped = statements.map((stmt) => {
+            const wrapped = stmt as unknown as Partial<WrappedD1Stmt>;
+            return wrapped[RAW_D1_STMT] ?? stmt;
+          });
+          metrics.queries += unwrapped.length;
+          return target.batch<T>(unwrapped);
+        };
+      }
+      if (prop === "exec") {
+        return (query: string) => {
+          metrics.queries += 1;
+          return target.exec(query);
+        };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+function createCountingEnv<T extends { DB: D1Database }>(env: T, metrics: D1QueryMetrics): T {
+  const wrappedDb = env?.DB ? wrapD1WithCounter(env.DB, metrics) : env?.DB;
+  return new Proxy(env, {
+    get(target, prop) {
+      if (prop === "DB") {
+        return wrappedDb;
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 }
 
 const MAX_VIEWERS = 500;
@@ -43,14 +121,42 @@ interface AgedEventAttachment {
 /**
  * Benchmark-only subclass of production `EventRegistrationRoom`.
  * Keeps production `room.do.ts` completely free of benchmark backdoors while
- * letting the remote WS benchmark simulate aged sockets (e.g. 65s since last
- * verification) and server-side disconnect storms without sleeping 65s.
+ * letting the remote WS benchmark simulate aged sockets (e.g. 90s since last
+ * verification), count exact D1 queries executed by the DO, and trigger
+ * server-side disconnect storms without sleeping 90s.
  */
 export class EventRegistrationRoom extends BaseEventRegistrationRoom {
   private readonly agedBenchSockets = new WeakSet<WebSocket>();
+  private readonly d1Metrics: D1QueryMetrics;
+
+  constructor(ctx: DurableObjectState, env: PlatformEnv) {
+    const metrics: D1QueryMetrics = { queries: 0 };
+    super(ctx, createCountingEnv(env, metrics));
+    this.d1Metrics = metrics;
+  }
+
+  resetBenchMetrics(): { d1Queries: number; previousD1Queries: number } {
+    const previousD1Queries = this.d1Metrics.queries;
+    this.d1Metrics.queries = 0;
+    return { d1Queries: 0, previousD1Queries };
+  }
+
+  getBenchMetrics(): { d1Queries: number } {
+    return { d1Queries: this.d1Metrics.queries };
+  }
 
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      if (request.method === "GET" && url.pathname === "/__bench/metrics") {
+        return jsonResponse({ ok: true, ...this.getBenchMetrics() });
+      }
+      if (request.method === "POST" && url.pathname === "/__bench/reset-metrics") {
+        return jsonResponse({ ok: true, ...this.resetBenchMetrics() });
+      }
+      return super.fetch(request);
+    }
+
     const offsetRaw = url.searchParams.get("initialLastVerifiedOffsetMs");
     const offsetMs = offsetRaw ? Number.parseInt(offsetRaw, 10) : 0;
     const validOffsetMs =
@@ -97,7 +203,7 @@ export class EventRegistrationRoom extends BaseEventRegistrationRoom {
             ? nowMs - 1
             : typeof existing.nextVerifyAt === "number"
               ? existing.nextVerifyAt - validOffsetMs
-              : agedLastVerified + 60_000;
+              : agedLastVerified + WS_REVERIFY_MAX_INTERVAL_MS;
           targetSocket.serializeAttachment({
             ...existing,
             lastVerifiedAt: agedLastVerified,
@@ -349,6 +455,33 @@ interface BroadcastBody {
   startAttendeeNr?: number;
 }
 
+async function readRoomMetrics(
+  stub: DurableObjectStub<EventRegistrationRoom>,
+): Promise<{ d1Queries: number } | null> {
+  const res = await stub.fetch("https://bench.internal/__bench/metrics");
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => null)) as { d1Queries?: unknown } | null;
+  return typeof data?.d1Queries === "number" ? { d1Queries: data.d1Queries } : null;
+}
+
+async function resetRoomMetrics(
+  stub: DurableObjectStub<EventRegistrationRoom>,
+): Promise<{ d1Queries: number; previousD1Queries: number } | null> {
+  const res = await stub.fetch("https://bench.internal/__bench/reset-metrics", {
+    method: "POST",
+  });
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => null)) as {
+    d1Queries?: unknown;
+    previousD1Queries?: unknown;
+  } | null;
+  if (typeof data?.d1Queries !== "number") return null;
+  return {
+    d1Queries: data.d1Queries,
+    previousD1Queries: typeof data.previousD1Queries === "number" ? data.previousD1Queries : 0,
+  };
+}
+
 async function handleBroadcast(request: Request, env: WsBenchEnv): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as BroadcastBody;
   const storageEventId = body.storageEventId?.trim();
@@ -366,6 +499,7 @@ async function handleBroadcast(request: Request, env: WsBenchEnv): Promise<Respo
       : 10;
 
   const stub = env.EVENT_ROOM.getByName(storageEventId);
+  const metricsBefore = await readRoomMetrics(stub);
   const burstStartedAt = performance.now();
 
   const results = await Promise.all(
@@ -387,6 +521,11 @@ async function handleBroadcast(request: Request, env: WsBenchEnv): Promise<Respo
   );
 
   const totalServerMs = Number((performance.now() - burstStartedAt).toFixed(2));
+  const metricsAfter = await readRoomMetrics(stub);
+  const d1Queries =
+    metricsBefore !== null && metricsAfter !== null
+      ? Math.max(0, metricsAfter.d1Queries - metricsBefore.d1Queries)
+      : null;
   const totalDelivered = results.reduce((sum, entry) => sum + entry.delivered, 0);
 
   return jsonResponse({
@@ -395,9 +534,102 @@ async function handleBroadcast(request: Request, env: WsBenchEnv): Promise<Respo
     count,
     totalServerMs,
     totalDelivered,
+    d1Queries,
     deliveredCounts: results.map((entry) => entry.delivered),
     callServerMs: results.map((entry) => entry.serverMs),
     attendeeNrs: results.map((entry) => entry.attendeeNr),
+  });
+}
+
+async function handleResetMetrics(request: Request, url: URL, env: WsBenchEnv): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as { storageEventId?: string };
+  const storageEventId =
+    body.storageEventId?.trim() || url.searchParams.get("storageEventId")?.trim();
+  if (!storageEventId) {
+    return jsonResponse({ ok: false, error: "storageEventId is required" }, 400);
+  }
+  const stub = env.EVENT_ROOM.getByName(storageEventId);
+  const result = await resetRoomMetrics(stub);
+  return jsonResponse({
+    ok: true,
+    d1Queries: result?.d1Queries ?? 0,
+    previousD1Queries: result?.previousD1Queries ?? 0,
+  });
+}
+
+async function handleMetrics(url: URL, env: WsBenchEnv): Promise<Response> {
+  const storageEventId = url.searchParams.get("storageEventId")?.trim();
+  if (!storageEventId) {
+    return jsonResponse({ ok: false, error: "storageEventId is required" }, 400);
+  }
+  const stub = env.EVENT_ROOM.getByName(storageEventId);
+  const result = await readRoomMetrics(stub);
+  return jsonResponse({
+    ok: true,
+    d1Queries: result?.d1Queries ?? null,
+  });
+}
+
+async function handleResync(url: URL, env: WsBenchEnv): Promise<Response> {
+  const slug = url.searchParams.get("slug")?.trim();
+  if (!slug) {
+    return jsonResponse({ ok: false, error: "slug is required" }, 400);
+  }
+  const userId = url.searchParams.get("userId")?.trim() || null;
+  const sessionId = url.searchParams.get("sessionId")?.trim() || null;
+  const passcodeHash = url.searchParams.get("passcodeHash")?.trim() || null;
+  const authenticatedFlag = url.searchParams.get("authenticated") === "1";
+
+  const metrics: D1QueryMetrics = { queries: 0 };
+  const countingEnv = createCountingEnv(env, metrics) as unknown as PlatformEnv;
+  const startedAt = performance.now();
+
+  let isAuthenticated = authenticatedFlag || Boolean(userId && !sessionId);
+  if (userId && sessionId) {
+    const db = createDb(countingEnv.DB);
+    const rows = await db
+      .select({ id: authSessions.id })
+      .from(authSessions)
+      .where(
+        and(
+          eq(authSessions.id, sessionId),
+          eq(authSessions.userId, userId),
+          gt(authSessions.expiresAt, new Date()),
+        ),
+      )
+      .limit(1);
+    isAuthenticated = Boolean(rows[0]?.id);
+  }
+
+  const detail = await getPublishedEventBySlug(countingEnv, slug, {
+    sessionPasscodeHash: passcodeHash,
+    isMember: isAuthenticated,
+    isLoggedIn: isAuthenticated,
+    isAuthenticated,
+  });
+  const serverMs = Number((performance.now() - startedAt).toFixed(2));
+
+  if (!detail) {
+    return jsonResponse(
+      { ok: false, error: "Event not found", d1Queries: metrics.queries, serverMs },
+      404,
+    );
+  }
+  if (detail.status !== "ok") {
+    return jsonResponse(
+      { ok: false, status: detail.status, d1Queries: metrics.queries, serverMs },
+      403,
+    );
+  }
+
+  return jsonResponse({
+    ok: true,
+    slug: detail.event.slug,
+    attendeeCount: detail.attendeeCount,
+    attendeesLength: detail.attendees.length,
+    showAttendeeList: detail.registrationState.showAttendeeList,
+    d1Queries: metrics.queries,
+    serverMs,
   });
 }
 
@@ -467,6 +699,15 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/bench/broadcast") {
       return handleBroadcast(request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/bench/reset-metrics") {
+      return handleResetMetrics(request, url, env);
+    }
+    if (request.method === "GET" && url.pathname === "/bench/metrics") {
+      return handleMetrics(url, env);
+    }
+    if (request.method === "GET" && url.pathname === "/bench/resync") {
+      return handleResync(url, env);
     }
     if (request.method === "POST" && url.pathname === "/bench/disconnect-all") {
       return handleDisconnectAll(request, env);
