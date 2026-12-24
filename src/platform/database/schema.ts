@@ -19,5 +19,6 @@ export * from "@/features/pages/schema";
 export * from "@/features/polls/schema";
 export * from "@/features/publications/schema";
 export * from "@/platform/auth/schema";
+export * from "@/platform/cache/schema";
 export * from "@/platform/jobs/schema";
 export * from "@/platform/permissions/schema";

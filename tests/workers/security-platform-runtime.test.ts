@@ -336,9 +336,6 @@ describe("Security platform regressions (OAuth client auth, lockouts, feedback, 
       .bind("attendance:lockout:sp_att_event:sp-att-lock-session")
       .first<{ count: number }>();
     expect(Number(row?.count)).toBeGreaterThanOrEqual(5);
-    expect(
-      await testEnv.CACHE.get("attendance:lockout:sp_att_event:sp-att-lock-session"),
-    ).toBeNull();
 
     const t1 = new Date(t0.getTime() + (ATTENDANCE_LOCKOUT_SECONDS + 5) * 1000);
     const codeAtT1 = await generateAttendanceTotp("sp-attendance-secret", 30, t1.getTime());

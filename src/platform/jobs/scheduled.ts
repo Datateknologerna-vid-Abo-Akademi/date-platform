@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, lt, or } from "drizzle-orm";
+import { and, eq, isNotNull, lt, lte, or } from "drizzle-orm";
 import {
   agentAccessTokens,
   agentAuditLogs,
@@ -7,6 +7,7 @@ import {
 import { alumniUpdateTokens } from "@/features/alumni/schema";
 import { recoverPendingAlumniSubmissions } from "@/features/alumni/sync";
 import { authRateLimit, session, verification } from "@/platform/auth/schema";
+import { appCache } from "@/platform/cache/schema";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { notifyOperationalAlert, scrubPiiFromAlertText } from "@/platform/observability/alerts";
@@ -23,7 +24,7 @@ const OUTBOX_DRAIN_CRON = "*/5 * * * *";
 
 /**
  * Handles Cloudflare Cron Triggers: drains `job_outbox` every 5 minutes and
- * performs daily housekeeping (auth/idempotency/outbox retention cleanup,
+ * performs daily housekeeping (auth/cache/idempotency/outbox retention cleanup,
  * orphan presigned/signed upload cleanup, and alumni sync recovery).
  */
 export async function handleScheduledEvent(
@@ -120,6 +121,7 @@ export async function handleScheduledEvent(
       db.delete(authRateLimit).where(lt(authRateLimit.resetAt, now.getTime())),
       db.delete(session).where(lt(session.expiresAt, now)),
       db.delete(verification).where(lt(verification.expiresAt, now)),
+      db.delete(appCache).where(lte(appCache.expiresAt, now.getTime())),
       db
         .delete(alumniUpdateTokens)
         .where(or(lt(alumniUpdateTokens.expiresAt, now), isNotNull(alumniUpdateTokens.usedAt))),

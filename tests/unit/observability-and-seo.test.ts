@@ -47,7 +47,7 @@ describe("Operational error alerting (PII scrubbing & deduplication)", () => {
     expect(payload.content).not.toContain("secret=1");
   });
 
-  it("skips delivery when ALERT_WEBHOOK_URL is missing or non-HTTPS and deduplicates via KV", async () => {
+  it("skips delivery when ALERT_WEBHOOK_URL is missing or non-HTTPS and deduplicates via D1", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok"));
     const pending: Promise<unknown>[] = [];
     const ctx = {
@@ -68,20 +68,45 @@ describe("Operational error alerting (PII scrubbing & deduplication)", () => {
     );
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    const store = new Map<string, string>();
-    const kv = {
-      async get(key: string) {
-        return store.get(key) ?? null;
+    // Missing DB binding skips dedup gracefully without suppressing alerts.
+    notifyOperationalAlert(
+      { ASSOCIATION_ID: "date", ALERT_WEBHOOK_URL: "https://hooks.example.org/alerts" },
+      { event: "worker.error", summary: "no-db", fingerprint: "fp-no-db" },
+      ctx,
+    );
+    await Promise.all(pending.splice(0));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    const claims = new Map<string, number>();
+    const db = {
+      prepare() {
+        return {
+          bind(...params: unknown[]) {
+            return {
+              async first<T>() {
+                const [key, expiresAt, _updatedAt, nowMs] = params as [
+                  string,
+                  number,
+                  number,
+                  number,
+                ];
+                const existingExpiry = claims.get(key);
+                if (existingExpiry !== undefined && existingExpiry > nowMs) {
+                  return null;
+                }
+                claims.set(key, expiresAt);
+                return { key } as T;
+              },
+            };
+          },
+        };
       },
-      async put(key: string, value: string) {
-        store.set(key, value);
-      },
-    };
+    } as unknown as D1Database;
 
     const env = {
       ASSOCIATION_ID: "date" as const,
       ALERT_WEBHOOK_URL: "https://hooks.example.org/alerts",
-      CACHE: kv,
+      DB: db,
     };
 
     notifyOperationalAlert(
@@ -90,7 +115,7 @@ describe("Operational error alerting (PII scrubbing & deduplication)", () => {
       ctx,
     );
     await Promise.all(pending.splice(0));
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
 
     // Second alert with same fingerprint within TTL is deduplicated
     notifyOperationalAlert(
@@ -99,7 +124,7 @@ describe("Operational error alerting (PII scrubbing & deduplication)", () => {
       ctx,
     );
     await Promise.all(pending.splice(0));
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -139,7 +164,6 @@ describe("Crawl metadata (robots.txt & sitemap.xml) and Queue DLQ config", () =>
     const commonEnv = {
       ASSOCIATION_ID: "date",
       D1_DATABASE_ID: "11111111-1111-4111-8111-111111111111",
-      KV_NAMESPACE_ID: "22222222222222222222222222222222",
       QUEUE_NAME: "date-platform-date-jobs",
     };
 
@@ -147,6 +171,7 @@ describe("Crawl metadata (robots.txt & sitemap.xml) and Queue DLQ config", () =>
       base,
       env: commonEnv,
     });
+    expect(withoutDlq.merged.env).not.toHaveProperty("CACHE");
     const withoutQueueTrigger = withoutDlq.merged.triggers.find((t) => t.type === "queue");
     expect(withoutQueueTrigger).not.toHaveProperty("deadLetterQueue");
 

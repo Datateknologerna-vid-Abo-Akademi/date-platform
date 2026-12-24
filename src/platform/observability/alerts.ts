@@ -1,3 +1,4 @@
+import { claimD1DedupKey } from "@/platform/cache/d1-cache";
 import type { PlatformEnv } from "@/platform/env";
 
 export type AlertSeverity = "error" | "warn";
@@ -128,14 +129,9 @@ export function buildAlertWebhookPayload(
   };
 }
 
-export interface AlertCacheLike {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
-}
-
 export async function deliverOperationalAlert(
   env: Pick<PlatformEnv, "ASSOCIATION_ID" | "ALERT_WEBHOOK_URL"> & {
-    CACHE?: AlertCacheLike;
+    DB?: PlatformEnv["DB"];
   },
   input: OperationalAlertInput,
 ): Promise<boolean> {
@@ -150,13 +146,12 @@ export async function deliverOperationalAlert(
     120,
   );
   const dedupKey = `alert:dedup:${env.ASSOCIATION_ID}:${fingerprint}`;
-  if (env.CACHE) {
+  if (env.DB) {
     try {
-      const existing = await env.CACHE.get(dedupKey);
-      if (existing) return false;
-      await env.CACHE.put(dedupKey, "1", { expirationTtl: ALERT_DEDUP_TTL_SECONDS });
+      const claimed = await claimD1DedupKey({ DB: env.DB }, dedupKey, ALERT_DEDUP_TTL_SECONDS);
+      if (!claimed) return false;
     } catch {
-      // Never suppress alerts because KV is temporarily unavailable.
+      // Never suppress alerts because D1 is temporarily unavailable.
     }
   }
 
@@ -182,7 +177,7 @@ export async function deliverOperationalAlert(
  */
 export function notifyOperationalAlert(
   env: Pick<PlatformEnv, "ASSOCIATION_ID" | "ALERT_WEBHOOK_URL"> & {
-    CACHE?: AlertCacheLike;
+    DB?: PlatformEnv["DB"];
   },
   input: OperationalAlertInput,
   ctx?: Pick<ExecutionContext, "waitUntil">,

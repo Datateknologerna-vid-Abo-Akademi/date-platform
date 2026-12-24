@@ -10,7 +10,6 @@
   "emailFrom": "Example Association <noreply@example.org>",
   "d1DatabaseName": "date-platform-example",
   "d1DatabaseId": "replace-with-real-d1-database-id",
-  "kvNamespaceId": "replace-with-real-kv-namespace-id",
   "queueName": "date-platform-example-jobs",
   "deadLetterQueueName": "date-platform-example-dlq",
   "crons": ["*/5 * * * *", "0 3 * * *"],

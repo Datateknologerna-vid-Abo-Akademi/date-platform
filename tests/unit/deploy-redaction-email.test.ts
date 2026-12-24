@@ -80,7 +80,6 @@ describe("Deploy config, OG entities, and email safety", () => {
       fileConfig: {
         associationId: "date",
         d1DatabaseId: "11111111-1111-4111-8111-111111111111",
-        kvNamespaceId: "22222222222222222222222222222222",
       },
       env: {
         CRON_TRIGGERS: "",
@@ -96,7 +95,9 @@ describe("Deploy config, OG entities, and email safety", () => {
     expect(merged.env.ENABLE_LANGUAGE_FEATURES?.value).toBe("false");
     expect(merged.env.B2_PUBLIC_CUSTOM_DOMAIN?.value).toBe("cdn.example.org");
     expect(merged.env.B2_PRIVATE_CUSTOM_DOMAIN?.value).toBe("private.example.org");
+    expect(merged.env).not.toHaveProperty("CACHE");
 
+    // Legacy target JSONs that still pass kvNamespaceId are ignored cleanly without emitting CACHE.
     const disabled = runBuildDeployConfigObject({
       base,
       fileConfig: {
@@ -107,6 +108,7 @@ describe("Deploy config, OG entities, and email safety", () => {
       env: { CRON_TRIGGERS: "none" },
     });
     expect(disabled.merged.triggers.filter((t) => t.type === "scheduled")).toEqual([]);
+    expect(disabled.merged.env).not.toHaveProperty("CACHE");
   });
 
   it("decodes common HTML entities in OG plaintext descriptions", () => {

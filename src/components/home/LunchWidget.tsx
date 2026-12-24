@@ -165,7 +165,7 @@ function RestaurantCard({
 }
 
 /**
- * Server-rendered student lunch widget backed by `lunchmenu.fi`'s KV-cached
+ * Server-rendered student lunch widget backed by `lunchmenu.fi`'s D1-cached
  * JSON API. Renders inside the homepage's `.assoc-light-panel` feed surface
  * with real visible SSR links directly on `/` and zero third-party JavaScript
  * execution in the association origin.
