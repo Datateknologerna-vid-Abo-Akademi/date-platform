@@ -445,48 +445,110 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
     expect(await response.text()).toContain("BEGIN:VCALENDAR");
   });
 
-  it("serializes concurrent burst reservations across sibling child events via per-child counters without oversubscribing", async () => {
-    const room = testEnv.EVENT_ROOM.getByName("burst-parent-event");
-    const childARequests = Array.from({ length: 20 }, (_, index) => ({
-      email: `child-a-student-${index}@abo.fi`,
-      eventId: "burst-child-a",
-      maxParticipants: 5,
-    }));
-    const childBRequests = Array.from({ length: 10 }, (_, index) => ({
-      email: `child-b-student-${index}@abo.fi`,
-      eventId: "burst-child-b",
-      maxParticipants: 3,
-    }));
+  it("serializes concurrent burst reservations across sibling child events via pure-D1 atomic batches without oversubscribing", async () => {
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    const parentId = "burst-parent-event";
+    const childAId = "burst-child-a";
+    const childBId = "burst-child-b";
 
-    // Seed parent room above both child caps (10 existing parent attendees) so any
-    // accidental fallback from per-child event_counts to room_state fails immediately.
+    const baseEventFields = {
+      contentSv: "Burst concurrency test event",
+      eventDateStart: new Date(now.getTime() + 86_400_000),
+      eventDateEnd: new Date(now.getTime() + 90_000_000),
+      signUpEnabled: true,
+      requireRegistrationTerms: false,
+      signUpMembersOnly: false,
+      signUpOpenMembers: new Date(now.getTime() - 60_000),
+      signUpOpenOthers: new Date(now.getTime() - 60_000),
+      signUpDeadline: new Date(now.getTime() + 80_000_000),
+      signUpCancelling: true,
+      avecAllowed: false,
+      publishedAt: new Date(now.getTime() - 60_000),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await db.insert(events).values([
+      {
+        ...baseEventFields,
+        id: parentId,
+        slug: "burst-parent-event",
+        titleSv: "Burst Parent",
+        signUpMaxParticipants: 100,
+        attendeeNrCounter: 100,
+      },
+      {
+        ...baseEventFields,
+        id: childAId,
+        slug: "burst-child-a",
+        titleSv: "Burst Child A",
+        parentEventId: parentId,
+        signUpMaxParticipants: 5,
+        attendeeNrCounter: 0,
+      },
+      {
+        ...baseEventFields,
+        id: childBId,
+        slug: "burst-child-b",
+        titleSv: "Burst Child B",
+        parentEventId: parentId,
+        signUpMaxParticipants: 3,
+        attendeeNrCounter: 0,
+      },
+    ]);
+
+    // Seed 10 existing parent attendees so parent total (10) exceeds both child caps.
+    const seedStmts = Array.from({ length: 10 }, (_, idx) =>
+      db.insert(eventAttendees).values({
+        id: `burst-parent-seed-${idx}`,
+        eventId: parentId,
+        originalEventId: null,
+        email: `parent-seed-${idx}@abo.fi`,
+        firstName: "Parent",
+        lastName: `Seed${idx}`,
+        anonymous: false,
+        attendeeNr: (idx + 1) * 10,
+        preferencesJson: "{}",
+        createdAt: now,
+        updatedAt: now,
+      }),
+    );
+    if (seedStmts[0]) {
+      await db.batch([seedStmts[0], ...seedStmts.slice(1)]);
+    }
+
     const [childAResults, childBResults] = await Promise.all([
       Promise.all(
-        childARequests.map((req) =>
-          room.reserveSlot({
-            email: req.email,
-            seats: 1,
-            maxParticipants: req.maxParticipants,
-            isChildEvent: true,
-            eventId: req.eventId,
-            d1AttendeeCount: 10,
-            d1ChildAttendeeCount: 0,
-            d1AttendeeNrCounter: 100,
-          }),
+        Array.from({ length: 20 }, (_, index) =>
+          registerEventSignup(
+            testEnv,
+            {
+              eventSlug: "burst-child-a",
+              email: `child-a-student-${index}@abo.fi`,
+              firstName: "ChildA",
+              lastName: `Student${index}`,
+              anonymous: false,
+              preferences: {},
+            },
+            { isMember: true },
+          ),
         ),
       ),
       Promise.all(
-        childBRequests.map((req) =>
-          room.reserveSlot({
-            email: req.email,
-            seats: 1,
-            maxParticipants: req.maxParticipants,
-            isChildEvent: true,
-            eventId: req.eventId,
-            d1AttendeeCount: 10,
-            d1ChildAttendeeCount: 0,
-            d1AttendeeNrCounter: 100,
-          }),
+        Array.from({ length: 10 }, (_, index) =>
+          registerEventSignup(
+            testEnv,
+            {
+              eventSlug: "burst-child-b",
+              email: `child-b-student-${index}@abo.fi`,
+              firstName: "ChildB",
+              lastName: `Student${index}`,
+              anonymous: false,
+              preferences: {},
+            },
+            { isMember: true },
+          ),
         ),
       ),
     ]);
@@ -498,57 +560,58 @@ describe("Cloudflare Workers runtime integration (D1 + Durable Object + Hono)", 
 
     expect(childAAccepted).toHaveLength(5);
     expect(childARejected).toHaveLength(15);
-    expect(childARejected.every((r) => !r.ok && r.reason === "child_event_full")).toBe(true);
-    expect(childAAccepted.map((r) => r.totalCount).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+    expect(childARejected.every((r) => !r.ok && r.code === "child_event_full")).toBe(true);
 
     expect(childBAccepted).toHaveLength(3);
     expect(childBRejected).toHaveLength(7);
-    expect(childBRejected.every((r) => !r.ok && r.reason === "child_event_full")).toBe(true);
-    expect(childBAccepted.map((r) => r.totalCount).sort((a, b) => a - b)).toEqual([1, 2, 3]);
+    expect(childBRejected.every((r) => !r.ok && r.code === "child_event_full")).toBe(true);
 
     const assignedNumbers = [...childAAccepted, ...childBAccepted]
-      .flatMap((r) => r.assignedNumbers)
+      .map((r) => r.attendeeNr)
       .sort((a, b) => a - b);
     expect(assignedNumbers).toEqual([110, 120, 130, 140, 150, 160, 170, 180]);
 
-    const snapshot = await room.getRoomSnapshot();
-    expect(snapshot.attendeeCount).toBe(18);
+    const room = testEnv.EVENT_ROOM.getByName(parentId);
+    expect((await room.getRoomSnapshot(parentId)).attendeeCount).toBe(18);
+    expect((await room.getRoomSnapshot(parentId, childAId)).attendeeCount).toBe(5);
+    expect((await room.getRoomSnapshot(parentId, childBId)).attendeeCount).toBe(3);
 
-    // Releasing one seat on child A reopens capacity only for child A, not sibling child B.
-    const releasedIndex = childAResults.findIndex((r) => r.ok);
-    const releasedEmail = childARequests[releasedIndex]?.email;
-    expect(releasedEmail).toBeTruthy();
-    await room.releaseClaimedEmail(releasedEmail as string, 1, "burst-child-a");
+    // Deleting one seat on child A reopens capacity only for child A, not sibling child B.
+    const firstChildA = childAAccepted[0];
+    expect(firstChildA).toBeTruthy();
+    if (!firstChildA) return;
+    await db.delete(eventAttendees).where(eq(eventAttendees.id, firstChildA.attendeeId));
 
-    const siblingStillFull = await room.reserveSlot({
-      email: "child-b-late@abo.fi",
-      seats: 1,
-      maxParticipants: 3,
-      isChildEvent: true,
-      eventId: "burst-child-b",
-      d1AttendeeCount: 17,
-      d1ChildAttendeeCount: 3,
-      d1AttendeeNrCounter: 180,
-    });
-    expect(siblingStillFull).toEqual({ ok: false, reason: "child_event_full" });
+    const siblingStillFull = await registerEventSignup(
+      testEnv,
+      {
+        eventSlug: "burst-child-b",
+        email: "child-b-late@abo.fi",
+        firstName: "ChildB",
+        lastName: "Late",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(siblingStillFull).toEqual({ ok: false, code: "child_event_full" });
 
-    const reopenedChildA = await room.reserveSlot({
-      email: "child-a-late@abo.fi",
-      seats: 1,
-      maxParticipants: 5,
-      isChildEvent: true,
-      eventId: "burst-child-a",
-      d1AttendeeCount: 17,
-      d1ChildAttendeeCount: 4,
-      d1AttendeeNrCounter: 180,
-    });
-    expect(reopenedChildA).toEqual({
+    const reopenedChildA = await registerEventSignup(
+      testEnv,
+      {
+        eventSlug: "burst-child-a",
+        email: "child-a-late@abo.fi",
+        firstName: "ChildA",
+        lastName: "Late",
+        anonymous: false,
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(reopenedChildA).toMatchObject({
       ok: true,
-      assignedNumbers: [190],
-      nextCounter: 190,
-      totalCount: 5,
+      attendeeNr: 190,
       isReserveOverflow: false,
-      reservationId: expect.any(String),
     });
   });
 

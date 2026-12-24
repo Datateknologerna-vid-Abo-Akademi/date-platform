@@ -9,11 +9,11 @@ import { buildPublicMediaUrl } from "@/platform/storage";
 import { normalizeHexColor } from "../dominant-color";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
 import { validateRegistrationFieldDefinition } from "../validation";
-import { syncEventRoomWithD1 } from "./reconciliation";
 import {
   deleteEventBackgroundBestEffort,
   getEventSlugById,
   getEventSlugsByIds,
+  notifyEventRoomInvalidated,
   purgeEventPublicCache,
 } from "./shared";
 
@@ -733,7 +733,7 @@ export async function deleteAdminEvent(
   }
 
   if (existing[0].parentEventId) {
-    await syncEventRoomWithD1(env, existing[0].parentEventId);
+    await notifyEventRoomInvalidated(env, existing[0].parentEventId, [parentSlug]);
   }
   await deleteEventBackgroundBestEffort(env, existing[0].backgroundImageKey);
   await purgeEventPublicCache(env, [existing[0].slug, parentSlug]);

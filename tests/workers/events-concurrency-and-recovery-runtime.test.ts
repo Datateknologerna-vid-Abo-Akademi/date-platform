@@ -13,6 +13,7 @@ import {
 } from "@/features/events/service";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
+import { jobOutbox } from "@/platform/jobs/schema";
 
 interface TestEnv extends PlatformEnv {
   TEST_MIGRATIONS: Array<{ name: string; queries: string[] }>;
@@ -285,118 +286,159 @@ describe("Events concurrency, crash recovery, idempotency, and live resync runti
 
     const adminRows = await listAdminEventAttendees(runtimeEnv, eventId);
     expect(adminRows).toHaveLength(2);
+
+    // Concurrent burst with the same idempotency key on a cap-1 child event produces exactly 1 row.
+    const burstChildId = "evt_idempotency_burst_child";
+    await seedEvent(db, {
+      id: burstChildId,
+      slug: "idempotency-burst-child",
+      parentEventId: eventId,
+      signUpMaxParticipants: 1,
+      avecAllowed: false,
+    });
+    const burstKey = "concurrent-idempotency-key-0001";
+    const burstResults = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        registerEventSignup(
+          runtimeEnv,
+          {
+            eventSlug: "idempotency-burst-child",
+            firstName: "Burst",
+            lastName: "Retry",
+            email: "burst-retry@abo.fi",
+            anonymous: false,
+            idempotencyKey: burstKey,
+            preferences: {},
+          },
+          { isMember: true },
+        ),
+      ),
+    );
+    expect(burstResults.every((res) => res.ok)).toBe(true);
+    const uniqueAttendeeIds = new Set(
+      burstResults.filter((res) => res.ok).map((res) => res.attendeeId),
+    );
+    expect(uniqueAttendeeIds.size).toBe(1);
+    expect(await listAdminEventAttendees(runtimeEnv, burstChildId)).toHaveLength(1);
   });
 
-  it("self-heals crashed Worker ghost reservations via the DO alarm reap path while keeping committed claims", async () => {
+  it("atomically rolls back paired avec duplicate emails and child cap-1 avec overflow without counter leaks", async () => {
     const db = createDb(testEnv.DB);
     const runtimeEnv = makeQuietEnv();
-    const parentId = "evt_alarm_parent";
-    const childId = "evt_alarm_child";
+    const parentId = "evt_atomic_avec_parent";
+    const childId = "evt_atomic_avec_child";
 
     await seedEvent(db, {
       id: parentId,
-      slug: "alarm-parent",
+      slug: "atomic-avec-parent",
       signUpMaxParticipants: 50,
+      avecAllowed: true,
     });
     await seedEvent(db, {
       id: childId,
-      slug: "alarm-child-cap1",
+      slug: "atomic-avec-child-cap2",
       parentEventId: parentId,
-      signUpMaxParticipants: 1,
+      signUpMaxParticipants: 2,
+      avecAllowed: true,
     });
 
-    // Simulate a Worker dying right after DO.reserveSlot before db.batch commits.
-    const room = testEnv.EVENT_ROOM.getByName(parentId);
-    const leaked = await room.reserveSlot({
-      email: "crashed-worker@abo.fi",
-      seats: 1,
-      maxParticipants: 1,
-      isChildEvent: true,
-      eventId: childId,
-      storageEventId: parentId,
-      d1AttendeeCount: 0,
-      d1ChildAttendeeCount: 0,
-      d1AttendeeNrCounter: 0,
-    });
-    expect(leaked.ok).toBe(true);
-
-    // While fresh (< 15s), a competing signup is blocked.
-    const blocked = await registerEventSignup(
+    // 1. Register Bob first (#10) on the child event (1/2 seats used).
+    const bob = await registerEventSignup(
       runtimeEnv,
       {
-        eventSlug: "alarm-child-cap1",
-        firstName: "Waiting",
-        lastName: "Member",
-        email: "waiting-member@abo.fi",
+        eventSlug: "atomic-avec-child-cap2",
+        firstName: "Bob",
+        lastName: "Existing",
+        email: "bob-existing@abo.fi",
         anonymous: false,
         preferences: {},
       },
       { isMember: true },
     );
-    expect(blocked).toEqual({ ok: false, code: "child_event_full" });
+    expect(bob.ok).toBe(true);
+    if (!bob.ok) return;
+    expect(bob.attendeeNr).toBe(10);
 
-    // Once the DO alarm runs past the 15s stale threshold, the uncommitted ghost is reaped.
-    const reaped = await room.reapStalePendingClaims(Date.now() + 20_000);
-    expect(reaped).toEqual({ confirmed: 0, dropped: 1 });
-    expect((await room.getRoomSnapshot(childId)).attendeeCount).toBe(0);
+    const outboxBefore = (await db.select().from(jobOutbox)).length;
 
-    // Now the waiting member can claim the last spot and commit to D1.
-    const claimed = await registerEventSignup(
+    // 2. Paired avec on child event with only 1 seat left must reject cleanly with zero partial writes.
+    const capOverflowAvec = await registerEventSignup(
       runtimeEnv,
       {
-        eventSlug: "alarm-child-cap1",
-        firstName: "Waiting",
-        lastName: "Member",
-        email: "waiting-member@abo.fi",
+        eventSlug: "atomic-avec-child-cap2",
+        firstName: "Overflow",
+        lastName: "Primary",
+        email: "overflow-primary@abo.fi",
+        anonymous: false,
+        avec: {
+          firstName: "Overflow",
+          lastName: "Avec",
+          email: "overflow-avec@abo.fi",
+          anonymous: false,
+          preferences: {},
+        },
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(capOverflowAvec).toEqual({ ok: false, code: "child_event_full" });
+
+    const parentAfterCapReject = await db.query.events.findFirst({
+      where: eq(events.id, parentId),
+    });
+    expect(parentAfterCapReject?.attendeeNrCounter).toBe(10);
+    expect(await listAdminEventAttendees(runtimeEnv, parentId)).toHaveLength(1);
+    expect((await db.select().from(jobOutbox)).length).toBe(outboxBefore);
+
+    // 3. Paired avec on parent event where avec email collides with Bob must roll back
+    //    the primary insert, counter update, and outbox rows atomically.
+    const dupAvec = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "atomic-avec-parent",
+        firstName: "Alice",
+        lastName: "New",
+        email: "alice-rolled-back@abo.fi",
+        anonymous: false,
+        avec: {
+          firstName: "Bob",
+          lastName: "Duplicate",
+          email: "bob-existing@abo.fi",
+          anonymous: false,
+          preferences: {},
+        },
+        preferences: {},
+      },
+      { isMember: true },
+    );
+    expect(dupAvec).toEqual({ ok: false, code: "duplicate_email" });
+
+    const parentAfterDup = await db.query.events.findFirst({ where: eq(events.id, parentId) });
+    expect(parentAfterDup?.attendeeNrCounter).toBe(10);
+    const remainingAttendees = await listAdminEventAttendees(runtimeEnv, parentId);
+    expect(remainingAttendees).toHaveLength(1);
+    expect(remainingAttendees[0]?.email).toBe("bob-existing@abo.fi");
+    expect((await db.select().from(jobOutbox)).length).toBe(outboxBefore);
+
+    // 4. Alice can subsequently register solo cleanly and gets #20.
+    const aliceSolo = await registerEventSignup(
+      runtimeEnv,
+      {
+        eventSlug: "atomic-avec-parent",
+        firstName: "Alice",
+        lastName: "New",
+        email: "alice-rolled-back@abo.fi",
         anonymous: false,
         preferences: {},
       },
       { isMember: true },
     );
-    expect(claimed.ok).toBe(true);
-
-    // Simulate a Worker that committed to D1 but crashed before confirmReservation:
-    // the alarm must confirm (not drop) the committed row.
-    const committedStandaloneId = "evt_alarm_committed";
-    await seedEvent(db, {
-      id: committedStandaloneId,
-      slug: "alarm-committed-event",
-      signUpMaxParticipants: 5,
-    });
-    const committedRoom = testEnv.EVENT_ROOM.getByName(committedStandaloneId);
-    const pendingCommitted = await committedRoom.reserveSlot({
-      email: "committed-before-crash@abo.fi",
-      seats: 1,
-      maxParticipants: 5,
-      isChildEvent: false,
-      eventId: committedStandaloneId,
-      storageEventId: committedStandaloneId,
-      d1AttendeeCount: 0,
-      d1AttendeeNrCounter: 0,
-    });
-    expect(pendingCommitted.ok).toBe(true);
-    if (!pendingCommitted.ok) return;
-
-    const now = new Date();
-    await db.insert(eventAttendees).values({
-      id: "att_committed_before_crash",
-      eventId: committedStandaloneId,
-      email: "committed-before-crash@abo.fi",
-      firstName: "Saved",
-      lastName: "Row",
-      anonymous: false,
-      attendeeNr: pendingCommitted.assignedNumbers[0] ?? 10,
-      preferencesJson: "{}",
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    const confirmedRes = await committedRoom.reapStalePendingClaims(Date.now() + 20_000);
-    expect(confirmedRes).toEqual({ confirmed: 1, dropped: 0 });
-    expect((await committedRoom.getRoomSnapshot()).attendeeCount).toBe(1);
+    expect(aliceSolo.ok).toBe(true);
+    if (!aliceSolo.ok) return;
+    expect(aliceSolo.attendeeNr).toBe(20);
   });
 
-  it("lazily seeds a cold DO from pre-existing D1 attendees and recovers from an attendee_nr unique collision", async () => {
+  it("allocates strictly monotonic step-10 numbers past pre-existing and non-step-10 D1 rows", async () => {
     const db = createDb(testEnv.DB);
     const runtimeEnv = makeQuietEnv();
     const eventId = "evt_cold_seed_collision";

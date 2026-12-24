@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableName, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { eventInvoices } from "@/features/billing/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
@@ -9,18 +9,51 @@ import { escapeCsvCell } from "@/platform/security/csv";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
 import { parseStoredPreferenceRecord, validateDynamicRegistrationAnswers } from "../validation";
 import {
-  notifyEventRoomInvalidated,
-  scheduleEventRoomReconciliationFallback,
-  syncEventRoomWithD1,
-} from "./reconciliation";
-import {
   EVENT_IN_CHUNK_SIZE,
   getEventSlugById,
-  isAttendeeNrUniqueError,
   isForeignKeyConstraintError,
+  notifyEventRoomInvalidated,
   purgeEventPublicCache,
   toDynamicFieldSpecs,
 } from "./shared";
+
+const EVENTS_TABLE = getTableName(events);
+const ATTENDEES_TABLE = getTableName(eventAttendees);
+const AUDIT_TABLE = getTableName(adminAuditLog);
+
+const EV = {
+  id: events.id.name,
+  attendeeNrCounter: events.attendeeNrCounter.name,
+  updatedAt: events.updatedAt.name,
+} as const;
+
+const ATT = {
+  id: eventAttendees.id.name,
+  eventId: eventAttendees.eventId.name,
+  originalEventId: eventAttendees.originalEventId.name,
+  userId: eventAttendees.userId.name,
+  email: eventAttendees.email.name,
+  firstName: eventAttendees.firstName.name,
+  lastName: eventAttendees.lastName.name,
+  anonymous: eventAttendees.anonymous.name,
+  attendeeNr: eventAttendees.attendeeNr.name,
+  avecForId: eventAttendees.avecForId.name,
+  idempotencyKeyHash: eventAttendees.idempotencyKeyHash.name,
+  preferencesJson: eventAttendees.preferencesJson.name,
+  createdAt: eventAttendees.createdAt.name,
+  updatedAt: eventAttendees.updatedAt.name,
+} as const;
+
+const AUDIT = {
+  id: adminAuditLog.id.name,
+  actorUserId: adminAuditLog.actorUserId.name,
+  action: adminAuditLog.action.name,
+  targetType: adminAuditLog.targetType.name,
+  targetId: adminAuditLog.targetId.name,
+  summary: adminAuditLog.summary.name,
+  detailsJson: adminAuditLog.detailsJson.name,
+  createdAt: adminAuditLog.createdAt.name,
+} as const;
 
 export async function listAdminEventAttendees(env: PlatformEnv, eventId: string) {
   assertFeatureFlag(env, "events");
@@ -407,41 +440,11 @@ export async function adminAddEventAttendee(
   if (!storageEvent) return { ok: false, code: "event_not_found" };
 
   const normalizedEmail = input.email.trim().toLowerCase();
-  const duplicate = await db
-    .select({ id: eventAttendees.id })
-    .from(eventAttendees)
-    .where(
-      and(eq(eventAttendees.eventId, storageEventId), eq(eventAttendees.email, normalizedEmail)),
-    )
-    .limit(1);
-  if (duplicate.length > 0) return { ok: false, code: "duplicate_email" };
-
-  const [countRows, maxRow, eventFields] = await Promise.all([
-    event.parentEventId
-      ? db
-          .select({
-            total: count(),
-            childTotal: sql<number>`COALESCE(SUM(CASE WHEN ${eventAttendees.originalEventId} = ${event.id} THEN 1 ELSE 0 END), 0)`,
-          })
-          .from(eventAttendees)
-          .where(eq(eventAttendees.eventId, storageEventId))
-      : db
-          .select({
-            total: count(),
-            childTotal: sql<number>`0`,
-          })
-          .from(eventAttendees)
-          .where(eq(eventAttendees.eventId, storageEventId)),
-    db
-      .select({ maxNr: sql<number>`COALESCE(MAX(${eventAttendees.attendeeNr}), 0)` })
-      .from(eventAttendees)
-      .where(eq(eventAttendees.eventId, storageEventId)),
-    db
-      .select()
-      .from(eventRegistrationFields)
-      .where(eq(eventRegistrationFields.eventId, event.id))
-      .orderBy(asc(eventRegistrationFields.choiceNumber)),
-  ]);
+  const eventFields = await db
+    .select()
+    .from(eventRegistrationFields)
+    .where(eq(eventRegistrationFields.eventId, event.id))
+    .orderBy(asc(eventRegistrationFields.choiceNumber));
 
   // Admin manual additions do not collect custom registration fields in the UI,
   // so allow missing required answers while still validating any supplied answers.
@@ -454,122 +457,91 @@ export async function adminAddEventAttendee(
     return { ok: false, code: "invalid_field" };
   }
 
-  const d1AttendeeCount = Number(countRows[0]?.total ?? 0);
-  const d1ChildAttendeeCount = event.parentEventId
-    ? Number(countRows[0]?.childTotal ?? 0)
-    : undefined;
-  const currentMax = Math.max(storageEvent.attendeeNrCounter, Number(maxRow[0]?.maxNr ?? 0));
-  const roomStub = env.EVENT_ROOM.getByName(storageEventId);
+  const id = crypto.randomUUID();
+  const now = new Date();
+  const nowMs = now.getTime();
+  const originalEventId = event.parentEventId ? event.id : null;
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const reservation = await roomStub.reserveSlot({
-      email: normalizedEmail,
-      seats: 1,
-      maxParticipants: 0,
-      isChildEvent: event.parentEventId !== null,
-      eventId: event.id,
+  const statements: D1PreparedStatement[] = [
+    env.DB.prepare(
+      `UPDATE ${EVENTS_TABLE}
+       SET ${EV.attendeeNrCounter} = ((MAX(0, ${EV.attendeeNrCounter}, COALESCE((SELECT MAX(${ATT.attendeeNr}) FROM ${ATTENDEES_TABLE} WHERE ${ATT.eventId} = ?), 0)) / 10) * 10) + 10,
+           ${EV.updatedAt} = ?
+       WHERE ${EV.id} = ?
+       RETURNING ${EV.attendeeNrCounter}`,
+    ).bind(storageEventId, nowMs, storageEventId),
+    env.DB.prepare(
+      `INSERT INTO ${ATTENDEES_TABLE} (
+         ${ATT.id}, ${ATT.eventId}, ${ATT.originalEventId}, ${ATT.userId},
+         ${ATT.email}, ${ATT.firstName}, ${ATT.lastName}, ${ATT.anonymous},
+         ${ATT.attendeeNr}, ${ATT.avecForId}, ${ATT.idempotencyKeyHash},
+         ${ATT.preferencesJson}, ${ATT.createdAt}, ${ATT.updatedAt}
+       )
+       SELECT ?, ?, ?, NULL, ?, ?, ?, ?, e.${EV.attendeeNrCounter}, NULL, NULL, ?, ?, ?
+       FROM ${EVENTS_TABLE} e
+       WHERE e.${EV.id} = ?
+       RETURNING ${ATT.attendeeNr}`,
+    ).bind(
+      id,
       storageEventId,
-      d1AttendeeCount,
-      d1ChildAttendeeCount,
-      d1AttendeeNrCounter: currentMax,
-    });
-    if (!reservation.ok) {
-      return { ok: false, code: "duplicate_email" };
-    }
+      originalEventId,
+      normalizedEmail,
+      input.firstName.trim(),
+      input.lastName.trim(),
+      input.anonymous ? 1 : 0,
+      JSON.stringify(dynamicCheck.cleaned),
+      nowMs,
+      nowMs,
+      storageEventId,
+    ),
+  ];
 
-    const nextNr = reservation.assignedNumbers[0] ?? reservation.nextCounter;
-    const id = crypto.randomUUID();
-    const now = new Date();
-
-    try {
-      await db.batch([
-        db
-          .update(events)
-          .set({
-            attendeeNrCounter: sql`MAX(${events.attendeeNrCounter}, ${reservation.nextCounter})`,
-            updatedAt: now,
-          })
-          .where(eq(events.id, storageEventId)),
-        db.insert(eventAttendees).values({
-          id,
-          eventId: storageEventId,
-          originalEventId: event.parentEventId ? event.id : null,
-          userId: null,
-          email: normalizedEmail,
-          firstName: input.firstName.trim(),
-          lastName: input.lastName.trim(),
-          anonymous: input.anonymous,
-          attendeeNr: nextNr,
-          preferencesJson: JSON.stringify(dynamicCheck.cleaned),
-          createdAt: now,
-          updatedAt: now,
-        }),
-        ...(actorUserId
-          ? [
-              db.insert(adminAuditLog).values({
-                id: crypto.randomUUID(),
-                actorUserId,
-                action: "event.attendee.add",
-                targetType: "event_attendee",
-                targetId: id,
-                summary: `Added attendee #${nextNr} to event ${event.slug}`,
-                detailsJson: JSON.stringify({ eventId: storageEventId, attendeeNr: nextNr }),
-                createdAt: now,
-              }),
-            ]
-          : []),
-      ]);
-
-      if (typeof roomStub.confirmReservation === "function") {
-        try {
-          await roomStub.confirmReservation(reservation.reservationId);
-        } catch {
-          // Best-effort: D1 is already durable.
-        }
-      }
-
-      await purgeEventPublicCache(env, [event.slug, storageEvent.slug]);
-      await notifyEventRoomInvalidated(env, storageEventId, [event.slug, storageEvent.slug]);
-      return { ok: true, id, attendeeNr: nextNr };
-    } catch (error) {
-      try {
-        await roomStub.releaseClaimedEmail(
-          normalizedEmail,
-          1,
-          event.parentEventId ? event.id : null,
-        );
-      } catch (releaseError) {
-        console.warn(
-          JSON.stringify({
-            level: "warn",
-            event: "events.admin_add_do_release_failed",
-            storageEventId,
-            error: releaseError instanceof Error ? releaseError.message : String(releaseError),
-          }),
-        );
-        await scheduleEventRoomReconciliationFallback(env, storageEventId, {
-          dropAttendeeNrs: reservation.assignedNumbers,
-          dropReservationId: reservation.reservationId,
-        });
-      }
-      if (isUniqueConstraintError(error)) {
-        if (isAttendeeNrUniqueError(error)) {
-          if (attempt === 0) {
-            await syncEventRoomWithD1(env, storageEventId, {
-              dropAttendeeNrs: reservation.assignedNumbers,
-              dropReservationId: reservation.reservationId,
-            });
-            continue;
-          }
-          throw error;
-        }
-        return { ok: false, code: "duplicate_email" };
-      }
-      throw error;
-    }
+  if (actorUserId) {
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO ${AUDIT_TABLE} (
+           ${AUDIT.id}, ${AUDIT.actorUserId}, ${AUDIT.action},
+           ${AUDIT.targetType}, ${AUDIT.targetId}, ${AUDIT.summary},
+           ${AUDIT.detailsJson}, ${AUDIT.createdAt}
+         )
+         SELECT ?, ?, 'event.attendee.add', 'event_attendee', ?,
+                'Added attendee #' || e.${EV.attendeeNrCounter} || ' to event ' || ?,
+                json_object('eventId', ?, 'attendeeNr', e.${EV.attendeeNrCounter}),
+                ?
+         FROM ${EVENTS_TABLE} e
+         WHERE e.${EV.id} = ? AND EXISTS (SELECT 1 FROM ${ATTENDEES_TABLE} WHERE ${ATT.id} = ?)`,
+      ).bind(
+        crypto.randomUUID(),
+        actorUserId,
+        id,
+        event.slug,
+        storageEventId,
+        nowMs,
+        storageEventId,
+        id,
+      ),
+    );
   }
 
-  throw new Error("Failed to allocate unique attendee number.");
+  let batchResults: D1Result<Record<string, unknown>>[];
+  try {
+    batchResults = await env.DB.batch(statements);
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return { ok: false, code: "duplicate_email" };
+    }
+    throw error;
+  }
+
+  const insertedRow = (batchResults[1]?.results ?? [])[0] as Record<string, unknown> | undefined;
+  if (!insertedRow) {
+    return { ok: false, code: "event_not_found" };
+  }
+  const nextNr = Number(insertedRow[ATT.attendeeNr]);
+
+  await purgeEventPublicCache(env, [event.slug, storageEvent.slug]);
+  await notifyEventRoomInvalidated(env, storageEventId, [event.slug, storageEvent.slug]);
+  return { ok: true, id, attendeeNr: nextNr };
 }
 
 export async function adminUpdateEventAttendee(
@@ -706,9 +678,6 @@ export async function adminUpdateEventAttendee(
     throw error;
   }
 
-  if (normalizedEmail !== existing.email.toLowerCase()) {
-    await syncEventRoomWithD1(env, storageEventId);
-  }
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
   await purgeEventPublicCache(env, [event.slug, parentSlug], false);
   await notifyEventRoomInvalidated(env, storageEventId, [event.slug, parentSlug]);
@@ -810,7 +779,6 @@ export async function reorderEventAttendeeAdmin(
       : []),
   ]);
 
-  await syncEventRoomWithD1(env, storageEventId);
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
   await purgeEventPublicCache(env, [event.slug, parentSlug], false);
   await notifyEventRoomInvalidated(env, storageEventId, [event.slug, parentSlug]);
@@ -930,27 +898,6 @@ export async function adminDeleteEventAttendee(
     });
   }
 
-  try {
-    const roomStub = env.EVENT_ROOM.getByName(storageEventId);
-    await roomStub.releaseClaimedEmail(
-      deletedRows.map((row) => row.email),
-      deletedRows.length,
-      event.parentEventId ? event.id : null,
-    );
-  } catch (releaseError) {
-    console.warn(
-      JSON.stringify({
-        level: "warn",
-        event: "events.admin_delete_do_release_failed",
-        storageEventId,
-        attendeeId,
-        error: releaseError instanceof Error ? releaseError.message : String(releaseError),
-      }),
-    );
-  }
-  await syncEventRoomWithD1(env, storageEventId, {
-    dropAttendeeNrs: deletedRows.map((row) => row.attendeeNr),
-  });
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
   await purgeEventPublicCache(env, [event.slug, parentSlug]);
   await notifyEventRoomInvalidated(env, storageEventId, [event.slug, parentSlug]);
