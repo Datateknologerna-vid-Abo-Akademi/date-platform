@@ -6,11 +6,7 @@ import {
   resolveAssociationConfig,
 } from "@associations/index";
 import type { PermissionProfile } from "@associations/schema";
-import {
-  PERMISSION_CATALOGUE,
-  type PermissionKey,
-  resolveLegacyCodename,
-} from "../../src/platform/permissions/catalogue";
+import { PERMISSION_CATALOGUE, type PermissionKey } from "../../src/platform/permissions/catalogue";
 import {
   bytesToBase64,
   bytesToBase64UrlNoPad,
@@ -19,6 +15,7 @@ import {
   encryptTwoFactorPayloadsForDump,
   normalizeWebAuthnTransports,
 } from "./auth-factors";
+import { resolveLegacyCodename } from "./legacy-permissions";
 import type { DjangoDumpObject, MappedSqlStatement, MigrationReport } from "./types";
 
 function sqlLiteral(value: string | number | boolean | null | undefined): string {

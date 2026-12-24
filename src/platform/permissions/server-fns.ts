@@ -29,18 +29,27 @@ async function assertActorCanAccessTargetMember(
   actor: AuthActor,
   userId: string,
 ): Promise<void> {
-  if (!isLifetimeScopedActor(actor)) {
-    return;
-  }
+  if (!isLifetimeScopedActor(actor)) return;
   const target = await getMemberMembershipTypeName(env, userId);
   if (target.exists && !canActorAccessMemberByScope(actor, target.membershipTypeName)) {
     throw new ForbiddenError("Lifetime member scope required.");
   }
 }
 
+const NonEmptyId = z.string().min(1);
 const PermissionKeySchema = z
   .string()
   .refine((val): val is PermissionKey => isPermissionKey(val), "Unknown permission key");
+const PageQueryFields = {
+  query: z.string().trim().max(200).optional(),
+  page: z.number().int().min(1).max(10_000).optional(),
+  pageSize: z.number().int().min(1).max(100).optional(),
+};
+const MemberGroupSchema = z.object({ userId: NonEmptyId, groupId: NonEmptyId });
+const MemberPermissionSchema = z.object({
+  userId: NonEmptyId,
+  permissionKey: PermissionKeySchema,
+});
 
 export const listStaffGroupsFn = createServerFn({ method: "GET" }).handler(async () => {
   const env = getEnv();
@@ -48,15 +57,12 @@ export const listStaffGroupsFn = createServerFn({ method: "GET" }).handler(async
   return listStaffGroups(env);
 });
 
-const StaffGroupAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
-  kind: z.enum(["all", "system", "custom"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-});
-
 export const listStaffGroupsPageFn = createServerFn({ method: "GET" })
-  .validator((input?: unknown) => StaffGroupAdminListSchema.parse(input ?? {}))
+  .validator((input?: unknown) =>
+    z
+      .object({ ...PageQueryFields, kind: z.enum(["all", "system", "custom"]).optional() })
+      .parse(input ?? {}),
+  )
   .handler(async ({ data }) => {
     const env = getEnv();
     await requirePermission(env, getRequestHeaders(), "system.group.view");
@@ -67,7 +73,7 @@ export const searchGroupCandidateMembersFn = createServerFn({ method: "GET" })
   .validator((input: unknown) =>
     z
       .object({
-        groupId: z.string().min(1),
+        groupId: NonEmptyId,
         query: z.string().trim().max(200).default(""),
         limit: z.number().int().min(1).max(25).optional(),
       })
@@ -86,7 +92,7 @@ export const searchGroupCandidateMembersFn = createServerFn({ method: "GET" })
   });
 
 export const getStaffGroupFn = createServerFn({ method: "GET" })
-  .validator((groupId: string) => z.string().min(1).parse(groupId))
+  .validator((groupId: string) => NonEmptyId.parse(groupId))
   .handler(async ({ data: groupId }) => {
     const env = getEnv();
     const { actor } = await requirePermission(env, getRequestHeaders(), "system.group.view");
@@ -121,7 +127,7 @@ export const updateStaffGroupFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z
       .object({
-        groupId: z.string().min(1),
+        groupId: NonEmptyId,
         name: z.string().trim().min(1).max(120).optional(),
         description: z.string().trim().max(500).optional(),
         permissionKeys: z.array(PermissionKeySchema).optional(),
@@ -139,8 +145,8 @@ export const deleteStaffGroupFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z
       .object({
-        groupId: z.string().min(1),
-        moveMembersToGroupId: z.string().min(1).nullable().optional(),
+        groupId: NonEmptyId,
+        moveMembersToGroupId: NonEmptyId.nullable().optional(),
       })
       .parse(input),
   )
@@ -153,9 +159,7 @@ export const deleteStaffGroupFn = createServerFn({ method: "POST" })
   });
 
 export const addMemberToGroupFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z.object({ userId: z.string().min(1), groupId: z.string().min(1) }).parse(input),
-  )
+  .validator((input: unknown) => MemberGroupSchema.parse(input))
   .handler(async ({ data }) => {
     const env = getEnv();
     const { actor } = await requirePermission(
@@ -168,9 +172,7 @@ export const addMemberToGroupFn = createServerFn({ method: "POST" })
   });
 
 export const removeMemberFromGroupFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z.object({ userId: z.string().min(1), groupId: z.string().min(1) }).parse(input),
-  )
+  .validator((input: unknown) => MemberGroupSchema.parse(input))
   .handler(async ({ data }) => {
     const env = getEnv();
     const { actor } = await requirePermission(
@@ -184,12 +186,7 @@ export const removeMemberFromGroupFn = createServerFn({ method: "POST" })
 
 export const setMemberGroupsFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
-    z
-      .object({
-        userId: z.string().min(1),
-        groupIds: z.array(z.string().min(1)),
-      })
-      .parse(input),
+    z.object({ userId: NonEmptyId, groupIds: z.array(NonEmptyId) }).parse(input),
   )
   .handler(async ({ data }) => {
     const env = getEnv();
@@ -203,7 +200,7 @@ export const setMemberGroupsFn = createServerFn({ method: "POST" })
   });
 
 export const getMemberEffectivePermissionsFn = createServerFn({ method: "GET" })
-  .validator((userId: string) => z.string().min(1).parse(userId))
+  .validator((userId: string) => NonEmptyId.parse(userId))
   .handler(async ({ data: userId }) => {
     const env = getEnv();
     const { actor } = await requirePermission(env, getRequestHeaders(), "members.member.view");
@@ -212,9 +209,7 @@ export const getMemberEffectivePermissionsFn = createServerFn({ method: "GET" })
   });
 
 export const grantDirectPermissionFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z.object({ userId: z.string().min(1), permissionKey: PermissionKeySchema }).parse(input),
-  )
+  .validator((input: unknown) => MemberPermissionSchema.parse(input))
   .handler(async ({ data }) => {
     const env = getEnv();
     const { actor } = await requirePermission(
@@ -226,9 +221,7 @@ export const grantDirectPermissionFn = createServerFn({ method: "POST" })
   });
 
 export const revokeDirectPermissionFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z.object({ userId: z.string().min(1), permissionKey: PermissionKeySchema }).parse(input),
-  )
+  .validator((input: unknown) => MemberPermissionSchema.parse(input))
   .handler(async ({ data }) => {
     const env = getEnv();
     const { actor } = await requirePermission(
@@ -239,32 +232,32 @@ export const revokeDirectPermissionFn = createServerFn({ method: "POST" })
     return revokeDirectPermission(env, actor, data.userId, data.permissionKey);
   });
 
-const PermissionCatalogueAdminListSchema = z.object({
-  query: z.string().trim().max(200).optional(),
-  area: z.string().trim().max(120).optional(),
-  kind: z.enum(["all", "action", "scope"]).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-});
-
 export const listPermissionCataloguePageFn = createServerFn({ method: "GET" })
-  .validator((input?: unknown) => PermissionCatalogueAdminListSchema.parse(input ?? {}))
+  .validator((input?: unknown) =>
+    z
+      .object({
+        ...PageQueryFields,
+        area: z.string().trim().max(120).optional(),
+        kind: z.enum(["all", "action", "scope"]).optional(),
+      })
+      .parse(input ?? {}),
+  )
   .handler(async ({ data }) => {
     const env = getEnv();
     await requirePermission(env, getRequestHeaders(), "system.permission.view");
     return listPermissionCataloguePage(env, data);
   });
 
-const AdminAuditLogPageSchema = z.object({
-  query: z.string().trim().max(200).optional(),
-  action: z.string().trim().max(200).optional(),
-  targetType: z.string().trim().max(200).optional(),
-  page: z.number().int().min(1).max(10_000).optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-});
-
 export const listAdminAuditLogPageFn = createServerFn({ method: "GET" })
-  .validator((input?: unknown) => AdminAuditLogPageSchema.parse(input ?? {}))
+  .validator((input?: unknown) =>
+    z
+      .object({
+        ...PageQueryFields,
+        action: z.string().trim().max(200).optional(),
+        targetType: z.string().trim().max(200).optional(),
+      })
+      .parse(input ?? {}),
+  )
   .handler(async ({ data }) => {
     const env = getEnv();
     await requirePermission(env, getRequestHeaders(), "system.audit.view");

@@ -188,8 +188,12 @@ describe("Agent access and news API column projections", () => {
     expect(agentService).not.toMatch(/\.select\(\)\s*\.from\(ctfFlags\)/);
 
     // Deterministic orderBy on staticPages and ctfFlags
-    expect(agentService).toContain(".orderBy(asc(staticPages.slug), asc(staticPages.id))");
-    expect(agentService).toContain(".orderBy(asc(ctfFlags.slug), asc(ctfFlags.id))");
+    expect(agentService).toMatch(
+      /(?:\.orderBy\(|orderBy:\s*\[)\s*asc\(staticPages\.slug\),\s*asc\(staticPages\.id\)/,
+    );
+    expect(agentService).toMatch(
+      /(?:\.orderBy\(|orderBy:\s*\[)\s*asc\(ctfFlags\.slug\),\s*asc\(ctfFlags\.id\)/,
+    );
 
     // Token listing cap
     const listForUserBody = extractExportedFunction(

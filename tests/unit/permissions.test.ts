@@ -15,8 +15,12 @@ import {
   LIFETIME_MEMBERSHIP_TYPE_NAME,
   PERMISSION_CATALOGUE,
   type PermissionKey,
-  resolveLegacyCodename,
 } from "@/platform/permissions";
+import {
+  LEGACY_CODENAME_TO_PERMISSION,
+  resolveLegacyCodename,
+} from "../../scripts/migrate-from-django/legacy-permissions";
+import { buildPermissionSyncSql } from "../../scripts/permissions/sync";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
 
 const baseActor: AuthActor = {
@@ -109,7 +113,6 @@ describe("Association permissions & eligibility parity", () => {
 
   it("validates permission catalogue invariants and unique legacy codename mappings", () => {
     const seenKeys = new Set<string>();
-    const seenLegacy = new Map<string, string>();
 
     for (const entry of PERMISSION_CATALOGUE) {
       expect(seenKeys.has(entry.key)).toBe(false);
@@ -123,13 +126,17 @@ describe("Association permissions & eligibility parity", () => {
       if (entry.kind === "scope") {
         expect(entry.description.trim().length).toBeGreaterThan(0);
       }
-
-      for (const codename of entry.legacyCodenames) {
-        expect(seenLegacy.has(codename)).toBe(false);
-        seenLegacy.set(codename, entry.key);
-        expect(resolveLegacyCodename(codename)).toBe(entry.key);
-      }
     }
+
+    expect(LEGACY_CODENAME_TO_PERMISSION.size).toBe(268);
+    for (const [codename, key] of LEGACY_CODENAME_TO_PERMISSION) {
+      expect(seenKeys.has(key)).toBe(true);
+      expect(resolveLegacyCodename(codename)).toBe(key);
+    }
+
+    const sqlPlan = buildPermissionSyncSql("date");
+    expect(sqlPlan.groupNames).toEqual(["admin", "styrelse", "fotograf", "rösträknare"]);
+    expect(sqlPlan.statements.some((s) => s.includes("permission_seed_state"))).toBe(true);
 
     const standardKeys = getAllStandardPermissionKeys();
     expect(standardKeys).toContain("events.event.change");

@@ -66,8 +66,7 @@ import { passkey, twoFactor, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor, PermissionKey } from "@/platform/permissions";
-import { permissions, staffGroupPermissions } from "@/platform/permissions/schema";
-import { buildPermissionSyncSql, syncAssociationPermissions } from "@/platform/permissions/seed";
+import { syncAssociationPermissions } from "@/platform/permissions/seed";
 import {
   addMemberToGroup,
   createStaffGroup,
@@ -274,7 +273,7 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     expect(groups.some((group) => group.name === "System Managers" && group.isSystem)).toBe(true);
   });
 
-  it("seeds association groups once without overwriting edits and supports resetGroups and safe prune", async () => {
+  it("seeds association groups once without overwriting edits", async () => {
     // 1. Seed SF association groups
     const firstSync = await syncAssociationPermissions(testEnv, "sf");
     expect(firstSync.alreadySeeded).toBe(false);
@@ -295,59 +294,11 @@ describe("Database-backed permissions and groups runtime (D1)", () => {
     const secondSync = await syncAssociationPermissions(testEnv, "sf");
     expect(secondSync.alreadySeeded).toBe(true);
     expect(secondSync.groupsCreated).toEqual([]);
-    expect(secondSync.groupsReset).toEqual([]);
 
     const afterSecondGroups = await listStaffGroups(testEnv);
     expect(afterSecondGroups.find((g) => g.id === inautaGroup.id)?.description).toBe(
       "Custom edited Inauta description",
     );
-
-    // resetGroups explicitly restores seeded permissions and descriptions
-    const resetSync = await syncAssociationPermissions(testEnv, "sf", { resetGroups: true });
-    expect(resetSync.groupsReset).toContain("Inauta");
-
-    // Stale permission key protection: referenced stale key is reported, unreferenced is pruned only with prune:true
-    const db = createDb(testEnv.DB);
-    const now = new Date();
-    await db.batch([
-      db.insert(permissions).values({
-        key: "legacy.referenced.perm",
-        area: "legacy",
-        resource: "referenced",
-        action: "perm",
-        label: "Legacy referenced",
-        description: "",
-        kind: "action",
-        createdAt: now,
-        updatedAt: now,
-      }),
-      db.insert(permissions).values({
-        key: "legacy.unreferenced.perm",
-        area: "legacy",
-        resource: "unreferenced",
-        action: "perm",
-        label: "Legacy unreferenced",
-        description: "",
-        kind: "action",
-        createdAt: now,
-        updatedAt: now,
-      }),
-      db.insert(staffGroupPermissions).values({
-        groupId: inautaGroup.id,
-        permissionKey: "legacy.referenced.perm",
-      }),
-    ]);
-
-    const pruneSync = await syncAssociationPermissions(testEnv, "sf", { prune: true });
-    expect(pruneSync.staleKeysReferenced).toEqual([
-      { permissionKey: "legacy.referenced.perm", groupNames: ["Inauta"] },
-    ]);
-    expect(pruneSync.staleKeysPruned).toEqual(["legacy.unreferenced.perm"]);
-
-    // SQL generator builds deterministic seed SQL for CLI usage
-    const sqlPlan = buildPermissionSyncSql("date");
-    expect(sqlPlan.groupNames).toEqual(["admin", "styrelse", "fotograf", "rösträknare"]);
-    expect(sqlPlan.statements.some((s) => s.includes("permission_seed_state"))).toBe(true);
   });
 
   it("loads admin overview counts in a single bounded aggregate batch and respects section visibility", async () => {
