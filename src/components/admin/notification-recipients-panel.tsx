@@ -231,6 +231,7 @@ export function NotificationRecipientsPanel({
       />
 
       <AdminSection
+        tourId="notification-recipients"
         icon={<Mail className="h-4 w-4" />}
         title="Notification recipients"
         description={copy.sectionDescription}

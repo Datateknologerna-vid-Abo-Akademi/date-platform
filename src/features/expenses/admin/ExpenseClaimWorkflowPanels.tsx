@@ -197,6 +197,7 @@ export function ExpenseClaimUndoSection({
 
       {hasUndoStep ? (
         <AdminSection
+          tourId="expense-undo"
           icon={<RotateCcw className="h-4 w-4" />}
           title="Undo steps"
           description="Steps are undone in reverse order: undo payment first, then remove signature, then reset to pending."

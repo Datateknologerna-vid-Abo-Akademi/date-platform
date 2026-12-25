@@ -69,6 +69,7 @@ export function CtfGuessesPanel({
 
   return (
     <AdminSection
+      tourId="ctf-guesses"
       icon={<History className="h-4 w-4" />}
       title={translateAdminPhrase("Guesses ({count})").replace(
         "{count}",
@@ -77,7 +78,11 @@ export function CtfGuessesPanel({
       description="Submitted flag guesses from participants, newest first."
     >
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <form onSubmit={handleSearch} className="flex min-w-[220px] flex-1 items-center gap-2">
+        <form
+          onSubmit={handleSearch}
+          data-admin-search-form="true"
+          className="flex min-w-[220px] flex-1 items-center gap-2"
+        >
           <label className="sr-only" htmlFor="ctf-guesses-search">
             {translateAdminPhrase("Search")}
           </label>

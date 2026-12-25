@@ -78,6 +78,7 @@ function AdminAgentAccessSettingsPage() {
       ) : null}
 
       <AdminSection
+        tourId="agent-dcr-settings"
         icon={<KeyRound className="h-4 w-4" />}
         title="Dynamic client registration (RFC 7591)"
         description="When enabled, MCP clients can register themselves and receive a client ID and registration access token."

@@ -80,6 +80,7 @@ export function AttendanceManualEntryPanel({
 
   return (
     <AdminSection
+      tourId="attendance-manual-entry"
       icon={<Plus className="h-4 w-4" />}
       title="Add manual attendance entry"
       description="Record an enter or leave entry for a member or guest with an optional custom Helsinki timestamp."

@@ -234,6 +234,7 @@ export function CtfFlagsPanel({
 
   return (
     <AdminSection
+      tourId="ctf-flags"
       icon={<ListChecks className="h-4 w-4" />}
       title={translateAdminPhrase("Flags ({count})").replace("{count}", String(flags.length))}
       description="Each flag has a public slug, a secret value, and optional clues and solution content."

@@ -121,6 +121,7 @@ export function RoomClosuresPanel({
 
   return (
     <AdminSection
+      tourId="booking-room-closures"
       icon={<CalendarDays className="h-4 w-4" />}
       title="Closures"
       description="Block dates when the room cannot be booked, such as holidays or renovations."

@@ -230,7 +230,11 @@ export function ArchiveDocumentsPanel({
     <div className="space-y-5">
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
+          <form
+            onSubmit={submitSearch}
+            data-admin-search-form="true"
+            className="flex items-center gap-2"
+          >
             <label className="sr-only" htmlFor="archive-document-search">
               {translateAdminPhrase("Search documents")}
             </label>
@@ -267,6 +271,7 @@ export function ArchiveDocumentsPanel({
       />
 
       <AdminSection
+        tourId="archive-documents"
         icon={<FileText className="h-4 w-4" />}
         title={translateAdminPhrase("Documents")}
         description={translateAdminPhrase(

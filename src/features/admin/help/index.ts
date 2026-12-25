@@ -6,7 +6,10 @@ export {
   getAccessibleHelpEntries,
   getAdminHelpEntry,
   getAdminPageKind,
+  getAdminSubpageIntro,
+  getAdminSubpageSegment,
   getRelatedHelpEntries,
+  KNOWN_SUBPAGE_SEGMENTS,
   searchHelpEntries,
 } from "./catalog";
 export {
@@ -26,6 +29,7 @@ export type {
   AdminHelpSearchMatch,
   AdminHelpStarterPath,
   AdminHelpStarterStep,
+  AdminHelpSubpageIntro,
   AdminHelpTask,
   AdminPageKind,
   AdminTourStepDefinition,

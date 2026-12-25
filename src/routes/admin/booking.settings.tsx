@@ -90,6 +90,7 @@ function AdminBookingSettingsPage() {
       {data.canChange ? (
         <form onSubmit={save}>
           <AdminSection
+            tourId="booking-instructions"
             icon={<CalendarDays className="h-4 w-4" />}
             title="Booking code instructions"
             description="Shown publicly when a visitor asks how to get the booking code."
@@ -123,6 +124,7 @@ function AdminBookingSettingsPage() {
         </form>
       ) : (
         <AdminSection
+          tourId="booking-instructions"
           icon={<CalendarDays className="h-4 w-4" />}
           title="Booking code instructions"
           description="Shown publicly when a visitor asks how to get the booking code."

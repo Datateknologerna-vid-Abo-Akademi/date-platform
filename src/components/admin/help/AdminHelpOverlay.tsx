@@ -8,6 +8,7 @@ import {
   getAccessibleHelpEntries,
   getAdminHelpEntry,
   getAdminPageKind,
+  getAdminSubpageIntro,
   getRelatedHelpEntries,
 } from "@/features/admin/help";
 import type { VisibleAdminNavGroup } from "@/features/admin/nav";
@@ -233,6 +234,10 @@ export function AdminHelpOverlay({
 
   const guideEntry = inspectedEntry ?? currentEntry;
   const guideIsCurrent = !inspectedEntry || inspectedEntry.prefix === currentEntry?.prefix;
+  const activeSubpageIntro = React.useMemo(
+    () => (guideIsCurrent ? getAdminSubpageIntro(pathname, currentEntry) : null),
+    [guideIsCurrent, pathname, currentEntry],
+  );
   const relatedEntries = React.useMemo(
     () => getRelatedHelpEntries(guideEntry, accessibleEntries),
     [guideEntry, accessibleEntries],
@@ -311,6 +316,7 @@ export function AdminHelpOverlay({
               panelRef={surfaceRef}
               closeRef={closeBtnRef}
               entry={guideEntry}
+              subpageIntro={activeSubpageIntro}
               pageKind={pageKind}
               isCurrentPage={guideIsCurrent}
               isModal={useModalDialog}

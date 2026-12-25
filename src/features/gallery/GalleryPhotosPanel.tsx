@@ -287,7 +287,7 @@ export function GalleryPhotosPanel({
   }
 
   return (
-    <section className="admin-section overflow-hidden">
+    <section data-admin-tour="gallery-photos" className="admin-section overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
         <div className="flex min-w-0 items-start gap-3">
           <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-600">
@@ -342,7 +342,11 @@ export function GalleryPhotosPanel({
 
         {photoCount > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
-            <form onSubmit={submitSearch} className="flex min-w-0 flex-1 items-center gap-2">
+            <form
+              onSubmit={submitSearch}
+              data-admin-search-form="true"
+              className="flex min-w-0 flex-1 items-center gap-2"
+            >
               <label className="sr-only" htmlFor="gallery-photo-search">
                 Search photos
               </label>

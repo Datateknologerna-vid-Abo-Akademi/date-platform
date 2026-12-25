@@ -105,6 +105,7 @@ export function ExpenseClaimEditForm({
   return (
     <form onSubmit={(event) => void saveClaim(event)}>
       <AdminSection
+        tourId="expense-edit-form"
         icon={<Receipt className="h-4 w-4" />}
         title="Edit claim"
         description="Correct claim values before signing. Changing financial fields on an approved claim resets it to pending."

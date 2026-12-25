@@ -2,20 +2,32 @@ import type { AssociationConfig, SupportedLocale } from "@associations/schema";
 import type { PermissionKey } from "@/platform/permissions";
 import { getAdminCopy } from "../copy/shell";
 import type { VisibleAdminNavGroup } from "../nav";
+import { ADMIN_APP_SUBPAGE_INTROS, ADMIN_APP_TOUR_STEPS } from "./app-tours";
 import catalogData from "./catalog-data.json";
 import type {
   AdminHelpEntry,
   AdminHelpSearchMatch,
+  AdminHelpSubpageIntro,
   AdminPageKind,
   AdminTourStepDefinition,
   ResolvedTourStep,
 } from "./types";
 import { COMMON_PAGE_TOUR_STEPS, SHELL_TOUR_STEPS } from "./ui-copy";
 
-export const ADMIN_HELP_CATALOG: readonly AdminHelpEntry[] =
-  catalogData as readonly AdminHelpEntry[];
+export const ADMIN_HELP_CATALOG: readonly AdminHelpEntry[] = (
+  catalogData as readonly AdminHelpEntry[]
+).map((entry) => {
+  const extraSteps = ADMIN_APP_TOUR_STEPS[entry.prefix];
+  const extraSubpages = ADMIN_APP_SUBPAGE_INTROS[entry.prefix];
+  if (!extraSteps && !extraSubpages) return entry;
+  return {
+    ...entry,
+    ...(extraSubpages ? { subpageIntros: { ...entry.subpageIntros, ...extraSubpages } } : {}),
+    ...(extraSteps ? { tourSteps: [...(entry.tourSteps ?? []), ...extraSteps] } : {}),
+  };
+});
 
-const KNOWN_SUBPAGE_SEGMENTS = new Set([
+export const KNOWN_SUBPAGE_SEGMENTS: ReadonlySet<string> = new Set([
   "bookings",
   "settings",
   "polls",
@@ -57,6 +69,33 @@ export function getAdminHelpEntry(pathname: string): AdminHelpEntry | null {
   return matches[0] ?? null;
 }
 
+/**
+ * Returns the owning nested subpage segment (such as `"bookings"`, `"signatures"`,
+ * `"categories"`, `"clients"`, `"invoices"`, `"settings"`) for both index subpages
+ * (`/admin/expenses/signatures`) and nested create/detail routes
+ * (`/admin/expenses/signatures/new`, `/admin/expenses/signatures/sig_1`), or `null`
+ * when on a top-level app route.
+ */
+export function getAdminSubpageSegment(
+  pathname: string,
+  entry: AdminHelpEntry | null,
+): string | null {
+  const normalized = normalizePathname(pathname);
+  if (!entry || normalized === "/admin" || normalized === entry.prefix) return null;
+  const tail = normalized.slice(entry.prefix.length + 1);
+  const firstSegment = tail.split("/").filter(Boolean)[0] ?? "";
+  return KNOWN_SUBPAGE_SEGMENTS.has(firstSegment) ? firstSegment : null;
+}
+
+export function getAdminSubpageIntro(
+  pathname: string,
+  entry: AdminHelpEntry | null,
+): AdminHelpSubpageIntro | null {
+  const segment = getAdminSubpageSegment(pathname, entry);
+  if (!segment || !entry?.subpageIntros) return null;
+  return entry.subpageIntros[segment] ?? null;
+}
+
 export function getAdminPageKind(pathname: string, entry: AdminHelpEntry | null): AdminPageKind {
   const normalized = normalizePathname(pathname);
   if (normalized === "/admin") return "overview";
@@ -88,18 +127,37 @@ function resolveStep(step: AdminTourStepDefinition, locale: SupportedLocale): Re
 function stepMatchesContext(
   step: AdminTourStepDefinition,
   pageKind: AdminPageKind,
+  activeSubpage: string | null,
   activeTab: string,
+  isCommonStep: boolean,
 ): boolean {
   if (step.pageKinds && !step.pageKinds.includes(pageKind)) return false;
   if (step.tabs && !step.tabs.includes(activeTab)) return false;
+  if (!isCommonStep) {
+    const subpageKey = activeSubpage ?? "root";
+    if (step.subpages) {
+      if (!step.subpages.includes(subpageKey)) return false;
+    } else if (activeSubpage !== null && !step.pageKinds?.includes("subpage")) {
+      // Top-level app steps do not leak into nested subpage routes unless explicitly scoped.
+      return false;
+    }
+  }
   return true;
 }
+
+const GENERIC_LIST_STEP_IDS = new Set([
+  "page-actions",
+  "section-tabs",
+  "filter-bar",
+  "records-table",
+]);
 
 /**
  * Builds the ordered list of visual spotlight steps for the active admin screen.
  * - On `/admin` overview: shell chrome + overview dashboard panels.
- * - On any app screen: page header overview for that specific app + app-specific
- *   spotlight steps (filtered by page kind and `?tab=`) + matching live page controls.
+ * - On any app or nested subpage screen: tailored intro for that app or subpage +
+ *   domain-specific spotlight steps (filtered by page kind, subpage segment, and `?tab=`) +
+ *   non-redundant shared form helpers (language tabs, rich editor, save bar, danger zone).
  * - When `scope === "shell"`: pure admin layout walkthrough from any page.
  */
 export function buildAdminTourSteps(params: {
@@ -115,6 +173,7 @@ export function buildAdminTourSteps(params: {
 
   const entry = getAdminHelpEntry(pathname);
   const pageKind = getAdminPageKind(pathname, entry);
+  const activeSubpage = getAdminSubpageSegment(pathname, entry);
   const activeTab = extractActiveTab(searchStr);
   const copy = getAdminCopy(locale);
 
@@ -131,25 +190,40 @@ export function buildAdminTourSteps(params: {
 
   const steps: ResolvedTourStep[] = [];
   if (entry) {
+    const subpageIntro = getAdminSubpageIntro(pathname, entry);
     const localizedLabel = copy.nav[entry.label] ?? entry.label;
     steps.push({
-      id: `app-intro-${entry.prefix}`,
+      id: subpageIntro
+        ? `subpage-intro-${entry.prefix}-${activeSubpage}`
+        : `app-intro-${entry.prefix}`,
       selectors: ['[data-admin-tour="page-header"]', "main h1"],
       optionalIfMissing: false,
       requiresSidebar: false,
       placement: "bottom",
-      title: localizedLabel,
-      body: entry.summary[locale],
-      tip: entry.rules[locale][0],
+      title: subpageIntro ? subpageIntro.title[locale] : localizedLabel,
+      body: subpageIntro ? subpageIntro.body[locale] : entry.summary[locale],
+      tip: subpageIntro?.tip?.[locale] ?? entry.rules[locale][0],
     });
   }
 
   const appSpecific = (entry?.tourSteps ?? []).filter((step) =>
-    stepMatchesContext(step, pageKind, activeTab),
+    stepMatchesContext(step, pageKind, activeSubpage, activeTab, false),
   );
-  const commonMatching = COMMON_PAGE_TOUR_STEPS.filter((step) =>
-    stepMatchesContext(step, pageKind, activeTab),
-  );
+  const replacedCommonIds = new Set<string>();
+  const appSelectors = new Set<string>();
+  for (const step of appSpecific) {
+    for (const id of step.replacesCommonIds ?? []) replacedCommonIds.add(id);
+    for (const sel of step.selectors ?? []) appSelectors.add(sel);
+  }
+
+  const commonMatching = COMMON_PAGE_TOUR_STEPS.filter((step) => {
+    if (!stepMatchesContext(step, pageKind, activeSubpage, activeTab, true)) return false;
+    if (replacedCommonIds.has(step.id)) return false;
+    if (step.selectors?.some((sel) => appSelectors.has(sel))) return false;
+    // Once a list or subpage screen provides tailored domain steps, suppress generic list filler.
+    if (appSpecific.length > 0 && GENERIC_LIST_STEP_IDS.has(step.id)) return false;
+    return true;
+  });
 
   for (const step of [...appSpecific, ...commonMatching]) {
     steps.push(resolveStep(step, locale));
@@ -203,9 +277,7 @@ export function getRelatedHelpEntries(
 
 /**
  * Multi-word, trilingual full-text search across app labels, summaries, task
- * titles, task steps, rules, permissions notes, and keywords.
- * Returns ranked matches along with matched task titles or rules so the UI can
- * explain why an app matched.
+ * titles, task steps, rules, permissions notes, subpage intros, and keywords.
  */
 export function searchHelpEntries(
   entries: readonly AdminHelpEntry[],
@@ -235,6 +307,17 @@ export function searchHelpEntries(
     const keywordHaystack = (entry.keywords ?? []).join(" ").toLowerCase();
     const summaryHaystack =
       `${entry.summary.en} ${entry.summary.sv} ${entry.summary.fi}`.toLowerCase();
+    const subpageHaystack = Object.values(entry.subpageIntros ?? {})
+      .flatMap((intro) => [
+        intro.title.en,
+        intro.title.sv,
+        intro.title.fi,
+        intro.body.en,
+        intro.body.sv,
+        intro.body.fi,
+      ])
+      .join(" ")
+      .toLowerCase();
     const taskHaystack = entry.tasks
       .flatMap((task) => [
         task.title.en,
@@ -252,7 +335,7 @@ export function searchHelpEntries(
     const permHaystack =
       `${entry.permissionsNote.en} ${entry.permissionsNote.sv} ${entry.permissionsNote.fi}`.toLowerCase();
 
-    const fullHaystack = `${titleHaystack} ${keywordHaystack} ${summaryHaystack} ${taskHaystack} ${ruleHaystack} ${permHaystack}`;
+    const fullHaystack = `${titleHaystack} ${keywordHaystack} ${summaryHaystack} ${subpageHaystack} ${taskHaystack} ${ruleHaystack} ${permHaystack}`;
     if (!tokens.every((token) => fullHaystack.includes(token))) {
       continue;
     }
@@ -261,6 +344,7 @@ export function searchHelpEntries(
     for (const token of tokens) {
       if (titleHaystack.includes(token)) score += 12;
       if (keywordHaystack.includes(token)) score += 8;
+      if (subpageHaystack.includes(token)) score += 6;
       if (summaryHaystack.includes(token)) score += 5;
       if (taskHaystack.includes(token)) score += 4;
       if (ruleHaystack.includes(token)) score += 3;

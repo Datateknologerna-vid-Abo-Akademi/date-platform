@@ -76,6 +76,7 @@ export function AttendanceMeetingReportPanel({
       </div>
 
       <AdminSection
+        tourId="attendance-meeting-report"
         icon={<FileText className="h-4 w-4" />}
         title="Meeting report"
         description="Attendance summary, chronological log, and linked poll results."

@@ -16,15 +16,30 @@ export interface AdminTourStepDefinition {
   /** When set, only include this step on matching page kinds. */
   pageKinds?: readonly AdminPageKind[];
   /**
+   * When set, only include this step on matching nested subpage segments
+   * (e.g. `"bookings"`, `"signatures"`, `"invoices"`). Use `"root"` for screens
+   * directly under the app prefix (not inside a known subpage). Defaults to `["root"]`
+   * unless `pageKinds` explicitly includes `"subpage"`.
+   */
+  subpages?: readonly string[];
+  /**
    * When set, only include this step when the active `?tab=` query matches one of these values.
    * Use `"default"` for screens with no `?tab=` query parameter.
    */
   tabs?: readonly string[];
+  /** IDs of `COMMON_PAGE_TOUR_STEPS` that this specific step supersedes on the active screen. */
+  replacesCommonIds?: readonly string[];
   /** Skip this step if none of the selectors match a visible DOM element. */
   optionalIfMissing?: boolean;
   /** Temporarily open the mobile sidebar drawer when spotlighting the sidebar on narrow screens. */
   requiresSidebar?: boolean;
   placement?: TourStepPlacement;
+  title: LocalizedText;
+  body: LocalizedText;
+  tip?: LocalizedText;
+}
+
+export interface AdminHelpSubpageIntro {
   title: LocalizedText;
   body: LocalizedText;
   tip?: LocalizedText;
@@ -53,6 +68,8 @@ export interface AdminHelpEntry {
   keywords?: readonly string[];
   /** Prefixes of closely related admin apps to surface as quick cross-links. */
   relatedPrefixes?: readonly string[];
+  /** Tailored headers/explanations for nested subpage routes (keyed by subpage segment). */
+  subpageIntros?: Readonly<Record<string, AdminHelpSubpageIntro>>;
   /** App-specific visual spotlight steps merged with page-pattern steps. */
   tourSteps?: readonly AdminTourStepDefinition[];
 }

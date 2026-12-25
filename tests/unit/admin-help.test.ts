@@ -17,6 +17,8 @@ import {
   getAccessibleStarterPaths,
   getAdminHelpEntry,
   getAdminPageKind,
+  getAdminSubpageIntro,
+  getAdminSubpageSegment,
   getRelatedHelpEntries,
   SHELL_TOUR_STEPS,
   searchHelpEntries,
@@ -60,6 +62,17 @@ describe("admin visual help catalog and tour engine", () => {
 
     for (const entry of ADMIN_HELP_CATALOG) {
       expect(entry.tasks.length, `${entry.prefix} tasks`).toBeGreaterThan(0);
+      expect(
+        (entry.tourSteps ?? []).length,
+        `${entry.prefix} must define domain-specific tourSteps instead of relying on generic fallbacks`,
+      ).toBeGreaterThan(0);
+
+      const seenStepIds = new Set<string>();
+      for (const tourStep of entry.tourSteps ?? []) {
+        expect(seenStepIds.has(tourStep.id), `duplicate tour step id ${tourStep.id}`).toBe(false);
+        seenStepIds.add(tourStep.id);
+      }
+
       for (const locale of LOCALES) {
         expect(
           entry.summary[locale].trim().length,
@@ -84,6 +97,31 @@ describe("admin visual help catalog and tour engine", () => {
           expect(task.steps[locale].length, `${task.id} steps ${locale}`).toBeGreaterThan(0);
           for (const step of task.steps[locale]) {
             assertNoFancyDashes(step, `${task.id} step ${locale}`);
+          }
+        }
+
+        for (const [subpageKey, subpageIntro] of Object.entries(entry.subpageIntros ?? {})) {
+          expect(
+            subpageIntro.title[locale].trim().length,
+            `${entry.prefix}/${subpageKey} title ${locale}`,
+          ).toBeGreaterThan(2);
+          expect(
+            subpageIntro.body[locale].trim().length,
+            `${entry.prefix}/${subpageKey} body ${locale}`,
+          ).toBeGreaterThan(15);
+          assertNoFancyDashes(
+            subpageIntro.title[locale],
+            `${entry.prefix}/${subpageKey} title ${locale}`,
+          );
+          assertNoFancyDashes(
+            subpageIntro.body[locale],
+            `${entry.prefix}/${subpageKey} body ${locale}`,
+          );
+          if (subpageIntro.tip) {
+            assertNoFancyDashes(
+              subpageIntro.tip[locale],
+              `${entry.prefix}/${subpageKey} tip ${locale}`,
+            );
           }
         }
 
@@ -189,7 +227,8 @@ describe("admin visual help catalog and tour engine", () => {
 
     const eventsListSteps = buildAdminTourSteps({ pathname: "/admin/events", locale: "sv" });
     expect(eventsListSteps[0]?.title).toBe("Evenemang");
-    expect(eventsListSteps.some((step) => step.id === "filter-bar")).toBe(true);
+    expect(eventsListSteps.some((step) => step.id === "events-list-filter")).toBe(true);
+    expect(eventsListSteps.some((step) => step.id === "filter-bar")).toBe(false);
     expect(eventsListSteps.some((step) => step.id === "danger-zone")).toBe(false);
 
     const eventsDetailSteps = buildAdminTourSteps({
@@ -227,6 +266,181 @@ describe("admin visual help catalog and tour engine", () => {
       scope: "shell",
     });
     expect(shellOnly.map((s) => s.id)).toEqual(SHELL_TOUR_STEPS.map((s) => s.id));
+  });
+
+  it("delivers tailored non-generic tours across all 17 nested subpages and all 6 tabbed detail views", () => {
+    const nestedSubpages: Array<{ pathname: string; segment: string; expectedStepId: string }> = [
+      {
+        pathname: "/admin/booking/bookings",
+        segment: "bookings",
+        expectedStepId: "booking-bookings-table",
+      },
+      {
+        pathname: "/admin/booking/settings",
+        segment: "settings",
+        expectedStepId: "booking-instructions",
+      },
+      {
+        pathname: "/admin/attendance/polls",
+        segment: "polls",
+        expectedStepId: "attendance-polls-table",
+      },
+      {
+        pathname: "/admin/attendance/guests",
+        segment: "guests",
+        expectedStepId: "attendance-guests-table",
+      },
+      {
+        pathname: "/admin/news/categories",
+        segment: "categories",
+        expectedStepId: "news-categories-table",
+      },
+      {
+        pathname: "/admin/exams/settings",
+        segment: "settings",
+        expectedStepId: "exams-access-settings",
+      },
+      {
+        pathname: "/admin/functionaries/assignments",
+        segment: "assignments",
+        expectedStepId: "functionaries-assignments-table",
+      },
+      {
+        pathname: "/admin/functionaries/history",
+        segment: "history",
+        expectedStepId: "functionaries-history-filter",
+      },
+      {
+        pathname: "/admin/alumni/submissions",
+        segment: "submissions",
+        expectedStepId: "alumni-submissions-table",
+      },
+      {
+        pathname: "/admin/feedback/settings",
+        segment: "settings",
+        expectedStepId: "feedback-recipients",
+      },
+      {
+        pathname: "/admin/harassment/recipients",
+        segment: "recipients",
+        expectedStepId: "harassment-recipients",
+      },
+      {
+        pathname: "/admin/expenses/signatures",
+        segment: "signatures",
+        expectedStepId: "expense-signatures-list",
+      },
+      {
+        pathname: "/admin/billing/invoices",
+        segment: "invoices",
+        expectedStepId: "billing-invoices-table",
+      },
+      {
+        pathname: "/admin/settings/agent-access/clients",
+        segment: "clients",
+        expectedStepId: "agent-clients-table",
+      },
+      {
+        pathname: "/admin/settings/agent-access/tokens",
+        segment: "tokens",
+        expectedStepId: "agent-tokens-table",
+      },
+      {
+        pathname: "/admin/settings/agent-access/audit",
+        segment: "audit",
+        expectedStepId: "agent-audit-table",
+      },
+      {
+        pathname: "/admin/settings/agent-access/settings",
+        segment: "settings",
+        expectedStepId: "agent-dcr-settings",
+      },
+    ];
+
+    const genericIds = new Set(["page-actions", "section-tabs", "filter-bar", "records-table"]);
+    for (const entry of ADMIN_HELP_CATALOG) {
+      if (entry.prefix === "/admin") continue;
+      const rootSteps = buildAdminTourSteps({ pathname: entry.prefix, locale: "en" });
+      expect(
+        rootSteps.length,
+        `${entry.prefix} root tour should have intro + tailored domain step(s)`,
+      ).toBeGreaterThanOrEqual(2);
+      for (const step of rootSteps) {
+        expect(genericIds.has(step.id), `${entry.prefix} root leaked generic step ${step.id}`).toBe(
+          false,
+        );
+      }
+    }
+
+    for (const item of nestedSubpages) {
+      const entry = getAdminHelpEntry(item.pathname);
+      expect(entry, `entry for ${item.pathname}`).not.toBeNull();
+      expect(getAdminSubpageSegment(item.pathname, entry)).toBe(item.segment);
+      expect(getAdminSubpageIntro(item.pathname, entry)).not.toBeNull();
+
+      const steps = buildAdminTourSteps({ pathname: item.pathname, locale: "en" });
+      expect(steps[0]?.id, `${item.pathname} intro`).toBe(
+        `subpage-intro-${entry?.prefix}-${item.segment}`,
+      );
+      expect(
+        steps.some((step) => step.id === item.expectedStepId),
+        `${item.pathname} should include ${item.expectedStepId}`,
+      ).toBe(true);
+      for (const step of steps) {
+        expect(genericIds.has(step.id), `${item.pathname} leaked generic step ${step.id}`).toBe(
+          false,
+        );
+      }
+    }
+
+    // Nested detail routes (e.g. /admin/expenses/signatures/sig_1) must stay scoped to the subpage
+    const signatureDetailSteps = buildAdminTourSteps({
+      pathname: "/admin/expenses/signatures/sig_1",
+      locale: "en",
+    });
+    expect(signatureDetailSteps[0]?.id).toBe("subpage-intro-/admin/expenses-signatures");
+    expect(signatureDetailSteps.some((s) => s.id === "expense-workflow")).toBe(false);
+
+    // Tabbed detail views resolve dedicated tab-specific spotlight steps
+    const tabbedViews: Array<{ pathname: string; searchStr: string; expectedStepId: string }> = [
+      {
+        pathname: "/admin/events/evt_1",
+        searchStr: "?tab=attendees",
+        expectedStepId: "event-attendees",
+      },
+      {
+        pathname: "/admin/events/evt_1",
+        searchStr: "?tab=fields",
+        expectedStepId: "event-registration-fields",
+      },
+      {
+        pathname: "/admin/booking/room_1",
+        searchStr: "?tab=closures",
+        expectedStepId: "booking-room-closures",
+      },
+      {
+        pathname: "/admin/archive/col_1",
+        searchStr: "?tab=documents",
+        expectedStepId: "archive-documents",
+      },
+      { pathname: "/admin/exams/course_1", searchStr: "?tab=files", expectedStepId: "exam-files" },
+      {
+        pathname: "/admin/publications/pub_1",
+        searchStr: "?tab=issues",
+        expectedStepId: "publication-issues",
+      },
+    ];
+    for (const view of tabbedViews) {
+      const steps = buildAdminTourSteps({
+        pathname: view.pathname,
+        searchStr: view.searchStr,
+        locale: "en",
+      });
+      expect(
+        steps.some((s) => s.id === view.expectedStepId),
+        `${view.pathname}${view.searchStr} missing ${view.expectedStepId}`,
+      ).toBe(true);
+    }
   });
 
   it("restricts directory entries, starter paths, and related sections strictly to permitted and enabled apps", () => {

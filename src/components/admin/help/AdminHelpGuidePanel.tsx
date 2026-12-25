@@ -14,6 +14,7 @@ import { getAdminCopy } from "@/features/admin/copy";
 import {
   type AdminHelpEntry,
   type AdminHelpMode,
+  type AdminHelpSubpageIntro,
   type AdminHelpUiCopy,
   type AdminPageKind,
   type ResolvedTourStep,
@@ -26,6 +27,7 @@ export function AdminHelpGuidePanel({
   panelRef,
   closeRef,
   entry,
+  subpageIntro,
   pageKind,
   isCurrentPage,
   isModal,
@@ -50,6 +52,7 @@ export function AdminHelpGuidePanel({
   panelRef: React.RefObject<HTMLDivElement | null>;
   closeRef?: React.RefObject<HTMLButtonElement | null>;
   entry: AdminHelpEntry | null;
+  subpageIntro?: AdminHelpSubpageIntro | null;
   pageKind: AdminPageKind;
   isCurrentPage: boolean;
   isModal: boolean;
@@ -137,9 +140,13 @@ export function AdminHelpGuidePanel({
               id="admin-help-title"
               className="text-lg font-semibold tracking-tight text-stone-900"
             >
-              {label}
+              {subpageIntro ? subpageIntro.title[locale] : label}
             </HeadingTag>
-            {entry ? (
+            {subpageIntro ? (
+              <p className="mt-1 text-sm leading-relaxed text-stone-600">
+                {subpageIntro.body[locale]}
+              </p>
+            ) : entry ? (
               <p className="mt-1 text-sm leading-relaxed text-stone-600">{entry.summary[locale]}</p>
             ) : null}
           </div>
