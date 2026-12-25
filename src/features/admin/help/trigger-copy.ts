@@ -8,14 +8,14 @@ export interface AdminHelpTriggerCopy {
 export const ADMIN_HELP_TRIGGER_COPY: Record<SupportedLocale, AdminHelpTriggerCopy> = {
   en: {
     buttonLabel: "Help",
-    buttonTitle: "Open visual admin help",
+    buttonTitle: "Open admin help and visual tour (shortcut: ?)",
   },
   sv: {
     buttonLabel: "Hjälp",
-    buttonTitle: "Öppna visuell adminhjälp",
+    buttonTitle: "Öppna adminhjälp och visuell guide (genväg: ?)",
   },
   fi: {
     buttonLabel: "Ohje",
-    buttonTitle: "Avaa visuaalinen hallintaohje",
+    buttonTitle: "Avaa hallintaohje ja visuaalinen opastus (pikanäppäin: ?)",
   },
 };

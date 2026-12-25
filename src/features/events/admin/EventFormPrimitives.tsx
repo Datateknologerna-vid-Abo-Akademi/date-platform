@@ -198,7 +198,10 @@ export function EventEditSaveBar({
   return (
     <>
       <div className="h-20" aria-hidden="true" />
-      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-stone-200 bg-white/90 px-4 py-3 backdrop-blur-md lg:left-[264px]">
+      <div
+        data-admin-tour="save-bar"
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-stone-200 bg-white/90 px-4 py-3 backdrop-blur-md lg:left-[264px]"
+      >
         <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3 px-0 sm:px-2">
           <p className="text-xs text-stone-500">
             {canChangeEvent

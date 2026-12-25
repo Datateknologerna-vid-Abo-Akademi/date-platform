@@ -86,6 +86,9 @@ function AdminLayout() {
   const pathname = useRouterState({
     select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname,
   });
+  const searchStr = useRouterState({
+    select: (s) => s.resolvedLocation?.searchStr ?? s.location.searchStr ?? "",
+  });
   const activePathname = useRouterState({
     select: (s) => s.location.pathname,
   });
@@ -120,6 +123,28 @@ function AdminLayout() {
       delete document.documentElement.dataset.adminTheme;
     };
   }, [theme]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "?" || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          target.closest('[contenteditable="true"]'))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setHelpMounted(true);
+      setHelpOpen((prev) => !prev);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -358,8 +383,9 @@ function AdminLayout() {
               data-admin-tour="help-button"
               onClick={() => {
                 setHelpMounted(true);
-                setHelpOpen(true);
+                setHelpOpen((prev) => !prev);
               }}
+              aria-expanded={helpOpen}
               aria-label={helpCopy.buttonTitle}
               title={helpCopy.buttonTitle}
               className="admin-help-trigger"
@@ -395,6 +421,7 @@ function AdminLayout() {
             open={helpOpen}
             onClose={() => setHelpOpen(false)}
             pathname={pathname}
+            searchStr={searchStr}
             locale={locale}
             navGroups={groups}
             permissions={access.permissions}

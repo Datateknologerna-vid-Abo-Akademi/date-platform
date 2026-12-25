@@ -38,6 +38,7 @@ export function ExpenseClaimNextStepSection({
 
   return (
     <AdminSection
+      tourId="expense-workflow"
       icon={<FileSignature className="h-4 w-4" />}
       title="Next step"
       description={

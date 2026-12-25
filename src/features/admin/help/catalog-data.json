@@ -139,7 +139,8 @@
           "fi": "Pikanäkymä kaikkiin sisältö- ja yhteisömoduuleihin, joita tilisi voi hallita, määrineen."
         }
       }
-    ]
+    ],
+    "relatedPrefixes": ["/admin/events", "/admin/expenses", "/admin/members", "/admin/pages"]
   },
   {
     "prefix": "/admin/events",
@@ -263,6 +264,68 @@
       "jonotuslista",
       "osallistujat",
       "sitsit"
+    ],
+    "relatedPrefixes": ["/admin/billing", "/admin/attendance", "/admin/gallery"],
+    "tourSteps": [
+      {
+        "id": "event-registration-settings",
+        "selectors": ["[data-admin-tour=\"event-registration-settings\"]"],
+        "pageKinds": ["create", "detail"],
+        "tabs": ["default"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Registration and capacity settings",
+          "sv": "Anmälan och platsantal",
+          "fi": "Ilmoittautuminen ja paikkamäärä"
+        },
+        "body": {
+          "en": "Control when members and non-members can sign up, set a participant cap (0 means unlimited), enable avec or self-service cancelling, and add a passcode if needed.",
+          "sv": "Styr när medlemmar och övriga får anmäla sig, ange max antal platser (0 betyder obegränsat), slå på avec eller självavbokning och lägg till lösenkod vid behov.",
+          "fi": "Määritä jäsenten ja muiden ilmoittautumisajat, osallistujaraja (0 = rajaton), avec- ja peruutusoikeudet sekä mahdollinen pääsykoodi."
+        },
+        "tip": {
+          "en": "When the cap fills up, extra signups automatically join the waitlist.",
+          "sv": "När platserna tar slut hamnar nya anmälningar automatiskt på kölistan.",
+          "fi": "Kun paikat täyttyvät, uudet ilmoittautumiset menevät automaattisesti jonotuslistalle."
+        }
+      },
+      {
+        "id": "event-attendees",
+        "selectors": ["[data-admin-tour=\"event-attendees\"]"],
+        "pageKinds": ["detail"],
+        "tabs": ["attendees"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Attendees and waitlist management",
+          "sv": "Anmälda och kölista",
+          "fi": "Ilmoittautuneet ja jonotuslista"
+        },
+        "body": {
+          "en": "Search registered participants, see who is confirmed versus on the waitlist, add or edit registrations manually, reorder waitlist spots, and export CSV lists.",
+          "sv": "Sök bland anmälda, se vilka som har plats eller står i kö, lägg till eller ändra anmälningar manuellt, ändra köordning och exportera CSV.",
+          "fi": "Hae osallistujia, tarkista vahvistetut ja jonossa olevat, lisää tai muokkaa ilmoittautumisia käsin ja vie CSV-luettelo."
+        }
+      },
+      {
+        "id": "event-registration-fields",
+        "selectors": ["[data-admin-tour=\"event-registration-fields\"]"],
+        "pageKinds": ["detail"],
+        "tabs": ["fields"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Custom signup questions",
+          "sv": "Egna anmälningsfrågor",
+          "fi": "Mukautetut ilmoittautumiskysymykset"
+        },
+        "body": {
+          "en": "Build extra questions for diet, drink preference, song wishes, or seating. Choose whether each answer is required, hidden from avec guests, or visible on the public list.",
+          "sv": "Lägg till frågor om diet, dryck, sångönskemål eller bordsplacering. Välj om svaret är obligatoriskt, dolt för avec eller synligt på deltagarlistan.",
+          "fi": "Lisää kysymyksiä ruokavaliosta, juomista tai pöytäseurueesta. Valitse onko kenttä pakollinen, piilotettu avecilta tai näkyvissä julkisella listalla."
+        }
+      }
     ]
   },
   {
@@ -371,7 +434,8 @@
       "bokning",
       "tila",
       "tilavaraus"
-    ]
+    ],
+    "relatedPrefixes": ["/admin/pages", "/admin/events"]
   },
   {
     "prefix": "/admin/attendance",
@@ -457,7 +521,8 @@
       "röstning",
       "kokous",
       "läsnäolo"
-    ]
+    ],
+    "relatedPrefixes": ["/admin/polls", "/admin/events", "/admin/archive"]
   },
   {
     "prefix": "/admin/news",
@@ -536,7 +601,17 @@
       "sv": "Visning, skapande, redigering, publicering och borttagning styrs av nyhetsbehörigheter.",
       "fi": "Katselu, luonti, muokkaus, julkaisu ja poisto hallitaan uutisoikeuksilla."
     },
-    "keywords": ["blog", "announcement", "draft", "nyhet", "inlägg", "utkast", "uutinen", "luonnos"]
+    "keywords": [
+      "blog",
+      "announcement",
+      "draft",
+      "nyhet",
+      "inlägg",
+      "utkast",
+      "uutinen",
+      "luonnos"
+    ],
+    "relatedPrefixes": ["/admin/pages", "/admin/events"]
   },
   {
     "prefix": "/admin/pages",
@@ -612,7 +687,8 @@
       "sv": "Kräver sidbehörigheter; redigering av huvudmenyn kräver dessutom navigeringsbehörighet.",
       "fi": "Vaatii sivuoikeudet; päävalikon muokkaaminen vaatii lisäksi navigaatio-oikeuden."
     },
-    "keywords": ["static page", "cms", "about", "statutes", "stadgar", "sida", "sivu", "säännöt"]
+    "keywords": ["static page", "cms", "about", "statutes", "stadgar", "sida", "sivu", "säännöt"],
+    "relatedPrefixes": ["/admin/navigation", "/admin/news"]
   },
   {
     "prefix": "/admin/navigation",
@@ -666,7 +742,44 @@
       "sv": "Kräver navigeringsbehörighet för att se, skapa, ändra eller ta bort menyobjekt.",
       "fi": "Vaatii navigaation katselu-, lisäys-, muokkaus- tai poisto-oikeuden."
     },
-    "keywords": ["menu", "header", "navbar", "dropdown", "meny", "valikko", "navigaatio"]
+    "keywords": ["menu", "header", "navbar", "dropdown", "meny", "valikko", "navigaatio"],
+    "relatedPrefixes": ["/admin/pages", "/admin/news"],
+    "tourSteps": [
+      {
+        "id": "navigation-preview",
+        "selectors": ["[data-admin-tour=\"navigation-preview\"]"],
+        "pageKinds": ["list"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Interactive header menu preview",
+          "sv": "Interaktiv förhandsvisning av huvudmenyn",
+          "fi": "Ylävalikon interaktiivinen esikatselu"
+        },
+        "body": {
+          "en": "This preview mirrors the live site header. Hover dropdowns to inspect sub-links, drag items directly to reorder them, or click any item to edit it.",
+          "sv": "Förhandsvisningen speglar webbplatsens riktiga meny. Hovra över rullgardinsmenyer, dra länkar direkt för att ändra ordning eller klicka på en post för att redigera den.",
+          "fi": "Esikatselu vastaa julkisen sivuston ylävalikkoa. Vie osoitin alavalikoiden päälle, järjestä kohteita vetämällä tai klikkaa muokataksesi."
+        }
+      },
+      {
+        "id": "navigation-tree",
+        "selectors": ["[data-admin-tour=\"navigation-tree\"]"],
+        "pageKinds": ["list"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Menu tree and nested dropdowns",
+          "sv": "Menyträd och undermenyer",
+          "fi": "Valikkopuu ja alivalikot"
+        },
+        "body": {
+          "en": "Expand groups to view child links, check whether linked static pages exist, or drag rows to rearrange siblings. Order changes save automatically.",
+          "sv": "Fäll ut grupper för att se underlänkar, kontrollera att länkade sidor finns eller dra rader för att ändra ordning. Ändringar sparas automatiskt.",
+          "fi": "Laajenna ryhmät nähdäksesi alalinkit, tarkista linkitettyjen sivujen olemassaolo tai järjestä rivejä vetämällä. Muutokset tallentuvat automaattisesti."
+        }
+      }
+    ]
   },
   {
     "prefix": "/admin/ads",
@@ -720,7 +833,8 @@
       "sv": "Visas bara när Sponsorer är aktiverat för föreningen och din admingrupp har behörighet.",
       "fi": "Näkyy vain, kun Sponsorit on käytössä yhdistyksellä ja ryhmälläsi on siihen oikeus."
     },
-    "keywords": ["banner", "partner", "logo", "sponsor", "reklam", "yhteistyökumppani", "mainos"]
+    "keywords": ["banner", "partner", "logo", "sponsor", "reklam", "yhteistyökumppani", "mainos"],
+    "relatedPrefixes": ["/admin/pages", "/admin/instagram"]
   },
   {
     "prefix": "/admin/instagram",
@@ -765,7 +879,8 @@
       "sv": "Tillgänglig endast för föreningar som har aktiverat Instagram-funktionen.",
       "fi": "Käytettävissä vain yhdistyksissä, joissa Instagram-ominaisuus on päällä."
     },
-    "keywords": ["social", "embed", "instagram", "feed", "some"]
+    "keywords": ["social", "embed", "instagram", "feed", "some"],
+    "relatedPrefixes": ["/admin/ads", "/admin/gallery"]
   },
   {
     "prefix": "/admin/gallery",
@@ -829,7 +944,8 @@
       "album",
       "kuvat",
       "galleria"
-    ]
+    ],
+    "relatedPrefixes": ["/admin/events", "/admin/archive"]
   },
   {
     "prefix": "/admin/archive",
@@ -889,7 +1005,8 @@
       "arkiv",
       "pöytäkirja",
       "arkisto"
-    ]
+    ],
+    "relatedPrefixes": ["/admin/publications", "/admin/exams", "/admin/attendance"]
   },
   {
     "prefix": "/admin/exams",
@@ -940,7 +1057,8 @@
       "sv": "Kräver behörighet för tentbanken; globala inställningar har en egen behörighet.",
       "fi": "Vaatii tenttipankkioikeudet; yleisillä asetuksilla on oma muokkausoikeutensa."
     },
-    "keywords": ["exam", "course", "tent", "tentbank", "tenter", "tentti", "tenttipankki"]
+    "keywords": ["exam", "course", "tent", "tentbank", "tenter", "tentti", "tenttipankki"],
+    "relatedPrefixes": ["/admin/archive", "/admin/members"]
   },
   {
     "prefix": "/admin/publications",
@@ -985,7 +1103,8 @@
       "sv": "Kräver behörighet för publikationer och att funktionen är aktiverad.",
       "fi": "Vaatii julkaisuoikeudet ja että Julkaisut on käytössä."
     },
-    "keywords": ["magazine", "tidning", "bladet", "pdf", "utgåva", "lehti", "julkaisu"]
+    "keywords": ["magazine", "tidning", "bladet", "pdf", "utgåva", "lehti", "julkaisu"],
+    "relatedPrefixes": ["/admin/archive", "/admin/membership-types"]
   },
   {
     "prefix": "/admin/ctf",
@@ -1039,7 +1158,8 @@
       "sv": "Kräver CTF-behörighet och att CTF-funktionen är aktiverad.",
       "fi": "Vaatii CTF-oikeudet ja että CTF on käytössä."
     },
-    "keywords": ["capture the flag", "challenge", "flag", "clue", "flaggor", "ledtråd", "lippu"]
+    "keywords": ["capture the flag", "challenge", "flag", "clue", "flaggor", "ledtråd", "lippu"],
+    "relatedPrefixes": ["/admin/events", "/admin/news"]
   },
   {
     "prefix": "/admin/polls",
@@ -1093,7 +1213,8 @@
       "sv": "Kräver omröstningsbehörighet; kan även kopplas till Närvaro vid föreningsmöten.",
       "fi": "Vaatii äänestysoikeudet; voidaan liittää myös Läsnäolo-kokouksiin."
     },
-    "keywords": ["vote", "voting", "survey", "röstning", "omröstning", "äänestys"]
+    "keywords": ["vote", "voting", "survey", "röstning", "omröstning", "äänestys"],
+    "relatedPrefixes": ["/admin/attendance", "/admin/news"]
   },
   {
     "prefix": "/admin/members",
@@ -1207,6 +1328,65 @@
       "godkänn",
       "jäsen",
       "tili"
+    ],
+    "relatedPrefixes": [
+      "/admin/settings/groups",
+      "/admin/membership-types",
+      "/admin/subscriptions",
+      "/admin/payments"
+    ],
+    "tourSteps": [
+      {
+        "id": "members-gdpr-lookup",
+        "selectors": ["[data-admin-tour=\"members-gdpr-lookup\"]"],
+        "pageKinds": ["list"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "GDPR lookup by email",
+          "sv": "GDPR-sökning på e-post",
+          "fi": "GDPR-haku sähköpostilla"
+        },
+        "body": {
+          "en": "Export or preview/erase personal data for any email address across the site, including non-members who only signed up for an event or room booking.",
+          "sv": "Exportera eller förhandsgranska/radera personuppgifter för valfri e-postadress på hela webbplatsen, även för icke-medlemmar som bara anmält sig till ett evenemang.",
+          "fi": "Vie tai esikatsele ja poista henkilötiedot mille tahansa sähköpostiosoitteelle, myös ei-jäsenille jotka ovat vain ilmoittautuneet tapahtumaan."
+        }
+      },
+      {
+        "id": "member-groups",
+        "selectors": ["[data-admin-tour=\"member-groups\"]"],
+        "pageKinds": ["detail"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Assign staff groups here",
+          "sv": "Tilldela admingrupper här",
+          "fi": "Määritä hallintaryhmät täällä"
+        },
+        "body": {
+          "en": "Tick the staff groups (such as Board or Treasurer) this member belongs to. Prefer groups over direct per-user permissions so annual board handovers stay tidy.",
+          "sv": "Kryssa i vilka admingrupper (t.ex. Styrelse eller Kassör) medlemmen hör till. Använd grupper i första hand så att styrelsebyten förblir enkla.",
+          "fi": "Valitse hallintaryhmät (esim. Hallitus tai Rahastonhoitaja), joihin jäsen kuuluu. Suosi ryhmiä yksittäisten poikkeusten sijaan."
+        }
+      },
+      {
+        "id": "member-security",
+        "selectors": ["[data-admin-tour=\"member-security\"]"],
+        "pageKinds": ["detail"],
+        "optionalIfMissing": true,
+        "placement": "left",
+        "title": {
+          "en": "Account status, password, and 2FA recovery",
+          "sv": "Kontostatus, lösenord och 2FA-återställning",
+          "fi": "Tilin tila, salasana ja 2FA-palautus"
+        },
+        "body": {
+          "en": "Activate or deactivate the account, set a temporary password, or clear lost 2FA devices and backup codes when a member is locked out.",
+          "sv": "Aktivera eller avaktivera kontot, ange tillfälligt lösenord eller rensa borttappad 2FA när en medlem blivit utelåst.",
+          "fi": "Aktivoi tai poista tili käytöstä, aseta tilapäinen salasana tai nollaa kadonnut 2FA-laite tilin palauttamiseksi."
+        }
+      }
     ]
   },
   {
@@ -1260,7 +1440,8 @@
       "medlemstyp",
       "ordinarie",
       "jäsenyystyyppi"
-    ]
+    ],
+    "relatedPrefixes": ["/admin/members", "/admin/subscriptions", "/admin/publications"]
   },
   {
     "prefix": "/admin/subscriptions",
@@ -1309,7 +1490,8 @@
       "sv": "Kräver behörighet för prenumerationer.",
       "fi": "Vaatii tilausten hallintaoikeudet."
     },
-    "keywords": ["fee", "plan", "dues", "medlemsavgift", "prenumeration", "jäsenmaksu", "tilaus"]
+    "keywords": ["fee", "plan", "dues", "medlemsavgift", "prenumeration", "jäsenmaksu", "tilaus"],
+    "relatedPrefixes": ["/admin/payments", "/admin/membership-types", "/admin/members"]
   },
   {
     "prefix": "/admin/payments",
@@ -1360,7 +1542,8 @@
       "sv": "Kräver behörighet för medlemsbetalningar.",
       "fi": "Vaatii maksujen hallintaoikeudet."
     },
-    "keywords": ["dues", "paid", "lifetime", "betalning", "medlemsavgift", "maksu"]
+    "keywords": ["dues", "paid", "lifetime", "betalning", "medlemsavgift", "maksu"],
+    "relatedPrefixes": ["/admin/subscriptions", "/admin/members"]
   },
   {
     "prefix": "/admin/functionaries",
@@ -1416,7 +1599,8 @@
       "uppdrag",
       "styrelse",
       "toimihenkilö"
-    ]
+    ],
+    "relatedPrefixes": ["/admin/members", "/admin/settings/groups"]
   },
   {
     "prefix": "/admin/alumni",
@@ -1465,7 +1649,8 @@
       "sv": "Kräver alumnbehörighet för mottagare eller inskickade formulär.",
       "fi": "Vaatii alumnivastaanottajien tai -vastausten oikeudet."
     },
-    "keywords": ["mailing list", "graduates", "alumn", "sändlista", "alumni", "postituslista"]
+    "keywords": ["mailing list", "graduates", "alumn", "sändlista", "alumni", "postituslista"],
+    "relatedPrefixes": ["/admin/members"]
   },
   {
     "prefix": "/admin/feedback",
@@ -1512,7 +1697,8 @@
       "sv": "Läsning av inskickad feedback och ändring av inställningar har separata behörigheter.",
       "fi": "Palautteiden lukemisella ja asetusten muokkaamisella on erilliset oikeudet."
     },
-    "keywords": ["contact", "suggestions", "respons", "feedback", "palaute"]
+    "keywords": ["contact", "suggestions", "respons", "feedback", "palaute"],
+    "relatedPrefixes": ["/admin/harassment", "/admin/settings/groups"]
   },
   {
     "prefix": "/admin/harassment",
@@ -1563,7 +1749,8 @@
       "sv": "Strikt avgränsad bakom egna behörigheter för trakasserirapporter och mottagare.",
       "fi": "Tiukasti rajattu omien häirintäilmoitus- ja vastaanottajaoikeuksien taakse."
     },
-    "keywords": ["safety", "incident", "ombud", "trakasserier", "trakasseriombud", "häirintä"]
+    "keywords": ["safety", "incident", "ombud", "trakasserier", "trakasseriombud", "häirintä"],
+    "relatedPrefixes": ["/admin/feedback", "/admin/settings/groups"]
   },
   {
     "prefix": "/admin/klotterplanket",
@@ -1608,7 +1795,8 @@
       "sv": "Kräver behörighet för Klotterplanket.",
       "fi": "Vaatii Klotterplanket-oikeudet."
     },
-    "keywords": ["wall", "board", "klotter", "klotterplanket", "moderera"]
+    "keywords": ["wall", "board", "klotter", "klotterplanket", "moderera"],
+    "relatedPrefixes": ["/admin/members"]
   },
   {
     "prefix": "/admin/lucia",
@@ -1653,7 +1841,8 @@
       "sv": "Kräver behörighet för Luciakandidater.",
       "fi": "Vaatii Lucia-ehdokkaiden hallintaoikeudet."
     },
-    "keywords": ["candidate", "lucia", "kandidat", "ehdokas"]
+    "keywords": ["candidate", "lucia", "kandidat", "ehdokas"],
+    "relatedPrefixes": ["/admin/events", "/admin/news"]
   },
   {
     "prefix": "/admin/expenses",
@@ -1742,6 +1931,60 @@
       "kuitti",
       "kulukorvaus",
       "rahastonhoitaja"
+    ],
+    "relatedPrefixes": ["/admin/billing", "/admin/settings/groups"],
+    "tourSteps": [
+      {
+        "id": "expenses-archive-tabs",
+        "selectors": ["[data-admin-tour=\"expenses-archive-tabs\"]"],
+        "pageKinds": ["list"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Active queue vs. Paid archive",
+          "sv": "Arbetskö och betalda arkivet",
+          "fi": "Käsittelyjono ja maksettujen arkisto"
+        },
+        "body": {
+          "en": "Unpaid shows claims still waiting for review, signature, or bank transfer. Once marked paid, claims move to Paid automatically so your active queue stays clean.",
+          "sv": "Obetalda visar utlägg som väntar på granskning, signering eller utbetalning. När de markeras som betalda flyttas de automatiskt till Betalda.",
+          "fi": "Maksamattomat näyttää tarkistusta, allekirjoitusta tai tilisiirtoa odottavat korvaukset. Maksetuksi merkityt siirtyvät automaattisesti Maksetut-arkistoon."
+        }
+      },
+      {
+        "id": "expense-summary",
+        "selectors": ["[data-admin-tour=\"expense-summary\"]"],
+        "pageKinds": ["detail"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Verify amounts, IBAN, and receipts",
+          "sv": "Kontrollera belopp, kontonummer och kvitton",
+          "fi": "Tarkista summa, tilinumero ja kuitit"
+        },
+        "body": {
+          "en": "Check the submitted total, recipient bank account, and attached receipt files here before recording a board decision.",
+          "sv": "Kontrollera belopp, mottagarens kontonummer och bifogade kvitton här innan du registrerar styrelsens beslut.",
+          "fi": "Tarkista ilmoitettu summa, tilinumero ja liitetyt kuitit tästä ennen hallituksen päätöksen kirjaamista."
+        }
+      },
+      {
+        "id": "expense-workflow",
+        "selectors": ["[data-admin-tour=\"expense-workflow\"]"],
+        "pageKinds": ["detail"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Step-by-step approval workflow",
+          "sv": "Stegvis godkännandeflöde",
+          "fi": "Vaiheittainen hyväksyntäprosessi"
+        },
+        "body": {
+          "en": "Claims move in order: Approve (notifies the member) -> Sign (generates the locked PDF using the active treasurer signature) -> Mark paid. You cannot approve or sign your own claim.",
+          "sv": "Utlägg hanteras i ordning: Godkänn (meddelar medlemmen) -> Signera (skapar låst PDF med aktiv kassörssignatur) -> Markera betalt. Du kan inte godkänna eller signera ditt eget utlägg.",
+          "fi": "Kulukorvaukset etenevät järjestyksessä: Hyväksy (ilmoittaa jäsenelle) -> Allekirjoita (luo lukitun PDF:n) -> Merkitse maksetuksi. Et voi hyväksyä tai allekirjoittaa omaa korvaustasi."
+        }
+      }
     ]
   },
   {
@@ -1827,7 +2070,8 @@
       "referens",
       "lasku",
       "viitenumero"
-    ]
+    ],
+    "relatedPrefixes": ["/admin/events", "/admin/expenses"]
   },
   {
     "prefix": "/admin/settings/groups",
@@ -1912,7 +2156,8 @@
       "styrelsebyte",
       "ryhmät",
       "hallitusvaihdos"
-    ]
+    ],
+    "relatedPrefixes": ["/admin/members", "/admin/settings/permissions", "/admin/settings/audit"]
   },
   {
     "prefix": "/admin/settings/permissions",
@@ -1963,7 +2208,8 @@
       "sv": "Kräver läsbehörighet för behörighetskatalogen.",
       "fi": "Vaatii oikeusluettelon lukuoikeuden."
     },
-    "keywords": ["access", "rbac", "security", "behörighet", "rättigheter", "oikeudet"]
+    "keywords": ["access", "rbac", "security", "behörighet", "rättigheter", "oikeudet"],
+    "relatedPrefixes": ["/admin/settings/groups", "/admin/settings/audit"]
   },
   {
     "prefix": "/admin/settings/audit",
@@ -2008,7 +2254,8 @@
       "sv": "Kräver läsbehörighet för ändringsloggen.",
       "fi": "Vaatii tarkastuslokin lukuoikeuden."
     },
-    "keywords": ["log", "history", "security", "ändringslogg", "logg", "tarkastusloki"]
+    "keywords": ["log", "history", "security", "ändringslogg", "logg", "tarkastusloki"],
+    "relatedPrefixes": ["/admin/settings/groups", "/admin/settings/permissions", "/admin/members"]
   },
   {
     "prefix": "/admin/settings/agent-access",
@@ -2062,6 +2309,7 @@
       "sv": "OAuth-klienter, token, loggar och inställningar styrs av egna behörigheter.",
       "fi": "OAuth-asiakkailla, tunnuksilla, lokeilla ja asetuksilla on erilliset oikeudet."
     },
-    "keywords": ["oauth", "mcp", "api", "token", "ai", "agent", "agentåtkomst", "agenttipääsy"]
+    "keywords": ["oauth", "mcp", "api", "token", "ai", "agent", "agentåtkomst", "agenttipääsy"],
+    "relatedPrefixes": ["/admin/settings/permissions", "/admin/settings/audit"]
   }
 ]

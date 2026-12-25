@@ -1,16 +1,22 @@
 import type { SupportedLocale } from "@associations/schema";
-import type { AdminTourStepDefinition } from "./types";
+import type { AdminPageKind } from "./types";
+
+export { COMMON_PAGE_TOUR_STEPS, SHELL_TOUR_STEPS } from "./tour-steps";
 
 export interface AdminHelpUiCopy {
   buttonLabel: string;
   buttonTitle: string;
   dialogLabel: string;
   close: string;
+  shortcutHint: string;
+  sideBySideHint: string;
   tabs: {
-    tour: string;
     guide: string;
+    tour: string;
+    start: string;
     directory: string;
   };
+  pageKinds: Record<AdminPageKind, string>;
   tour: {
     stepOf: string;
     previous: string;
@@ -25,20 +31,47 @@ export interface AdminHelpUiCopy {
   };
   guide: {
     onThisPage: string;
+    backToCurrentPage: string;
     startTour: string;
     backToDirectory: string;
     openAppAndTour: string;
+    openAppOnly: string;
+    onScreenHeading: string;
     workflowsHeading: string;
+    checklistHint: string;
+    resetChecklist: string;
+    stepsDone: string;
     rulesHeading: string;
     permissionsHeading: string;
+    yourAccessHeading: string;
+    fullAccessBadge: string;
+    readOnlyBadge: string;
+    restrictedHint: string;
+    lifetimeScopeHint: string;
+    relatedHeading: string;
     basicsHeading: string;
     basicsItems: readonly string[];
+  };
+  start: {
+    heading: string;
+    subtitle: string;
+    tourThisPage: string;
+    tourShell: string;
+    tourDoneBadge: string;
+    starterPathsHeading: string;
+    starterPathsSubtitle: string;
+    conceptsHeading: string;
+    conceptsSubtitle: string;
+    openSection: string;
   };
   directory: {
     heading: string;
     subtitle: string;
     searchPlaceholder: string;
     searchLabel: string;
+    clearSearch: string;
+    suggestedLabel: string;
+    matchesLabel: string;
     noResults: string;
     currentBadge: string;
     readGuide: string;
@@ -50,13 +83,23 @@ export interface AdminHelpUiCopy {
 export const ADMIN_HELP_UI_COPY: Record<SupportedLocale, AdminHelpUiCopy> = {
   en: {
     buttonLabel: "Help",
-    buttonTitle: "Open visual admin help",
-    dialogLabel: "Admin visual help and walkthrough",
+    buttonTitle: "Open admin help and visual tour (shortcut: ?)",
+    dialogLabel: "Admin help and visual walkthrough",
     close: "Close help",
+    shortcutHint: "Press ? anytime to toggle help",
+    sideBySideHint: "Keep this panel open while you work on the page.",
     tabs: {
-      tour: "Tour",
       guide: "Guide",
+      tour: "Tour",
+      start: "Start here",
       directory: "All apps",
+    },
+    pageKinds: {
+      overview: "Dashboard",
+      list: "List view",
+      create: "New record",
+      detail: "Edit view",
+      subpage: "Sub-section",
     },
     tour: {
       stepOf: "Step {current} of {total}",
@@ -67,17 +110,31 @@ export const ADMIN_HELP_UI_COPY: Record<SupportedLocale, AdminHelpUiCopy> = {
       pageTourButton: "Tour this page",
       tipLabel: "Tip",
       keyboardHint: "Arrow keys to step, Esc to close",
-      noTargetsHint: "Everything on this page is explained below.",
-      openGuideLink: "Read full how-to guide",
+      noTargetsHint: "Everything on this page is explained in the Guide.",
+      openGuideLink: "Open step-by-step guide",
     },
     guide: {
       onThisPage: "Current page",
+      backToCurrentPage: "Back to current page",
       startTour: "Start visual tour",
       backToDirectory: "All apps",
-      openAppAndTour: "Open page & tour",
+      openAppAndTour: "Open & tour",
+      openAppOnly: "Open page",
+      onScreenHeading: "Jump to a spot on this screen",
       workflowsHeading: "Step-by-step tasks",
+      checklistHint: "Click any step to check it off as you go.",
+      resetChecklist: "Reset",
+      stepsDone: "{done}/{total} done",
       rulesHeading: "Good to know",
       permissionsHeading: "Permissions & access",
+      yourAccessHeading: "Your access here",
+      fullAccessBadge: "Full access",
+      readOnlyBadge: "Read-only",
+      restrictedHint:
+        "Missing a button? Locked actions are outside your staff group. Ask a board admin to adjust your group in Settings > Groups.",
+      lifetimeScopeHint:
+        "Your account is scoped to lifetime members only, so adding new members and editing staff groups are locked.",
+      relatedHeading: "Related sections",
       basicsHeading: "Admin fundamentals",
       basicsItems: [
         "All event and publication dates use Europe/Helsinki time.",
@@ -86,28 +143,54 @@ export const ADMIN_HELP_UI_COPY: Record<SupportedLocale, AdminHelpUiCopy> = {
         "If a button or app is missing, your staff group does not have that permission or the feature is disabled for this association.",
       ],
     },
+    start: {
+      heading: "New to the admin panel?",
+      subtitle:
+        "Take a quick visual tour or pick one of the common board workflows your account can access.",
+      tourThisPage: "Tour this page",
+      tourShell: "Tour admin layout",
+      tourDoneBadge: "Completed",
+      starterPathsHeading: "Quick-start workflows for your role",
+      starterPathsSubtitle: "Only paths matching your account's permissions are shown.",
+      conceptsHeading: "How things work here",
+      conceptsSubtitle: "Six essentials that save time on your first week.",
+      openSection: "Open",
+    },
     directory: {
       heading: "All admin guides",
       subtitle:
-        "Search any task or section your account can access, or jump straight into its visual tour.",
-      searchPlaceholder: "Search topics (e.g. waitlist, invoice, menu, GDPR, 2FA)...",
+        "Search tasks, rules, or sections your account can access, or jump straight into a visual tour.",
+      searchPlaceholder: "Search topics (e.g. waitlist, reset 2fa, invoice csv, menu)...",
       searchLabel: "Search admin guides",
+      clearSearch: "Clear search",
+      suggestedLabel: "Popular topics",
+      matchesLabel: "Matches",
       noResults: "No matching guides found for your account.",
       currentBadge: "Current",
       readGuide: "Read guide",
       openAndTour: "Open & tour",
-      shellTourCta: "Tour the admin shell",
+      shellTourCta: "Tour admin layout",
     },
   },
   sv: {
     buttonLabel: "Hjälp",
-    buttonTitle: "Öppna visuell adminhjälp",
-    dialogLabel: "Visuell hjälp och genomgång för administrationen",
+    buttonTitle: "Öppna adminhjälp och visuell guide (genväg: ?)",
+    dialogLabel: "Hjälp och visuell genomgång för administrationen",
     close: "Stäng hjälp",
+    shortcutHint: "Tryck ? när som helst för att öppna hjälpen",
+    sideBySideHint: "Låt panelen vara öppen medan du jobbar på sidan.",
     tabs: {
-      tour: "Rundtur",
       guide: "Guide",
+      tour: "Rundtur",
+      start: "Kom igång",
       directory: "Alla appar",
+    },
+    pageKinds: {
+      overview: "Startsida",
+      list: "Listvy",
+      create: "Ny post",
+      detail: "Redigeringsvy",
+      subpage: "Underflik",
     },
     tour: {
       stepOf: "Steg {current} av {total}",
@@ -118,17 +201,31 @@ export const ADMIN_HELP_UI_COPY: Record<SupportedLocale, AdminHelpUiCopy> = {
       pageTourButton: "Visa denna sida",
       tipLabel: "Tips",
       keyboardHint: "Piltangenter för steg, Esc för att stänga",
-      noTargetsHint: "Allt på den här sidan förklaras nedan.",
-      openGuideLink: "Läs fullständiga instruktioner",
+      noTargetsHint: "Allt på den här sidan förklaras i guiden.",
+      openGuideLink: "Öppna steg-för-steg-guide",
     },
     guide: {
       onThisPage: "Aktuell sida",
+      backToCurrentPage: "Tillbaka till aktuell sida",
       startTour: "Starta visuell guide",
       backToDirectory: "Alla appar",
-      openAppAndTour: "Öppna sida & guide",
+      openAppAndTour: "Öppna & visa",
+      openAppOnly: "Öppna sida",
+      onScreenHeading: "Peka ut på den här sidan",
       workflowsHeading: "Steg-för-steg",
+      checklistHint: "Klicka på ett steg för att bocka av det medan du jobbar.",
+      resetChecklist: "Nollställ",
+      stepsDone: "{done}/{total} klara",
       rulesHeading: "Bra att veta",
       permissionsHeading: "Behörigheter och åtkomst",
+      yourAccessHeading: "Din åtkomst här",
+      fullAccessBadge: "Full åtkomst",
+      readOnlyBadge: "Endast läsning",
+      restrictedHint:
+        "Saknas en knapp? Låsta åtgärder ingår inte i din admingrupp. Be en styrelseadmin uppdatera gruppen under Inställningar > Grupper.",
+      lifetimeScopeHint:
+        "Ditt konto är begränsat till eviga medlemmar, så att skapa medlemmar och ändra admingrupper är låst.",
+      relatedHeading: "Relaterade avdelningar",
       basicsHeading: "Grunderna i kontrollpanelen",
       basicsItems: [
         "Alla datum och klockslag för evenemang och publicering använder finsk tid (Europe/Helsinki).",
@@ -137,28 +234,54 @@ export const ADMIN_HELP_UI_COPY: Record<SupportedLocale, AdminHelpUiCopy> = {
         "Om en knapp eller app saknas beror det på att din admingrupp saknar den behörigheten eller att funktionen är avstängd för föreningen.",
       ],
     },
+    start: {
+      heading: "Ny i kontrollpanelen?",
+      subtitle:
+        "Ta en kort visuell rundtur eller följ något av styrelsens vanligaste arbetsflöden.",
+      tourThisPage: "Visa denna sida",
+      tourShell: "Visa gränssnittet",
+      tourDoneBadge: "Klar",
+      starterPathsHeading: "Snabbstarter för din roll",
+      starterPathsSubtitle: "Bara arbetsflöden som ditt konto har behörighet till visas.",
+      conceptsHeading: "Så funkar kontrollpanelen",
+      conceptsSubtitle: "Sex grunder som sparar tid första veckan.",
+      openSection: "Öppna",
+    },
     directory: {
       heading: "Alla adminguider",
       subtitle:
-        "Sök bland uppgifter och avdelningar du har åtkomst till, eller hoppa direkt till en visuell guide.",
-      searchPlaceholder: "Sök ämne (t.ex. kölista, faktura, meny, GDPR, 2FA)...",
+        "Sök bland uppgifter, regler och avdelningar du har åtkomst till, eller starta en visuell guide.",
+      searchPlaceholder: "Sök ämne (t.ex. kölista, 2fa, faktura csv, meny)...",
       searchLabel: "Sök adminguider",
+      clearSearch: "Rensa sökning",
+      suggestedLabel: "Vanliga sökningar",
+      matchesLabel: "Träffar",
       noResults: "Inga matchande guider hittades för ditt konto.",
       currentBadge: "Här är du",
       readGuide: "Läs guide",
       openAndTour: "Öppna & visa",
-      shellTourCta: "Visa kontrollpanelens grunder",
+      shellTourCta: "Visa gränssnittet",
     },
   },
   fi: {
     buttonLabel: "Ohje",
-    buttonTitle: "Avaa visuaalinen hallintaohje",
-    dialogLabel: "Hallintapaneelin visuaalinen ohje ja opastus",
+    buttonTitle: "Avaa hallintaohje ja visuaalinen opastus (pikanäppäin: ?)",
+    dialogLabel: "Hallintapaneelin ohje ja visuaalinen opastus",
     close: "Sulje ohje",
+    shortcutHint: "Paina ? milloin tahansa avataksesi ohjeen",
+    sideBySideHint: "Pidä paneeli auki samalla kun työskentelet sivulla.",
     tabs: {
-      tour: "Opastus",
       guide: "Ohjeet",
+      tour: "Opastus",
+      start: "Aloita tästä",
       directory: "Sovellukset",
+    },
+    pageKinds: {
+      overview: "Yleiskuva",
+      list: "Luettelo",
+      create: "Uusi tietue",
+      detail: "Muokkausnäkymä",
+      subpage: "Aliosio",
     },
     tour: {
       stepOf: "Vaihe {current} / {total}",
@@ -169,17 +292,31 @@ export const ADMIN_HELP_UI_COPY: Record<SupportedLocale, AdminHelpUiCopy> = {
       pageTourButton: "Esittele tämä sivu",
       tipLabel: "Vinkki",
       keyboardHint: "Nuolinäppäimillä vaiheet, Esc sulkee",
-      noTargetsHint: "Kaikki tämän sivun toiminnot selitetään alla.",
-      openGuideLink: "Lue täydet ohjeet",
+      noTargetsHint: "Kaikki tämän sivun toiminnot selitetään ohjeessa.",
+      openGuideLink: "Avaa vaiheittaiset ohjeet",
     },
     guide: {
       onThisPage: "Nykyinen sivu",
+      backToCurrentPage: "Takaisin nykyiselle sivulle",
       startTour: "Aloita visuaalinen opastus",
       backToDirectory: "Kaikki sovellukset",
-      openAppAndTour: "Avaa sivu & opastus",
+      openAppAndTour: "Avaa & opasta",
+      openAppOnly: "Avaa sivu",
+      onScreenHeading: "Korosta kohta tällä sivulla",
       workflowsHeading: "Vaiheittaiset ohjeet",
+      checklistHint: "Klikkaa vaihetta merkitäksesi sen tehdyksi.",
+      resetChecklist: "Nollaa",
+      stepsDone: "{done}/{total} tehty",
       rulesHeading: "Hyvä tietää",
       permissionsHeading: "Käyttöoikeudet ja näkyvyys",
+      yourAccessHeading: "Omat oikeutesi täällä",
+      fullAccessBadge: "Täydet oikeudet",
+      readOnlyBadge: "Vain luku",
+      restrictedHint:
+        "Puuttuuko painike? Lukitut toiminnot eivät kuulu ryhmällesi. Pyydä hallituksen ylläpitäjää päivittämään ryhmäsi kohdassa Asetukset > Ryhmät.",
+      lifetimeScopeHint:
+        "Tilisi on rajattu vain ainaisjäseniin, joten uusien jäsenten luonti ja ryhmien muokkaus on lukittu.",
+      relatedHeading: "Liittyvät osiot",
       basicsHeading: "Hallintapaneelin perusteet",
       basicsItems: [
         "Kaikki tapahtuma- ja julkaisuajat käyttävät Suomen aikaa (Europe/Helsinki).",
@@ -188,252 +325,32 @@ export const ADMIN_HELP_UI_COPY: Record<SupportedLocale, AdminHelpUiCopy> = {
         "Jos painike tai sovellus puuttuu, ryhmältäsi puuttuu kyseinen oikeus tai ominaisuus ei ole käytössä yhdistykselle.",
       ],
     },
+    start: {
+      heading: "Uusi hallintapaneelissa?",
+      subtitle: "Käy läpi nopea visuaalinen opastus tai valitse yleinen roolisi työnkulku.",
+      tourThisPage: "Esittele tämä sivu",
+      tourShell: "Esittele käyttöliittymä",
+      tourDoneBadge: "Suoritettu",
+      starterPathsHeading: "Pikastartit roolillesi",
+      starterPathsSubtitle: "Vain tilisi oikeuksiin sopivat työnkulut näytetään.",
+      conceptsHeading: "Näin hallintapaneeli toimii",
+      conceptsSubtitle: "Kuusi perusasiaa, jotka säästävät aikaa ensimmäisellä viikolla.",
+      openSection: "Avaa",
+    },
     directory: {
       heading: "Kaikki hallintaohjeet",
       subtitle:
-        "Hae tehtäviä tai osioita, joihin tililläsi on oikeus, tai siirry suoraan visuaaliseen opastukseen.",
-      searchPlaceholder: "Hae aihetta (esim. jonotuslista, lasku, valikko, GDPR, 2FA)...",
+        "Hae tehtäviä, sääntöjä tai osioita, joihin tililläsi on oikeus, tai aloita visuaalinen opastus.",
+      searchPlaceholder: "Hae aihetta (esim. jonotuslista, 2fa, lasku csv, valikko)...",
       searchLabel: "Hae hallintaohjeita",
+      clearSearch: "Tyhjennä haku",
+      suggestedLabel: "Suositut aiheet",
+      matchesLabel: "Osumat",
       noResults: "Tilillesi ei löytynyt hakua vastaavia ohjeita.",
       currentBadge: "Nykyinen",
       readGuide: "Lue ohje",
       openAndTour: "Avaa & opasta",
-      shellTourCta: "Esittele hallintapaneelin perusteet",
+      shellTourCta: "Esittele käyttöliittymä",
     },
   },
 };
-
-/**
- * Reusable visual tour steps for the admin shell chrome (sidebar, breadcrumbs,
- * language, theme, help trigger). Used on the Overview tour and whenever the
- * user clicks "Tour admin layout".
- */
-export const SHELL_TOUR_STEPS: readonly AdminTourStepDefinition[] = [
-  {
-    id: "shell-sidebar",
-    selectors: ['[data-admin-tour="sidebar"]'],
-    requiresSidebar: true,
-    placement: "right",
-    title: {
-      en: "Navigation menu",
-      sv: "Navigeringsmenyn",
-      fi: "Navigaatiovalikko",
-    },
-    body: {
-      en: "Every section you can manage is grouped here under Workspace, Content, Community, Finance, and Settings. Only apps enabled for your association and granted to your staff group appear.",
-      sv: "Alla avdelningar du kan hantera är grupperade här under Arbetsyta, Innehåll, Gemenskap, Ekonomi och Inställningar. Bara appar som är aktiverade för föreningen och tillåtna för din admingrupp visas.",
-      fi: "Kaikki hallittavat osiot on ryhmitelty tänne: Työtila, Sisältö, Yhteisö, Talous ja Asetukset. Vain yhdistykselle käytössä olevat ja ryhmällesi sallitut sovellukset näkyvät.",
-    },
-    tip: {
-      en: "At the bottom of the sidebar you can jump straight to the public site or sign out.",
-      sv: "Längst ner i sidomenyn kan du hoppa direkt till den publika webbplatsen eller logga ut.",
-      fi: "Sivupalkin alareunasta pääset suoraan julkiselle sivustolle tai kirjautumaan ulos.",
-    },
-  },
-  {
-    id: "shell-breadcrumbs",
-    selectors: ['[data-admin-tour="breadcrumbs"]'],
-    placement: "bottom",
-    title: {
-      en: "Breadcrumbs show where you are",
-      sv: "Brödsmulorna visar var du är",
-      fi: "Murupolku näyttää sijaintisi",
-    },
-    body: {
-      en: "Use the breadcrumb trail to see which section or record you have open and to jump back up to a parent list in one click.",
-      sv: "Använd brödsmulorna för att se vilken avdelning eller post du har öppen och för att hoppa tillbaka till listan med ett klick.",
-      fi: "Murupolku näyttää avoimen osion tai tietueen ja vie yhdellä klikkauksella takaisin luetteloon.",
-    },
-  },
-  {
-    id: "shell-locale",
-    selectors: ['[data-admin-tour="locale-switcher"]'],
-    placement: "bottom",
-    title: {
-      en: "Switch admin language",
-      sv: "Byt språk i kontrollpanelen",
-      fi: "Vaihda hallintapaneelin kieli",
-    },
-    body: {
-      en: "Choose Svenska, English, or Suomi for the admin interface and help guides. This changes only your interface language, not the public site's saved translations.",
-      sv: "Välj Svenska, English eller Suomi för själva kontrollpanelen och hjälptexterna. Detta ändrar bara ditt gränssnittsspråk, inte innehållet på webbplatsen.",
-      fi: "Valitse Svenska, English tai Suomi käyttöliittymälle ja ohjeille. Tämä muuttaa vain omaa näkymääsi, ei sivustolle tallennettuja käännöksiä.",
-    },
-  },
-  {
-    id: "shell-theme",
-    selectors: ['[data-admin-tour="theme-toggle"]'],
-    placement: "bottom",
-    title: {
-      en: "Light or dark mode",
-      sv: "Ljust eller mörkt läge",
-      fi: "Vaalea tai tumma tila",
-    },
-    body: {
-      en: "Toggle between light and dark themes for the admin panel. Your preference is saved in your browser for future visits.",
-      sv: "Växla mellan ljust och mörkt tema för kontrollpanelen. Ditt val sparas i webbläsaren till nästa gång.",
-      fi: "Vaihda hallintapaneelin vaalean ja tumman teeman välillä. Valinta tallentuu selaimeesi.",
-    },
-  },
-  {
-    id: "shell-help-button",
-    selectors: ['[data-admin-tour="help-button"]'],
-    placement: "bottom",
-    title: {
-      en: "Contextual help is always one click away",
-      sv: "Hjälpen finns alltid ett klick bort",
-      fi: "Ohje on aina yhden klikkauksen päässä",
-    },
-    body: {
-      en: "Press this question mark button on any admin page to highlight how that screen works, read step-by-step tasks, or search guides for every other app.",
-      sv: "Tryck på frågetecknet på vilken adminsida som helst för att få en visuell genomgång av sidan, läsa steg-för-steg-instruktioner eller söka bland alla appar.",
-      fi: "Paina tätä kysymysmerkkiä millä tahansa hallintasivulla saadaksesi visuaalisen opastuksen, vaiheittaiset ohjeet tai haun kaikkiin sovelluksiin.",
-    },
-  },
-];
-
-/**
- * Reusable live-element tour steps automatically attached when matching
- * standard admin primitives are mounted on a list, create, or edit page.
- */
-export const COMMON_PAGE_TOUR_STEPS: readonly AdminTourStepDefinition[] = [
-  {
-    id: "page-actions",
-    selectors: ['[data-admin-tour="page-actions"]'],
-    pageKinds: ["list", "subpage"],
-    optionalIfMissing: true,
-    placement: "bottom",
-    title: {
-      en: "Primary actions",
-      sv: "Huvudåtgärder",
-      fi: "Päätoiminnot",
-    },
-    body: {
-      en: "Use the action buttons in the top-right of the header to create a new record, open settings, or export data for this section.",
-      sv: "Använd knapparna längst upp till höger i sidhuvudet för att skapa en ny post, öppna inställningar eller exportera data.",
-      fi: "Otsikon oikean reunan painikkeilla luot uuden tietueen, avaat asetukset tai viet tietoja.",
-    },
-  },
-  {
-    id: "section-tabs",
-    selectors: [
-      '[data-admin-tour="section-tabs"]',
-      "main nav[aria-label]",
-      'main [role="tablist"]:not([data-admin-tour="language-tabs"])',
-    ],
-    optionalIfMissing: true,
-    placement: "bottom",
-    title: {
-      en: "Switch between sub-sections",
-      sv: "Växla mellan flikar",
-      fi: "Vaihda aliosioiden välillä",
-    },
-    body: {
-      en: "This app organizes related workflows into tabs here. Switch tabs to jump between main records, linked items, or section settings.",
-      sv: "Den här appen delar upp relaterade arbetsflöden i flikar här. Byt flik för att hoppa mellan poster, kopplade objekt eller inställningar.",
-      fi: "Tämä sovellus jakaa liittyvät työnkulut välilehtiin tässä. Vaihda välilehteä siirtyäksesi tietueiden, liitettyjen kohteiden ja asetusten välillä.",
-    },
-  },
-  {
-    id: "filter-bar",
-    selectors: ['[data-admin-tour="filter-bar"]'],
-    pageKinds: ["list", "subpage"],
-    optionalIfMissing: true,
-    placement: "bottom",
-    title: {
-      en: "Search and filter the list",
-      sv: "Sök och filtrera listan",
-      fi: "Hae ja suodata luetteloa",
-    },
-    body: {
-      en: "Type in the search box and press Enter (or Search) to narrow results. Open Filters for status, date, or category filters; active filters appear as removable chips below.",
-      sv: "Skriv i sökfältet och tryck Enter (eller Sök) för att begränsa listan. Öppna Filter för status-, datum- eller kategorifilter; aktiva filter visas som brickor som du kan klicka bort.",
-      fi: "Kirjoita hakukenttään ja paina Enter (tai Hae). Avaa Suodattimet tila-, päiväys- tai kategoriasuodattimia varten; aktiiviset suodattimet näkyvät poistettavina tunnisteina.",
-    },
-  },
-  {
-    id: "records-table",
-    selectors: ['[data-admin-tour="records-list"]', "main table"],
-    pageKinds: ["list", "subpage"],
-    optionalIfMissing: true,
-    placement: "top",
-    title: {
-      en: "Open a row to edit",
-      sv: "Öppna en rad för att redigera",
-      fi: "Avaa rivi muokataksesi",
-    },
-    body: {
-      en: "Click any row (or its Edit button) to open the full edit screen. Checkboxes, when shown, unlock bulk actions for multiple items at once.",
-      sv: "Klicka på en rad (eller Redigera-knappen) för att öppna redigeringssidan. Kryssrutor, när de visas, låser upp massåtgärder för flera poster samtidigt.",
-      fi: "Klikkaa mitä tahansa riviä (tai Muokkaa-painiketta) avataksesi muokkaussivun. Valintaruudut, kun niitä on, avaavat joukkotoiminnot usealle riville kerralla.",
-    },
-  },
-  {
-    id: "language-tabs",
-    selectors: ['[data-admin-tour="language-tabs"]'],
-    pageKinds: ["create", "detail", "subpage"],
-    optionalIfMissing: true,
-    placement: "bottom",
-    title: {
-      en: "Multilingual editing (SV / EN / FI)",
-      sv: "Flerspråkig redigering (SV / EN / FI)",
-      fi: "Monikielinen muokkaus (SV / EN / FI)",
-    },
-    body: {
-      en: "Switch between Svenska, English, and Suomi here. A green checkmark shows which languages already have text filled in. Your changes in each tab are kept until you click Save.",
-      sv: "Växla mellan Svenska, English och Suomi här. En grön bock visar vilka språk som redan har text ifylld. Ändringar i varje flik sparas i formuläret tills du klickar på Spara.",
-      fi: "Vaihda Svenska-, English- ja Suomi-kielten välillä tästä. Vihreä merkki kertoo, missä kielissä on jo tekstiä. Kunkin välilehden muutokset säilyvät lomakkeessa tallennukseen asti.",
-    },
-  },
-  {
-    id: "rich-editor",
-    selectors: ['[data-admin-tour="rich-editor"]'],
-    pageKinds: ["create", "detail", "subpage"],
-    optionalIfMissing: true,
-    placement: "top",
-    title: {
-      en: "Rich text editor & images",
-      sv: "Textredigerare och bilder",
-      fi: "Tekstieditori ja kuvat",
-    },
-    body: {
-      en: "Format headings, lists, links, and tables with the toolbar, or paste/upload images directly into the body. All HTML is automatically sanitized before appearing on the public site.",
-      sv: "Formatera rubriker, listor, länkar och tabeller med verktygsfältet, eller klistra in och ladda upp bilder direkt i texten. All HTML tvättas automatiskt innan den visas publikt.",
-      fi: "Muotoile otsikot, listat, linkit ja taulukot työkalupalkilla tai liitä ja lataa kuvia suoraan tekstiin. Kaikki HTML puhdistetaan automaattisesti ennen julkaisua.",
-    },
-  },
-  {
-    id: "save-footer",
-    selectors: ['[data-admin-tour="save-bar"]', "main form button[type='submit']"],
-    pageKinds: ["create", "detail", "subpage"],
-    optionalIfMissing: true,
-    placement: "top",
-    title: {
-      en: "Save your changes",
-      sv: "Spara dina ändringar",
-      fi: "Tallenna muutokset",
-    },
-    body: {
-      en: "Nothing is written to the database until you click the save button at the bottom of the form or section. Watch the confirmation banner at the top of the page after saving.",
-      sv: "Ingenting skrivs till databasen förrän du klickar på spara-knappen längst ner i formuläret eller avsnittet. Håll utkik efter bekräftelserutan högst upp efteråt.",
-      fi: "Mitään ei tallenneta tietokantaan ennen kuin napsautat tallennuspainiketta lomakkeen tai osion alareunassa. Tarkista sivun yläreunan vahvistusilmoitus tallennuksen jälkeen.",
-    },
-  },
-  {
-    id: "danger-zone",
-    selectors: ['[data-admin-tour="danger-zone"]'],
-    pageKinds: ["detail", "subpage"],
-    optionalIfMissing: true,
-    placement: "top",
-    title: {
-      en: "Two-step delete protection",
-      sv: "Radering i två steg",
-      fi: "Kaksivaiheinen poiston vahvistus",
-    },
-    body: {
-      en: "Destructive actions live down here in the Danger zone. Clicking Delete opens a confirmation prompt first, so an accidental click can never erase data.",
-      sv: "Destruktiva åtgärder finns här nere i riskzonen. Första klicket på Ta bort visar en bekräftelsefråga, så ett misstag kan aldrig radera något direkt.",
-      fi: "Poistotoiminnot sijaitsevat täällä vaaravyöhykkeessä. Ensimmäinen napsautus avaa vahvistuksen, joten vahinkoklikkaus ei poista tietoja.",
-    },
-  },
-];

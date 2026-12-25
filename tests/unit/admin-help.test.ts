@@ -4,6 +4,9 @@ import { defaultAssociationConfig } from "@associations/index";
 import { describe, expect, it } from "vitest";
 import {
   ADMIN_HELP_CATALOG,
+  ADMIN_HELP_CONCEPTS,
+  ADMIN_HELP_SEARCH_CHIPS,
+  ADMIN_HELP_STARTER_PATHS,
   ADMIN_HELP_UI_COPY,
   buildAdminTourSteps,
   buildSpotlightRect,
@@ -11,9 +14,13 @@ import {
   computeTourCardLayout,
   filterHelpEntriesByQuery,
   getAccessibleHelpEntries,
+  getAccessibleStarterPaths,
   getAdminHelpEntry,
   getAdminPageKind,
+  getRelatedHelpEntries,
   SHELL_TOUR_STEPS,
+  searchHelpEntries,
+  summarizeAdminHelpAccess,
 } from "@/features/admin/help";
 import { ADMIN_NAV_GROUPS, buildAdminNavGroups } from "@/features/admin/nav";
 import type { PermissionKey } from "@/platform/permissions";
@@ -78,16 +85,56 @@ describe("admin visual help catalog and tour engine", () => {
             assertNoFancyDashes(step, `${task.id} step ${locale}`);
           }
         }
+
+        for (const tourStep of entry.tourSteps ?? []) {
+          expect(
+            tourStep.title[locale].trim().length,
+            `${tourStep.id} title ${locale}`,
+          ).toBeGreaterThan(0);
+          expect(
+            tourStep.body[locale].trim().length,
+            `${tourStep.id} body ${locale}`,
+          ).toBeGreaterThan(0);
+          assertNoFancyDashes(tourStep.title[locale], `${tourStep.id} title ${locale}`);
+          assertNoFancyDashes(tourStep.body[locale], `${tourStep.id} body ${locale}`);
+          if (tourStep.tip)
+            assertNoFancyDashes(tourStep.tip[locale], `${tourStep.id} tip ${locale}`);
+        }
       }
     }
   });
 
-  it("keeps UI copy and shared tour steps clean across en, sv, and fi", () => {
+  it("keeps UI copy, onboarding concepts, starter paths, and shared tour steps clean across en, sv, and fi", () => {
     for (const locale of LOCALES) {
       const copy = ADMIN_HELP_UI_COPY[locale];
       expect(copy.tour.stepOf).toContain("{current}");
       expect(copy.tour.stepOf).toContain("{total}");
+      expect(copy.guide.stepsDone).toContain("{done}");
+      expect(copy.guide.stepsDone).toContain("{total}");
       assertNoFancyDashes(JSON.stringify(copy), `ui copy ${locale}`);
+
+      for (const concept of ADMIN_HELP_CONCEPTS) {
+        expect(concept.title[locale].trim().length).toBeGreaterThan(3);
+        expect(concept.body[locale].trim().length).toBeGreaterThan(15);
+        assertNoFancyDashes(concept.title[locale], `${concept.id} title ${locale}`);
+        assertNoFancyDashes(concept.body[locale], `${concept.id} body ${locale}`);
+      }
+
+      for (const starter of ADMIN_HELP_STARTER_PATHS) {
+        expect(starter.title[locale].trim().length).toBeGreaterThan(3);
+        expect(starter.steps[locale].length).toBeGreaterThan(0);
+        assertNoFancyDashes(starter.title[locale], `${starter.id} title ${locale}`);
+        assertNoFancyDashes(starter.description[locale], `${starter.id} desc ${locale}`);
+        for (const step of starter.steps[locale]) {
+          assertNoFancyDashes(step, `${starter.id} step ${locale}`);
+        }
+      }
+
+      for (const chip of ADMIN_HELP_SEARCH_CHIPS) {
+        expect(chip.label[locale].trim().length).toBeGreaterThan(1);
+        expect(chip.query[locale].trim().length).toBeGreaterThan(1);
+        assertNoFancyDashes(chip.label[locale], `${chip.id} label ${locale}`);
+      }
     }
 
     for (const step of [...SHELL_TOUR_STEPS, ...COMMON_PAGE_TOUR_STEPS]) {
@@ -127,7 +174,7 @@ describe("admin visual help catalog and tour engine", () => {
     ).toBe("create");
   });
 
-  it("builds context-appropriate visual tour steps per route and scope", () => {
+  it("builds context-appropriate and tab-aware visual tour steps per route and scope", () => {
     const overviewSteps = buildAdminTourSteps({ pathname: "/admin", locale: "en" });
     expect(overviewSteps[0]?.id).toBe("shell-sidebar");
     expect(overviewSteps.some((step) => step.id === "overview-stats")).toBe(true);
@@ -142,9 +189,30 @@ describe("admin visual help catalog and tour engine", () => {
       pathname: "/admin/events/abc-123",
       locale: "en",
     });
+    expect(eventsDetailSteps.some((step) => step.id === "event-registration-settings")).toBe(true);
+    expect(eventsDetailSteps.some((step) => step.id === "event-attendees")).toBe(false);
     expect(eventsDetailSteps.some((step) => step.id === "language-tabs")).toBe(true);
     expect(eventsDetailSteps.some((step) => step.id === "danger-zone")).toBe(true);
     expect(eventsDetailSteps.some((step) => step.id === "filter-bar")).toBe(false);
+
+    const eventsAttendeesSteps = buildAdminTourSteps({
+      pathname: "/admin/events/abc-123",
+      searchStr: "?tab=attendees",
+      locale: "en",
+    });
+    expect(eventsAttendeesSteps.some((step) => step.id === "event-attendees")).toBe(true);
+    expect(eventsAttendeesSteps.some((step) => step.id === "event-registration-settings")).toBe(
+      false,
+    );
+    expect(eventsAttendeesSteps.some((step) => step.id === "save-footer")).toBe(false);
+
+    const eventsFieldsSteps = buildAdminTourSteps({
+      pathname: "/admin/events/abc-123",
+      searchStr: "?tab=fields",
+      locale: "en",
+    });
+    expect(eventsFieldsSteps.some((step) => step.id === "event-registration-fields")).toBe(true);
+    expect(eventsFieldsSteps.some((step) => step.id === "event-attendees")).toBe(false);
 
     const shellOnly = buildAdminTourSteps({
       pathname: "/admin/events",
@@ -154,7 +222,7 @@ describe("admin visual help catalog and tour engine", () => {
     expect(shellOnly.map((s) => s.id)).toEqual(SHELL_TOUR_STEPS.map((s) => s.id));
   });
 
-  it("restricts directory entries strictly to permitted and enabled apps", () => {
+  it("restricts directory entries, starter paths, and related sections strictly to permitted and enabled apps", () => {
     const limitedPermissions: PermissionKey[] = ["events.event.view", "pages.page.view"];
     const navGroups = buildAdminNavGroups(limitedPermissions, ALL_FEATURES_ON);
     const accessible = getAccessibleHelpEntries(navGroups, limitedPermissions, ALL_FEATURES_ON);
@@ -166,9 +234,39 @@ describe("admin visual help catalog and tour engine", () => {
     expect(prefixes).not.toContain("/admin/navigation");
     expect(prefixes).not.toContain("/admin/expenses");
     expect(prefixes).not.toContain("/admin/harassment");
+
+    const starterPaths = getAccessibleStarterPaths(accessible);
+    expect(starterPaths.some((p) => p.id === "starter-events")).toBe(true);
+    expect(starterPaths.some((p) => p.id === "starter-expenses")).toBe(false);
+    const eventsPath = starterPaths.find((p) => p.id === "starter-events");
+    expect(eventsPath?.prefixes).toEqual(["/admin/events"]);
+
+    const pagesRelated = getRelatedHelpEntries(getAdminHelpEntry("/admin/pages"), accessible);
+    expect(pagesRelated).toEqual([]);
   });
 
-  it("filters help entries by English, Swedish, and Finnish queries and keywords", () => {
+  it("summarizes live user access capabilities accurately including read-only and lifetime scope", () => {
+    const readOnlyEvents = summarizeAdminHelpAccess("/admin/events", ["events.event.view"], "en");
+    expect(readOnlyEvents?.isReadOnly).toBe(true);
+    expect(readOnlyEvents?.hasRestrictedActions).toBe(true);
+    expect(readOnlyEvents?.allGranted).toBe(false);
+    expect(readOnlyEvents?.capabilities.find((c) => c.id === "view")?.granted).toBe(true);
+    expect(readOnlyEvents?.capabilities.find((c) => c.id === "publish")?.granted).toBe(false);
+
+    const lifetimeMembers = summarizeAdminHelpAccess(
+      "/admin/members",
+      ["members.member.view", "members.member.add", "members.member.manage_lifetime"],
+      "sv",
+    );
+    expect(lifetimeMembers?.lifetimeScoped).toBe(true);
+    expect(lifetimeMembers?.capabilities.find((c) => c.id === "create")?.granted).toBe(false);
+    expect(lifetimeMembers?.capabilities.find((c) => c.id === "groups")?.granted).toBe(false);
+
+    const overviewAccess = summarizeAdminHelpAccess("/admin", ["events.event.view"], "en");
+    expect(overviewAccess).toBeNull();
+  });
+
+  it("supports multi-word full-text search across steps, rules, and keywords with match snippets", () => {
     expect(
       filterHelpEntriesByQuery(ADMIN_HELP_CATALOG, "kölista", "sv").map((e) => e.prefix),
     ).toContain("/admin/events");
@@ -181,6 +279,15 @@ describe("admin visual help catalog and tour engine", () => {
     expect(
       filterHelpEntriesByQuery(ADMIN_HELP_CATALOG, "styrelsebyte", "sv").map((e) => e.prefix),
     ).toContain("/admin/settings/groups");
+
+    // Multi-word queries that span title/steps/keywords
+    const reset2fa = searchHelpEntries(ADMIN_HELP_CATALOG, "reset 2fa", "en");
+    expect(reset2fa[0]?.entry.prefix).toBe("/admin/members");
+    expect(reset2fa[0]?.matchedTaskTitles.length).toBeGreaterThan(0);
+
+    const invoiceCsv = searchHelpEntries(ADMIN_HELP_CATALOG, "invoice csv", "en");
+    expect(invoiceCsv.map((m) => m.entry.prefix)).toContain("/admin/billing");
+    expect(invoiceCsv.map((m) => m.entry.prefix)).toContain("/admin/events");
   });
 
   it("positions spotlight cutouts and tour cards safely inside desktop and mobile viewports", () => {
@@ -228,7 +335,6 @@ describe("admin visual help catalog and tour engine", () => {
     const cssPath = path.resolve(import.meta.dirname, "../../src/styles/admin-help.css");
     const css = fs.readFileSync(cssPath, "utf8");
     const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
-    // Extract selector lists outside declaration blocks (handling one level of @media nesting).
     let depth = 0;
     let buffer = "";
     const selectors: string[] = [];

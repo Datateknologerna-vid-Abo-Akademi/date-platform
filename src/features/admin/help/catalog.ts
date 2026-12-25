@@ -5,6 +5,7 @@ import type { VisibleAdminNavGroup } from "../nav";
 import catalogData from "./catalog-data.json";
 import type {
   AdminHelpEntry,
+  AdminHelpSearchMatch,
   AdminPageKind,
   AdminTourStepDefinition,
   ResolvedTourStep,
@@ -33,6 +34,17 @@ const KNOWN_SUBPAGE_SEGMENTS = new Set([
 
 function normalizePathname(pathname: string): string {
   return pathname.replace(/\/+$/, "") || "/";
+}
+
+function extractActiveTab(searchStr?: string): string {
+  if (!searchStr) return "default";
+  try {
+    const raw = searchStr.startsWith("?") ? searchStr.slice(1) : searchStr;
+    const tab = new URLSearchParams(raw).get("tab")?.trim();
+    return tab || "default";
+  } catch {
+    return "default";
+  }
 }
 
 export function getAdminHelpEntry(pathname: string): AdminHelpEntry | null {
@@ -73,26 +85,37 @@ function resolveStep(step: AdminTourStepDefinition, locale: SupportedLocale): Re
   };
 }
 
+function stepMatchesContext(
+  step: AdminTourStepDefinition,
+  pageKind: AdminPageKind,
+  activeTab: string,
+): boolean {
+  if (step.pageKinds && !step.pageKinds.includes(pageKind)) return false;
+  if (step.tabs && !step.tabs.includes(activeTab)) return false;
+  return true;
+}
+
 /**
  * Builds the ordered list of visual spotlight steps for the active admin screen.
  * - On `/admin` overview: shell chrome + overview dashboard panels.
- * - On any app screen: page header overview for that specific app + live page
- *   controls (actions, section tabs, search/filters, table, language tabs,
- *   editor, save footer, danger zone) + app-specific spotlight steps.
+ * - On any app screen: page header overview for that specific app + app-specific
+ *   spotlight steps (filtered by page kind and `?tab=`) + matching live page controls.
  * - When `scope === "shell"`: pure admin layout walkthrough from any page.
  */
 export function buildAdminTourSteps(params: {
   pathname: string;
+  searchStr?: string;
   locale: SupportedLocale;
   scope?: "page" | "shell";
 }): ResolvedTourStep[] {
-  const { pathname, locale, scope = "page" } = params;
+  const { pathname, searchStr, locale, scope = "page" } = params;
   if (scope === "shell") {
     return SHELL_TOUR_STEPS.map((step) => resolveStep(step, locale));
   }
 
   const entry = getAdminHelpEntry(pathname);
   const pageKind = getAdminPageKind(pathname, entry);
+  const activeTab = extractActiveTab(searchStr);
   const copy = getAdminCopy(locale);
 
   if (pageKind === "overview") {
@@ -121,11 +144,11 @@ export function buildAdminTourSteps(params: {
     });
   }
 
-  const appSpecific = (entry?.tourSteps ?? []).filter(
-    (step) => !step.pageKinds || step.pageKinds.includes(pageKind),
+  const appSpecific = (entry?.tourSteps ?? []).filter((step) =>
+    stepMatchesContext(step, pageKind, activeTab),
   );
-  const commonMatching = COMMON_PAGE_TOUR_STEPS.filter(
-    (step) => !step.pageKinds || step.pageKinds.includes(pageKind),
+  const commonMatching = COMMON_PAGE_TOUR_STEPS.filter((step) =>
+    stepMatchesContext(step, pageKind, activeTab),
   );
 
   for (const step of [...appSpecific, ...commonMatching]) {
@@ -162,29 +185,130 @@ export function getAccessibleHelpEntries(
   return ADMIN_HELP_CATALOG.filter((entry) => visiblePrefixes.has(entry.prefix));
 }
 
+export function getRelatedHelpEntries(
+  entry: AdminHelpEntry | null,
+  accessibleEntries: readonly AdminHelpEntry[],
+): AdminHelpEntry[] {
+  if (!entry?.relatedPrefixes?.length) return [];
+  const byPrefix = new Map(accessibleEntries.map((item) => [item.prefix, item]));
+  const result: AdminHelpEntry[] = [];
+  for (const prefix of entry.relatedPrefixes) {
+    const match = byPrefix.get(prefix);
+    if (match && match.prefix !== entry.prefix) {
+      result.push(match);
+    }
+  }
+  return result;
+}
+
+/**
+ * Multi-word, trilingual full-text search across app labels, summaries, task
+ * titles, task steps, rules, permissions notes, and keywords.
+ * Returns ranked matches along with matched task titles or rules so the UI can
+ * explain why an app matched.
+ */
+export function searchHelpEntries(
+  entries: readonly AdminHelpEntry[],
+  query: string,
+  locale: SupportedLocale,
+): AdminHelpSearchMatch[] {
+  const tokens = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) {
+    return entries.map((entry) => ({
+      entry,
+      score: 0,
+      matchedTaskTitles: [],
+      matchedRule: null,
+    }));
+  }
+
+  const copy = getAdminCopy(locale);
+  const matches: AdminHelpSearchMatch[] = [];
+
+  for (const entry of entries) {
+    const localizedLabel = copy.nav[entry.label] ?? entry.label;
+    const titleHaystack = `${entry.label} ${localizedLabel} ${entry.prefix}`.toLowerCase();
+    const keywordHaystack = (entry.keywords ?? []).join(" ").toLowerCase();
+    const summaryHaystack =
+      `${entry.summary.en} ${entry.summary.sv} ${entry.summary.fi}`.toLowerCase();
+    const taskHaystack = entry.tasks
+      .flatMap((task) => [
+        task.title.en,
+        task.title.sv,
+        task.title.fi,
+        ...task.steps.en,
+        ...task.steps.sv,
+        ...task.steps.fi,
+      ])
+      .join(" ")
+      .toLowerCase();
+    const ruleHaystack = [...entry.rules.en, ...entry.rules.sv, ...entry.rules.fi]
+      .join(" ")
+      .toLowerCase();
+    const permHaystack =
+      `${entry.permissionsNote.en} ${entry.permissionsNote.sv} ${entry.permissionsNote.fi}`.toLowerCase();
+
+    const fullHaystack = `${titleHaystack} ${keywordHaystack} ${summaryHaystack} ${taskHaystack} ${ruleHaystack} ${permHaystack}`;
+    if (!tokens.every((token) => fullHaystack.includes(token))) {
+      continue;
+    }
+
+    let score = 0;
+    for (const token of tokens) {
+      if (titleHaystack.includes(token)) score += 12;
+      if (keywordHaystack.includes(token)) score += 8;
+      if (summaryHaystack.includes(token)) score += 5;
+      if (taskHaystack.includes(token)) score += 4;
+      if (ruleHaystack.includes(token)) score += 3;
+      if (permHaystack.includes(token)) score += 2;
+    }
+
+    const matchedTaskTitles: string[] = [];
+    for (const task of entry.tasks) {
+      const singleTaskHaystack = [
+        task.title.en,
+        task.title.sv,
+        task.title.fi,
+        ...task.steps.en,
+        ...task.steps.sv,
+        ...task.steps.fi,
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (tokens.some((token) => singleTaskHaystack.includes(token))) {
+        matchedTaskTitles.push(task.title[locale]);
+      }
+    }
+
+    let matchedRule: string | null = null;
+    for (let idx = 0; idx < entry.rules[locale].length; idx++) {
+      const combinedRule = [
+        entry.rules.en[idx] ?? "",
+        entry.rules.sv[idx] ?? "",
+        entry.rules.fi[idx] ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (tokens.some((token) => combinedRule.includes(token))) {
+        matchedRule = entry.rules[locale][idx] ?? null;
+        break;
+      }
+    }
+
+    matches.push({ entry, score, matchedTaskTitles, matchedRule });
+  }
+
+  return matches.sort((a, b) => b.score - a.score);
+}
+
 export function filterHelpEntriesByQuery(
   entries: readonly AdminHelpEntry[],
   query: string,
   locale: SupportedLocale,
 ): AdminHelpEntry[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [...entries];
-  const copy = getAdminCopy(locale);
-
-  return entries.filter((entry) => {
-    const localizedLabel = copy.nav[entry.label] ?? entry.label;
-    const haystack = [
-      entry.label,
-      localizedLabel,
-      entry.prefix,
-      entry.summary.en,
-      entry.summary.sv,
-      entry.summary.fi,
-      ...entry.tasks.flatMap((task) => [task.title.en, task.title.sv, task.title.fi]),
-      ...(entry.keywords ?? []),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(needle);
-  });
+  return searchHelpEntries(entries, query, locale).map((match) => match.entry);
 }

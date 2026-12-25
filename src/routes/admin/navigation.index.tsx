@@ -331,7 +331,7 @@ function AdminNavigationListPage() {
         />
       ) : null}
 
-      <section className="admin-section overflow-hidden">
+      <section data-admin-tour="navigation-tree" className="admin-section overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold text-stone-900">

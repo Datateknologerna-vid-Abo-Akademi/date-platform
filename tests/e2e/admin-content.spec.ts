@@ -26,30 +26,38 @@ test.describe("admin shell localization", () => {
     await signInAsAdmin(page);
     await page.goto("/admin/ctf", { waitUntil: "networkidle" });
 
-    // Visual help never auto-opens on arrival; it opens only when clicking the ? Help button.
+    // Visual help never auto-opens on arrival; it opens only when clicking the ? Help button or pressing ?.
     await expect(page.locator("dialog.admin-help-dialog[open]")).toHaveCount(0);
 
     const helpDialog = page.locator("dialog.admin-help-dialog[open]");
     await page.locator('[data-admin-tour="help-button"]').click();
     await expect(helpDialog).toBeVisible();
-    await expect(helpDialog.getByRole("tab", { name: "Tour", selected: true })).toBeVisible();
-    await expect(helpDialog.getByRole("heading", { name: "CTF", level: 1 })).toBeVisible();
-
-    await helpDialog.getByRole("tab", { name: "Guide" }).click();
+    await expect(helpDialog.getByRole("tab", { name: "Guide", selected: true })).toBeVisible();
+    await expect(helpDialog.getByRole("heading", { name: "CTF", level: 2 })).toBeVisible();
     await expect(
       helpDialog.getByText(
         "Delete controls always ask for a second confirmation before anything is removed.",
       ),
     ).toBeVisible();
+
+    // Switch into Start here onboarding panel and visual Tour spotlight mode.
+    await helpDialog.getByRole("tab", { name: "Start here" }).click();
+    await expect(helpDialog.getByText("How things work here")).toBeVisible();
+
+    await helpDialog.getByRole("tab", { name: "Tour" }).click();
+    await expect(helpDialog.getByRole("tab", { name: "Tour", selected: true })).toBeVisible();
+    await expect(helpDialog.getByRole("heading", { name: "CTF", level: 1 })).toBeVisible();
+
     await helpDialog.getByRole("button", { name: "Close help" }).click();
     await expect(helpDialog).toHaveCount(0);
 
     await page.getByLabel("Language").selectOption("sv");
     await page.locator('[data-admin-tour="help-button"]').click();
     await expect(helpDialog).toBeVisible();
-    await expect(helpDialog.getByRole("tab", { name: "Rundtur", selected: true })).toBeVisible();
-    await helpDialog.getByRole("tab", { name: "Guide" }).click();
+    await expect(helpDialog.getByRole("tab", { name: "Guide", selected: true })).toBeVisible();
     await expect(helpDialog.getByText("Aktuell sida", { exact: true })).toBeVisible();
+    await helpDialog.getByRole("tab", { name: "Rundtur" }).click();
+    await expect(helpDialog.getByRole("tab", { name: "Rundtur", selected: true })).toBeVisible();
     await helpDialog.getByRole("button", { name: "Stäng hjälp" }).click();
     await expect(helpDialog).toHaveCount(0);
   });

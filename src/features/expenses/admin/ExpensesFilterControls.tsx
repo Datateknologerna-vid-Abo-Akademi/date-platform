@@ -63,6 +63,7 @@ export function ExpensesArchiveTabs({
 }) {
   return (
     <div
+      data-admin-tour="expenses-archive-tabs"
       role="tablist"
       aria-label={translateAdminPhrase("Claims")}
       className="flex flex-wrap items-center gap-2"
