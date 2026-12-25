@@ -1,7 +1,7 @@
 import { createFileRoute, getRouteApi, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { Images } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { parseSafeGalleryRedirectUrl } from "@/features/gallery/policy";
+import { parseSafeGalleryRedirectUrl } from "@/features/gallery/redirect-url";
 import { listGalleryAlbumsFn } from "@/features/gallery/server-fns";
 import type { PublicGalleryAlbumItem } from "@/features/gallery/service";
 import { m } from "@/paraglide/messages";

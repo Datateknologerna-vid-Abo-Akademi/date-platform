@@ -4,7 +4,7 @@ import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
 import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
-import { assertFeatureFlag } from "@/platform/features";
+import { assertFeatureFlag } from "@/platform/features-server";
 import { adminAuditLog } from "@/platform/permissions/schema";
 import { escapeCsvCell } from "@/platform/security/csv";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";

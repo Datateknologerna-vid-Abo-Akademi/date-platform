@@ -3,14 +3,14 @@ import { FileText, LogIn, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { type DocumentSearch, parseDocumentSearch } from "@/features/archive/document-search";
 import { listArchiveCollectionsFn } from "@/features/archive/server-fns";
-import { type DocumentSearch, documentSearchSchema } from "@/features/archive/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
 export const Route = createFileRoute("/archive/documents/")({
-  validateSearch: (search): DocumentSearch => documentSearchSchema.parse(search),
+  validateSearch: (search: Record<string, unknown>): DocumentSearch => parseDocumentSearch(search),
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
     const result = await listArchiveCollectionsFn({ data: deps });

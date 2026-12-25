@@ -1,3 +1,4 @@
+import type { PermissionProfile } from "@associations/schema";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Users } from "lucide-react";
 import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
@@ -22,7 +23,13 @@ type MembershipTypesSearch = {
   page?: number;
 };
 
-const PROFILE_VALUES = PERMISSION_PROFILE_OPTIONS.map((option) => option.value);
+const PROFILE_VALUES: readonly PermissionProfile[] = [
+  "freshman",
+  "ordinary",
+  "supporting",
+  "senior",
+  "non_voting",
+];
 
 export const Route = createFileRoute("/admin/membership-types/")({
   validateSearch: (search: Record<string, unknown>): MembershipTypesSearch => {

@@ -1,12 +1,12 @@
-import { type AssociationConfig, resolveHeaderVisibility } from "@associations/schema";
+import type { AssociationConfig } from "@associations/schema";
+import { resolveHeaderVisibility } from "@associations/visibility";
 import { Link, useLocation, useRouter, useRouterState } from "@tanstack/react-router";
 import { LogIn, LogOut, Menu, Pencil, Shield, User as UserIcon, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { clearAdminAccessCache } from "@/features/admin/access-cache";
 import { resolvePublicPageAdminTarget } from "@/features/admin/public-admin-link";
-import { buildNavigationTree, type NavItemLike } from "@/features/pages/validation";
+import { buildNavigationTree, type NavItemLike } from "@/features/pages/public-navigation";
 import { m } from "@/paraglide/messages";
-import { authClient } from "@/platform/auth/client";
 import type { SessionActorSummary } from "@/platform/auth/session";
 import { getActiveLocale, getAvailableLocales } from "@/platform/i18n";
 import type { PermissionKey } from "@/platform/permissions";
@@ -168,6 +168,7 @@ export function SiteHeader({
   async function handleSignOut() {
     clearAdminAccessCache();
     try {
+      const { authClient } = await import("@/platform/auth/client");
       await authClient.signOut();
     } finally {
       closeAllMenus();

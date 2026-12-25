@@ -334,5 +334,21 @@ describe("CI deploy bundle artifact smoke test", () => {
       gzipMb,
       `Server JS bundle gzipped size (${gzipMb.toFixed(2)} MB) exceeded 3.0 MB`,
     ).toBeLessThan(3.0);
+
+    const clientAssetsDir = path.join(ROOT, ".cloudflare/output/v1/workers/default/assets/assets");
+    if (fs.existsSync(clientAssetsDir)) {
+      const clientEntry = fs
+        .readdirSync(clientAssetsDir)
+        .find((name) => /^index-[^.]+\.js$/.test(name));
+      expect(clientEntry, "Built client entry chunk missing").toBeDefined();
+      if (clientEntry) {
+        const entryBuf = fs.readFileSync(path.join(clientAssetsDir, clientEntry));
+        const entryGzipKb = zlib.gzipSync(entryBuf).length / 1024;
+        expect(
+          entryGzipKb,
+          `Client entry chunk gzipped size (${entryGzipKb.toFixed(1)} KB) exceeded 230 KB`,
+        ).toBeLessThan(230);
+      }
+    }
   });
 });

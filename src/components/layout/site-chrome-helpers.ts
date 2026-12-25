@@ -1,4 +1,5 @@
-import { type AssociationConfig, resolveHeaderVisibility } from "@associations/schema";
+import type { AssociationConfig } from "@associations/schema";
+import { resolveHeaderVisibility } from "@associations/visibility";
 import type { CSSProperties } from "react";
 import type { SessionActorSummary } from "@/platform/auth/session";
 

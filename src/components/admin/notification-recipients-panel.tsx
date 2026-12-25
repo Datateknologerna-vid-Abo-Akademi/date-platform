@@ -10,16 +10,20 @@ import {
   AdminSection,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
-import { parseAdminPageParam } from "@/components/admin/list-search";
+import {
+  type NotificationRecipientsSearch,
+  notificationRecipientsLoaderDeps,
+  validateNotificationRecipientsSearch,
+} from "@/components/admin/notification-recipients-search";
 import type { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
 
-export type NotificationRecipientsSearch = {
-  recipientQ?: string;
-  recipientActive?: "active" | "paused";
-  recipientPage?: number;
+export {
+  type NotificationRecipientsSearch,
+  notificationRecipientsLoaderDeps,
+  validateNotificationRecipientsSearch,
 };
 
 export interface NotificationRecipientRecord {
@@ -33,29 +37,6 @@ export interface NotificationRecipientsDirectory {
   page: number;
   totalPages: number;
   totalCount: number;
-}
-
-export function validateNotificationRecipientsSearch(
-  search: Record<string, unknown>,
-): NotificationRecipientsSearch {
-  const out: NotificationRecipientsSearch = {};
-  if (typeof search.recipientQ === "string" && search.recipientQ.trim()) {
-    out.recipientQ = search.recipientQ.trim();
-  }
-  if (search.recipientActive === "active" || search.recipientActive === "paused") {
-    out.recipientActive = search.recipientActive;
-  }
-  const page = parseAdminPageParam(search.recipientPage);
-  if (page) out.recipientPage = page;
-  return out;
-}
-
-export function notificationRecipientsLoaderDeps(search: NotificationRecipientsSearch) {
-  return {
-    query: search.recipientQ,
-    active: search.recipientActive ?? ("all" as const),
-    page: search.recipientPage ?? 1,
-  };
 }
 
 export interface NotificationRecipientsPanelCopy {

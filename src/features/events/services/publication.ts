@@ -15,7 +15,7 @@ import {
 } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { getFeatureFlags } from "@/platform/features";
+import { getFeatureFlags } from "@/platform/features-server";
 import { readCookieValue } from "@/platform/security/cookies";
 import { resolveBackgroundImageUrlFromConfig } from "@/platform/security/css-url";
 import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";

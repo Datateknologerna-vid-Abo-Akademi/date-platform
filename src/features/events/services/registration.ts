@@ -8,7 +8,7 @@ import {
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
-import { getFeatureFlags } from "@/platform/features";
+import { getFeatureFlags } from "@/platform/features-server";
 import {
   buildConditionalRawOutboxInsert,
   dispatchOutboxEntriesFastPath,

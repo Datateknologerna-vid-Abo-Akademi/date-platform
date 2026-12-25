@@ -11,11 +11,11 @@ import {
   listPaymentFormOptionsAdminFn,
 } from "@/features/members/products-server-fns";
 import {
-  emptySubscriptionPaymentDraft,
   type SubscriptionPaymentDraft,
   SubscriptionPaymentFields,
   subscriptionPaymentDraftPayload,
 } from "@/features/members/SubscriptionPaymentFields";
+import { emptySubscriptionPaymentDraft } from "@/features/members/subscription-payment-draft";
 
 export const Route = createFileRoute("/admin/payments/new")({
   loader: async ({ context }) => {

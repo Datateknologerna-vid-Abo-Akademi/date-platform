@@ -1,6 +1,4 @@
-import { resolveAssociationConfig } from "@associations/index";
-import type { AssociationConfig, AssociationFeatures } from "@associations/schema";
-import type { PlatformEnv } from "@/platform/env";
+import type { AssociationConfig } from "@associations/schema";
 import { FEATURE_REGISTRY_ENTRIES, type FeatureKey } from "@/platform/feature-registry";
 import type { PermissionKey } from "@/platform/permissions";
 
@@ -78,21 +76,6 @@ const PERMISSION_FEATURE_PREFIXES: ReadonlyArray<{ prefix: string; feature: Feat
 
 export function getFeatureForPermissionKey(key: PermissionKey): FeatureKey | null {
   return PERMISSION_FEATURE_PREFIXES.find(({ prefix }) => key.startsWith(prefix))?.feature ?? null;
-}
-
-export function getFeatureFlags(
-  env: Pick<PlatformEnv, "ASSOCIATION_ID"> & { ASSOCIATION_CONFIG?: string },
-): AssociationFeatures {
-  return resolveAssociationConfig(env.ASSOCIATION_ID, env.ASSOCIATION_CONFIG).features;
-}
-
-export function assertFeatureFlag(
-  env: Pick<PlatformEnv, "ASSOCIATION_ID">,
-  feature: FeatureKey,
-): void {
-  if (!getFeatureFlags(env)[feature]) {
-    throw new FeatureDisabledError(feature);
-  }
 }
 
 export function assertFeatureEnabled(
