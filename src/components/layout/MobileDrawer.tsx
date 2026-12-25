@@ -28,7 +28,7 @@ export function MobileDrawer({
   availableLocales,
   currentHref,
   openMenuId,
-  onToggleMenu,
+  onOpenMenu,
   onCloseMenu,
   onCloseDrawer,
   onCloseAll,
@@ -47,7 +47,7 @@ export function MobileDrawer({
   availableLocales: SupportedLocale[];
   currentHref: string;
   openMenuId: string | null;
-  onToggleMenu: (id: string) => void;
+  onOpenMenu: (id: string) => void;
   onCloseMenu: () => void;
   onCloseDrawer: () => void;
   onCloseAll: () => void;
@@ -127,9 +127,8 @@ export function MobileDrawer({
                 open={openMenuId === node.item.id}
                 alignEnd={false}
                 mobile
-                onHoverOpen={() => undefined}
+                onOpen={() => onOpenMenu(node.item.id)}
                 onHoverClose={() => undefined}
-                onToggle={() => onToggleMenu(node.item.id)}
                 onClose={onCloseMenu}
                 onNavigate={onCloseAll}
               />

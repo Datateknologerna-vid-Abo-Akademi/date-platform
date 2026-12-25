@@ -1,7 +1,10 @@
 import { defaultAssociationConfig } from "@associations/index";
 import { AssociationConfigSchema, resolveHeaderVisibility } from "@associations/schema";
 import { describe, expect, it } from "vitest";
-import { resolveHeaderControlVisibility } from "@/components/layout/site-chrome-helpers";
+import {
+  resolveHeaderControlVisibility,
+  resolveHoverMenuTriggerClick,
+} from "@/components/layout/site-chrome-helpers";
 
 describe("Association header button opt-out configuration", () => {
   it("enables all navbar account/staff buttons by default when header is omitted", () => {
@@ -189,6 +192,29 @@ describe("Association header button opt-out configuration", () => {
       showLogout: false,
       hasVisibleActions: true,
       showLocaleSwitcher: true,
+    });
+  });
+
+  it("pins hover-opened menus on first click and closes on deliberate second click", () => {
+    // Closed, not hovered (keyboard or mobile tap) -> opens
+    expect(resolveHoverMenuTriggerClick(false, false)).toEqual({
+      nextOpen: true,
+      openedByHover: false,
+    });
+    // Mouseenter fired in the same tick before React committed open=true -> still opens
+    expect(resolveHoverMenuTriggerClick(false, true)).toEqual({
+      nextOpen: true,
+      openedByHover: false,
+    });
+    // Mouseenter already committed open=true -> first click pins open instead of collapsing
+    expect(resolveHoverMenuTriggerClick(true, true)).toEqual({
+      nextOpen: true,
+      openedByHover: false,
+    });
+    // Already open and pinned (or opened by keyboard / mobile tap) -> closes
+    expect(resolveHoverMenuTriggerClick(true, false)).toEqual({
+      nextOpen: false,
+      openedByHover: false,
     });
   });
 });

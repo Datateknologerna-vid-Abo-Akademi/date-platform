@@ -240,13 +240,8 @@ export function SiteHeader({
                     currentHref={currentHref}
                     open={openMenuId === node.item.id}
                     alignEnd={index >= Math.max(0, navigation.length - 3)}
-                    onHoverOpen={() => openDesktopMenu(node.item.id)}
+                    onOpen={() => openDesktopMenu(node.item.id)}
                     onHoverClose={() => scheduleDesktopMenuClose(node.item.id)}
-                    onToggle={() => {
-                      clearMenuCloseTimer();
-                      setLangMenuOpen(false);
-                      setOpenMenuId((prev) => (prev === node.item.id ? null : node.item.id));
-                    }}
                     onClose={() => {
                       clearMenuCloseTimer();
                       setOpenMenuId(null);
@@ -388,7 +383,7 @@ export function SiteHeader({
           availableLocales={availableLocales}
           currentHref={currentHref}
           openMenuId={openMenuId}
-          onToggleMenu={(id) => setOpenMenuId((previous) => (previous === id ? null : id))}
+          onOpenMenu={(id) => setOpenMenuId(id)}
           onCloseMenu={() => setOpenMenuId(null)}
           onCloseDrawer={() => {
             setMobileOpen(false);
