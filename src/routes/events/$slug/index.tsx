@@ -99,6 +99,7 @@ export const Route = createFileRoute("/events/$slug/")({
         siteName: siteNameFromMatches(matches),
         imageUrl,
         type: "article",
+        robots: loaderData.excludeIndexing ? "noindex" : undefined,
       }),
     };
   },

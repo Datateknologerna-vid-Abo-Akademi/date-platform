@@ -193,7 +193,7 @@ const PERMISSION_MAP = {
   ],
   "members.member.manage_lifetime": [
     "Scope: lifetime members only",
-    "Narrows member viewing and editing to lifetime members (Evig SF:are) and blocks adding members or changing membership type.",
+    "Narrows member viewing and editing to the association's configured lifetime membership type and blocks adding members or changing membership type.",
     "scope",
   ],
   "members.membership_type.view": [

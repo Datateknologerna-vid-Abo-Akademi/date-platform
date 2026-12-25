@@ -61,6 +61,7 @@ export interface OgMetaInput {
   imageUrl?: string | null;
   imageAlt?: string;
   type?: "website" | "article";
+  robots?: string;
 }
 
 export type HeadMetaEntry =
@@ -100,6 +101,10 @@ export function buildOgMetaTags(input: OgMetaInput): HeadMetaEntry[] {
       { property: "og:image:alt", content: input.imageAlt || input.title },
       { name: "twitter:image", content: input.imageUrl },
     );
+  }
+
+  if (input.robots) {
+    tags.push({ name: "robots", content: input.robots });
   }
 
   return tags;
@@ -143,9 +148,7 @@ export function buildLocalizedRouteHead(
     siteName: siteNameFromMatches(matches),
     type: "website",
     description,
+    robots: options?.noIndex ? "noindex, nofollow" : undefined,
   });
-  if (options?.noIndex) {
-    meta.push({ name: "robots", content: "noindex, nofollow" });
-  }
   return { meta };
 }

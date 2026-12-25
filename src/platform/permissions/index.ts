@@ -20,6 +20,17 @@ export {
 
 export const LIFETIME_MEMBERSHIP_TYPE_NAME = "Evig SF:are";
 
+/**
+ * Resolves the membership type name that lifetime-scoped member admins
+ * (`members.member.manage_lifetime`) may view and manage for the active association.
+ * Falls back to `LIFETIME_MEMBERSHIP_TYPE_NAME` (`"Evig SF:are"`) when unset.
+ */
+export function getRestrictedMembershipTypeName(
+  association?: Pick<AssociationConfig, "restrictedMembershipTypeName"> | null,
+): string {
+  return association?.restrictedMembershipTypeName?.trim() || LIFETIME_MEMBERSHIP_TYPE_NAME;
+}
+
 export interface AuthActor {
   id: string;
   isActive: boolean;
@@ -99,16 +110,17 @@ export function isLifetimeScopedActor(actor: AuthActor | null): boolean {
 
 /**
  * Evaluates whether `actor` may view/edit a member with `membershipTypeName` under
- * object-scope rules (e.g. SF `Inauta` restricted to `Evig SF:are`).
+ * object-scope rules (for example SF `Inauta` restricted to its configured lifetime type).
  */
 export function canActorAccessMemberByScope(
   actor: AuthActor | null,
   membershipTypeName: string | null | undefined,
+  restrictedMembershipTypeName: string = LIFETIME_MEMBERSHIP_TYPE_NAME,
 ): boolean {
   if (!isLifetimeScopedActor(actor)) {
     return true;
   }
-  return membershipTypeName === LIFETIME_MEMBERSHIP_TYPE_NAME;
+  return membershipTypeName === restrictedMembershipTypeName;
 }
 
 export type PollRestriction = "anyone" | "members" | "ordinary_members" | "voting_members";

@@ -161,3 +161,50 @@ export function formatEventStartDateTime(value: Date | string, locale: "sv" | "e
   }).format(date);
   return `${weekday} ${formatHelsinkiDateTimeDot(date, { pad: false })}`;
 }
+
+/**
+ * Legacy Django parity (`events/models.py::Event.exclude_indexing` & `in_past_event_list`):
+ * event detail pages emit `<meta name="robots" content="noindex">` once they ended strictly
+ * more than 7 days ago, except for the 5 newest published past events which remain linked
+ * from the past-events list on `/events`.
+ */
+export const EVENT_INDEXING_GRACE_PERIOD_DAYS = 7;
+export const EVENT_INDEXING_GRACE_PERIOD_MS =
+  EVENT_INDEXING_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
+export const PAST_EVENTS_INDEXABLE_COUNT = 5;
+
+function toEpochMs(value: Date | string | number): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "number") return value;
+  return new Date(value).getTime();
+}
+
+/**
+ * Returns true when an event ended strictly more than the 7-day grace period ago
+ * (matching legacy Django `self.event_date_end + timedelta(days=7) < now()`).
+ */
+export function isEventPastIndexingGracePeriod(
+  eventDateEnd: Date | string | number,
+  now: Date | number = Date.now(),
+): boolean {
+  const endMs = toEpochMs(eventDateEnd);
+  const nowMs = now instanceof Date ? now.getTime() : now;
+  if (!Number.isFinite(endMs) || !Number.isFinite(nowMs)) return false;
+  return endMs + EVENT_INDEXING_GRACE_PERIOD_MS < nowMs;
+}
+
+/**
+ * Determines whether an event detail page should emit `<meta name="robots" content="noindex">`.
+ * Returns true only when the event ended more than 7 days ago and is not among the 5 newest
+ * published past events.
+ */
+export function shouldExcludeEventFromIndexing(
+  eventDateEnd: Date | string | number,
+  options: {
+    inPastEventList: boolean;
+    now?: Date | number;
+  },
+): boolean {
+  if (options.inPastEventList) return false;
+  return isEventPastIndexingGracePeriod(eventDateEnd, options.now);
+}

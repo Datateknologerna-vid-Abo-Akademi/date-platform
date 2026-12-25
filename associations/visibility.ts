@@ -1,5 +1,39 @@
 import type { HomepageSectionPlacement } from "./homepage-templates.ts";
-import type { AssociationConfig } from "./schema.ts";
+import type { AssociationConfig, SupportedLocale } from "./schema.ts";
+
+export function resolveHeroAboutParagraphs(
+  hero: AssociationConfig["hero"] | undefined,
+  locale: SupportedLocale,
+): readonly string[] {
+  if (!hero) return [];
+  if (locale === "fi") {
+    if (hero.aboutFi.length > 0) return hero.aboutFi;
+    if (hero.aboutSv.length > 0) return hero.aboutSv;
+    return hero.aboutEn;
+  }
+  if (locale === "en") {
+    if (hero.aboutEn.length > 0) return hero.aboutEn;
+    if (hero.aboutSv.length > 0) return hero.aboutSv;
+    return hero.aboutFi;
+  }
+  if (hero.aboutSv.length > 0) return hero.aboutSv;
+  if (hero.aboutEn.length > 0) return hero.aboutEn;
+  return hero.aboutFi;
+}
+
+export function resolveAssociationFullName(
+  association: Pick<AssociationConfig, "fullName" | "fullNameByLocale">,
+  locale: SupportedLocale,
+): string {
+  return association.fullNameByLocale?.[locale]?.trim() || association.fullName;
+}
+
+export function resolveAssociationAddressLine1(
+  address: Pick<AssociationConfig["address"], "line1" | "line1ByLocale">,
+  locale: SupportedLocale,
+): string {
+  return address.line1ByLocale?.[locale]?.trim() || address.line1;
+}
 
 export interface ResolvedHeaderVisibility {
   showLogin: boolean;
@@ -54,7 +88,10 @@ export function resolveHomepageVisibility(
 
   const showHero = sections.hero;
   const showAbout =
-    sections.about && ((hero?.aboutSv.length ?? 0) > 0 || (hero?.aboutEn.length ?? 0) > 0);
+    sections.about &&
+    ((hero?.aboutSv.length ?? 0) > 0 ||
+      (hero?.aboutEn.length ?? 0) > 0 ||
+      (hero?.aboutFi.length ?? 0) > 0);
   const showNews = features.news && sections.news;
   const showEvents = features.events && sections.sidebar && sections.events;
   const showCalendar = showEvents && sections.calendar;

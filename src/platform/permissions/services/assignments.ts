@@ -1,8 +1,9 @@
+import { resolveAssociationConfig } from "@associations/index";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { isPermissionKey, PERMISSION_CATALOGUE, type PermissionKey } from "../catalogue";
-import type { AuthActor } from "../index";
+import { type AuthActor, getRestrictedMembershipTypeName } from "../index";
 import {
   memberPermissions,
   permissions,
@@ -187,11 +188,22 @@ export async function listPermissionCataloguePage(
   env: PlatformEnv,
   params: PermissionCatalogueAdminListParams = {},
 ) {
-  const areas = [...new Set(PERMISSION_CATALOGUE.map((entry) => entry.area))].sort();
+  const restrictedType = getRestrictedMembershipTypeName(
+    resolveAssociationConfig(env.ASSOCIATION_ID, env.ASSOCIATION_CONFIG),
+  );
+  const catalogue = PERMISSION_CATALOGUE.map((entry) =>
+    entry.key === "members.member.manage_lifetime"
+      ? {
+          ...entry,
+          description: `Narrows member viewing and editing to lifetime members (${restrictedType}) and blocks adding members or changing membership type.`,
+        }
+      : entry,
+  );
+  const areas = [...new Set(catalogue.map((entry) => entry.area))].sort();
   const pageSize = Math.min(Math.max(params.pageSize ?? 25, 1), 100);
   const requestedPage = Math.max(params.page ?? 1, 1);
   const needle = params.query?.trim().toLowerCase();
-  const filtered = PERMISSION_CATALOGUE.filter((entry) => {
+  const filtered = catalogue.filter((entry) => {
     if (params.area && params.area !== "all" && entry.area !== params.area) return false;
     if (params.kind && params.kind !== "all" && entry.kind !== params.kind) return false;
     if (!needle) return true;
