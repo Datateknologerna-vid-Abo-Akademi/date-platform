@@ -1,6 +1,7 @@
 import { createFileRoute, getRouteApi, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { Images } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LineAwesomeIcon } from "@/components/icons/line-awesome";
 import { parseSafeGalleryRedirectUrl } from "@/features/gallery/redirect-url";
 import { listGalleryAlbumsFn } from "@/features/gallery/server-fns";
 import type { PublicGalleryAlbumItem } from "@/features/gallery/service";
@@ -321,11 +322,11 @@ function GalleryAlbumsGrid({
                   }`}
                 >
                   <p className="flex items-center gap-1.5">
-                    <i className="far fa-calendar-alt shrink-0" aria-hidden="true" />
+                    <LineAwesomeIcon name="calendar-alt" className="shrink-0" />
                     <span>{dateLabel}</span>
                   </p>
                   <p className="flex items-center gap-1.5">
-                    <i className="far fa-images shrink-0" aria-hidden="true" />
+                    <LineAwesomeIcon name="images" className="shrink-0" />
                     <span>{formatPhotoCount(album.photoCount, locale)}</span>
                   </p>
                 </div>

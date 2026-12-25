@@ -4,7 +4,7 @@ import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPostMortemFn } from "@/features/ctf/server-fns";
-import { formatRelativeDuration } from "@/features/events/validation";
+import { formatRelativeDuration } from "@/features/events/display";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import {

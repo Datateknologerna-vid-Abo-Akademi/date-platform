@@ -1,4 +1,5 @@
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
+import { LineAwesomeIcon } from "@/components/icons/line-awesome";
 import { listPublishedEventsFn } from "@/features/events/server-fns";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
@@ -117,16 +118,16 @@ function UpcomingEventCard({
       <ul
         className={`col-span-6 space-y-1 text-[14px] leading-snug sm:col-span-2 ${metaColorClass}`}
       >
-        <li className="flex items-baseline gap-1.5">
-          <i className="far fa-clock shrink-0" aria-hidden="true" />
+        <li className="flex items-center gap-1.5">
+          <LineAwesomeIcon name="clock" className="shrink-0" />
           <span>{timeRange}</span>
         </li>
-        <li className="flex items-baseline gap-1.5">
-          <i className="fas fa-calendar-check shrink-0" aria-hidden="true" />
+        <li className="flex items-center gap-1.5">
+          <LineAwesomeIcon name="calendar-check-solid" className="shrink-0" />
           <span>{weekday}</span>
         </li>
-        <li className="flex items-baseline gap-1.5">
-          <i className="fas fa-users shrink-0" aria-hidden="true" />
+        <li className="flex items-center gap-1.5">
+          <LineAwesomeIcon name="users-solid" className="shrink-0" />
           <span>{participantsLabel}</span>
         </li>
       </ul>
@@ -137,7 +138,10 @@ function UpcomingEventCard({
           aria-hidden="true"
           className="inline-flex items-center justify-center rounded-[4px] border border-[var(--assoc-link)] px-3 py-1.5 text-[var(--assoc-link)] transition-colors group-hover:border-[var(--assoc-link-hover)] group-hover:text-[var(--assoc-link-hover)]"
         >
-          <i className="fas fa-chevron-right fa-4x transition-transform duration-300 group-hover:translate-x-2" />
+          <LineAwesomeIcon
+            name="chevron-right-solid"
+            className="h-[4em] w-[4em] transition-transform duration-300 group-hover:translate-x-2"
+          />
         </span>
       </div>
     </div>

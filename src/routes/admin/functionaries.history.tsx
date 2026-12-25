@@ -12,11 +12,11 @@ import {
 import { type AdminLanguage, LanguageTabs } from "@/components/admin/language-tabs";
 import { AdminMemberPicker } from "@/components/admin/member-picker";
 import { translateAdminPhrase } from "@/features/admin/copy";
+import { functionarySectionLabel } from "@/features/functionaries/display";
 import {
   listFunctionaryAssignmentOptionsAdminFn,
   listMemberFunctionaryHistoryFn,
 } from "@/features/functionaries/server-fns";
-import { functionarySectionLabel } from "@/features/functionaries/validation";
 
 type HistorySearch = { memberId?: string };
 

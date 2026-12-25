@@ -1,7 +1,7 @@
 import { createFileRoute, getRouteApi, Link, notFound } from "@tanstack/react-router";
 import { listBookableRoomsFn } from "@/features/booking/server-fns";
 import { formatBookingRange } from "@/features/booking/time-range-helpers";
-import { buildEventExcerpt } from "@/features/events/validation";
+import { buildEventExcerpt } from "@/features/events/display";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";

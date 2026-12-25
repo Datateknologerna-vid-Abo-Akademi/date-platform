@@ -198,11 +198,11 @@
     border-top-color: var(--assoc-event-card-link-hover, var(--assoc-link-hover));
   }
 
-  & .assoc-home__event .fa-chevron-right {
+  & .assoc-home__event .assoc-home__event-chevron {
     transition: transform 0.3s ease;
   }
 
-  & .assoc-home__event:hover .fa-chevron-right {
+  & .assoc-home__event:hover .assoc-home__event-chevron {
     transform: translateX(6px);
   }
 
@@ -313,13 +313,13 @@
   @media (prefers-reduced-motion: reduce) {
     & .assoc-home__logo,
     & .assoc-home__event,
-    & .assoc-home__event .fa-chevron-right {
+    & .assoc-home__event .assoc-home__event-chevron {
       transition: none;
     }
 
     & .assoc-home__logo:hover,
     & .assoc-home__event:hover,
-    & .assoc-home__event:hover .fa-chevron-right {
+    & .assoc-home__event:hover .assoc-home__event-chevron {
       transform: none;
     }
   }

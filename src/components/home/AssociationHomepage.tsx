@@ -10,6 +10,7 @@ import type * as React from "react";
 import type { ReactNode } from "react";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { AssociationHero } from "@/components/heroes/AssociationHero";
+import { LineAwesomeIcon } from "@/components/icons/line-awesome";
 import type { getHomepageDataFn } from "@/features/events/server-fns";
 import { m } from "@/paraglide/messages";
 import { pickLocalizedText } from "@/platform/i18n";
@@ -95,7 +96,7 @@ function HomepageNews({
                   to="/news/$slug"
                   params={{ slug: post.slug }}
                 >
-                  <i className="fas fa-book-open mr-1" aria-hidden="true" />
+                  <LineAwesomeIcon name="book-open-solid" className="mr-1" />
                   {m.common_read_more({}, opts)}...
                 </Link>
               </article>
@@ -106,7 +107,7 @@ function HomepageNews({
         <p className="assoc-home__news-empty">{m.news_no_posts({}, opts)}</p>
       )}
       <Link to="/news" className="assoc-home__text-link">
-        <i className="far fa-newspaper mr-1" aria-hidden="true" />
+        <LineAwesomeIcon name="newspaper" className="mr-1" />
         {m.home_more_news({}, opts)}...
       </Link>
     </section>
@@ -184,8 +185,8 @@ function HomepageEvents({
                 </time>
                 <div>
                   <span className="assoc-home__event-time">
-                    <i className="fas fa-calendar-check mr-1" aria-hidden="true" />
-                    {weekday} <i className="far fa-clock ml-1 mr-1" aria-hidden="true" />
+                    <LineAwesomeIcon name="calendar-check-solid" className="mr-1" />
+                    {weekday} <LineAwesomeIcon name="clock" className="ml-1 mr-1" />
                     {time}
                   </span>
                   <p className="assoc-home__event-title">
@@ -194,7 +195,10 @@ function HomepageEvents({
                     </span>
                   </p>
                 </div>
-                <i className="fas fa-chevron-right fa-lg" aria-hidden="true" />
+                <LineAwesomeIcon
+                  name="chevron-right-solid"
+                  className="assoc-home__event-chevron h-[1.333em] w-[1.333em]"
+                />
               </>
             );
             const safeRedirect = toSafeLinkHref(event.redirectLink);
@@ -225,7 +229,7 @@ function HomepageEvents({
       )}
       {upcomingEvents.length >= limit ? (
         <Link to="/events" className="assoc-home__text-link">
-          <i className="far fa-calendar-alt mr-1" aria-hidden="true" />
+          <LineAwesomeIcon name="calendar-alt" className="mr-1" />
           {m.home_more_events({}, opts)}...
         </Link>
       ) : null}

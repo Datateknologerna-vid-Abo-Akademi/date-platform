@@ -18,13 +18,13 @@ import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
+import { functionarySectionLabel } from "@/features/functionaries/display";
 import {
   deleteFunctionaryAssignmentAdminFn,
   listFunctionaryAssignmentOptionsAdminFn,
   listFunctionaryAssignmentsAdminPageFn,
   updateFunctionaryAssignmentAdminFn,
 } from "@/features/functionaries/server-fns";
-import { functionarySectionLabel } from "@/features/functionaries/validation";
 
 type AssignmentsSearch = {
   q?: string;

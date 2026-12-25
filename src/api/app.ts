@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { createAuth } from "@/platform/auth";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import {
   normalizeRouteForTelemetry,
@@ -28,7 +27,8 @@ export const apiApp = new Hono<{ Bindings: PlatformEnv }>()
       timestamp: new Date().toISOString(),
     });
   })
-  .all("/auth/*", (c) => {
+  .all("/auth/*", async (c) => {
+    const { createAuth } = await import("@/platform/auth");
     const auth = createAuth(c.env);
     return auth.handler(c.req.raw);
   })

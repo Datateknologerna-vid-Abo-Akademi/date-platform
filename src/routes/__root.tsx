@@ -9,6 +9,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import * as React from "react";
+import { LineAwesomeSprite } from "@/components/icons/line-awesome";
 import { CookieBanner } from "@/components/layout/CookieBanner";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -98,14 +99,7 @@ export const Route = createRootRoute({
     }> = [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "preconnect", href: "https://cdnjs.cloudflare.com" },
       { rel: "stylesheet", href: appCss },
-      {
-        rel: "stylesheet",
-        href: "https://cdnjs.cloudflare.com/ajax/libs/line-awesome/1.3.0/font-awesome-line-awesome/css/all.min.css",
-        integrity: "sha384-snzOGIbz+keYJBq8ozkYChzFE6HnRT5PIEwo25BGyLtpC4G3qF/YAP4vRkinYp7+",
-        crossOrigin: "anonymous",
-      },
     ];
     if (association?.typography.googleFontsUrl) {
       links.push({ rel: "stylesheet", href: association.typography.googleFontsUrl });
@@ -266,6 +260,7 @@ function RootDocument() {
             }`}
           />
         ) : null}
+        {!isAdmin ? <LineAwesomeSprite /> : null}
         {!isAdmin ? (
           <a
             href="#main-content"

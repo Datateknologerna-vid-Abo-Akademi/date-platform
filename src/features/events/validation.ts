@@ -1,6 +1,13 @@
 import { z } from "zod";
-import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
+import { parseStoredPreferenceRecord } from "./display";
 import type { EventRow } from "./schema";
+
+export {
+  buildEventExcerpt,
+  formatRegistrationDeadline,
+  formatRelativeDuration,
+  parseStoredPreferenceRecord,
+} from "./display";
 
 export const EventRegistrationInputSchema = z.object({
   eventSlug: z.string().min(1),
@@ -230,73 +237,6 @@ export function evaluateRegistrationState(
   };
 }
 
-type DurationUnit = "year" | "month" | "week" | "day" | "hour" | "minute";
-
-const DURATION_UNITS: Array<{ unit: DurationUnit; ms: number }> = [
-  { unit: "year", ms: 365 * 24 * 60 * 60 * 1000 },
-  { unit: "month", ms: 30 * 24 * 60 * 60 * 1000 },
-  { unit: "week", ms: 7 * 24 * 60 * 60 * 1000 },
-  { unit: "day", ms: 24 * 60 * 60 * 1000 },
-  { unit: "hour", ms: 60 * 60 * 1000 },
-  { unit: "minute", ms: 60 * 1000 },
-];
-
-const DURATION_LABELS: Record<"sv" | "en" | "fi", Record<DurationUnit, [string, string]>> = {
-  sv: {
-    year: ["år", "år"],
-    month: ["månad", "månader"],
-    week: ["vecka", "veckor"],
-    day: ["dag", "dagar"],
-    hour: ["timme", "timmar"],
-    minute: ["minut", "minuter"],
-  },
-  en: {
-    year: ["year", "years"],
-    month: ["month", "months"],
-    week: ["week", "weeks"],
-    day: ["day", "days"],
-    hour: ["hour", "hours"],
-    minute: ["minute", "minutes"],
-  },
-  fi: {
-    year: ["vuosi", "vuotta"],
-    month: ["kuukausi", "kuukautta"],
-    week: ["viikko", "viikkoa"],
-    day: ["päivä", "päivää"],
-    hour: ["tunti", "tuntia"],
-    minute: ["minuutti", "minuuttia"],
-  },
-};
-
-/**
- * Formats a duration using the two largest non-zero units (matching Django's
- * `timesince` / `timeuntil` filters, e.g. "10 månader, 1 vecka").
- */
-export function formatRelativeDuration(diffMs: number, locale: "sv" | "en" | "fi"): string {
-  const absMs = Math.max(0, Math.abs(diffMs));
-  const labels = DURATION_LABELS[locale] ?? DURATION_LABELS.sv;
-  let remaining = absMs;
-  const parts: string[] = [];
-
-  for (const { unit, ms } of DURATION_UNITS) {
-    if (remaining >= ms) {
-      const value = Math.floor(remaining / ms);
-      remaining -= value * ms;
-      const [singular, plural] = labels[unit];
-      parts.push(`${value} ${value === 1 ? singular : plural}`);
-      if (parts.length === 2) {
-        break;
-      }
-    }
-  }
-
-  if (parts.length === 0) {
-    const [, plural] = labels.minute;
-    return `0 ${plural}`;
-  }
-  return parts.join(", ");
-}
-
 export interface DynamicRegistrationFieldSpec {
   name: string;
   fieldType: "text" | "select" | "checkbox" | "number" | string;
@@ -368,31 +308,6 @@ export function validateDynamicRegistrationAnswers(
   }
 
   return { ok: true, cleaned };
-}
-
-/**
- * Parses a stored `preferences_json` value into primitive answers only. Unknown
- * keys are filtered later against the configured fields, and malformed values
- * fall back to an empty map so raw JSON can never be merged into saved answers.
- */
-export function parseStoredPreferenceRecord(
-  rawJson: string,
-): Record<string, string | boolean | number> {
-  try {
-    const parsed: unknown = JSON.parse(rawJson);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {};
-    }
-    const result: Record<string, string | boolean | number> = {};
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof value === "string" || typeof value === "boolean" || typeof value === "number") {
-        result[key] = value;
-      }
-    }
-    return result;
-  } catch {
-    return {};
-  }
 }
 
 /**
@@ -501,59 +416,4 @@ export function validateRegistrationFieldDefinition(
   return { ok: true, normalizedName, normalizedChoiceList: null };
 }
 
-const HTML_ENTITY_MAP: Record<string, string> = {
-  nbsp: " ",
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  aring: "å",
-  Aring: "Å",
-  auml: "ä",
-  Auml: "Ä",
-  ouml: "ö",
-  Ouml: "Ö",
-  ndash: "-",
-  mdash: "-",
-};
-
-/**
- * Produces a plain-text excerpt truncated by word count, matching legacy Django's
- * `content|safe|striptags|truncatewords_html:"20"` on the events list.
- */
-export function buildEventExcerpt(raw: string | null | undefined, maxWords = 20): string {
-  if (!raw) return "";
-  const withoutBlocks = raw
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ");
-  const stripped = withoutBlocks.replace(/<[^>]+>/g, " ");
-  const decoded = stripped.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, entity: string) => {
-    if (entity.startsWith("#x") || entity.startsWith("#X")) {
-      const code = Number.parseInt(entity.slice(2), 16);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : match;
-    }
-    if (entity.startsWith("#")) {
-      const code = Number.parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : match;
-    }
-    return HTML_ENTITY_MAP[entity] ?? match;
-  });
-  const words = decoded.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "";
-  if (words.length <= maxWords) return words.join(" ");
-  return `${words.slice(0, maxWords).join(" ")}...`;
-}
-
 export { normalizeSafeEventRedirectLink } from "./redirect-link";
-
-/**
- * Formats an event registration deadline in Europe/Helsinki as `D.M.YYYY HH:MM`.
- */
-export function formatRegistrationDeadline(value: Date | string): string {
-  return formatHelsinkiDateTimeDot(value, { pad: false });
-}

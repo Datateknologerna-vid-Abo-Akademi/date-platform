@@ -1,6 +1,7 @@
 import { createFileRoute, getRouteApi, Link, notFound, redirect } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, Download, Link2, Share2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LineAwesomeIcon } from "@/components/icons/line-awesome";
 import { parseSafeGalleryRedirectUrl } from "@/features/gallery/redirect-url";
 import { getGalleryAlbumFn } from "@/features/gallery/server-fns";
 import type { GalleryAlbumAccessResult } from "@/features/gallery/service";
@@ -578,7 +579,7 @@ function GalleryAlbumPhotosView({
                 : "border-current/30 text-[var(--assoc-canvas-foreground)] hover:bg-black/10"
             }`}
           >
-            <i className="fas fa-chevron-left text-xs" aria-hidden="true" />
+            <LineAwesomeIcon name="chevron-left-solid" className="text-xs" />
             <span>{backLabel}</span>
           </Link>
         </div>
