@@ -2,6 +2,7 @@ import { defaultAssociationConfig } from "@associations/index";
 import { AssociationConfigSchema, resolveHeaderVisibility } from "@associations/schema";
 import { describe, expect, it } from "vitest";
 import {
+  resolveHeaderBrandAriaLabel,
   resolveHeaderControlVisibility,
   resolveHoverMenuTriggerClick,
 } from "@/components/layout/site-chrome-helpers";
@@ -216,5 +217,32 @@ describe("Association header button opt-out configuration", () => {
       nextOpen: false,
       openedByHover: false,
     });
+  });
+
+  it("includes visible text-only brand labels inside the header link aria-label", () => {
+    expect(resolveHeaderBrandAriaLabel(defaultAssociationConfig)).toBe(
+      "DaTe Platform, Example Student Association",
+    );
+
+    expect(
+      resolveHeaderBrandAriaLabel({
+        ...defaultAssociationConfig,
+        branding: {
+          ...defaultAssociationConfig.branding,
+          headerLogoText: undefined,
+        },
+      }),
+    ).toBe("Example Student Association");
+
+    expect(
+      resolveHeaderBrandAriaLabel({
+        ...defaultAssociationConfig,
+        branding: {
+          ...defaultAssociationConfig.branding,
+          headerLogoUrl: "/branding/logo.svg",
+          headerLogoText: "DaTe Platform",
+        },
+      }),
+    ).toBe("Example Student Association");
   });
 });

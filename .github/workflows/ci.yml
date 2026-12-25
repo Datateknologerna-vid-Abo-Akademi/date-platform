@@ -118,6 +118,7 @@ jobs:
             public)
               pnpm exec playwright test --workers=2 \
                 tests/e2e/smoke.spec.ts \
+                tests/e2e/a11y-smoke.spec.ts \
                 tests/e2e/login-layout.spec.ts \
                 tests/e2e/language-switch.spec.ts \
                 tests/e2e/public-workflows.spec.ts

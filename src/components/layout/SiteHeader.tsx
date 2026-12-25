@@ -17,6 +17,7 @@ import {
   headerActionClass,
   navigationLabels,
   performHeaderSignOut,
+  resolveHeaderBrandAriaLabel,
   resolveHeaderControlVisibility,
 } from "./site-chrome-helpers";
 
@@ -196,7 +197,7 @@ export function SiteHeader({
           <Link
             to="/"
             className={`me-auto flex shrink-0 items-center rounded px-1 py-1 hover:opacity-90 focus-visible:outline-2 ${navigation.length ? "order-1 lg:order-none lg:me-2" : ""}`}
-            aria-label={association.name}
+            aria-label={resolveHeaderBrandAriaLabel(association)}
           >
             {association.branding.headerLogoUrl ? (
               <img

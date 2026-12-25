@@ -131,7 +131,7 @@ export function LocaleSwitcher({
         className={headerActionClass}
         aria-expanded={open}
         aria-controls={languageId}
-        aria-label={m.language_label()}
+        aria-label={`${m.language_label()}: ${currentLocale.toUpperCase()}`}
       >
         <Globe aria-hidden="true" className="hidden size-4 sm:block" />
         <span>{currentLocale.toUpperCase()}</span>
