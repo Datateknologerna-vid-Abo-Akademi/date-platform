@@ -50,9 +50,9 @@ jobs:
             echo "suite=public" >> "$GITHUB_OUTPUT"
           fi
           if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]] && ! git diff --quiet --no-renames HEAD^1 HEAD -- \
-            src/routes/admin src/components/admin 'src/features/*/admin' \
+            src/routes/admin src/components/admin ':(glob)src/features/**/admin/**' \
             src/platform/auth src/platform/permissions \
-            'tests/e2e/admin-*.spec.ts' tests/e2e/helpers cloudflare.config.ts; then
+            ':(glob)tests/e2e/admin-*.spec.ts' tests/e2e/helpers cloudflare.config.ts; then
             echo "admin_smoke=true" >> "$GITHUB_OUTPUT"
           fi
 

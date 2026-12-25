@@ -1,3 +1,4 @@
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -108,15 +109,89 @@ describe("local E2E runner (scripts/e2e-local.mjs)", () => {
     }
   });
 
-  it("wires CI admin smoke triggers for auth, permissions, feature admin panels, and admin specs", () => {
+  it("matches admin-relevant paths and ignores public-only paths using real Git pathspecs from ci.yml", () => {
     const ciYaml = fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8");
-    expect(ciYaml).toContain("'src/features/*/admin'");
-    expect(ciYaml).toContain("'tests/e2e/admin-*.spec.ts'");
     expect(ciYaml).toContain(
       "if: steps.browser.outputs.suite || steps.browser.outputs.admin_smoke == 'true'",
     );
     expect(ciYaml).toContain(
       "if: steps.browser.outputs.suite != 'full' && steps.browser.outputs.admin_smoke == 'true'",
     );
+
+    const match =
+      /\$GITHUB_EVENT_NAME" != "workflow_dispatch" \]\] && ! git diff --quiet --no-renames HEAD\^1 HEAD -- \\\n([\s\S]*?);\s*then\n\s*echo "admin_smoke=true"/.exec(
+        ciYaml,
+      );
+    expect(match?.[1], "Could not parse admin_smoke git diff pathspecs from ci.yml").toBeTruthy();
+
+    const rawArgs = (match?.[1] ?? "").replace(/\\\n/g, " ");
+    const pathspecs = Array.from(rawArgs.matchAll(/'([^']+)'|(\S+)/g), (m) => m[1] ?? m[2] ?? "");
+    expect(pathspecs.length).toBeGreaterThan(0);
+
+    const tempRepo = fs.mkdtempSync(path.join(os.tmpdir(), "date-platform-ci-pathspec-test-"));
+    try {
+      const git = (args: string[]) =>
+        execFileSync("git", args, {
+          cwd: tempRepo,
+          stdio: "pipe",
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: "Test",
+            GIT_AUTHOR_EMAIL: "test@example.com",
+            GIT_COMMITTER_NAME: "Test",
+            GIT_COMMITTER_EMAIL: "test@example.com",
+          },
+        });
+
+      git(["init", "-q"]);
+      fs.writeFileSync(path.join(tempRepo, "README.md"), "init\n", "utf8");
+      git(["add", "README.md"]);
+      git(["commit", "-q", "-m", "init"]);
+
+      const matchesAdminSmoke = (relPath: string): boolean => {
+        const fullPath = path.join(tempRepo, relPath);
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        fs.writeFileSync(fullPath, `change ${Date.now()}\n`, "utf8");
+        git(["add", relPath]);
+        git(["commit", "-q", "-m", `touch ${relPath}`]);
+        const diff = spawnSync(
+          "git",
+          ["diff", "--quiet", "--no-renames", "HEAD~1", "HEAD", "--", ...pathspecs],
+          {
+            cwd: tempRepo,
+          },
+        );
+        expect(diff.status === 0 || diff.status === 1, `git diff errored for ${relPath}`).toBe(
+          true,
+        );
+        return diff.status === 1;
+      };
+
+      const shouldTrigger = [
+        "src/features/events/admin/EventAttendeesPanel.tsx",
+        "src/features/events/admin/nested/SubPanel.tsx",
+        "src/platform/auth/session.ts",
+        "src/platform/permissions/catalogue.ts",
+        "src/routes/admin/events.index.tsx",
+        "src/components/admin/admin-ui.tsx",
+        "tests/e2e/admin-events.spec.ts",
+        "tests/e2e/helpers/admin-auth.ts",
+        "cloudflare.config.ts",
+      ];
+      for (const relPath of shouldTrigger) {
+        expect(matchesAdminSmoke(relPath), `${relPath} should trigger admin_smoke`).toBe(true);
+      }
+
+      const shouldIgnore = [
+        "src/routes/events/index.tsx",
+        "src/features/events/service.ts",
+        "tests/e2e/smoke.spec.ts",
+      ];
+      for (const relPath of shouldIgnore) {
+        expect(matchesAdminSmoke(relPath), `${relPath} should not trigger admin_smoke`).toBe(false);
+      }
+    } finally {
+      fs.rmSync(tempRepo, { recursive: true, force: true });
+    }
   });
 });
