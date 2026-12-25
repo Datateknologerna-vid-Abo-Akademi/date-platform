@@ -151,6 +151,32 @@ describe("Bundle lazy-loading and admin lexicon invariants", () => {
       expect(src).toContain('from "@/features/gallery/redirect-url"');
       expect(src).not.toContain('from "@/features/gallery/policy"');
     }
+
+    const rootRoute = fs.readFileSync(path.join(ROOT, "src/routes/__root.tsx"), "utf8");
+    expect(rootRoute).not.toContain("cdnjs.cloudflare.com");
+    expect(rootRoute).not.toContain("line-awesome");
+
+    for (const rel of [
+      "src/routes/admin/functionaries.assignments.new.tsx",
+      "src/routes/admin/functionaries.assignments.index.tsx",
+      "src/routes/admin/functionaries.history.tsx",
+    ]) {
+      const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+      expect(src).toContain('from "@/features/functionaries/display"');
+      expect(src).not.toContain('from "@/features/functionaries/validation"');
+    }
+
+    const expensePdf = fs.readFileSync(path.join(ROOT, "src/features/expenses/pdf.ts"), "utf8");
+    expect(expensePdf).not.toMatch(/^\s*import\s+(?!type\b)[^;]+from\s+["']pdf-lib["']/m);
+    expect(expensePdf).toContain('import("pdf-lib")');
+
+    const apiAppSrc = fs.readFileSync(path.join(ROOT, "src/api/app.ts"), "utf8");
+    expect(apiAppSrc).not.toMatch(/^\s*import\s+.*from\s+["']@\/platform\/auth["']/m);
+    expect(apiAppSrc).toContain('import("@/platform/auth")');
+
+    const authSessionSrc = fs.readFileSync(path.join(ROOT, "src/platform/auth/session.ts"), "utf8");
+    expect(authSessionSrc).not.toMatch(/^\s*import\s+.*createAuth.*from\s+["']\.\/index["']/m);
+    expect(authSessionSrc).toContain('import("./index")');
   });
 
   it("keeps parseDocumentSearch in parity with documentSearchSchema", () => {

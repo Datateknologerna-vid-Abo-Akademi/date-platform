@@ -346,8 +346,12 @@ describe("CI deploy bundle artifact smoke test", () => {
         const entryGzipKb = zlib.gzipSync(entryBuf).length / 1024;
         expect(
           entryGzipKb,
-          `Client entry chunk gzipped size (${entryGzipKb.toFixed(1)} KB) exceeded 230 KB`,
-        ).toBeLessThan(230);
+          `Client entry chunk gzipped size (${entryGzipKb.toFixed(1)} KB) exceeded 200 KB`,
+        ).toBeLessThan(200);
+        expect(
+          entryBuf.toString("utf8"),
+          "Zod leaked back into the client entry chunk",
+        ).not.toContain("$ZodObject");
       }
     }
   });

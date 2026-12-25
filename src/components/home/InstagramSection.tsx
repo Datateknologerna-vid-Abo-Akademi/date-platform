@@ -46,6 +46,7 @@ function renderInstagramCard(
             src={safeImg}
             alt={options.duplicate ? "" : item.caption || `@${shortName}`}
             loading="lazy"
+            decoding="async"
             className="h-[150px] w-auto max-w-[260px] object-cover"
           />
         </a>
@@ -80,6 +81,7 @@ function renderInstagramCard(
             src={safeImg}
             alt={item.caption || `@${shortName}`}
             loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
           />
         </div>

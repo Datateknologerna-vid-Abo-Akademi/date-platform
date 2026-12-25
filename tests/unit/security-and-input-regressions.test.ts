@@ -39,17 +39,14 @@ describe("Security and input validation regressions", () => {
     expect(() => assertSafeStorageKey("gallery/../expenses/receipts/x.pdf")).toThrow();
   });
 
-  it("allows Line Awesome on cdnjs in CSP", () => {
+  it("keeps third-party CDN origins out of style-src and font-src in CSP", () => {
     const csp = buildContentSecurityPolicy(new Request("https://datateknologerna.org/"), {
       B2_ENDPOINT_URL: "https://s3.eu-central-003.backblazeb2.com",
       B2_PUBLIC_CUSTOM_DOMAIN: "",
     });
-    expect(csp).toContain(
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
-    );
-    expect(csp).toContain(
-      "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
-    );
+    expect(csp).toContain("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com");
+    expect(csp).toContain("font-src 'self' https://fonts.gstatic.com data:");
+    expect(csp).not.toContain("cdnjs.cloudflare.com");
   });
 
   it("does not redirect /lucia/candidates or /lucia/<slug> back to /lucia", () => {

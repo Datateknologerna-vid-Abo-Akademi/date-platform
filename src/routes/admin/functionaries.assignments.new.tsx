@@ -9,11 +9,11 @@ import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
+import { functionaryYear } from "@/features/functionaries/display";
 import {
   addFunctionaryAssignmentAdminFn,
   listFunctionaryAssignmentOptionsAdminFn,
 } from "@/features/functionaries/server-fns";
-import { functionaryYear } from "@/features/functionaries/validation";
 
 const functionariesRouteApi = getRouteApi("/admin/functionaries");
 

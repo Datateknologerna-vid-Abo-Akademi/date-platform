@@ -1,13 +1,5 @@
 import type { ExpensePdfTextOverrides } from "@associations/schema";
-import {
-  degrees,
-  PDFDocument,
-  type PDFFont,
-  type PDFImage,
-  type PDFPage,
-  rgb,
-  StandardFonts,
-} from "pdf-lib";
+import type { PDFFont, PDFImage, PDFPage } from "pdf-lib";
 import { formatHelsinkiDateDot } from "@/platform/i18n/helsinki-time";
 import {
   DEFAULT_SIGNATURE_SCALE,
@@ -450,6 +442,9 @@ function isReceiptPdf(receipt: ExpensePdfReceiptInput): boolean {
   );
 }
 
+type PdfDegreesFn = typeof import("pdf-lib")["degrees"];
+type PdfRgbColor = ReturnType<typeof import("pdf-lib")["rgb"]>;
+
 function drawOrientedReceiptImage(
   page: PDFPage,
   image: PDFImage,
@@ -458,6 +453,7 @@ function drawOrientedReceiptImage(
   drawVisW: number,
   drawVisH: number,
   orientation: number,
+  degrees: PdfDegreesFn,
 ): void {
   if (orientation === 3) {
     page.drawImage(image, {
@@ -499,9 +495,8 @@ function drawOrientedReceiptImage(
   });
 }
 
-function drawCheckbox(page: PDFPage, y: number, checked: boolean): void {
+function drawCheckbox(page: PDFPage, y: number, checked: boolean, black: PdfRgbColor): void {
   const { CHECKBOX_SIZE, CHECKBOX_X } = EXPENSE_PDF_GEOMETRY;
-  const black = rgb(0, 0, 0);
   page.drawRectangle({
     x: CHECKBOX_X,
     y,
@@ -531,6 +526,7 @@ function drawCheckbox(page: PDFPage, y: number, checked: boolean): void {
  * form (`KOSTNADSERSÄTTNING`) from legacy PR #1285 using `pdf-lib` inside Cloudflare Workers.
  */
 export async function generateExpenseClaimPdf(claim: ExpensePdfClaimData): Promise<Uint8Array> {
+  const { degrees, PDFDocument, rgb, StandardFonts } = await import("pdf-lib");
   const G = EXPENSE_PDF_GEOMETRY;
   const text = resolveExpensePdfText(claim.pdfText);
   const black = rgb(0, 0, 0);
@@ -673,8 +669,8 @@ export async function generateExpenseClaimPdf(claim: ExpensePdfClaimData): Promi
   y = ensureSpace(y, G.CHECKBOX_GAP + (bankLines.length - 1) * G.LINE_GAP);
   drawLabel(G.LABEL_X, y, text.payment, G.VALUE_X - 4);
   const isBank = claim.paymentMethod === "bank";
-  drawCheckbox(page, y - G.CHECKBOX_DROP, !isBank);
-  drawCheckbox(page, y - G.CHECKBOX_DROP - G.CHECKBOX_GAP, isBank);
+  drawCheckbox(page, y - G.CHECKBOX_DROP, !isBank, black);
+  drawCheckbox(page, y - G.CHECKBOX_DROP - G.CHECKBOX_GAP, isBank, black);
   page.drawText(sanitizeWinAnsi(text.cash), {
     x: G.CHECKBOX_TEXT_X,
     y,
@@ -821,6 +817,7 @@ export async function generateExpenseClaimPdf(claim: ExpensePdfClaimData): Promi
         drawVisW,
         drawVisH,
         orientation,
+        degrees,
       );
     } else {
       const ref = receiptDisplayRef(receipt, idx);

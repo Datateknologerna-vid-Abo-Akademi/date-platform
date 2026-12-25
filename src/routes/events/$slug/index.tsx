@@ -956,7 +956,12 @@ function UnlockedEventDetailPage({
     >
       {hasFullBg && event.backgroundImageUrl ? (
         <div className="event-bg__layer" aria-hidden="true">
-          <img className="event-bg__full" src={event.backgroundImageUrl} alt="" />
+          <img
+            className="event-bg__full"
+            src={event.backgroundImageUrl}
+            alt=""
+            fetchPriority="high"
+          />
           <div className="event-bg__scrim" />
         </div>
       ) : null}
@@ -974,15 +979,25 @@ function UnlockedEventDetailPage({
           {hasSidesBg && event.backgroundImageUrl ? (
             <>
               <div className="event-bg__side event-bg__side--left" aria-hidden="true">
-                <img src={event.backgroundImageUrl} alt="" />
+                <img src={event.backgroundImageUrl} alt="" decoding="async" />
               </div>
               <div className="event-bg__side event-bg__side--right" aria-hidden="true">
-                <img src={event.backgroundImageUrl} alt="" />
+                <img src={event.backgroundImageUrl} alt="" decoding="async" />
               </div>
-              <img className="event-bg__banner" src={event.backgroundImageUrl} alt={title} />
+              <img
+                className="event-bg__banner"
+                src={event.backgroundImageUrl}
+                alt={title}
+                fetchPriority="high"
+              />
             </>
           ) : event.backgroundImageUrl && !hasFullBg ? (
-            <img className="event-bg__banner" src={event.backgroundImageUrl} alt={title} />
+            <img
+              className="event-bg__banner"
+              src={event.backgroundImageUrl}
+              alt={title}
+              fetchPriority="high"
+            />
           ) : null}
 
           <article className="rounded-md border border-[var(--border)] bg-[var(--assoc-surface)] p-5 text-[var(--foreground)] sm:p-7">

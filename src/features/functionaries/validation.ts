@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { helsinkiParts } from "@/platform/i18n/helsinki-time";
+
+export { functionarySectionLabel, functionaryYear } from "./display";
 
 export const FunctionarySectionSchema = z.enum(["board", "tutor", "other"]);
 export type FunctionarySection = z.infer<typeof FunctionarySectionSchema>;
@@ -81,14 +82,3 @@ export const MemberAssignmentSchema = z.object({
   roleId: z.string().trim().min(1),
   year: z.number().int().min(1999).max(3000),
 });
-
-export function functionarySectionLabel(entry: { isBoard: boolean; isTutor: boolean }): string {
-  if (entry.isBoard && entry.isTutor) return "Board and tutor";
-  if (entry.isBoard) return "Board";
-  if (entry.isTutor) return "Tutor";
-  return "Functionary";
-}
-
-export function functionaryYear(now = new Date()) {
-  return helsinkiParts(now).year;
-}

@@ -21,7 +21,6 @@ import {
   staffGroups,
 } from "@/platform/permissions/schema";
 import { getCookieNames, readCookieValue } from "@/platform/security/cookies";
-import { createAuth } from "./index";
 import { authRateLimit, passkey, session, twoFactor, user, verification } from "./schema";
 
 export class UnauthorizedError extends Error {
@@ -299,6 +298,7 @@ export async function getCurrentActor(
   }
 
   const loader = (async () => {
+    const { createAuth } = await import("./index");
     const auth = createAuth(env);
     const session = await auth.api.getSession({ headers });
     if (!session?.user?.id) return null;

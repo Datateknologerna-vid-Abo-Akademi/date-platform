@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { createAuth } from "@/platform/auth";
 import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { deletePasskeyAccountForUser, unlinkGithubAccount } from "@/platform/auth/passkey";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
@@ -262,6 +261,7 @@ export const changeOwnPasswordFn = createServerFn({ method: "POST" })
     if (!current) {
       throw new UnauthorizedError();
     }
+    const { createAuth } = await import("@/platform/auth");
     const auth = createAuth(env);
     try {
       await auth.api.changePassword({
