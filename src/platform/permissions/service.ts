@@ -8,7 +8,9 @@ export {
 } from "./services/assignments";
 export {
   type AdminAuditLogPageParams,
+  type AdminAuditLogVisibilityScope,
   listAdminAuditLogPage,
+  resolveAdminAuditLogVisibilityScope,
 } from "./services/audit";
 export {
   addMemberToGroup,

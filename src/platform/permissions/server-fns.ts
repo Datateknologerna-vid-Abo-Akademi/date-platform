@@ -269,6 +269,6 @@ export const listAdminAuditLogPageFn = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }) => {
     const env = getEnv();
-    await requirePermission(env, getRequestHeaders(), "system.audit.view");
-    return listAdminAuditLogPage(env, data);
+    const { actor } = await requirePermission(env, getRequestHeaders(), "system.audit.view");
+    return listAdminAuditLogPage(env, data, actor);
   });
