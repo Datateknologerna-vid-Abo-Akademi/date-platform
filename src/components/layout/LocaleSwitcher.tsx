@@ -3,7 +3,11 @@ import { ChevronDown, Globe } from "lucide-react";
 import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useId, useRef } from "react";
 import { m } from "@/paraglide/messages";
 import { LOCALE_LABELS, switchLocale } from "@/platform/i18n";
-import { headerActionClass, isDesktopViewport } from "./site-chrome-helpers";
+import {
+  headerActionClass,
+  isDesktopViewport,
+  resolveHoverMenuTriggerClick,
+} from "./site-chrome-helpers";
 
 export function LanguageFlag({ locale }: { locale: SupportedLocale }) {
   if (locale === "sv") {
@@ -58,6 +62,7 @@ export function LocaleSwitcher({
   const languageTrigger = useRef<HTMLButtonElement>(null);
   const languageControls = useRef<HTMLDivElement>(null);
   const langCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openedByHoverRef = useRef(false);
 
   const clearLangCloseTimer = useCallback(() => {
     if (langCloseTimer.current !== null) {
@@ -69,6 +74,7 @@ export function LocaleSwitcher({
   useEffect(() => {
     if (!open) {
       clearLangCloseTimer();
+      openedByHoverRef.current = false;
     }
   }, [open, clearLangCloseTimer]);
 
@@ -98,6 +104,9 @@ export function LocaleSwitcher({
           if (isDesktopViewport()) {
             clearLangCloseTimer();
             onBeforeOpen();
+            if (!open) {
+              openedByHoverRef.current = true;
+            }
             onOpenChange(true);
           }
         }}
@@ -115,7 +124,9 @@ export function LocaleSwitcher({
         onClick={() => {
           clearLangCloseTimer();
           onBeforeOpen();
-          onOpenChange(!open);
+          const decision = resolveHoverMenuTriggerClick(open, openedByHoverRef.current);
+          openedByHoverRef.current = decision.openedByHover;
+          onOpenChange(decision.nextOpen);
         }}
         className={headerActionClass}
         aria-expanded={open}

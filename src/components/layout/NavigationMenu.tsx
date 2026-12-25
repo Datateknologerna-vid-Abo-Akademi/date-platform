@@ -10,6 +10,7 @@ import {
   isDesktopViewport,
   isExternalHttpHref,
   navigationLabels,
+  resolveHoverMenuTriggerClick,
   topLevelNavLinkClass,
 } from "./site-chrome-helpers";
 
@@ -32,12 +33,19 @@ function NestedNavigationBranch({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const openedByHoverRef = useRef(false);
 
   useEffect(() => {
     if (!parentOpen) {
       setOpen(false);
     }
   }, [parentOpen]);
+
+  useEffect(() => {
+    if (!open) {
+      openedByHoverRef.current = false;
+    }
+  }, [open]);
 
   const label = pickLocalizedText({ sv: item.labelSv, en: item.labelEn, fi: item.labelFi }, locale);
   const resolvedHref = item.href ? resolveInternalNavHref(item.href) : "";
@@ -54,7 +62,10 @@ function NestedNavigationBranch({
     <li
       className="min-w-0"
       onMouseEnter={() => {
-        if (children.length && isDesktopViewport()) {
+        if (!mobile && children.length && isDesktopViewport()) {
+          if (!open) {
+            openedByHoverRef.current = true;
+          }
           setOpen(true);
         }
       }}
@@ -97,7 +108,11 @@ function NestedNavigationBranch({
             aria-label={item.href ? `${navigationLabels[locale].showGroup} ${label}` : undefined}
             aria-controls={id}
             aria-expanded={open}
-            onClick={() => setOpen((prev) => !prev)}
+            onClick={() => {
+              const decision = resolveHoverMenuTriggerClick(open, openedByHoverRef.current);
+              openedByHoverRef.current = decision.openedByHover;
+              setOpen(decision.nextOpen);
+            }}
             className={
               item.href
                 ? mobile
@@ -143,9 +158,8 @@ export function TopLevelNavigationItem({
   currentHref,
   open,
   alignEnd,
-  onHoverOpen,
+  onOpen,
   onHoverClose,
-  onToggle,
   onClose,
   onNavigate,
   mobile = false,
@@ -155,9 +169,8 @@ export function TopLevelNavigationItem({
   currentHref: string;
   open: boolean;
   alignEnd: boolean;
-  onHoverOpen: () => void;
+  onOpen: () => void;
   onHoverClose: () => void;
-  onToggle: () => void;
   onClose: () => void;
   onNavigate: () => void;
   mobile?: boolean;
@@ -165,6 +178,13 @@ export function TopLevelNavigationItem({
   const { item, children } = node;
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const openedByHoverRef = useRef(false);
+
+  useEffect(() => {
+    if (!open) {
+      openedByHoverRef.current = false;
+    }
+  }, [open]);
   const label = pickLocalizedText({ sv: item.labelSv, en: item.labelEn, fi: item.labelFi }, locale);
   const resolvedHref = item.href ? resolveInternalNavHref(item.href) : "";
   const isSpaInternal =
@@ -180,12 +200,15 @@ export function TopLevelNavigationItem({
     <li
       className="relative min-w-0"
       onMouseEnter={() => {
-        if (children.length && isDesktopViewport()) {
-          onHoverOpen();
+        if (!mobile && children.length && isDesktopViewport()) {
+          if (!open) {
+            openedByHoverRef.current = true;
+          }
+          onOpen();
         }
       }}
       onMouseLeave={() => {
-        if (children.length && isDesktopViewport()) {
+        if (!mobile && children.length && isDesktopViewport()) {
           onHoverClose();
         }
       }}
@@ -228,7 +251,15 @@ export function TopLevelNavigationItem({
             aria-label={item.href ? `${navigationLabels[locale].showGroup} ${label}` : undefined}
             aria-controls={id}
             aria-expanded={open}
-            onClick={onToggle}
+            onClick={() => {
+              const decision = resolveHoverMenuTriggerClick(open, openedByHoverRef.current);
+              openedByHoverRef.current = decision.openedByHover;
+              if (decision.nextOpen) {
+                onOpen();
+              } else {
+                onClose();
+              }
+            }}
             className={
               item.href
                 ? mobile

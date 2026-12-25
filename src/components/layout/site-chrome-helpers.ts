@@ -160,6 +160,27 @@ export function isExternalHttpHref(href: string): boolean {
   return /^https?:\/\//i.test(href);
 }
 
+export interface HoverMenuTriggerDecision {
+  nextOpen: boolean;
+  openedByHover: boolean;
+}
+
+/**
+ * Computes the next open state when a hover-capable menu trigger is clicked.
+ * When a menu was opened via desktop hover (`openedByHover`), the first click
+ * pins it open instead of immediately toggling it closed; a subsequent click
+ * (or any keyboard / touch toggle when not opened by hover) closes it normally.
+ */
+export function resolveHoverMenuTriggerClick(
+  open: boolean,
+  openedByHover: boolean,
+): HoverMenuTriggerDecision {
+  if (open && !openedByHover) {
+    return { nextOpen: false, openedByHover: false };
+  }
+  return { nextOpen: true, openedByHover: false };
+}
+
 export interface HeaderSignOutDeps {
   loadAuthClient: () => Promise<{ signOut: () => Promise<unknown> }>;
   fetchSignOut?: typeof fetch;
