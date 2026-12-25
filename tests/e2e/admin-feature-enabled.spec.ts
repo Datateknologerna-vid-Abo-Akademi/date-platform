@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { signInAsAdmin } from "./helpers/admin-auth";
 
 /**
  * Enabled-state admin checks for association-specific features.
@@ -9,28 +10,6 @@ import { expect, type Page, test } from "@playwright/test";
  * and Lucia, `sf` for Klotterplanket) and run this spec. Tests are skipped when
  * the active preview association has the feature disabled.
  */
-async function signInAsAdmin(page: Page) {
-  await page.context().addCookies([
-    {
-      name: "PARAGLIDE_LOCALE",
-      value: "en",
-      url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:5173",
-    },
-  ]);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await page.goto("/login");
-    await page.fill("#login-identifier", "e2e-admin");
-    await page.fill("#login-password", "e2e-admin-password-123");
-    await page.locator('form button[type="submit"]').first().click();
-    try {
-      await page.waitForURL((url) => url.pathname === "/", { timeout: 5000 });
-      return;
-    } catch {
-      // Retry when concurrent workers contend on the local D1 session write.
-    }
-  }
-  throw new Error("Could not sign in as the e2e admin account.");
-}
 
 async function skipWhenDisabled(page: Page, feature: string) {
   if (

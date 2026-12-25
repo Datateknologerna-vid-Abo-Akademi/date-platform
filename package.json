@@ -35,6 +35,7 @@
     "test:watch": "vitest",
     "test:workers": "vitest run --config vitest.workers.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:local": "node scripts/e2e-local.mjs",
     "parity:check": "node scripts/check-parity.mjs",
     "migrate:django": "tsx scripts/migrate-from-django/index.ts",
     "migrate:apply": "node scripts/apply-d1-import.mjs",
