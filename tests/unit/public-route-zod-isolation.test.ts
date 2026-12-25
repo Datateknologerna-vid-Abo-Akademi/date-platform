@@ -27,7 +27,10 @@ const CLEANED_PUBLIC_ROUTES: Array<{ file: string; expectedImport: string }> = [
   { file: "src/routes/expenses/$claimId.tsx", expectedImport: "@/features/expenses/display" },
   { file: "src/routes/expenses/new.tsx", expectedImport: "@/features/expenses/display" },
   { file: "src/routes/publications/index.tsx", expectedImport: "@/features/publications/display" },
-  { file: "src/routes/publications/$slug.tsx", expectedImport: "@/features/publications/display" },
+  {
+    file: "src/features/publications/components/PublicationCollectionViews.tsx",
+    expectedImport: "@/features/publications/display",
+  },
   { file: "src/routes/forms.tsx", expectedImport: "@/features/feedback/display" },
   { file: "src/routes/social/harassment.tsx", expectedImport: "@/features/harassment/display" },
   { file: "src/routes/pages/$slug.tsx", expectedImport: "@/features/pages/display" },
@@ -41,6 +44,7 @@ const CLEANED_PUBLIC_ROUTES: Array<{ file: string; expectedImport: string }> = [
 ];
 
 const CLEANED_CLIENT_HELPERS = [
+  "src/routes/publications/$slug.tsx",
   "src/features/expenses/uploads.ts",
   "src/features/attendance/MeetingScanner.tsx",
 ];
