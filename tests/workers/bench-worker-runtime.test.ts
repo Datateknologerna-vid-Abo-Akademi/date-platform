@@ -249,7 +249,7 @@ describe("Registration benchmark Worker runtime", () => {
       queueMode: "simulated",
       mode: "pure-d1",
     });
-    expect(["batch", "parallel"]).toContain(authReg.data.rateLimitPath);
+    expect(["folded", "batch", "parallel"]).toContain(authReg.data.rateLimitPath);
     const timings = authReg.data.timingsMs as {
       preloadMs: number;
       rateLimitMs: number;

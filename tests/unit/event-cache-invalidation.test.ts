@@ -75,10 +75,16 @@ describe("event registration critical path cache invalidation and rate-limit inv
     );
   });
 
-  it("batches event registration rate limits via the shared helper with campus NAT anonymous headroom", () => {
+  it("folds event registration rate limits via the shared helper with campus NAT anonymous headroom", () => {
     const serverFnsSrc = readSource("src/features/events/server-fns.ts");
-    expect(serverFnsSrc).toContain("consumeD1RateLimitsBatch(env, [");
-    expect(serverFnsSrc).toContain("resolveEventRegistrationRateLimits({");
+    const preloadSrc = readSource("src/features/events/services/registration-preload.ts");
+    const registrationSrc = readSource("src/features/events/services/registration.ts");
+    expect(serverFnsSrc).toContain("preloadEventRegistrationContext(");
+    expect(serverFnsSrc).toContain("resolvePreloadedRegistrationRateLimits(");
+    expect(serverFnsSrc).toContain("atomicRateLimitRules: rules");
+    expect(preloadSrc).toContain("resolveEventRegistrationRateLimits({");
+    expect(registrationSrc).toContain("buildD1RateLimitUpsertStatement(");
+    expect(registrationSrc).toContain("consumeD1RateLimitsBatch(env, atomicRateLimitRules)");
 
     expect(
       resolveEventRegistrationRateLimits({
