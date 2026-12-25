@@ -7,7 +7,7 @@ import {
   setResponseHeader,
 } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { countActiveBookableRooms } from "@/features/booking/service";
+import { listHomepageUpcomingBookings } from "@/features/booking/service";
 import {
   filterPreloadedNavigationForVisitor,
   getAlbinsAngelsNewsHref,
@@ -159,7 +159,7 @@ export const getHomepageDataFn = createServerFn({ method: "GET" }).handler(async
     readCookieValue(headers.get("cookie"), SITE_LOCALE_COOKIE),
   );
   const nowMs = Date.now();
-  const [events, news, ads, instagram, roomCount, lunchMenu] = await Promise.all([
+  const [events, news, ads, instagram, bookings, lunchMenu] = await Promise.all([
     visibility.showEvents ? listPublishedEvents(env).catch(() => []) : Promise.resolve([]),
     visibility.showNews
       ? listPublishedNews(env, { includeCategorized: false, limit: homepage.newsCount }).catch(
@@ -172,14 +172,15 @@ export const getHomepageDataFn = createServerFn({ method: "GET" }).handler(async
     visibility.instagramPlacement !== "none"
       ? listRecentInstagramEmbeds(env, homepage.instagram.limit).catch(() => [])
       : Promise.resolve([]),
-    visibility.showBookings ? countActiveBookableRooms(env).catch(() => 0) : Promise.resolve(0),
+    visibility.showBookings
+      ? listHomepageUpcomingBookings(env, { now: new Date(nowMs) }).catch(() => [])
+      : Promise.resolve([]),
     visibility.lunchPlacement !== "none"
       ? loadAssociationLunchMenu(env, association, locale, {
           waitUntil: getRequestWaitUntil(),
         }).catch(() => null)
       : Promise.resolve(null),
   ]);
-  const rooms = Array.from({ length: roomCount }, (_, idx) => ({ id: String(idx) }));
   cachePublicServerFnResponse({
     ttlSeconds: 30,
     staleWhileRevalidateSeconds: 120,
@@ -191,7 +192,7 @@ export const getHomepageDataFn = createServerFn({ method: "GET" }).handler(async
       PUBLIC_CACHE_TAGS.bookingRooms,
     ],
   });
-  return { events, news, ads, instagram, rooms, nowMs, lunchMenu };
+  return { events, news, ads, instagram, bookings, nowMs, lunchMenu };
 });
 
 export const listPublishedEventsFn = createServerFn({ method: "GET" }).handler(async () => {

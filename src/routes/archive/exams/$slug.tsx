@@ -1,10 +1,12 @@
 import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Download, FileText, LockKeyhole, Upload } from "lucide-react";
+import { ArrowLeft, FileText, LockKeyhole, Upload } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { ExamArchiveFileList } from "@/features/exambank/components/ExamArchiveFileList";
 import { getExamBankCopy } from "@/features/exambank/copy";
+import { type ExamFileSearch, parseExamFileSearch } from "@/features/exambank/filter";
 import { getExamArchiveFn, unlockExamBankFn } from "@/features/exambank/server-fns";
 import { getActiveLocale } from "@/platform/i18n";
 import {
@@ -14,6 +16,7 @@ import {
 } from "@/platform/seo/og-meta";
 
 export const Route = createFileRoute("/archive/exams/$slug")({
+  validateSearch: (search: Record<string, unknown>): ExamFileSearch => parseExamFileSearch(search),
   remountDeps: ({ params }) => params,
   loader: async ({ params }) => {
     const result = await getExamArchiveFn({ data: params.slug });
@@ -43,6 +46,8 @@ export const Route = createFileRoute("/archive/exams/$slug")({
 function ExamArchivePage() {
   const result = Route.useLoaderData();
   const { slug } = Route.useParams();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const router = useRouter();
   const copy = getExamBankCopy(getActiveLocale());
   const [password, setPassword] = React.useState("");
@@ -154,34 +159,30 @@ function ExamArchivePage() {
         ) : null}
       </div>
 
-      {result.files.length === 0 ? (
-        <p className="rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)] py-10 text-center text-sm text-[var(--muted-foreground)]">
-          {copy.noFiles}
-        </p>
-      ) : (
-        <ul className="divide-y divide-[var(--border)] rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)]">
-          {result.files.map((file) => (
-            <li key={file.id} className="flex items-center justify-between gap-3 p-4">
-              <span className="min-w-0 break-words text-sm font-medium">{file.title}</span>
-              {file.downloadUrl ? (
-                <a
-                  href={file.downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-[var(--assoc-link)] hover:underline"
-                >
-                  <Download className="h-4 w-4" />
-                  {copy.download}
-                </a>
-              ) : (
-                <span className="shrink-0 text-xs text-[var(--muted-foreground)]">
-                  {copy.unavailable}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ExamArchiveFileList
+        files={result.files}
+        query={search.q ?? ""}
+        page={search.page ?? 1}
+        onQueryChange={(nextQuery) => {
+          const trimmed = nextQuery.trim();
+          void navigate({
+            replace: true,
+            search: trimmed ? { q: trimmed } : {},
+          });
+        }}
+        onPageChange={(nextPage) => {
+          const trimmed = (search.q ?? "").trim();
+          void navigate({
+            search: {
+              ...(trimmed ? { q: trimmed } : {}),
+              ...(nextPage > 1 ? { page: nextPage } : {}),
+            },
+          });
+        }}
+        noFilesLabel={copy.noFiles}
+        downloadLabel={copy.download}
+        unavailableLabel={copy.unavailable}
+      />
     </div>
   );
 }

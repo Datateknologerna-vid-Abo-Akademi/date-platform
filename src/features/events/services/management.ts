@@ -272,11 +272,13 @@ export interface ManagedRegistrationState {
     titleSv: string;
     titleEn: string | null;
     titleFi: string | null;
+    eventDateStart: Date;
     parentEventId: string | null;
   };
   attendee: ManagedAttendeeSummary;
   avec: ManagedAttendeeSummary | null;
   isAvec: boolean;
+  avecForName: string | null;
   hasInvoice: boolean;
   lockedPriceField?: string | null;
   fields: Array<typeof eventRegistrationFields.$inferSelect>;
@@ -358,7 +360,7 @@ export async function getManagedRegistration(
     return null;
   }
 
-  const [fields, linkedAvec] = await Promise.all([
+  const [fields, linkedAvec, parentAttendee] = await Promise.all([
     db
       .select()
       .from(eventRegistrationFields)
@@ -367,7 +369,19 @@ export async function getManagedRegistration(
     db.query.eventAttendees.findFirst({
       where: eq(eventAttendees.avecForId, attendee.id),
     }),
+    attendee.avecForId
+      ? db.query.eventAttendees.findFirst({
+          where: and(
+            eq(eventAttendees.id, attendee.avecForId),
+            eq(eventAttendees.eventId, storageEventId),
+          ),
+          columns: { firstName: true, lastName: true },
+        })
+      : Promise.resolve(null),
   ]);
+  const avecForName = parentAttendee
+    ? `${parentAttendee.firstName} ${parentAttendee.lastName}`.trim() || null
+    : null;
 
   const invoiceCheckIds = [
     attendee.id,
@@ -398,6 +412,7 @@ export async function getManagedRegistration(
       titleSv: event.titleSv,
       titleEn: event.titleEn,
       titleFi: event.titleFi,
+      eventDateStart: event.eventDateStart,
       parentEventId: event.parentEventId,
     },
     attendee: {
@@ -421,6 +436,7 @@ export async function getManagedRegistration(
         }
       : null,
     isAvec: Boolean(attendee.avecForId),
+    avecForName,
     hasInvoice,
     lockedPriceField,
     fields,

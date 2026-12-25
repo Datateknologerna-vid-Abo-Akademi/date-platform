@@ -1,10 +1,11 @@
-import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, CalendarDays, Clock, DoorOpen, Lock } from "lucide-react";
 import * as React from "react";
 import { TurnstileWidget } from "@/components/forms/TurnstileWidget";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BookingBoardContact } from "@/features/booking/BookingBoardContact";
 import { bookingFormError } from "@/features/booking/form-errors";
 import {
   createRoomBookingFn,
@@ -25,6 +26,8 @@ import {
   buildOgMetaTags,
   siteNameFromMatches,
 } from "@/platform/seo/og-meta";
+
+const rootRouteApi = getRouteApi("__root__");
 
 export const Route = createFileRoute("/booking/$roomId")({
   remountDeps: ({ params }) => params,
@@ -74,6 +77,7 @@ export const Route = createFileRoute("/booking/$roomId")({
 });
 
 function RoomBookingPage() {
+  const { association } = rootRouteApi.useLoaderData();
   const page = Route.useLoaderData();
   const router = useRouter();
   const locale = getActiveLocale();
@@ -401,6 +405,8 @@ function RoomBookingPage() {
           ) : null}
         </CardContent>
       </Card>
+
+      <BookingBoardContact email={association.email} />
     </div>
   );
 }

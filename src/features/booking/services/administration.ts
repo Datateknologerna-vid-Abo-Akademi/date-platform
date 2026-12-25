@@ -435,6 +435,7 @@ export async function adminSetBookingStatus(
     .where(statusWhere)
     .returning({ id: roomBookings.id });
   if (updated.length > 0) {
+    await purgePublicCache([PUBLIC_CACHE_TAGS.bookingRooms]);
     return { ok: true };
   }
 
@@ -572,9 +573,11 @@ export async function adminUpdateRoomBooking(
     })
     .where(adminUpdateWhere)
     .returning({ id: roomBookings.id });
-  return updated.length > 0
-    ? { ok: true }
-    : { ok: false, code: input.status !== "cancelled" ? "overlap_conflict" : "not_found" };
+  if (updated.length > 0) {
+    await purgePublicCache([PUBLIC_CACHE_TAGS.bookingRooms]);
+    return { ok: true };
+  }
+  return { ok: false, code: input.status !== "cancelled" ? "overlap_conflict" : "not_found" };
 }
 
 export async function rotateRoomBookingCodeAdmin(env: PlatformEnv, roomId: string) {

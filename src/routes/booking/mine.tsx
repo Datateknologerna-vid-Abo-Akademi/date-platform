@@ -1,9 +1,17 @@
-import { createFileRoute, Link, notFound, redirect, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  getRouteApi,
+  Link,
+  notFound,
+  redirect,
+  useRouter,
+} from "@tanstack/react-router";
 import { ArrowLeft, CalendarDays, Pencil, Trash2 } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BookingBoardContact } from "@/features/booking/BookingBoardContact";
 import { bookingFormError } from "@/features/booking/form-errors";
 import {
   cancelMyBookingFn,
@@ -20,6 +28,8 @@ import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
 import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
+
+const rootRouteApi = getRouteApi("__root__");
 
 export const Route = createFileRoute("/booking/mine")({
   beforeLoad: async ({ location }) => {
@@ -43,6 +53,7 @@ export const Route = createFileRoute("/booking/mine")({
 type Booking = Awaited<ReturnType<typeof listMyBookingsFn>>["bookings"][number];
 
 function MyBookingsPage() {
+  const { association } = rootRouteApi.useLoaderData();
   const { bookings, nowMs } = Route.useLoaderData();
 
   return (
@@ -73,6 +84,8 @@ function MyBookingsPage() {
           ))}
         </div>
       )}
+
+      <BookingBoardContact email={association.email} />
     </div>
   );
 }
