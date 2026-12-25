@@ -61,6 +61,7 @@ export interface SessionActorSummary {
   membershipTypeName: string | null;
   hasActiveSubscription: boolean;
   twoFactorEnabled: boolean;
+  adminHelpSeen: boolean;
 }
 
 export interface RegistrationActor {
@@ -354,6 +355,7 @@ export async function loadActorByUserId(
       isActive: user.isActive,
       isSuperuser: user.isSuperuser,
       twoFactorEnabled: user.twoFactorEnabled,
+      adminHelpSeenAt: user.adminHelpSeenAt,
       archiveAccessEligible: memberProfiles.archiveAccessEligible,
       membershipTypeName: sql<string | null>`${membershipTypes.name}`.as("membership_type_name"),
       permissionProfile: membershipTypes.permissionProfile,
@@ -499,6 +501,7 @@ export async function loadActorByUserId(
       membershipTypeName: record.membershipTypeName ?? null,
       hasActiveSubscription,
       twoFactorEnabled: record.twoFactorEnabled,
+      adminHelpSeen: Boolean(record.adminHelpSeenAt),
     },
   };
 }

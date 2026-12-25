@@ -22,6 +22,7 @@ import {
   searchHelpEntries,
   summarizeAdminHelpAccess,
 } from "@/features/admin/help";
+import { ADMIN_HELP_TRIGGER_COPY } from "@/features/admin/help/trigger-copy";
 import { ADMIN_NAV_GROUPS, buildAdminNavGroups } from "@/features/admin/nav";
 import type { PermissionKey } from "@/platform/permissions";
 
@@ -104,9 +105,15 @@ describe("admin visual help catalog and tour engine", () => {
     }
   });
 
-  it("keeps UI copy, onboarding concepts, starter paths, and shared tour steps clean across en, sv, and fi", () => {
+  it("keeps UI copy, trigger hint copy, onboarding concepts, starter paths, and shared tour steps clean across en, sv, and fi", () => {
     for (const locale of LOCALES) {
       const copy = ADMIN_HELP_UI_COPY[locale];
+      const triggerCopy = ADMIN_HELP_TRIGGER_COPY[locale];
+      expect(triggerCopy.hintTitle.trim().length).toBeGreaterThan(2);
+      expect(triggerCopy.hintBody.trim().length).toBeGreaterThan(10);
+      expect(triggerCopy.hintOpenCta.trim().length).toBeGreaterThan(2);
+      expect(triggerCopy.hintDismissCta.trim().length).toBeGreaterThan(2);
+      assertNoFancyDashes(JSON.stringify(triggerCopy), `trigger copy ${locale}`);
       expect(copy.tour.stepOf).toContain("{current}");
       expect(copy.tour.stepOf).toContain("{total}");
       expect(copy.guide.stepsDone).toContain("{done}");

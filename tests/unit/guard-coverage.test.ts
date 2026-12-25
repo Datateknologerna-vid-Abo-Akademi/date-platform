@@ -52,8 +52,9 @@ const PUBLIC_POST_SERVER_FNS = new Set([
   "unlockPublicationCollectionFn",
 ]);
 
-// Route access status is intentionally auth-only; it returns the caller's own access state.
-const ADMIN_AUTH_ONLY_SERVER_FNS = new Set(["getAdminAccessFn"]);
+// Route access status and own-user admin help hint dismissal are intentionally auth-only;
+// both enforce `canAccessAdmin` / caller identity and only read or update the caller's own state.
+const ADMIN_AUTH_ONLY_SERVER_FNS = new Set(["getAdminAccessFn", "markAdminHelpSeenFn"]);
 
 function walkTsFiles(dir: string): string[] {
   const results: string[] = [];

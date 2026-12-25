@@ -107,6 +107,7 @@ export async function anonymizeGdprDataByEmail(
         isActive: false,
         isSuperuser: false,
         twoFactorEnabled: false,
+        adminHelpSeenAt: null,
         updatedAt: now,
       })
       .where(

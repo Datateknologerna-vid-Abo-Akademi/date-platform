@@ -1,13 +1,16 @@
 -- Synthetic local D1 fixtures for the admin CTF Playwright suite.
 -- Admin credentials: username e2e-admin, password e2e-admin-password-123.
 
-INSERT OR REPLACE INTO user (id, name, email, email_verified, username, display_username, is_active, is_superuser, created_at, updated_at)
+INSERT OR REPLACE INTO user (id, name, email, email_verified, username, display_username, is_active, is_superuser, admin_help_seen_at, created_at, updated_at)
 VALUES
-  ('e2e_admin', 'E2E Admin', 'e2e-admin@example.invalid', 1, 'e2e-admin', 'e2e-admin', 1, 1, unixepoch()*1000, unixepoch()*1000),
-  ('e2e_member', 'E2E Member', 'e2e-member@example.invalid', 1, 'e2e-member', 'e2e-member', 1, 0, unixepoch()*1000, unixepoch()*1000);
+  ('e2e_admin', 'E2E Admin', 'e2e-admin@example.invalid', 1, 'e2e-admin', 'e2e-admin', 1, 1, unixepoch()*1000, unixepoch()*1000, unixepoch()*1000),
+  ('e2e_new_admin', 'E2E New Admin', 'e2e-new-admin@example.invalid', 1, 'e2e-new-admin', 'e2e-new-admin', 1, 1, NULL, unixepoch()*1000, unixepoch()*1000),
+  ('e2e_member', 'E2E Member', 'e2e-member@example.invalid', 1, 'e2e-member', 'e2e-member', 1, 0, NULL, unixepoch()*1000, unixepoch()*1000);
 
 INSERT OR REPLACE INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)
-VALUES ('e2e_admin_account', 'e2e_admin', 'credential', 'e2e_admin', 'd6e9ebd6f1e5740143f888a7116f80e9:54ce7073e19b3ecd30367768125fae4572624a521aa2580a1ffe6ef7759932de549d6c69f574e439b22c7acba738992f8db1a7de650885e4deaba65b8a300b08', unixepoch()*1000, unixepoch()*1000);
+VALUES
+  ('e2e_admin_account', 'e2e_admin', 'credential', 'e2e_admin', 'd6e9ebd6f1e5740143f888a7116f80e9:54ce7073e19b3ecd30367768125fae4572624a521aa2580a1ffe6ef7759932de549d6c69f574e439b22c7acba738992f8db1a7de650885e4deaba65b8a300b08', unixepoch()*1000, unixepoch()*1000),
+  ('e2e_new_admin_account', 'e2e_new_admin', 'credential', 'e2e_new_admin', 'd6e9ebd6f1e5740143f888a7116f80e9:54ce7073e19b3ecd30367768125fae4572624a521aa2580a1ffe6ef7759932de549d6c69f574e439b22c7acba738992f8db1a7de650885e4deaba65b8a300b08', unixepoch()*1000, unixepoch()*1000);
 
 INSERT OR REPLACE INTO ctf_events (id, slug, title_sv, content_sv, start_date, end_date, published_at, created_at)
 VALUES

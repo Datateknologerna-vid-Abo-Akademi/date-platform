@@ -62,6 +62,58 @@ test.describe("admin shell localization", () => {
     await expect(helpDialog).toHaveCount(0);
   });
 
+  test("shows the first-visit help cue once per user and persists dismissal across devices", async ({
+    browser,
+  }) => {
+    const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:5173";
+
+    async function signInAsNewAdmin(context: Awaited<ReturnType<typeof browser.newContext>>) {
+      await context.addCookies([
+        { name: "PARAGLIDE_LOCALE", value: "en", url: baseUrl },
+        { name: "DATE_ADMIN_LOCALE", value: "en", url: baseUrl },
+      ]);
+      const p = await context.newPage();
+      await p.goto("/login");
+      await p.fill("#login-identifier", "e2e-new-admin");
+      await p.fill("#login-password", "e2e-admin-password-123");
+      await p.locator('form button[type="submit"]').first().click();
+      await p.waitForURL((url) => url.pathname === "/", { timeout: 10000 });
+      return p;
+    }
+
+    // Device 1: first time visiting admin -> help cue points at the Help button.
+    const device1 = await browser.newContext();
+    try {
+      const page1 = await signInAsNewAdmin(device1);
+      await page1.goto("/admin", { waitUntil: "networkidle" });
+      const hint = page1.locator('[data-admin-help-hint="true"]');
+      await expect(hint).toBeVisible();
+      await expect(hint).toContainText("Need a hand?");
+      await expect(page1.locator("dialog.admin-help-dialog[open]")).toHaveCount(0);
+
+      // Dismissing records admin_help_seen_at in D1.
+      const seenResponse = page1.waitForResponse(
+        (res) => res.request().method() === "POST" && res.status() === 200,
+      );
+      await hint.getByRole("button", { name: "Got it" }).click();
+      await expect(hint).toHaveCount(0);
+      await seenResponse;
+    } finally {
+      await device1.close();
+    }
+
+    // Device 2: brand-new browser context (no shared cookies/localStorage) -> cue stays dismissed.
+    const device2 = await browser.newContext();
+    try {
+      const page2 = await signInAsNewAdmin(device2);
+      await page2.goto("/admin", { waitUntil: "networkidle" });
+      await expect(page2.locator('[data-admin-tour="help-button"]')).toBeVisible();
+      await expect(page2.locator('[data-admin-help-hint="true"]')).toHaveCount(0);
+    } finally {
+      await device2.close();
+    }
+  });
+
   test("localizes the CTF admin flow in Swedish", async ({ page }) => {
     await signInAsAdmin(page);
     await page.goto("/admin/ctf/e2e_ctf_alpha", { waitUntil: "networkidle" });
