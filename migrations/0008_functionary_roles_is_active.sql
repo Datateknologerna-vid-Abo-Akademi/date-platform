@@ -1,0 +1,1 @@
+ALTER TABLE `functionary_roles` ADD `is_active` integer DEFAULT true NOT NULL;

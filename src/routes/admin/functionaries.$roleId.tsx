@@ -125,6 +125,7 @@ function FunctionaryRoleDetailView({ data }: { data: RoleDetailData }) {
     sortOrder: String(role.sortOrder),
     isBoard: role.isBoard,
     isTutor: role.isTutor,
+    isActive: role.isActive,
   }));
   const [activeLanguage, setActiveLanguage] = React.useState<AdminLanguage>("sv");
   const {
@@ -164,6 +165,7 @@ function FunctionaryRoleDetailView({ data }: { data: RoleDetailData }) {
             titleFi: draft.titleFi.trim(),
             isBoard: draft.isBoard,
             isTutor: draft.isTutor,
+            isActive: draft.isActive,
             sortOrder,
           },
         });
@@ -234,6 +236,9 @@ function FunctionaryRoleDetailView({ data }: { data: RoleDetailData }) {
               <AdminStatusBadge tone="neutral">
                 {translateAdminPhrase("Functionary")}
               </AdminStatusBadge>
+            ) : null}
+            {!role.isActive ? (
+              <AdminStatusBadge tone="neutral">{translateAdminPhrase("Inactive")}</AdminStatusBadge>
             ) : null}
           </>
         }
@@ -310,7 +315,7 @@ function FunctionaryRoleDetailView({ data }: { data: RoleDetailData }) {
               </p>
               <p className="mt-1 text-xs text-stone-500">{LANGUAGE_LABEL[activeLanguage]} title</p>
             </div>
-            <dl className="grid gap-4 border-t border-[var(--border)] pt-4 sm:grid-cols-3">
+            <dl className="grid gap-4 border-t border-[var(--border)] pt-4 sm:grid-cols-4">
               <div>
                 <dt className="admin-label">{translateAdminPhrase("Sort order")}</dt>
                 <dd className="text-sm text-stone-700">{role.sortOrder}</dd>
@@ -322,6 +327,12 @@ function FunctionaryRoleDetailView({ data }: { data: RoleDetailData }) {
               <div>
                 <dt className="admin-label">Tutor role</dt>
                 <dd className="text-sm text-stone-700">{role.isTutor ? "Yes" : "No"}</dd>
+              </div>
+              <div>
+                <dt className="admin-label">{translateAdminPhrase("Status")}</dt>
+                <dd className="text-sm text-stone-700">
+                  {translateAdminPhrase(role.isActive ? "Active" : "Inactive")}
+                </dd>
               </div>
             </dl>
           </div>

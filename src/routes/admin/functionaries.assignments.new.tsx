@@ -40,7 +40,9 @@ function AdminFunctionaryAssignmentNewPage() {
   const { canAddAssignment, options, defaultYear } = Route.useLoaderData();
   const access = functionariesRouteApi.useLoaderData();
   const navigate = useNavigate();
-  const [roleId, setRoleId] = React.useState(options.roles[0]?.id ?? "");
+  const [roleId, setRoleId] = React.useState(
+    () => options.roles.find((role) => role.isActive)?.id ?? options.roles[0]?.id ?? "",
+  );
   const [userId, setUserId] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
   const [year, setYear] = React.useState(String(defaultYear));
@@ -159,7 +161,9 @@ function AdminFunctionaryAssignmentNewPage() {
               >
                 {options.roles.map((role) => (
                   <option key={role.id} value={role.id}>
-                    {role.titleSv}
+                    {role.isActive
+                      ? role.titleSv
+                      : `${role.titleSv} (${translateAdminPhrase("Inactive")})`}
                   </option>
                 ))}
               </select>

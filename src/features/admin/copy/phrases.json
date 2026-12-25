@@ -44,6 +44,10 @@
   "Actions": ["Åtgärder", "Toiminnot"],
   "Active": ["Aktiv", "Käytössä"],
   "Active (visible on homepage)": ["Aktiv (syns på startsidan)", "Käytössä (näkyy etusivulla)"],
+  "Active for self-signup": [
+    "Aktiv för egen registrering",
+    "Käytössä omaa ilmoittautumista varten"
+  ],
   "Active recipients receive a redacted notification when a new report is submitted.": [
     "Aktiva e-postmottagare får ett maskerat meddelande när en ny rapport skickas in.",
     "Aktiiviset vastaanottajat saavat pelkistetyn ilmoituksen, kun uusi ilmoitus lähetetään."
@@ -1231,6 +1235,10 @@
   "In header menu": ["I huvudmenyn", "Päävalikossa"],
   "In menu": ["I menyn", "Valikossa"],
   "Inactive": ["Inaktiv", "Ei käytössä"],
+  "Inactive roles are hidden from member self-service signup while preserving historical assignments.": [
+    "Inaktiva roller döljs från medlemmarnas egen registrering samtidigt som historiska tilldelningar bevaras.",
+    "Passiiviset roolit piilotetaan jäsenten omasta ilmoittautumisesta, mutta historialliset merkinnät säilyvät."
+  ],
   "Incorrect": ["Fel", "Väärin"],
   "Inside {parent}": ["Under {parent}", "Ryhmässä {parent}"],
   "Inspect all board, tutor, and committee roles for one member across years.": [
@@ -2267,6 +2275,7 @@
   "Select {title}": ["Välj {title}", "Valitse {title}"],
   "Selected claims": ["Valda utlägg", "Valitut korvaukset"],
   "Self-service cancelling": ["Egen avbokning", "Oma peruutus"],
+  "Self-service signup": ["Egen registrering", "Oma ilmoittautuminen"],
   "Senior (Seniormedlem)": ["Seniormedlem", "Seniorijäsen (Seniormedlem)"],
   "Set an expiry date, or tick the lifetime checkbox for a non-expiring payment.": [
     "Ange ett utgångsdatum eller markera livstidsrutan för en betalning som inte löper ut.",
