@@ -84,12 +84,18 @@ export interface AdminHelpConcept {
   body: LocalizedText;
 }
 
+export interface AdminHelpStarterStep {
+  text: LocalizedText;
+  /** When set, this step is only shown if at least one listed app prefix is enabled & accessible. */
+  requiresAnyPrefix?: readonly string[];
+}
+
 export interface AdminHelpStarterPath {
   id: string;
   title: LocalizedText;
   description: LocalizedText;
   prefixes: readonly string[];
-  steps: LocalizedList;
+  steps: readonly AdminHelpStarterStep[];
 }
 
 export interface AdminHelpSearchChip {

@@ -137,10 +137,10 @@ export function AdminHelpStartPanel({
                     <p className="mt-0.5 text-xs text-stone-600">{path.description[locale]}</p>
                   </div>
                   <ol className="space-y-1.5 text-xs leading-relaxed text-stone-700">
-                    {path.steps[locale].map((stepText, idx) => (
-                      <li key={stepText} className="flex items-start gap-2">
+                    {path.steps.map((step, idx) => (
+                      <li key={step.text[locale]} className="flex items-start gap-2">
                         <span className="admin-help-step-num mt-0.5">{idx + 1}</span>
-                        <span>{stepText}</span>
+                        <span>{step.text[locale]}</span>
                       </li>
                     ))}
                   </ol>

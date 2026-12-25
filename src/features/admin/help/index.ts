@@ -25,6 +25,7 @@ export type {
   AdminHelpSearchChip,
   AdminHelpSearchMatch,
   AdminHelpStarterPath,
+  AdminHelpStarterStep,
   AdminHelpTask,
   AdminPageKind,
   AdminTourStepDefinition,

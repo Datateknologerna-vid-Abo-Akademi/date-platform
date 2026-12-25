@@ -122,11 +122,11 @@ describe("admin visual help catalog and tour engine", () => {
 
       for (const starter of ADMIN_HELP_STARTER_PATHS) {
         expect(starter.title[locale].trim().length).toBeGreaterThan(3);
-        expect(starter.steps[locale].length).toBeGreaterThan(0);
+        expect(starter.steps.length).toBeGreaterThan(0);
         assertNoFancyDashes(starter.title[locale], `${starter.id} title ${locale}`);
         assertNoFancyDashes(starter.description[locale], `${starter.id} desc ${locale}`);
-        for (const step of starter.steps[locale]) {
-          assertNoFancyDashes(step, `${starter.id} step ${locale}`);
+        for (const step of starter.steps) {
+          assertNoFancyDashes(step.text[locale], `${starter.id} step ${locale}`);
         }
       }
 
@@ -240,6 +240,54 @@ describe("admin visual help catalog and tour engine", () => {
     expect(starterPaths.some((p) => p.id === "starter-expenses")).toBe(false);
     const eventsPath = starterPaths.find((p) => p.id === "starter-events");
     expect(eventsPath?.prefixes).toEqual(["/admin/events"]);
+    expect(eventsPath?.steps.some((step) => step.text.en.includes("Billing"))).toBe(false);
+    expect(eventsPath?.steps.some((step) => step.text.en.includes("Gallery"))).toBe(false);
+
+    // Feature flags disable guides and starter steps even when the user holds permissions for those apps
+    const billingOffFeatures = {
+      features: {
+        ...ALL_FEATURES_ON.features,
+        billing: false,
+        gallery: false,
+        harassment: false,
+        feedback: false,
+        ads: false,
+      },
+    };
+    const widePermissions: PermissionKey[] = [
+      "events.event.view",
+      "billing.config.view",
+      "gallery.album.view",
+      "harassment.report.view",
+      "feedback.submission.view",
+      "ads.banner.view",
+      "pages.page.view",
+      "members.member.view",
+    ];
+    const flaggedNav = buildAdminNavGroups(widePermissions, billingOffFeatures);
+    const flaggedAccessible = getAccessibleHelpEntries(
+      flaggedNav,
+      widePermissions,
+      billingOffFeatures,
+    );
+    const flaggedPrefixes = flaggedAccessible.map((e) => e.prefix);
+    expect(flaggedPrefixes).toContain("/admin/events");
+    expect(flaggedPrefixes).not.toContain("/admin/billing");
+    expect(flaggedPrefixes).not.toContain("/admin/gallery");
+    expect(flaggedPrefixes).not.toContain("/admin/harassment");
+    expect(flaggedPrefixes).not.toContain("/admin/feedback");
+    expect(flaggedPrefixes).not.toContain("/admin/ads");
+
+    const flaggedStarters = getAccessibleStarterPaths(flaggedAccessible);
+    const flaggedEventsStarter = flaggedStarters.find((p) => p.id === "starter-events");
+    expect(flaggedEventsStarter?.prefixes).toEqual(["/admin/events"]);
+    expect(flaggedEventsStarter?.steps.some((s) => s.text.en.includes("Billing"))).toBe(false);
+    const flaggedWebsiteStarter = flaggedStarters.find((p) => p.id === "starter-website");
+    expect(flaggedWebsiteStarter?.steps.some((s) => s.text.en.includes("Sponsors"))).toBe(false);
+    const flaggedHandoverStarter = flaggedStarters.find((p) => p.id === "starter-members-handover");
+    expect(flaggedHandoverStarter?.steps.some((s) => s.text.en.includes("notification"))).toBe(
+      false,
+    );
 
     const pagesRelated = getRelatedHelpEntries(getAdminHelpEntry("/admin/pages"), accessible);
     expect(pagesRelated).toEqual([]);

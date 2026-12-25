@@ -7,8 +7,8 @@ import type {
 
 /**
  * Role-based onboarding paths shown in the "Start here" panel.
- * Automatically filtered to paths that match at least one app the current admin
- * can access.
+ * Automatically filtered to paths, section links, and individual steps that
+ * match apps enabled for this association and permitted for the current admin.
  */
 export const ADMIN_HELP_STARTER_PATHS: readonly AdminHelpStarterPath[] = [
   {
@@ -19,28 +19,45 @@ export const ADMIN_HELP_STARTER_PATHS: readonly AdminHelpStarterPath[] = [
       fi: "Järjestä tapahtuma",
     },
     description: {
-      en: "Publish an event, set up signup questions, and manage attendees or invoicing.",
-      sv: "Publicera ett evenemang, lägg till anmälningsfrågor och hantera deltagare eller fakturering.",
-      fi: "Julkaise tapahtuma, lisää ilmoittautumiskysymykset ja hallitse osallistujia tai laskutusta.",
+      en: "Publish an event, set up signup questions, and manage attendees.",
+      sv: "Publicera ett evenemang, lägg till anmälningsfrågor och hantera deltagare.",
+      fi: "Julkaise tapahtuma, lisää ilmoittautumiskysymykset ja hallitse osallistujia.",
     },
     prefixes: ["/admin/events", "/admin/billing", "/admin/gallery"],
-    steps: {
-      en: [
-        "Create the event in Events (leave publish date blank while drafting).",
-        "Open the Registration fields tab to add diet, avec, or custom signup questions.",
-        "If the event has a fee, attach a Billing configuration before opening signup.",
-      ],
-      sv: [
-        "Skapa evenemanget under Evenemang (lämna publiceringsdatum tomt medan du skriver utkast).",
-        "Lägg till diet-, avec- eller andra frågor på fliken Anmälningsfält.",
-        "Om evenemanget har en avgift kopplar du fakturering under Fakturering innan anmälan öppnar.",
-      ],
-      fi: [
-        "Luo tapahtuma Tapahtumat-osiossa (jätä julkaisuaika tyhjäksi luonnosvaiheessa).",
-        "Lisää ruokavalio-, avec- tai muut kysymykset Ilmoittautumiskentät-välilehdellä.",
-        "Jos tapahtuma on maksullinen, liitä laskutusasetus Laskutus-osiossa ennen ilmoittautumisen alkua.",
-      ],
-    },
+    steps: [
+      {
+        requiresAnyPrefix: ["/admin/events"],
+        text: {
+          en: "Create the event in Events (leave publish date blank while drafting).",
+          sv: "Skapa evenemanget under Evenemang (lämna publiceringsdatum tomt medan du skriver utkast).",
+          fi: "Luo tapahtuma Tapahtumat-osiossa (jätä julkaisuaika tyhjäksi luonnosvaiheessa).",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/events"],
+        text: {
+          en: "Open the Registration fields tab to add diet, avec, or custom signup questions.",
+          sv: "Lägg till diet-, avec- eller andra frågor på fliken Anmälningsfält.",
+          fi: "Lisää ruokavalio-, avec- tai muut kysymykset Ilmoittautumiskentät-välilehdellä.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/billing"],
+        text: {
+          en: "If the event has a fee, attach a Billing configuration before opening signup.",
+          sv: "Om evenemanget har en avgift kopplar du fakturering under Fakturering innan anmälan öppnar.",
+          fi: "Jos tapahtuma on maksullinen, liitä laskutusasetus Laskutus-osiossa ennen ilmoittautumisen alkua.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/gallery"],
+        text: {
+          en: "After the event, upload photos into a new album in Gallery.",
+          sv: "Efter evenemanget kan du ladda upp bilder i ett nytt album under Galleri.",
+          fi: "Tapahtuman jälkeen voit ladata kuvat uuteen albumiin Galleria-osiossa.",
+        },
+      },
+    ],
   },
   {
     id: "starter-expenses",
@@ -55,54 +72,88 @@ export const ADMIN_HELP_STARTER_PATHS: readonly AdminHelpStarterPath[] = [
       fi: "Seuraa tarkistuksen, allekirjoituksen ja maksamisen työnkulkua turvallisesti.",
     },
     prefixes: ["/admin/expenses", "/admin/billing"],
-    steps: {
-      en: [
-        "Upload and activate a treasurer signature under Expenses > Signatures before signing.",
-        "Open an unpaid claim to check receipts, then Approve (or Reject with a reason).",
-        "Sign the approved claim to lock the PDF, then Mark paid once the bank transfer is sent.",
-      ],
-      sv: [
-        "Ladda upp och aktivera en kassörssignatur under Utlägg > Signaturer innan du signerar.",
-        "Öppna ett obetalt utlägg, kontrollera kvitton och klicka Godkänn (eller Avslå med orsak).",
-        "Signera utlägget så att PDF-blanketten låses och markera det som Betalt efter banköverföringen.",
-      ],
-      fi: [
-        "Lataa ja aktivoi rahastonhoitajan allekirjoitus kohdassa Kulukorvaukset > Allekirjoitukset.",
-        "Avaa maksamaton kulukorvaus, tarkista kuitit ja merkitse se hyväksytyksi (tai hylätyksi).",
-        "Allekirjoita hyväksytty korvaus PDF:n lukitsemiseksi ja merkitse maksetuksi tilisiirron jälkeen.",
-      ],
-    },
+    steps: [
+      {
+        requiresAnyPrefix: ["/admin/expenses"],
+        text: {
+          en: "Upload and activate a treasurer signature under Expenses > Signatures before signing.",
+          sv: "Ladda upp och aktivera en kassörssignatur under Utlägg > Signaturer innan du signerar.",
+          fi: "Lataa ja aktivoi rahastonhoitajan allekirjoitus kohdassa Kulukorvaukset > Allekirjoitukset.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/expenses"],
+        text: {
+          en: "Open an unpaid claim to check receipts, then Approve (or Reject with a reason).",
+          sv: "Öppna ett obetalt utlägg, kontrollera kvitton och klicka Godkänn (eller Avslå med orsak).",
+          fi: "Avaa maksamaton kulukorvaus, tarkista kuitit ja merkitse se hyväksytyksi (tai hylätyksi).",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/expenses"],
+        text: {
+          en: "Sign the approved claim to lock the PDF, then Mark paid once the bank transfer is sent.",
+          sv: "Signera utlägget så att PDF-blanketten låses och markera det som Betalt efter banköverföringen.",
+          fi: "Allekirjoita hyväksytty korvaus PDF:n lukitsemiseksi ja merkitse maksetuksi tilisiirron jälkeen.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/billing"],
+        text: {
+          en: "Export issued event invoices as CSV under Billing for bookkeeping reconciliation.",
+          sv: "Exportera utfärdade evenemangsfakturor som CSV under Fakturering för bokföringen.",
+          fi: "Vie luodut tapahtumalaskut CSV-tiedostona Laskutus-osiosta kirjanpitoa varten.",
+        },
+      },
+    ],
   },
   {
     id: "starter-website",
     title: {
-      en: "Update website pages and menu",
-      sv: "Uppdatera webbplatsens sidor och meny",
-      fi: "Päivitä sivuston sivut ja valikko",
+      en: "Update website content",
+      sv: "Uppdatera webbplatsens innehåll",
+      fi: "Päivitä sivuston sisältöä",
     },
     description: {
-      en: "Edit static pages, arrange the top navigation bar, and publish news posts.",
-      sv: "Redigera sidor, ordna toppmenyn med dra-och-släpp och publicera nyheter.",
-      fi: "Muokkaa staattisia sivuja, järjestä ylävalikkoa ja julkaise uutisia.",
+      en: "Maintain static pages, navigation links, news posts, and sponsor banners.",
+      sv: "Hantera sidor, menylänkar, nyhetsinlägg och sponsorer.",
+      fi: "Ylläpidä sivuja, valikkolinkkejä, uutisia ja sponsoreita.",
     },
     prefixes: ["/admin/pages", "/admin/navigation", "/admin/news", "/admin/ads"],
-    steps: {
-      en: [
-        "Create or edit a page in Pages & menu (a new page stays standalone unless added to the menu).",
-        "Switch to the Header menu tab to drag links into place or group them in dropdowns.",
-        "Use News for dated announcements and Sponsors for partner logos.",
-      ],
-      sv: [
-        "Skapa eller redigera en sida under Sidor & meny (en ny sida visas inte i menyn förrän den läggs till).",
-        "Byt till fliken Huvudmeny för att dra länkar i rätt ordning eller bygga rullgardinsmenyer.",
-        "Använd Nyheter för aktuella inlägg och Sponsorer för samarbetslogon.",
-      ],
-      fi: [
-        "Luo tai muokkaa sivu kohdassa Sivut & valikko (uusi sivu ei tule valikkoon automaattisesti).",
-        "Vaihda Ylävalikko-välilehdelle järjestääksesi linkkejä vetämällä ja luodaksesi alavalikoita.",
-        "Käytä Uutiset-osiota ajankohtaisiin tiedotteisiin ja Sponsorit-osiota yhteistyökumppaneille.",
-      ],
-    },
+    steps: [
+      {
+        requiresAnyPrefix: ["/admin/pages"],
+        text: {
+          en: "Create or edit static pages in Pages (new pages stay standalone unless linked in the menu).",
+          sv: "Skapa eller redigera sidor under Sidor (nya sidor visas inte i menyn förrän de läggs till).",
+          fi: "Luo tai muokkaa staattisia sivuja Sivut-osiossa (uudet sivut eivät tule valikkoon automaattisesti).",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/navigation"],
+        text: {
+          en: "Open Header menu to drag links into place or group them into dropdowns.",
+          sv: "Öppna Huvudmeny för att dra länkar i rätt ordning eller bygga rullgardinsmenyer.",
+          fi: "Avaa Ylävalikko järjestääksesi linkkejä vetämällä ja luodaksesi alavalikoita.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/news"],
+        text: {
+          en: "Publish dated announcements in News (leave publish date blank while drafting).",
+          sv: "Publicera aktuella inlägg under Nyheter (lämna publiceringsdatum tomt för utkast).",
+          fi: "Julkaise ajankohtaiset tiedotteet Uutiset-osiossa (jätä julkaisuaika tyhjäksi luonnokselle).",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/ads"],
+        text: {
+          en: "Keep partner logos and target links current in Sponsors.",
+          sv: "Håll samarbetslogon och länkar uppdaterade under Sponsorer.",
+          fi: "Pidä yhteistyökumppaneiden logot ja linkit ajan tasalla Sponsorit-osiossa.",
+        },
+      },
+    ],
   },
   {
     id: "starter-members-handover",
@@ -122,23 +173,40 @@ export const ADMIN_HELP_STARTER_PATHS: readonly AdminHelpStarterPath[] = [
       "/admin/settings/permissions",
       "/admin/settings/audit",
     ],
-    steps: {
-      en: [
-        "In Members, filter Status: Pending to review and activate new member applications.",
-        "In Settings > Groups, add incoming board members and remove outgoing ones from each role group.",
-        "Check Feedback and Harassment notification recipients so emails reach the new board.",
-      ],
-      sv: [
-        "I Medlemmar filtrerar du på Status: Väntande för att granska och aktivera nya ansökningar.",
-        "Under Inställningar > Grupper lägger du till nya styrelsemedlemmar och tar bort avgående i varje grupp.",
-        "Uppdatera mottagaradresserna under Feedback och Trakasserier så att mejlen går till den nya styrelsen.",
-      ],
-      fi: [
-        "Suodata Jäsenet-osiossa Tila: Odottava tarkistaaksesi ja aktivoidaksesi uudet hakemukset.",
-        "Lisää uudet hallitusjäsenet ja poista väistyvät kohdassa Asetukset > Ryhmät.",
-        "Päivitä sähköpostivastaanottajat Palaute- ja Häirintä-osioissa uudelle hallitukselle.",
-      ],
-    },
+    steps: [
+      {
+        requiresAnyPrefix: ["/admin/members"],
+        text: {
+          en: "In Members, filter Status: Pending to review and activate new member applications.",
+          sv: "I Medlemmar filtrerar du på Status: Väntande för att granska och aktivera nya ansökningar.",
+          fi: "Suodata Jäsenet-osiossa Tila: Odottava tarkistaaksesi ja aktivoidaksesi uudet hakemukset.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/settings/groups"],
+        text: {
+          en: "In Settings > Groups, add incoming board members and remove outgoing ones from each role group.",
+          sv: "Under Inställningar > Grupper lägger du till nya styrelsemedlemmar och tar bort avgående i varje grupp.",
+          fi: "Lisää uudet hallitusjäsenet ja poista väistyvät kohdassa Asetukset > Ryhmät.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/settings/permissions", "/admin/settings/audit"],
+        text: {
+          en: "Verify access in Permissions and review recent access changes in the Audit log.",
+          sv: "Kontrollera åtkomsten under Behörigheter och granska ändringar i Ändringsloggen.",
+          fi: "Tarkista oikeudet Oikeudet-luettelosta ja viimeisimmät muutokset Tarkastuslokista.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/feedback", "/admin/harassment"],
+        text: {
+          en: "Update notification recipients in your enabled contact/reporting apps so emails reach the new board.",
+          sv: "Uppdatera e-postmottagare i föreningens aktiverade kontakt- och anmälningsappar så mejlen når nya styrelsen.",
+          fi: "Päivitä sähköpostivastaanottajat käytössä olevissa palaute- ja ilmoitusosioissa uudelle hallitukselle.",
+        },
+      },
+    ],
   },
   {
     id: "starter-meeting",
@@ -148,28 +216,37 @@ export const ADMIN_HELP_STARTER_PATHS: readonly AdminHelpStarterPath[] = [
       fi: "Järjestä yhdistyksen kokous",
     },
     description: {
-      en: "Check in voting members, link live polls, and archive signed meeting minutes.",
-      sv: "Pricka av röstberättigade medlemmar, koppla omröstningar och arkivera protokoll.",
-      fi: "Kirjaa äänioikeutetut läsnäolijat, liitä äänestykset ja arkistoi pöytäkirjat.",
+      en: "Check in voting members, run live polls, and archive meeting minutes.",
+      sv: "Pricka av röstberättigade medlemmar, kör omröstningar och arkivera protokoll.",
+      fi: "Kirjaa äänioikeutetut läsnäolijat, järjestä äänestykset ja arkistoi pöytäkirjat.",
     },
     prefixes: ["/admin/attendance", "/admin/polls", "/admin/archive"],
-    steps: {
-      en: [
-        "Create a meeting in Attendance and open it to handle live or manual member check-ins.",
-        "Create Polls and link them under Attendance > Poll links for quorum-verified voting.",
-        "Upload the finalized meeting minutes PDF into Archive once approved.",
-      ],
-      sv: [
-        "Skapa mötet under Närvaro och öppna det för incheckning i realtid eller manuell avprickning.",
-        "Skapa omröstningar under Omröstningar och koppla dem under Närvaro > Kopplade omröstningar.",
-        "Ladda upp det justerade protokollet som PDF i Arkiv när mötet är klart.",
-      ],
-      fi: [
-        "Luo kokous Läsnäolo-osiossa ja avaa se osallistujien sisäänkirjausta varten.",
-        "Luo äänestykset ja liitä ne kokoukseen kohdassa Läsnäolo > Äänestyslinkit.",
-        "Lataa hyväksytty kokouspöytäkirja PDF-tiedostona Arkisto-osioon.",
-      ],
-    },
+    steps: [
+      {
+        requiresAnyPrefix: ["/admin/attendance"],
+        text: {
+          en: "Create a meeting in Attendance and open it to handle live or manual member check-ins.",
+          sv: "Skapa mötet under Närvaro och öppna det för incheckning i realtid eller manuell avprickning.",
+          fi: "Luo kokous Läsnäolo-osiossa ja avaa se osallistujien sisäänkirjausta varten.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/polls"],
+        text: {
+          en: "Create Polls for meeting votes and close them as soon as voting finishes.",
+          sv: "Skapa omröstningar under Omröstningar och stäng dem så snart röstningen är avslutad.",
+          fi: "Luo äänestykset Äänestykset-osiossa ja sulje ne heti äänestyksen päätyttyä.",
+        },
+      },
+      {
+        requiresAnyPrefix: ["/admin/archive"],
+        text: {
+          en: "Upload the finalized meeting minutes PDF into Archive once approved.",
+          sv: "Ladda upp det justerade protokollet som PDF i Arkiv när mötet är klart.",
+          fi: "Lataa hyväksytty kokouspöytäkirja PDF-tiedostona Arkisto-osioon.",
+        },
+      },
+    ],
   },
 ];
 
@@ -250,9 +327,9 @@ export const ADMIN_HELP_CONCEPTS: readonly AdminHelpConcept[] = [
       fi: "Kaksivaiheinen poisto ja lukitut tietueet",
     },
     body: {
-      en: "Clicking Delete always asks for a second confirmation before erasing anything. Signed expense claims, issued invoices, and polls with cast votes lock automatically to protect accounting and voting integrity.",
-      sv: "Ta bort kräver alltid en andra bekräftelse innan något raderas. Signerade utlägg, utfärdade fakturor och omröstningar som fått röster låses automatiskt för att skydda bokföring och röstresultat.",
-      fi: "Poista-painike pyytää aina toisen vahvistuksen ennen tietojen poistamista. Allekirjoitetut kulukorvaukset, luodut laskut ja ääniä saaneet äänestykset lukittuvat automaattisesti.",
+      en: "Clicking Delete always asks for a second confirmation before erasing anything. Records such as signed expense claims, issued invoices, and polls with cast votes lock automatically to protect accounting and voting integrity.",
+      sv: "Ta bort kräver alltid en andra bekräftelse innan något raderas. Poster som signerade utlägg, utfärdade fakturor och omröstningar som fått röster låses automatiskt för att skydda bokföring och röstresultat.",
+      fi: "Poista-painike pyytää aina toisen vahvistuksen ennen tietojen poistamista. Esimerkiksi allekirjoitetut kulukorvaukset, luodut laskut ja ääniä saaneet äänestykset lukittuvat automaattisesti.",
     },
   },
 ];
@@ -297,10 +374,17 @@ export function getAccessibleStarterPaths(
   accessibleEntries: readonly AdminHelpEntry[],
 ): AdminHelpStarterPath[] {
   const accessiblePrefixes = new Set(accessibleEntries.map((entry) => entry.prefix));
-  return ADMIN_HELP_STARTER_PATHS.filter((path) =>
-    path.prefixes.some((prefix) => accessiblePrefixes.has(prefix)),
-  ).map((path) => ({
-    ...path,
-    prefixes: path.prefixes.filter((prefix) => accessiblePrefixes.has(prefix)),
-  }));
+  return ADMIN_HELP_STARTER_PATHS.map((path) => {
+    const visiblePrefixes = path.prefixes.filter((prefix) => accessiblePrefixes.has(prefix));
+    const visibleSteps = path.steps.filter(
+      (step) =>
+        !step.requiresAnyPrefix ||
+        step.requiresAnyPrefix.some((prefix) => accessiblePrefixes.has(prefix)),
+    );
+    return {
+      ...path,
+      prefixes: visiblePrefixes,
+      steps: visibleSteps,
+    };
+  }).filter((path) => path.prefixes.length > 0 && path.steps.length > 0);
 }
