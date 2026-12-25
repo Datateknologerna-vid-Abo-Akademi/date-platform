@@ -65,9 +65,11 @@ function AdminAgentClientNewPage() {
           setError(
             res.code === "duplicate_client_id"
               ? "A client with that Client ID already exists."
-              : res.code === "invalid_redirect_uri"
-                ? "Every redirect URI must use https:// or http://localhost / 127.0.0.1 without fragments."
-                : "Select at least one valid scope.",
+              : res.code === "reserved_client_id"
+                ? 'Client IDs starting with "dcr_" are reserved for dynamic client registration.'
+                : res.code === "invalid_redirect_uri"
+                  ? "Every redirect URI must use https:// or http://localhost / 127.0.0.1 without fragments."
+                  : "Select at least one valid scope.",
           );
           return;
         }

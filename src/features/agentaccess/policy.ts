@@ -5,11 +5,17 @@ export {
   type McpToolDescriptor,
 } from "./policy/mcp-tools";
 export {
+  DYNAMIC_OAUTH_CLIENT_ID_PREFIX,
   decodeMcpCursor,
+  describeOauthRedirectUri,
   encodeMcpCursor,
   getCanonicalMcpResourceUrl,
+  isDynamicOauthClientId,
+  isLookalikeClientName,
   isSafeOauthRedirectUri,
   isValidMcpResourceIndicator,
+  type LookalikeAssociationIdentity,
+  type OauthRedirectUriDetails,
   verifyPkceS256,
 } from "./policy/oauth-validation";
 export {
