@@ -29,6 +29,9 @@ importers:
       '@tanstack/react-start':
         specifier: ^1.170.1
         version: 1.170.1(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+      '@tanstack/redact':
+        specifier: 0.5.0
+        version: 0.5.0(@cloudflare/vite-plugin@2.2.0(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))(workerd@1.20261216.1))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20
@@ -1661,6 +1664,29 @@ packages:
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
     peerDependenciesMeta:
       '@types/react':
+        optional: true
+
+  '@tanstack/redact@0.5.0':
+    resolution: {integrity: sha512-zNArHAUS6vhHNMZSzbVJPKepTzYvMb8hD1BPpeLk4pw2prfLGx2QUsdRPcJ+aK6WmxdS2Zaz5Z1wHIqKNXXPDA==}
+    peerDependencies:
+      '@cloudflare/vite-plugin': 1.65.0 || 2.0.0-beta.v.11
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      next: ~15.5.0 || ~16.0.0 || ~16.1.0 || ~16.2.0 || ~16.3.0 || ~16.4.0
+      vinext: ~1.3.0
+      vite: '>=5'
+    peerDependenciesMeta:
+      '@cloudflare/vite-plugin':
+        optional: true
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+      next:
+        optional: true
+      vinext:
+        optional: true
+      vite:
         optional: true
 
   '@tanstack/router-core@1.172.0':
@@ -4871,6 +4897,17 @@ snapshots:
       use-sync-external-store: 1.7.0(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.3.4
+
+  '@tanstack/redact@0.5.0(@cloudflare/vite-plugin@2.2.0(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))(workerd@1.20261216.1))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))':
+    dependencies:
+      '@jridgewell/remapping': 2.3.5
+      acorn: 8.19.0
+      magic-string: 0.30.21
+    optionalDependencies:
+      '@cloudflare/vite-plugin': 2.2.0(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))(workerd@1.20261216.1)
+      '@types/react': 19.3.4
+      '@types/react-dom': 19.3.0(@types/react@19.3.4)
+      vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)
 
   '@tanstack/router-core@1.172.0':
     dependencies:
