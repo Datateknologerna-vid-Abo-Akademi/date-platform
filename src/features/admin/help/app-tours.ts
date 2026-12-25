@@ -1,4 +1,8 @@
-import appToursData from "./app-tours-data.json";
+import communityTours from "./tours/community.json";
+import contentTours from "./tours/content.json";
+import financeTours from "./tours/finance.json";
+import systemTours from "./tours/system.json";
+import workspaceTours from "./tours/workspace.json";
 import type { AdminHelpSubpageIntro, AdminTourStepDefinition } from "./types";
 
 interface AppToursPayload {
@@ -6,7 +10,17 @@ interface AppToursPayload {
   tourSteps: Readonly<Record<string, readonly AdminTourStepDefinition[]>>;
 }
 
-const payload = appToursData as AppToursPayload;
+const GROUPS: readonly AppToursPayload[] = [
+  workspaceTours as AppToursPayload,
+  contentTours as AppToursPayload,
+  communityTours as AppToursPayload,
+  financeTours as AppToursPayload,
+  systemTours as AppToursPayload,
+];
 
-export const ADMIN_APP_SUBPAGE_INTROS = payload.subpageIntros;
-export const ADMIN_APP_TOUR_STEPS = payload.tourSteps;
+export const ADMIN_APP_SUBPAGE_INTROS: Readonly<
+  Record<string, Readonly<Record<string, AdminHelpSubpageIntro>>>
+> = Object.assign({}, ...GROUPS.map((group) => group.subpageIntros));
+
+export const ADMIN_APP_TOUR_STEPS: Readonly<Record<string, readonly AdminTourStepDefinition[]>> =
+  Object.assign({}, ...GROUPS.map((group) => group.tourSteps));

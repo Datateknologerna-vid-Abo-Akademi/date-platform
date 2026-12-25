@@ -600,37 +600,39 @@ describe("admin visual help catalog and tour engine", () => {
     expect(centered.placement).toBe("center");
   });
 
-  it("keeps admin-help.css strictly scoped without bare element selectors", () => {
-    const cssPath = path.resolve(import.meta.dirname, "../../src/styles/admin-help.css");
-    const css = fs.readFileSync(cssPath, "utf8");
-    const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
-    let depth = 0;
-    let buffer = "";
-    const selectors: string[] = [];
-    for (const ch of stripped) {
-      if (ch === "{") {
-        const candidate = buffer.trim();
-        if (candidate && !candidate.startsWith("@")) {
-          selectors.push(candidate);
+  it("keeps admin-help stylesheets strictly scoped without bare element selectors", () => {
+    for (const filename of ["admin-help.css", "admin-help-panels.css"]) {
+      const cssPath = path.resolve(import.meta.dirname, "../../src/styles", filename);
+      const css = fs.readFileSync(cssPath, "utf8");
+      const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
+      let depth = 0;
+      let buffer = "";
+      const selectors: string[] = [];
+      for (const ch of stripped) {
+        if (ch === "{") {
+          const candidate = buffer.trim();
+          if (candidate && !candidate.startsWith("@")) {
+            selectors.push(candidate);
+          }
+          buffer = "";
+          depth++;
+        } else if (ch === "}") {
+          depth = Math.max(0, depth - 1);
+          buffer = "";
+        } else if (depth === 0 || (depth === 1 && !buffer.includes(":"))) {
+          buffer += ch;
         }
-        buffer = "";
-        depth++;
-      } else if (ch === "}") {
-        depth = Math.max(0, depth - 1);
-        buffer = "";
-      } else if (depth === 0 || (depth === 1 && !buffer.includes(":"))) {
-        buffer += ch;
       }
-    }
-    expect(selectors.length).toBeGreaterThan(10);
-    for (const group of selectors) {
-      for (const selector of group.split(",")) {
-        const trimmed = selector.trim();
-        if (!trimmed) continue;
-        expect(
-          trimmed.startsWith(".admin-help") || trimmed.startsWith(".admin-shell"),
-          `unscoped CSS selector in admin-help.css: ${trimmed}`,
-        ).toBe(true);
+      expect(selectors.length, `${filename} selectors`).toBeGreaterThan(5);
+      for (const group of selectors) {
+        for (const selector of group.split(",")) {
+          const trimmed = selector.trim();
+          if (!trimmed) continue;
+          expect(
+            trimmed.startsWith(".admin-help") || trimmed.startsWith(".admin-shell"),
+            `unscoped CSS selector in ${filename}: ${trimmed}`,
+          ).toBe(true);
+        }
       }
     }
   });

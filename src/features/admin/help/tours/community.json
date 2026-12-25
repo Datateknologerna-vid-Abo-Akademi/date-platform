@@ -1,0 +1,459 @@
+{
+  "subpageIntros": {
+    "/admin/functionaries": {
+      "assignments": {
+        "title": {
+          "en": "Yearly functionary assignments",
+          "sv": "Funktionärsuppdrag per år",
+          "fi": "Vuosittaiset toimihenkilötehtävät"
+        },
+        "body": {
+          "en": "Assign members to board, tutor, and committee roles for each term year so the public functionaries directory stays up to date.",
+          "sv": "Koppla medlemmar till styrelse-, tutor- och kommittéposter för varje verksamhetsår så att den publika funktionärslistan stämmer.",
+          "fi": "Liitä jäseniä hallitus-, tuutori- ja toimikuntatehtäviin kullekin toimikaudelle."
+        }
+      },
+      "history": {
+        "title": {
+          "en": "Member functionary history",
+          "sv": "Funktionärshistorik",
+          "fi": "Toimihenkilöhistoria"
+        },
+        "body": {
+          "en": "Look up any member to view every board, tutor, or committee role they have held across past years.",
+          "sv": "Slå upp valfri medlem för att se alla styrelse-, tutor- och funktionärsuppdrag personen haft genom åren.",
+          "fi": "Hae jäsen nähdäksesi kaikki hänen aiemmat hallitus-, tuutori- ja toimikuntatehtävänsä."
+        }
+      }
+    },
+    "/admin/alumni": {
+      "submissions": {
+        "title": {
+          "en": "Alumni submissions",
+          "sv": "Inskickade alumnformulär",
+          "fi": "Alumnilomakkeet"
+        },
+        "body": {
+          "en": "Review incoming alumni signups and contact updates, verify details, and mark processed rows as synced.",
+          "sv": "Granska inkomna alumnanmälningar och adressändringar och markera behandlade rader som synkroniserade.",
+          "fi": "Tarkista saapuneet alumnihakemukset ja yhteystietopäivitykset sekä merkitse käsitellyt synkronoiduiksi."
+        }
+      }
+    },
+    "/admin/feedback": {
+      "settings": {
+        "title": {
+          "en": "Feedback form and recipients",
+          "sv": "Feedbackformulär och mottagare",
+          "fi": "Palautelomake ja vastaanottajat"
+        },
+        "body": {
+          "en": "Edit the public feedback page intro text in SV / EN / FI and maintain the email addresses notified when new feedback arrives.",
+          "sv": "Redigera inledningstexten på feedbacksidan på SV / EN / FI och uppdatera e-postadresserna som får avisering vid ny feedback.",
+          "fi": "Muokkaa palautesivun johdantotekstiä ja sähköpostiosoitteita, joihin uudet palautteet ilmoitetaan."
+        },
+        "tip": {
+          "en": "Update recipients during every board handover so feedback never goes to an outdated inbox.",
+          "sv": "Uppdatera mottagarna vid varje styrelsebyte så att feedback alltid når rätt personer.",
+          "fi": "Päivitä vastaanottajat jokaisessa hallitusvaihdoksessa."
+        }
+      }
+    },
+    "/admin/harassment": {
+      "recipients": {
+        "title": {
+          "en": "Harassment contact recipients",
+          "sv": "Trakasseriombud (mottagare)",
+          "fi": "Häirintäyhdyshenkilöt"
+        },
+        "body": {
+          "en": "Maintain the confidential list of designated harassment contact persons who receive email alerts when a report is submitted.",
+          "sv": "Hantera den konfidentiella listan över utsedda trakasseriombud som får avisering när en anmälan skickas in.",
+          "fi": "Hallitse luottamuksellista luetteloa nimetyistä häirintäyhdyshenkilöistä, jotka saavat ilmoituksen uudesta raportista."
+        }
+      }
+    }
+  },
+  "tourSteps": {
+    "/admin/members": [
+      {
+        "id": "members-list-filter",
+        "selectors": ["[data-admin-tour=\"filter-bar\"]"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Filter pending approvals, groups, or 2FA",
+          "sv": "Filtrera väntande medlemmar, grupper eller 2FA",
+          "fi": "Suodata odottavat hakemukset, ryhmät tai 2FA"
+        },
+        "body": {
+          "en": "Search by name, email, username, or city, or open Filters and pick Status: Pending to review new member signups waiting for activation.",
+          "sv": "Sök på namn, e-post, användarnamn eller ort, eller öppna Filter och välj Status: Väntande för att godkänna nya medlemsansökningar.",
+          "fi": "Hae nimellä, sähköpostilla tai käyttäjänimellä, tai valitse Suodattimista Tila: Odottava uusien jäsenhakemusten hyväksyntään."
+        }
+      },
+      {
+        "id": "members-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Bulk-activate members or open a profile",
+          "sv": "Massaktivera medlemmar eller öppna en profil",
+          "fi": "Aktivoi jäseniä erässä tai avaa profiili"
+        },
+        "body": {
+          "en": "Tick checkboxes to activate accounts, assign staff groups, or reset 2FA in bulk, or click any member row to edit their full profile and permissions.",
+          "sv": "Markera kryssrutor för att aktivera konton, tilldela admingrupper eller återställa 2FA för flera samtidigt, eller klicka på en rad för att öppna profilen.",
+          "fi": "Valitse rivejä joukkoaktivointiin, ryhmien määrittämiseen tai 2FA-nollaukseen, tai klikkaa riviä avataksesi koko profiilin."
+        }
+      }
+    ],
+    "/admin/membership-types": [
+      {
+        "id": "membership-types-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Membership categories and permission profiles",
+          "sv": "Medlemstyper och behörighetsprofiler",
+          "fi": "Jäsenyystyypit ja käyttöprofiilit"
+        },
+        "body": {
+          "en": "Each membership type maps to a permission profile (such as freshman, ordinary, senior, or supporting) that drives voting eligibility, freshman hiding rules, and restricted publications.",
+          "sv": "Varje medlemstyp kopplas till en profil (t.ex. gulis, ordinarie, senior eller understödande) som styr rösträtt, gulisregler och begränsade publikationer.",
+          "fi": "Jokainen jäsenyystyyppi kytkeytyy profiiliin (esim. fuksi, varsinainen, seniori), joka ohjaa äänioikeutta ja fuksirajauksia."
+        }
+      },
+      {
+        "id": "membership-types-form",
+        "selectors": ["main form"],
+        "pageKinds": ["create", "detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Choose the right permission profile",
+          "sv": "Välj rätt behörighetsprofil",
+          "fi": "Valitse oikea profiili"
+        },
+        "body": {
+          "en": "Pick the profile that matches how this tier behaves across events, meetings, and publications. Types currently assigned to members cannot be deleted.",
+          "sv": "Välj profilen som motsvarar hur medlemstypen ska fungera i evenemang, möten och publikationer. Typer som används av medlemmar kan inte raderas.",
+          "fi": "Valitse profiili, joka vastaa jäsenyystyypin oikeuksia tapahtumissa, kokouksissa ja julkaisuissa."
+        }
+      }
+    ],
+    "/admin/subscriptions": [
+      {
+        "id": "subscriptions-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Membership fee plans and renewal periods",
+          "sv": "Medlemsavgifter och giltighetstid",
+          "fi": "Jäsenmaksusuunnitelmat ja voimassaolo"
+        },
+        "body": {
+          "en": "Compare annual, multi-year, and non-expiring (lifetime) membership plans. Open any plan to adjust pricing or renewal duration.",
+          "sv": "Jämför årsavgifter, fleråriga och livstidsmedlemskap. Öppna valfri plan för att ändra pris eller giltighetsperiod.",
+          "fi": "Vertaile vuosi-, monivuotis- ja ainaisjäsenyyksiä. Avaa suunnitelma muokataksesi hintaa tai kestoa."
+        }
+      },
+      {
+        "id": "subscriptions-form",
+        "selectors": ["main form"],
+        "pageKinds": ["create", "detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Pricing in cents and lifetime toggle",
+          "sv": "Pris i cent och livstidsinställning",
+          "fi": "Hinta sentteinä ja ainaisjäsenyys"
+        },
+        "body": {
+          "en": "Enter the plan price precisely in cents (for example 1500 for 15.00 EUR) and untick Expires for lifetime plans.",
+          "sv": "Ange priset exakt i cent (t.ex. 1500 för 15,00 EUR) och avmarkera Löper ut för livstidsmedlemskap.",
+          "fi": "Syötä hinta tarkasti sentteinä (esim. 1500 = 15,00 EUR) ja poista vanheneminen ainaisjäsenyyksiltä."
+        }
+      }
+    ],
+    "/admin/payments": [
+      {
+        "id": "payments-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Recorded subscription payments",
+          "sv": "Registrerade medlemsbetalningar",
+          "fi": "Kirjatut jäsenmaksut"
+        },
+        "body": {
+          "en": "Track who has paid their membership fee and when each subscription expires. Active payments automatically unlock member-only benefits across the site.",
+          "sv": "Se vilka medlemmar som betalat medlemsavgiften och när medlemskapet löper ut. En aktiv betalning ger automatiskt medlemsförmåner på sajten.",
+          "fi": "Seuraa jäsenmaksujen tilaa ja voimassaoloa. Voimassa oleva maksu avaa jäsenoikeudet sivustolla automaattisesti."
+        }
+      },
+      {
+        "id": "payments-form",
+        "selectors": ["main form"],
+        "pageKinds": ["create", "detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Record payment date and expiry",
+          "sv": "Registrera betalnings- och utgångsdatum",
+          "fi": "Kirjaa maksupäivä ja voimassaolo"
+        },
+        "body": {
+          "en": "Pick the member and subscription plan, enter the payment date and amount paid, and leave expiry blank for lifetime memberships.",
+          "sv": "Välj medlem och prenumeration, ange betalningsdatum och belopp och lämna utgångsdatum tomt för livstidsmedlemskap.",
+          "fi": "Valitse jäsen ja suunnitelma, kirjaa maksupäivä ja summa sekä jätä päättymispäivä tyhjäksi ainaisjäsenyyksissä."
+        }
+      }
+    ],
+    "/admin/functionaries": [
+      {
+        "id": "functionaries-section-tabs",
+        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
+        "pageKinds": ["list", "subpage", "create", "detail"],
+        "subpages": ["root", "assignments", "history"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Roles, Yearly Assignments, and History",
+          "sv": "Roller, Uppdrag och Historik",
+          "fi": "Roolit, Tehtävät ja Historia"
+        },
+        "body": {
+          "en": "Define reusable role titles under Roles, assign people to those roles each year under Assignments, and look up any member's full track record under History.",
+          "sv": "Skapa återanvändbara poster under Roller, tilldela personer varje år under Uppdrag och slå upp en medlems hela historik under Historik.",
+          "fi": "Määritä roolit kohdassa Roolit, liitä jäsenet vuosittain kohdassa Tehtävät ja selaa aiempia kausia kohdassa Historia."
+        }
+      },
+      {
+        "id": "functionaries-roles-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Board, tutor, and committee roles",
+          "sv": "Styrelse-, tutor- och kommittéposter",
+          "fi": "Hallitus-, tuutori- ja toimikuntaroolit"
+        },
+        "body": {
+          "en": "Roles marked Board or Tutor appear in their dedicated sections on the public functionaries page, sorted by display order.",
+          "sv": "Roller markerade som Styrelse eller Tutor visas i egna sektioner på den publika funktionärssidan i vald ordning.",
+          "fi": "Hallitus- tai Tuutori-merkityt roolit näytetään omissa osioissaan julkisella toimihenkilösivulla."
+        }
+      },
+      {
+        "id": "functionaries-assignments-table",
+        "selectors": ["main table"],
+        "pageKinds": ["subpage"],
+        "subpages": ["assignments"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Filter assignments by year or role",
+          "sv": "Filtrera uppdrag per år eller roll",
+          "fi": "Suodata tehtävät vuoden tai roolin mukaan"
+        },
+        "body": {
+          "en": "Filter by term year to review a board lineup, or click New assignment in the header to add an officer for the current year.",
+          "sv": "Filtrera på verksamhetsår för att granska en hel styrelseuppställning, eller klicka på Nytt uppdrag i sidhuvudet för att lägga till någon.",
+          "fi": "Suodata vuoden mukaan tarkistaaksesi koko kokoonpanon tai lisää uusi toimihenkilö otsikon painikkeesta."
+        }
+      },
+      {
+        "id": "functionaries-history-filter",
+        "selectors": ["[data-admin-tour=\"filter-bar\"]", "main table"],
+        "pageKinds": ["subpage"],
+        "subpages": ["history"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Look up a member's past terms",
+          "sv": "Slå upp en medlems tidigare uppdrag",
+          "fi": "Hae jäsenen aiemmat kaudet"
+        },
+        "body": {
+          "en": "Pick a member from the selector to list every functionary role they have held across all recorded years.",
+          "sv": "Välj en medlem i väljaren för att se alla styrelse- och funktionärsuppdrag personen haft under åren.",
+          "fi": "Valitse jäsen nähdäksesi kaikki hänen aiemmat toimihenkilötehtävänsä eri vuosilta."
+        }
+      }
+    ],
+    "/admin/alumni": [
+      {
+        "id": "alumni-section-tabs",
+        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
+        "pageKinds": ["list", "subpage", "detail"],
+        "subpages": ["root", "submissions"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Mailing list vs. incoming Submissions",
+          "sv": "Sändlista och inskickade formulär",
+          "fi": "Postituslista ja saapuneet lomakkeet"
+        },
+        "body": {
+          "en": "Manage active alumni notification recipients on Mailing list, and review incoming alumni signups or updates on Submissions.",
+          "sv": "Hantera aktiva mottagare på Sändlista och granska inkomna alumnanmälningar och uppdateringar under Inskickade.",
+          "fi": "Hallitse aktiivisia vastaanottajia Postituslista-välilehdellä ja tarkista uudet ilmoitukset Vastaukset-välilehdellä."
+        }
+      },
+      {
+        "id": "alumni-submissions-table",
+        "selectors": ["main table"],
+        "pageKinds": ["subpage"],
+        "subpages": ["submissions"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Process and mark submissions synced",
+          "sv": "Granska och markera som synkroniserad",
+          "fi": "Käsittele ja merkitse synkronoiduksi"
+        },
+        "body": {
+          "en": "Open a submission to inspect the graduate's details and mark it synced once added to your alumni registry.",
+          "sv": "Öppna ett inskickat formulär för att granska uppgifterna och markera det som synkroniserat när det är behandlat.",
+          "fi": "Avaa lomake tarkistaaksesi tiedot ja merkitse se synkronoiduksi käsittelyn jälkeen."
+        }
+      }
+    ],
+    "/admin/feedback": [
+      {
+        "id": "feedback-section-tabs",
+        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
+        "pageKinds": ["list", "subpage", "detail"],
+        "subpages": ["root", "settings"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Inbox and notification Settings",
+          "sv": "Inkorg och aviseringsinställningar",
+          "fi": "Saapuneet ja asetukset"
+        },
+        "body": {
+          "en": "Read submitted messages under Submissions, and switch to Settings to update the form intro text and email recipients.",
+          "sv": "Läs inskickade meddelanden under Inskickade och gå till Inställningar för att ändra formulärtext och mottagaradresser.",
+          "fi": "Lue viestit Vastaukset-välilehdellä ja päivitä johdantoteksti sekä vastaanottajat Asetukset-välilehdellä."
+        }
+      },
+      {
+        "id": "feedback-recipients",
+        "selectors": ["[data-admin-tour=\"notification-recipients\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["settings"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Email notification recipients",
+          "sv": "E-postmottagare för feedback",
+          "fi": "Palautteen sähköpostivastaanottajat"
+        },
+        "body": {
+          "en": "Add, pause, or remove the addresses emailed whenever a member submits the feedback form. Refresh this list after every board handover.",
+          "sv": "Lägg till, pausa eller ta bort adresser som får mejl när feedback skickas in. Uppdatera listan vid varje styrelsebyte.",
+          "fi": "Lisää, keskeytä tai poista sähköpostiosoitteita, joihin palauteilmoitukset lähetetään. Päivitä lista hallitusvaihdoksen yhteydessä."
+        }
+      }
+    ],
+    "/admin/harassment": [
+      {
+        "id": "harassment-section-tabs",
+        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
+        "pageKinds": ["list", "subpage", "detail"],
+        "subpages": ["root", "recipients"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Confidential Reports and Contact Recipients",
+          "sv": "Konfidentiella anmälningar och ombud",
+          "fi": "Luottamukselliset ilmoitukset ja yhdyshenkilöt"
+        },
+        "body": {
+          "en": "Review submitted reports under Reports, and manage which designated harassment contact persons receive alerts under Recipients.",
+          "sv": "Granska inkomna anmälningar under Anmälningar och hantera vilka trakasseriombud som får aviseringar under Mottagare.",
+          "fi": "Käsittele raportteja Ilmoitukset-välilehdellä ja hallitse häirintäyhdyshenkilöitä Vastaanottajat-välilehdellä."
+        }
+      },
+      {
+        "id": "harassment-recipients",
+        "selectors": ["[data-admin-tour=\"notification-recipients\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["recipients"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Designated harassment contact persons",
+          "sv": "Utsedda trakasseriombud",
+          "fi": "Nimetyt häirintäyhdyshenkilöt"
+        },
+        "body": {
+          "en": "Keep only currently appointed harassment contact persons active here so sensitive reports are routed directly to the right people.",
+          "sv": "Håll endast föreningens aktuella trakasseriombud aktiva här så att känsliga anmälningar når rätt personer direkt.",
+          "fi": "Pidä täällä aktiivisena vain nimetyt häirintäyhdyshenkilöt, jotta ilmoitukset ohjautuvat oikeille henkilöille."
+        }
+      }
+    ],
+    "/admin/klotterplanket": [
+      {
+        "id": "klotterplanket-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Moderate wall posts",
+          "sv": "Moderera inlägg på Klotterplanket",
+          "fi": "Moderoi seinäviestejä"
+        },
+        "body": {
+          "en": "Search posts by author or text and click any row to edit content or remove inappropriate messages.",
+          "sv": "Sök bland inlägg efter författare eller text och klicka på en rad för att redigera eller ta bort olämpliga meddelanden.",
+          "fi": "Hae viestejä kirjoittajan tai tekstin perusteella ja avaa rivi muokataksesi tai poistaaksesi asiattoman viestin."
+        }
+      }
+    ],
+    "/admin/lucia": [
+      {
+        "id": "lucia-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Lucia candidates and campaign visibility",
+          "sv": "Luciakandidater och synlighet",
+          "fi": "Lucia-ehdokkaat ja kampanjan näkyvyys"
+        },
+        "body": {
+          "en": "Add each candidate with their portrait and bio, then toggle published visibility when voting or the campaign opens.",
+          "sv": "Lägg in varje kandidat med porträttfoto och presentation och slå på publicering när kampanjen öppnar.",
+          "fi": "Lisää ehdokkaat kuvineen ja esittelyineen ja aseta julkaistuksi kampanjan alkaessa."
+        }
+      }
+    ]
+  }
+}

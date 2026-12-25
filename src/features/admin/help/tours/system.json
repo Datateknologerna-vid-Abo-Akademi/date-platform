@@ -1,0 +1,285 @@
+{
+  "subpageIntros": {
+    "/admin/settings/agent-access": {
+      "clients": {
+        "title": {
+          "en": "OAuth 2.1 clients",
+          "sv": "OAuth 2.1-klienter",
+          "fi": "OAuth 2.1 -asiakkaat"
+        },
+        "body": {
+          "en": "Register and manage external OAuth applications and MCP clients, including their redirect URIs and allowed scopes.",
+          "sv": "Registrera och hantera externa OAuth-appar och MCP-klienter, inklusive redirect-URI:er och tillåtna behörigheter.",
+          "fi": "Rekisteröi ja hallitse ulkoisia OAuth-sovelluksia ja MCP-asiakkaita, niiden uudelleenohjausosoitteita ja sallittuja oikeuksia."
+        },
+        "tip": {
+          "en": "Client secrets are shown only once on creation; copy and store them immediately.",
+          "sv": "Klienthemligheter visas bara en gång när klienten skapas; spara dem direkt.",
+          "fi": "Asiakassalaisuus näytetään vain kerran luonnin yhteydessä."
+        }
+      },
+      "tokens": {
+        "title": {
+          "en": "Issued agent tokens",
+          "sv": "Utfärdade agent-token",
+          "fi": "Myönnetyt agenttitunnukset"
+        },
+        "body": {
+          "en": "Inspect every active personal or OAuth agent token, see its scopes and last-used time, and revoke compromised or unused tokens immediately.",
+          "sv": "Granska alla aktiva personliga och OAuth-baserade agent-token, se behörigheter och senaste användning och återkalla oanvända direkt.",
+          "fi": "Tarkastele kaikkia aktiivisia agenttitunnuksia, niiden oikeuksia ja viimeisintä käyttöä ja peru tarpeettomat heti."
+        }
+      },
+      "audit": {
+        "title": {
+          "en": "Agent audit log",
+          "sv": "Agentens ändringslogg",
+          "fi": "Agentin tarkastusloki"
+        },
+        "body": {
+          "en": "Review a chronological log of MCP tool calls and token revocations made through external integrations.",
+          "sv": "Granska en kronologisk logg över MCP-anrop och återkallade token från externa verktyg.",
+          "fi": "Tarkastele kronologista lokia MCP-työkalukutsuista ja tunnusten peruutuksista."
+        }
+      },
+      "settings": {
+        "title": {
+          "en": "Dynamic client registration",
+          "sv": "Dynamisk klientregistrering",
+          "fi": "Dynaaminen asiakasrekisteröinti"
+        },
+        "body": {
+          "en": "Enable or disable RFC 7591 self-service registration for new MCP clients connecting to this association.",
+          "sv": "Slå på eller av RFC 7591-självregistrering för nya MCP-klienter som ansluter till föreningen.",
+          "fi": "Ota käyttöön tai poista käytöstä RFC 7591 -itsepalvelurekisteröinti uusille MCP-asiakkaille."
+        }
+      }
+    }
+  },
+  "tourSteps": {
+    "/admin/settings/groups": [
+      {
+        "id": "groups-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Role-based staff groups for board handovers",
+          "sv": "Rollbaserade admingrupper för styrelsebyten",
+          "fi": "Roolipohjaiset ryhmät hallitusvaihdoksiin"
+        },
+        "body": {
+          "en": "Click a group row to edit its permissions, or click its member count to see who currently belongs to that group.",
+          "sv": "Klicka på en grupp för att ändra dess behörigheter, eller klicka på medlemsantalet för att se vilka som hör till gruppen.",
+          "fi": "Klikkaa ryhmää muokataksesi sen oikeuksia, tai klikkaa jäsenmäärää nähdäksesi ryhmän nykyiset jäsenet."
+        }
+      },
+      {
+        "id": "group-details",
+        "selectors": ["[data-admin-tour=\"group-details\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Group name and description",
+          "sv": "Gruppens namn och beskrivning",
+          "fi": "Ryhmän nimi ja kuvaus"
+        },
+        "body": {
+          "en": "Give the group a role-oriented name (such as Board, Treasurer, or Event Committee) so future boards immediately understand what it grants.",
+          "sv": "Ge gruppen ett rollbaserat namn (t.ex. Styrelse, Kassör eller Festkommitté) så att kommande styrelser direkt ser vad den ger åtkomst till.",
+          "fi": "Anna ryhmälle selkeä roolipohjainen nimi (esim. Hallitus tai Rahastonhoitaja), jotta tulevat hallitukset ymmärtävät sen tarkoituksen."
+        }
+      },
+      {
+        "id": "group-permissions",
+        "selectors": ["[data-admin-tour=\"group-permissions\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Filter and tick exact app permissions",
+          "sv": "Filtrera och kryssa i exakta behörigheter",
+          "fi": "Suodata ja valitse tarkat oikeudet"
+        },
+        "body": {
+          "en": "Search permissions by app or action (view, add, change, publish, delete, sign) and toggle only what this committee needs. Any action permission grants access to the admin panel.",
+          "sv": "Sök behörigheter på app eller åtgärd (view, add, change, publish, delete, sign) och kryssa bara i det kommittén behöver. Minst en åtgärdsbehörighet ger åtkomst till kontrollpanelen.",
+          "fi": "Hae oikeuksia sovelluksen tai toiminnon mukaan ja valitse vain tarvittavat oikeudet. Mikä tahansa toiminto-oikeus avaa pääsyn hallintapaneeliin."
+        }
+      },
+      {
+        "id": "group-scopes",
+        "selectors": ["[data-admin-tour=\"group-scopes\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Narrowing scopes",
+          "sv": "Begränsande behörighetsomfång",
+          "fi": "Rajaavat oikeuslaajuudet"
+        },
+        "body": {
+          "en": "Scope checkboxes restrict another permission to a subset of records (such as lifetime members only). They never grant access on their own.",
+          "sv": "Omfångskryssrutor begränsar en annan behörighet till en delmängd poster (t.ex. endast eviga medlemmar). De ger aldrig åtkomst på egen hand.",
+          "fi": "Laajuusvalinnat rajaavat muuta oikeutta tiettyyn joukkoon (esim. vain ainaisjäsenet), eivätkä anna oikeuksia yksinään."
+        }
+      }
+    ],
+    "/admin/settings/permissions": [
+      {
+        "id": "permissions-catalogue-search",
+        "selectors": ["[data-admin-tour=\"filter-bar\"]"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Audit who holds a sensitive permission",
+          "sv": "Kolla vem som har en känslig behörighet",
+          "fi": "Tarkista kenellä on tietty oikeus"
+        },
+        "body": {
+          "en": "Search by area or action (such as publish, sign, delete, or harassment) to see every staff group that currently grants it.",
+          "sv": "Sök på område eller åtgärd (t.ex. publish, sign, delete eller harassment) för att se alla admingrupper som har den behörigheten.",
+          "fi": "Hae alueen tai toiminnon mukaan (esim. publish, sign, delete tai harassment) nähdäksesi kaikki ryhmät, joilla oikeus on."
+        }
+      },
+      {
+        "id": "permissions-catalogue-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Click any group badge to adjust access",
+          "sv": "Klicka på en gruppbricka för att ändra åtkomst",
+          "fi": "Klikkaa ryhmätunnistetta muokataksesi oikeuksia"
+        },
+        "body": {
+          "en": "This catalogue is read-only. Click any listed staff group badge to jump straight to that group's edit screen.",
+          "sv": "Katalogen är skrivskyddad. Klicka på valfri gruppbricka för att hoppa direkt till gruppens redigeringssida.",
+          "fi": "Luettelo on vain luettava. Klikkaa ryhmätunnistetta siirtyäksesi suoraan ryhmän muokkaussivulle."
+        }
+      }
+    ],
+    "/admin/settings/audit": [
+      {
+        "id": "audit-log-filter",
+        "selectors": ["[data-admin-tour=\"filter-bar\"]"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Trace privilege and security changes",
+          "sv": "Spåra behörighets- och säkerhetsändringar",
+          "fi": "Jäljitä oikeus- ja turvallisuusmuutokset"
+        },
+        "body": {
+          "en": "Filter by actor, target user, or action type to investigate group changes, password resets, or 2FA recoveries. Audit entries can never be edited or deleted.",
+          "sv": "Filtrera på utförare, målperson eller åtgärdstyp för att granska gruppändringar, lösenordsåterställningar eller 2FA-rensningar. Loggposter kan aldrig ändras eller raderas.",
+          "fi": "Suodata tekijän, kohteen tai toiminnon mukaan tutkiaksesi ryhmämuutoksia, salasanan nollauksia tai 2FA-palautuksia."
+        }
+      }
+    ],
+    "/admin/settings/agent-access": [
+      {
+        "id": "agent-section-tabs",
+        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
+        "pageKinds": ["list", "subpage", "create", "detail"],
+        "subpages": ["root", "clients", "tokens", "audit", "settings"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Clients, Tokens, Audit log, and Settings",
+          "sv": "Klienter, Token, Agentlogg och Inställningar",
+          "fi": "Asiakkaat, Tunnukset, Loki ja Asetukset"
+        },
+        "body": {
+          "en": "Switch between registered OAuth 2.1 clients, active issued tokens, the MCP tool audit trail, and dynamic client registration policy.",
+          "sv": "Växla mellan registrerade OAuth 2.1-klienter, aktiva token, MCP-verktygsloggen och inställningen för dynamisk klientregistrering.",
+          "fi": "Vaihda rekisteröityjen OAuth 2.1 -asiakkaiden, aktiivisten tunnusten, MCP-lokin ja rekisteröintiasetusten välillä."
+        }
+      },
+      {
+        "id": "agent-clients-table",
+        "selectors": ["main table"],
+        "pageKinds": ["subpage"],
+        "subpages": ["clients"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Inspect OAuth clients and scopes",
+          "sv": "Granska OAuth-klienter och omfång",
+          "fi": "Tarkastele OAuth-asiakkaita ja laajuuksia"
+        },
+        "body": {
+          "en": "Open any client to edit redirect URIs or allowed scopes. Deleting a client immediately revokes all tokens issued for it.",
+          "sv": "Öppna en klient för att ändra redirect-URI:er eller tillåtna behörigheter. Raderas en klient återkallas alla dess token direkt.",
+          "fi": "Avaa asiakas muokataksesi uudelleenohjausosoitteita tai oikeuksia. Asiakkaan poisto peruu kaikki sen tunnukset heti."
+        }
+      },
+      {
+        "id": "agent-tokens-table",
+        "selectors": ["main table"],
+        "pageKinds": ["subpage"],
+        "subpages": ["tokens"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Revoke unused or suspicious tokens",
+          "sv": "Återkalla oanvända eller misstänkta token",
+          "fi": "Peru käyttämättömät tai epäilyttävät tunnukset"
+        },
+        "body": {
+          "en": "Check last-used timestamps and scopes for every issued token and revoke any token you no longer recognize immediately.",
+          "sv": "Kontrollera när varje token senast användes och vilka rättigheter den har, och återkalla direkt om något ser fel ut.",
+          "fi": "Tarkista tunnusten viimeisin käyttöaika ja oikeudet ja peru tuntemattomat tunnukset välittömästi."
+        }
+      },
+      {
+        "id": "agent-audit-table",
+        "selectors": ["main table", "[data-admin-tour=\"filter-bar\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["audit"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Review MCP tool calls",
+          "sv": "Granska MCP-anrop",
+          "fi": "Tarkastele MCP-työkalukutsuja"
+        },
+        "body": {
+          "en": "Inspect read and write calls performed by connected agents, including which token made the call and whether it succeeded.",
+          "sv": "Granska läs- och skrivanrop från anslutna agenter, inklusive vilken token som användes och om anropet lyckades.",
+          "fi": "Tarkastele yhdistettyjen agenttien luku- ja kirjoituskutsuja, käytettyä tunnusta ja lopputulosta."
+        }
+      },
+      {
+        "id": "agent-dcr-settings",
+        "selectors": ["[data-admin-tour=\"agent-dcr-settings\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["settings"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Toggle RFC 7591 dynamic registration",
+          "sv": "Slå på/av dynamisk klientregistrering",
+          "fi": "Ota dynaaminen rekisteröinti käyttöön tai pois"
+        },
+        "body": {
+          "en": "Leave this disabled if you only want manually pre-registered OAuth clients; enable it when MCP clients need to self-register.",
+          "sv": "Lämna avstängd om ni bara vill tillåta manuellt registrerade OAuth-klienter; slå på om MCP-klienter behöver registrera sig automatiskt.",
+          "fi": "Pidä pois käytöstä, jos haluat sallia vain käsin rekisteröidyt OAuth-asiakkaat; ota käyttöön MCP-asiakkaiden automaattista rekisteröintiä varten."
+        }
+      }
+    ]
+  }
+}

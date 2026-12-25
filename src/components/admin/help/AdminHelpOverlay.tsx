@@ -1,10 +1,7 @@
 import type { AssociationConfig, SupportedLocale } from "@associations/schema";
-import { useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import {
   ADMIN_HELP_UI_COPY,
-  type AdminHelpEntry,
-  type AdminHelpMode,
   getAccessibleHelpEntries,
   getAdminHelpEntry,
   getAdminPageKind,
@@ -14,15 +11,13 @@ import {
 import type { VisibleAdminNavGroup } from "@/features/admin/nav";
 import type { PermissionKey } from "@/platform/permissions";
 import "@/styles/admin-help.css";
+import "@/styles/admin-help-panels.css";
 import { AdminHelpDirectoryPanel } from "./AdminHelpDirectoryPanel";
 import { AdminHelpGuidePanel } from "./AdminHelpGuidePanel";
 import { AdminHelpSpotlightBackdrop, AdminHelpSpotlightCard } from "./AdminHelpSpotlightCard";
 import { AdminHelpStartPanel } from "./AdminHelpStartPanel";
-import {
-  readCompletedTours,
-  useAdminHelpSpotlight,
-  writeCompletedTours,
-} from "./useAdminHelpSpotlight";
+import { useAdminHelpDialogLifecycle, useAdminHelpState } from "./useAdminHelpDialog";
+import { useAdminHelpSpotlight } from "./useAdminHelpSpotlight";
 
 const DESKTOP_DOCK_BREAKPOINT = 768;
 
@@ -47,22 +42,9 @@ export function AdminHelpOverlay({
   association: Pick<AssociationConfig, "features">;
   onRequestMobileSidebar: (visible: boolean) => void;
 }) {
-  const navigate = useNavigate();
-  const dialogRef = React.useRef<HTMLDialogElement>(null);
   const surfaceRef = React.useRef<HTMLDivElement>(null);
   const closeBtnRef = React.useRef<HTMLButtonElement>(null);
-  const pressedOutsideRef = React.useRef(false);
-  const dialogModeRef = React.useRef<"closed" | "modal" | "non-modal">("closed");
   const maskId = React.useId();
-
-  const [mode, setMode] = React.useState<AdminHelpMode>("guide");
-  const [tourScope, setTourScope] = React.useState<"page" | "shell">("page");
-  const [stepIndex, setStepIndex] = React.useState(0);
-  const [inspectedEntry, setInspectedEntry] = React.useState<AdminHelpEntry | null>(null);
-  const [checkedSteps, setCheckedSteps] = React.useState<Set<string>>(() => new Set());
-  const [completedTours, setCompletedTours] = React.useState<Set<string>>(() =>
-    readCompletedTours(),
-  );
 
   const uiCopy = ADMIN_HELP_UI_COPY[locale];
   const currentEntry = React.useMemo(() => getAdminHelpEntry(pathname), [pathname]);
@@ -76,164 +58,32 @@ export function AdminHelpOverlay({
   );
   const isOverview = pathname.replace(/\/+$/, "") === "/admin";
 
+  const state = useAdminHelpState({ open, onClose, pathname, currentEntry });
+
   const { activeSteps, activeStep, pageSpotSteps, spotlight, viewport, cardLayout } =
     useAdminHelpSpotlight({
       open,
-      isTourMode: mode === "tour",
+      isTourMode: state.mode === "tour",
       pathname,
       searchStr,
       locale,
-      tourScope,
-      stepIndex,
-      setStepIndex,
+      tourScope: state.tourScope,
+      stepIndex: state.stepIndex,
+      setStepIndex: state.setStepIndex,
       surfaceRef,
       onRequestMobileSidebar,
     });
 
   // Use modal top-layer for Tour mode and narrow viewports; use non-blocking right drawer on desktop for Guide/Start/Directory.
-  const useModalDialog = mode === "tour" || viewport.width < DESKTOP_DOCK_BREAKPOINT;
+  const useModalDialog = state.mode === "tour" || viewport.width < DESKTOP_DOCK_BREAKPOINT;
 
-  // Reset inspected entry and tour step cleanly whenever the user navigates to a different admin screen.
-  const prevPathnameRef = React.useRef(pathname);
-  React.useEffect(() => {
-    if (prevPathnameRef.current !== pathname) {
-      prevPathnameRef.current = pathname;
-      setInspectedEntry(null);
-      setStepIndex(0);
-    }
-  }, [pathname]);
+  const { dialogRef, handleDialogPointerDown, handleDialogPointerUp } = useAdminHelpDialogLifecycle(
+    { open, useModalDialog, onClose, surfaceRef },
+  );
 
-  // Open on Guide (non-blocking drawer on desktop) whenever Help is opened fresh.
-  React.useEffect(() => {
-    if (!open) return;
-    setMode("guide");
-    setTourScope("page");
-    setStepIndex(0);
-    setInspectedEntry(null);
-  }, [open]);
-
-  // Sync native <dialog> between closed, non-modal drawer (show), and modal overlay (showModal).
-  React.useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (!open) {
-      if (dialog.open) dialog.close();
-      dialogModeRef.current = "closed";
-      return;
-    }
-
-    const desiredMode = useModalDialog ? "modal" : "non-modal";
-    if (dialog.open && dialogModeRef.current !== desiredMode) {
-      dialog.close();
-    }
-    if (!dialog.open) {
-      if (desiredMode === "modal") {
-        dialog.showModal();
-      } else {
-        dialog.show();
-      }
-      dialogModeRef.current = desiredMode;
-    }
-  }, [open, useModalDialog]);
-
-  // Close non-modal drawer on Escape as well (native showModal handles Escape via onCancel).
-  React.useEffect(() => {
-    if (!open || useModalDialog) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, useModalDialog, onClose]);
-
-  function isPointerOutsideSurface(event: React.PointerEvent<HTMLDialogElement>): boolean {
-    const surface = surfaceRef.current;
-    if (!surface) return true;
-    const r = surface.getBoundingClientRect();
-    return (
-      event.clientX < r.left ||
-      event.clientX > r.right ||
-      event.clientY < r.top ||
-      event.clientY > r.bottom
-    );
-  }
-
-  function handleOpenAndTour(targetPrefix: string) {
-    const normalizedCurrent = pathname.replace(/\/+$/, "") || "/";
-    setInspectedEntry(null);
-    setTourScope("page");
-    setStepIndex(0);
-    setMode("tour");
-    if (normalizedCurrent !== targetPrefix) {
-      void navigate({ to: targetPrefix });
-    }
-  }
-
-  function handleOpenPage(targetPrefix: string) {
-    const normalizedCurrent = pathname.replace(/\/+$/, "") || "/";
-    setInspectedEntry(null);
-    setMode("guide");
-    if (normalizedCurrent !== targetPrefix) {
-      void navigate({ to: targetPrefix });
-    }
-  }
-
-  function handleStartPageTour(initialIndex = 0) {
-    setInspectedEntry(null);
-    setTourScope("page");
-    setStepIndex(initialIndex);
-    setMode("tour");
-  }
-
-  function handleStartShellTour() {
-    setInspectedEntry(null);
-    setTourScope("shell");
-    setStepIndex(0);
-    setMode("tour");
-  }
-
-  function handleToggleTourScope() {
-    setTourScope((prev) => (prev === "page" ? "shell" : "page"));
-    setStepIndex(0);
-  }
-
-  function handleFinishTour() {
-    const tourKey = tourScope === "shell" ? "shell" : `page:${currentEntry?.prefix ?? pathname}`;
-    setCompletedTours((prev) => {
-      const next = new Set(prev);
-      next.add(tourKey);
-      writeCompletedTours(next);
-      return next;
-    });
-    onClose();
-  }
-
-  function handleToggleStep(stepKey: string) {
-    setCheckedSteps((prev) => {
-      const next = new Set(prev);
-      if (next.has(stepKey)) next.delete(stepKey);
-      else next.add(stepKey);
-      return next;
-    });
-  }
-
-  function handleResetTaskSteps(taskId: string) {
-    const prefix = `${taskId}:`;
-    setCheckedSteps((prev) => {
-      const next = new Set(prev);
-      for (const key of next) {
-        if (key.startsWith(prefix)) next.delete(key);
-      }
-      return next;
-    });
-  }
-
-  const guideEntry = inspectedEntry ?? currentEntry;
-  const guideIsCurrent = !inspectedEntry || inspectedEntry.prefix === currentEntry?.prefix;
+  const guideEntry = state.inspectedEntry ?? currentEntry;
+  const guideIsCurrent =
+    !state.inspectedEntry || state.inspectedEntry.prefix === currentEntry?.prefix;
   const activeSubpageIntro = React.useMemo(
     () => (guideIsCurrent ? getAdminSubpageIntro(pathname, currentEntry) : null),
     [guideIsCurrent, pathname, currentEntry],
@@ -252,17 +102,8 @@ export function AdminHelpOverlay({
         event.preventDefault();
         onClose();
       }}
-      onPointerDown={(event) => {
-        if (!useModalDialog) return;
-        pressedOutsideRef.current = isPointerOutsideSurface(event);
-      }}
-      onPointerUp={(event) => {
-        if (!useModalDialog) return;
-        if (pressedOutsideRef.current && isPointerOutsideSurface(event)) {
-          onClose();
-        }
-        pressedOutsideRef.current = false;
-      }}
+      onPointerDown={handleDialogPointerDown}
+      onPointerUp={handleDialogPointerUp}
     >
       {open ? (
         <>
@@ -270,11 +111,11 @@ export function AdminHelpOverlay({
             <AdminHelpSpotlightBackdrop
               maskId={maskId}
               viewport={viewport}
-              spotlight={mode === "tour" ? spotlight : null}
+              spotlight={state.mode === "tour" ? spotlight : null}
             />
           ) : null}
 
-          {mode === "tour" && spotlight ? (
+          {state.mode === "tour" && spotlight ? (
             <div
               className="admin-help-spotlight-ring"
               style={{
@@ -287,31 +128,28 @@ export function AdminHelpOverlay({
             />
           ) : null}
 
-          {mode === "tour" ? (
+          {state.mode === "tour" ? (
             <AdminHelpSpotlightCard
               cardRef={surfaceRef}
               closeRef={closeBtnRef}
               layout={cardLayout}
               step={activeStep}
               stepIds={activeSteps.map((s) => s.id)}
-              stepIndex={stepIndex}
-              tourScope={tourScope}
+              stepIndex={state.stepIndex}
+              tourScope={state.tourScope}
               isOverview={isOverview}
               uiCopy={uiCopy}
-              onSelectStep={(idx) => setStepIndex(idx)}
-              onPrevious={() => setStepIndex((idx) => Math.max(0, idx - 1))}
-              onNext={() => setStepIndex((idx) => Math.min(activeSteps.length - 1, idx + 1))}
-              onFinish={handleFinishTour}
+              onSelectStep={(idx) => state.setStepIndex(idx)}
+              onPrevious={() => state.setStepIndex((idx) => Math.max(0, idx - 1))}
+              onNext={() => state.setStepIndex((idx) => Math.min(activeSteps.length - 1, idx + 1))}
+              onFinish={state.handleFinishTour}
               onClose={onClose}
-              onChangeMode={(next) => {
-                setInspectedEntry(null);
-                setMode(next);
-              }}
-              onToggleTourScope={handleToggleTourScope}
+              onChangeMode={state.handleChangeMode}
+              onToggleTourScope={state.handleToggleTourScope}
             />
           ) : null}
 
-          {mode === "guide" ? (
+          {state.mode === "guide" ? (
             <AdminHelpGuidePanel
               panelRef={surfaceRef}
               closeRef={closeBtnRef}
@@ -324,51 +162,42 @@ export function AdminHelpOverlay({
               permissions={permissions}
               pageSpotSteps={pageSpotSteps}
               relatedEntries={relatedEntries}
-              checkedSteps={checkedSteps}
+              checkedSteps={state.checkedSteps}
               uiCopy={uiCopy}
-              onToggleStep={handleToggleStep}
-              onResetTaskSteps={handleResetTaskSteps}
-              onStartTour={() => handleStartPageTour(0)}
-              onHighlightStep={(idx) => handleStartPageTour(idx)}
-              onOpenAndTour={handleOpenAndTour}
-              onOpenPage={handleOpenPage}
-              onSelectRelated={(entry) => setInspectedEntry(entry)}
-              onBackToCurrent={() => setInspectedEntry(null)}
-              onBackToDirectory={() => setMode("directory")}
-              onChangeMode={(next) => {
-                setInspectedEntry(null);
-                setMode(next);
-              }}
+              onToggleStep={state.handleToggleStep}
+              onResetTaskSteps={state.handleResetTaskSteps}
+              onStartTour={() => state.handleStartPageTour(0)}
+              onHighlightStep={(idx) => state.handleStartPageTour(idx)}
+              onOpenAndTour={state.handleOpenAndTour}
+              onOpenPage={state.handleOpenPage}
+              onSelectRelated={(entry) => state.setInspectedEntry(entry)}
+              onBackToCurrent={() => state.setInspectedEntry(null)}
+              onBackToDirectory={() => state.setMode("directory")}
+              onChangeMode={state.handleChangeMode}
               onClose={onClose}
             />
           ) : null}
 
-          {mode === "start" ? (
+          {state.mode === "start" ? (
             <AdminHelpStartPanel
               panelRef={surfaceRef}
               closeRef={closeBtnRef}
               accessibleEntries={accessibleEntries}
-              completedTours={completedTours}
+              completedTours={state.completedTours}
               currentPrefix={currentEntry?.prefix ?? null}
               isModal={useModalDialog}
               locale={locale}
               uiCopy={uiCopy}
-              onStartPageTour={() => handleStartPageTour(0)}
-              onStartShellTour={handleStartShellTour}
-              onOpenPage={handleOpenPage}
-              onSelectEntry={(entry) => {
-                setInspectedEntry(entry);
-                setMode("guide");
-              }}
-              onChangeMode={(next) => {
-                setInspectedEntry(null);
-                setMode(next);
-              }}
+              onStartPageTour={() => state.handleStartPageTour(0)}
+              onStartShellTour={state.handleStartShellTour}
+              onOpenPage={state.handleOpenPage}
+              onSelectEntry={state.handleSelectEntry}
+              onChangeMode={state.handleChangeMode}
               onClose={onClose}
             />
           ) : null}
 
-          {mode === "directory" ? (
+          {state.mode === "directory" ? (
             <AdminHelpDirectoryPanel
               panelRef={surfaceRef}
               closeRef={closeBtnRef}
@@ -377,16 +206,10 @@ export function AdminHelpOverlay({
               isModal={useModalDialog}
               locale={locale}
               uiCopy={uiCopy}
-              onSelectEntry={(entry) => {
-                setInspectedEntry(entry);
-                setMode("guide");
-              }}
-              onOpenAndTour={handleOpenAndTour}
-              onStartShellTour={handleStartShellTour}
-              onChangeMode={(next) => {
-                setInspectedEntry(null);
-                setMode(next);
-              }}
+              onSelectEntry={state.handleSelectEntry}
+              onOpenAndTour={state.handleOpenAndTour}
+              onStartShellTour={state.handleStartShellTour}
+              onChangeMode={state.handleChangeMode}
               onClose={onClose}
             />
           ) : null}

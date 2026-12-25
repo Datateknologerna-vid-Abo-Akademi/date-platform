@@ -1,0 +1,138 @@
+{
+  "subpageIntros": {
+    "/admin/expenses": {
+      "signatures": {
+        "title": {
+          "en": "Treasurer signatures",
+          "sv": "Kassörssignaturer",
+          "fi": "Rahastonhoitajan allekirjoitukset"
+        },
+        "body": {
+          "en": "Upload, preview, and activate the treasurer signature image stamped onto signed expense claim PDFs.",
+          "sv": "Ladda upp, förhandsgranska och aktivera kassörssignaturen som stämplas på signerade utläggs-PDF:er.",
+          "fi": "Lataa, esikatsele ja aktivoi allekirjoituskuva, joka liitetään allekirjoitettuihin kulukorvaus-PDF:iin."
+        },
+        "tip": {
+          "en": "At least one signature must be marked Active before approved claims can be signed.",
+          "sv": "Minst en signatur måste vara aktiverad innan godkända utlägg kan signeras.",
+          "fi": "Vähintään yhden allekirjoituksen on oltava aktiivinen ennen kuin hyväksyttyjä korvauksia voi allekirjoittaa."
+        }
+      }
+    },
+    "/admin/billing": {
+      "invoices": {
+        "title": {
+          "en": "Issued event invoices",
+          "sv": "Utfärdade evenemangsfakturor",
+          "fi": "Muodostetut tapahtumalaskut"
+        },
+        "body": {
+          "en": "Search issued invoices by reference number, attendee, or event, and export bookkeeping CSV files for bank reconciliation.",
+          "sv": "Sök bland utfärdade fakturor på referensnummer, deltagare eller evenemang och exportera CSV-underlag för bokföringen.",
+          "fi": "Hae luotuja laskuja viitenumerolla, osallistujalla tai tapahtumalla ja vie CSV-tiedostot kirjanpitoa varten."
+        },
+        "tip": {
+          "en": "Issued invoices are permanently read-only to protect accounting integrity.",
+          "sv": "Utfärdade fakturor är avsiktligt skrivskyddade för bokföringens spårbarhet.",
+          "fi": "Muodostetut laskut ovat vain luettavia kirjanpidon eheyden suojaamiseksi."
+        }
+      }
+    }
+  },
+  "tourSteps": {
+    "/admin/expenses": [
+      {
+        "id": "expense-edit-form",
+        "selectors": ["[data-admin-tour=\"expense-edit-form\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Edit claim details before signing",
+          "sv": "Korrigera utlägget före signering",
+          "fi": "Korjaa tiedot ennen allekirjoitusta"
+        },
+        "body": {
+          "en": "Fix typos in amounts, IBAN, or description while the claim is unsigned. Editing financial fields on an already-approved claim automatically resets it to Pending for fresh review.",
+          "sv": "Rätta belopp, kontonummer eller beskrivning medan utlägget är osignerat. Ändrar du ekonomiska fält på ett godkänt utlägg återställs det automatiskt till Väntande.",
+          "fi": "Korjaa summat, tilinumero tai kuvaus ennen allekirjoitusta. Taloustietojen muuttaminen hyväksytystä korvauksesta palauttaa sen odottavaksi."
+        }
+      },
+      {
+        "id": "expense-undo",
+        "selectors": ["[data-admin-tour=\"expense-undo\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Reverse-order unlock and undo",
+          "sv": "Ångra steg i omvänd ordning",
+          "fi": "Peru vaiheet käänteisessä järjestyksessä"
+        },
+        "body": {
+          "en": "To correct a locked claim, undo steps strictly in reverse order: undo payment first, then remove the treasurer signature, then reset to pending.",
+          "sv": "För att ändra ett låst utlägg ångrar du stegen i omvänd ordning: ångra betalning först, ta sedan bort signaturen och återställ slutligen till väntande.",
+          "fi": "Lukitun korvauksen korjaamiseksi peru vaiheet käänteisessä järjestyksessä: ensin maksu, sitten allekirjoitus ja lopuksi palautus odottavaksi."
+        }
+      },
+      {
+        "id": "expense-signatures-list",
+        "selectors": ["main table", "[data-admin-tour=\"page-actions\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["signatures"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Active treasurer signature for PDFs",
+          "sv": "Aktiv kassörssignatur för utläggs-PDF",
+          "fi": "Aktiivinen allekirjoitus PDF-lomakkeisiin"
+        },
+        "body": {
+          "en": "Upload the current treasurer's signature image and mark it Active so signed expense claims generate a complete, locked PDF.",
+          "sv": "Ladda upp den nuvarande kassörens signaturbild och markera den som Aktiv så att signerade utlägg får rätt signatur på PDF-blanketten.",
+          "fi": "Lataa nykyisen rahastonhoitajan allekirjoituskuva ja merkitse se aktiiviseksi kulukorvaus-PDF:iä varten."
+        }
+      }
+    ],
+    "/admin/billing": [
+      {
+        "id": "billing-configs-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Event billing configurations",
+          "sv": "Faktureringskonfigurationer per evenemang",
+          "fi": "Tapahtumien laskutusasetukset"
+        },
+        "body": {
+          "en": "Each row links an event to its ticket price, due date, bank IBAN/BIC, and invoice message. Open a row to edit pricing or switch to Invoices to export issued bills.",
+          "sv": "Varje rad kopplar ett evenemang till pris, förfallodatum, bankuppgifter och fakturameddelande. Öppna raden för att ändra eller gå till Fakturor för CSV-export.",
+          "fi": "Jokainen rivi liittää tapahtumaan hinnan, eräpäivän, pankkitiedot ja laskuviestin. Avaa rivi muokataksesi tai siirry Laskut-näkymään CSV-vientiä varten."
+        }
+      },
+      {
+        "id": "billing-invoices-table",
+        "selectors": ["main table", "[data-admin-tour=\"filter-bar\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["invoices"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Search reference numbers and export CSV",
+          "sv": "Sök referensnummer och exportera CSV",
+          "fi": "Hae viitenumeroita ja vie CSV"
+        },
+        "body": {
+          "en": "Filter issued invoices by event or reference number and export bookkeeping CSVs for bank statement reconciliation. Invoices cannot be edited after issue.",
+          "sv": "Filtrera utfärdade fakturor på evenemang eller referensnummer och exportera bokförings-CSV för avstämning. Fakturor är skrivskyddade efter utfärdande.",
+          "fi": "Suodata laskuja tapahtuman tai viitenumeron mukaan ja vie kirjanpito-CSV. Muodostettuja laskuja ei voi muokata jälkikäteen."
+        }
+      }
+    ]
+  }
+}

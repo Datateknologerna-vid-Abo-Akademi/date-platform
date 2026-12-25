@@ -1,0 +1,323 @@
+{
+  "subpageIntros": {
+    "/admin/booking": {
+      "bookings": {
+        "title": {
+          "en": "Room bookings",
+          "sv": "Lokalbokningar",
+          "fi": "Tilavaraukset"
+        },
+        "body": {
+          "en": "Review all member and guest reservations across bookable rooms, filter by room or date, and cancel or restore individual bookings.",
+          "sv": "Granska alla bokningar för föreningens lokaler, filtrera per rum eller datum och avboka eller återställ enskilda bokningar.",
+          "fi": "Tarkastele kaikkia tilavarauksia, suodata tilan tai päivän mukaan ja peru tai palauta yksittäisiä varauksia."
+        },
+        "tip": {
+          "en": "All reservation slots are stored and shown in Europe/Helsinki time.",
+          "sv": "Alla bokningstider lagras och visas i finsk tid (Europe/Helsinki).",
+          "fi": "Kaikki varausajat tallennetaan ja näytetään Suomen ajassa (Europe/Helsinki)."
+        }
+      },
+      "settings": {
+        "title": {
+          "en": "Booking code instructions",
+          "sv": "Bokningsinstruktioner",
+          "fi": "Varauksen ohjeet"
+        },
+        "body": {
+          "en": "Edit the public instructions explaining how members obtain the room booking code before reserving a space.",
+          "sv": "Redigera den publika texten som förklarar hur medlemmar får tag på bokningskoden för lokalen.",
+          "fi": "Muokkaa julkista ohjetta, joka kertoo miten jäsenet saavat tilavarauksen varauskoodin."
+        }
+      }
+    },
+    "/admin/attendance": {
+      "polls": {
+        "title": {
+          "en": "Linked meeting polls",
+          "sv": "Kopplade mötesomröstningar",
+          "fi": "Kokoukseen liitetyt äänestykset"
+        },
+        "body": {
+          "en": "Link polls to an attendance meeting so only checked-in, voting-eligible participants can cast ballots during the meeting.",
+          "sv": "Koppla omröstningar till en närvarohändelse så att bara incheckade, röstberättigade deltagare kan rösta på mötet.",
+          "fi": "Liitä äänestyksiä kokoukseen, jotta vain sisäänkirjautuneet äänioikeutetut osallistujat voivat äänestää."
+        }
+      },
+      "guests": {
+        "title": {
+          "en": "Non-member meeting guests",
+          "sv": "Gäster (icke-medlemmar)",
+          "fi": "Kokouksen vierailijat"
+        },
+        "body": {
+          "en": "Inspect and clean up non-member guest check-in records created for visitors attending a meeting without a member account.",
+          "sv": "Granska och rensa incheckningsposter för gäster som deltagit på möten utan medlemskonto.",
+          "fi": "Tarkastele ja siivoa kokouksiin ilman jäsentiliä osallistuneiden vieraiden läsnäolotietoja."
+        }
+      }
+    }
+  },
+  "tourSteps": {
+    "/admin/events": [
+      {
+        "id": "events-list-filter",
+        "selectors": ["[data-admin-tour=\"filter-bar\"]"],
+        "pageKinds": ["list"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Filter by publish state, signup window, or date",
+          "sv": "Filtrera på status, anmälan eller datum",
+          "fi": "Suodata julkaisutilan, ilmoittautumisen tai päivän mukaan"
+        },
+        "body": {
+          "en": "Search by event title or slug, or open Filters to isolate drafts, scheduled events, open signups, or a specific date range.",
+          "sv": "Sök på evenemangstitel eller slug, eller öppna Filter för att hitta utkast, schemalagda evenemang, öppen anmälan eller ett datumintervall.",
+          "fi": "Hae otsikolla tai tunnisteella, tai avaa Suodattimet löytääksesi luonnokset, ajastetut tapahtumat tai tietyn aikavälin."
+        }
+      },
+      {
+        "id": "events-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Jump to attendees, bulk-publish, or export invoices",
+          "sv": "Hoppa till anmälda, masspublicera eller exportera fakturor",
+          "fi": "Siirry osallistujiin, julkaise erässä tai vie laskut"
+        },
+        "body": {
+          "en": "Click an event row to edit its details, click the attendee ratio (e.g. 2 / 20) to jump straight to the attendee list, tick checkboxes to publish/unpublish multiple events, or export Billing CSV when configured.",
+          "sv": "Klicka på en rad för att redigera evenemanget, klicka på deltagarantalet (t.ex. 2 / 20) för att öppna deltagarlistan direkt, eller markera kryssrutor för att masspublicera.",
+          "fi": "Klikkaa riviä muokataksesi tapahtumaa, klikkaa osallistujamäärää avataksesi osallistujalistan suoraan tai valitse useita rivejä joukkojulkaisuun."
+        }
+      }
+    ],
+    "/admin/booking": [
+      {
+        "id": "booking-section-tabs",
+        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
+        "pageKinds": ["list", "subpage", "create", "detail"],
+        "subpages": ["root", "bookings", "settings"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Rooms, Bookings, and Instructions",
+          "sv": "Rum, Bokningar och Inställningar",
+          "fi": "Tilat, Varaukset ja Asetukset"
+        },
+        "body": {
+          "en": "Switch between bookable rooms, the live list of member reservations, and the public booking-code instructions.",
+          "sv": "Växla mellan bokningsbara lokaler, listan över aktuella bokningar och de publika instruktionerna för bokningskod.",
+          "fi": "Vaihda varattavien tilojen, voimassa olevien varausten ja julkisten varauskoodiohjeiden välillä."
+        }
+      },
+      {
+        "id": "booking-rooms-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Manage rooms and open Closures",
+          "sv": "Hantera lokaler och öppna Stängningar",
+          "fi": "Hallitse tiloja ja sulkuaikoja"
+        },
+        "body": {
+          "en": "Open any room row to edit its capacity, booking hours, and active state, or switch to its Closures tab to block maintenance and private dates.",
+          "sv": "Öppna valfritt rum för att ändra kapacitet, bokningstider och status, eller växla till fliken Stängningar för att spärra datum.",
+          "fi": "Avaa tila muokataksesi kapasiteettia, varausaikoja ja aktiivisuutta, tai siirry Sulkuajat-välilehdelle estääksesi varaukset tietyille päiville."
+        }
+      },
+      {
+        "id": "booking-room-closures",
+        "selectors": ["[data-admin-tour=\"booking-room-closures\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "tabs": ["closures"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Block dates with room closures",
+          "sv": "Spärra datum med stängningar",
+          "fi": "Estä varaukset sulkuajoilla"
+        },
+        "body": {
+          "en": "Add closure windows with start/end times and a reason so members cannot book this room during cleaning, holidays, or private events.",
+          "sv": "Lägg till stängningsperioder med start- och sluttid samt orsak så att lokalen inte kan bokas under städning, helger eller privata evenemang.",
+          "fi": "Lisää sulkuajat alku- ja loppuajoilla sekä syyllä, jotta tilaa ei voi varata huollon, pyhien tai yksityistilaisuuksien aikana."
+        }
+      },
+      {
+        "id": "booking-bookings-table",
+        "selectors": ["main table"],
+        "pageKinds": ["subpage"],
+        "subpages": ["bookings"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Inspect, cancel, or restore reservations",
+          "sv": "Granska, avboka eller återställ bokningar",
+          "fi": "Tarkastele, peru tai palauta varauksia"
+        },
+        "body": {
+          "en": "Click any reservation row to see contact details, time slot, and cancel or restore the booking if needed.",
+          "sv": "Klicka på en bokning för att se kontaktuppgifter och tidslucka, och avboka eller återställ bokningen vid behov.",
+          "fi": "Klikkaa varausta nähdäksesi yhteystiedot ja ajankohdan sekä peruaksesi tai palauttaaksesi varauksen."
+        }
+      },
+      {
+        "id": "booking-instructions",
+        "selectors": ["[data-admin-tour=\"booking-instructions\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["settings"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Public booking code instructions",
+          "sv": "Publika instruktioner för bokningskod",
+          "fi": "Julkiset varauskoodin ohjeet"
+        },
+        "body": {
+          "en": "Write how members obtain the room booking code (for example by contacting the premises officer). Leaving this blank hides the hint box on the public booking page.",
+          "sv": "Beskriv hur medlemmar får bokningskoden (t.ex. via klubbhövdingen). Lämnas fältet tomt visas ingen instruktionsruta på bokningssidan.",
+          "fi": "Kerro miten jäsenet saavat tilan varauskoodin. Jos kenttä jätetään tyhjäksi, ohjelaatikkoa ei näytetä julkisella sivulla."
+        }
+      }
+    ],
+    "/admin/attendance": [
+      {
+        "id": "attendance-section-tabs",
+        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
+        "pageKinds": ["list", "subpage", "create", "detail"],
+        "subpages": ["root", "polls", "guests"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Events, Poll links, and Guests",
+          "sv": "Händelser, Kopplade omröstningar och Gäster",
+          "fi": "Kokoukset, Äänestyslinkit ja Vieraat"
+        },
+        "body": {
+          "en": "Switch between meeting check-in events, polls linked to meetings for quorum voting, and non-member guest records.",
+          "sv": "Växla mellan närvaromöten, omröstningar kopplade till möten och gästposter för icke-medlemmar.",
+          "fi": "Vaihda kokousten, kokouksiin liitettyjen äänestysten ja vierastietueiden välillä."
+        }
+      },
+      {
+        "id": "attendance-event-settings",
+        "selectors": ["[data-admin-tour=\"attendance-event-settings\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Meeting schedule and check-in window",
+          "sv": "Mötesuppgifter och incheckningsfönster",
+          "fi": "Kokouksen tiedot ja sisäänkirjautumisaika"
+        },
+        "body": {
+          "en": "Configure the meeting title, start/end times, rotating code duration, and whether non-member guests may check in. The meeting slug stays fixed once created.",
+          "sv": "Ställ in mötestitel, start- och sluttid, kodens giltighetstid och om gäster får checka in. Sluggen förblir låst efter att mötet skapats.",
+          "fi": "Määritä kokouksen otsikko, aikataulu, koodin voimassaolo ja vieraiden sisäänkirjautuminen. Tunniste lukittuu luonnin jälkeen."
+        }
+      },
+      {
+        "id": "attendance-code-secret",
+        "selectors": ["[data-admin-tour=\"attendance-code-secret\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Rotate leaked check-in codes",
+          "sv": "Rotera läckt incheckningskod",
+          "fi": "Vaihda vuotanut sisäänkirjautumiskoodi"
+        },
+        "body": {
+          "en": "If someone shares the live meeting check-in code outside the room, rotate the TOTP secret here. Existing codes stop working immediately and the live projector screen updates automatically.",
+          "sv": "Om mötets incheckningskod sprids utanför lokalen roterar du hemligheten här. Gamla koder slutar gälla direkt och storskärmen uppdateras automatiskt.",
+          "fi": "Jos kokouskoodi leviää salin ulkopuolelle, vaihda salaisuus tästä. Vanhat koodit lakkaavat toimimasta heti."
+        }
+      },
+      {
+        "id": "attendance-manual-entry",
+        "selectors": ["[data-admin-tour=\"attendance-manual-entry\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Manual member or guest check-in",
+          "sv": "Manuell in- och utcheckning",
+          "fi": "Manuaalinen läsnäolokirjaus"
+        },
+        "body": {
+          "en": "Record an enter or leave event manually when a member's phone cannot scan the QR code, with an optional custom Helsinki timestamp.",
+          "sv": "Registrera ankomst eller avgång manuellt när en deltagare inte kan skanna QR-koden, vid behov med valfri tidpunkt i finsk tid.",
+          "fi": "Kirjaa saapuminen tai poistuminen käsin, jos osallistuja ei voi skannata QR-koodia."
+        }
+      },
+      {
+        "id": "attendance-reports-export",
+        "selectors": [
+          "[data-admin-tour=\"attendance-reports-export\"]",
+          "[data-admin-tour=\"attendance-meeting-report\"]"
+        ],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Printable meeting report and CSV exports",
+          "sv": "Utskriftsvänlig mötesrapport och CSV-export",
+          "fi": "Tulostettava kokousraportti ja CSV-viennit"
+        },
+        "body": {
+          "en": "Open the formatted meeting report (with voting eligibility and linked poll results) for printing or download Excel-safe timeline CSVs for the meeting minutes.",
+          "sv": "Öppna mötesrapporten (med närvarolista och kopplade omröstningsresultat) för utskrift eller ladda ner CSV-filer till protokollet.",
+          "fi": "Avaa tulostettava kokousraportti tai lataa CSV-tiedostot kokouspöytäkirjan liitteeksi."
+        }
+      },
+      {
+        "id": "attendance-polls-table",
+        "selectors": ["main table", "[data-admin-tour=\"page-actions\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["polls"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Link polls to checked-in quorum",
+          "sv": "Koppla omröstningar till mötesnärvaron",
+          "fi": "Liitä äänestykset kokousläsnäoloon"
+        },
+        "body": {
+          "en": "Attach an existing poll to a meeting so voting is verified against who is currently checked in as present.",
+          "sv": "Koppla en omröstning till mötet så att röstningen automatiskt kontrolleras mot vilka som är incheckade i salen.",
+          "fi": "Liitä äänestys kokoukseen, jotta äänioikeus tarkistetaan sisäänkirjautuneiden perusteella."
+        }
+      },
+      {
+        "id": "attendance-guests-table",
+        "selectors": ["main table"],
+        "pageKinds": ["subpage"],
+        "subpages": ["guests"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Guest check-in directory",
+          "sv": "Gästlista för möten",
+          "fi": "Kokousvieraiden luettelo"
+        },
+        "body": {
+          "en": "Review non-member visitors who checked into meetings and remove duplicate or outdated guest entries when cleaning up.",
+          "sv": "Se vilka icke-medlemmar som checkat in på möten och ta bort dubbletter eller inaktuella gästposter vid behov.",
+          "fi": "Tarkastele kokouksiin kirjautuneita ei-jäseniä ja poista tarpeettomat tai virheelliset vierastiedot."
+        }
+      }
+    ]
+  }
+}
