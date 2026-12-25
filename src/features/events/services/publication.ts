@@ -36,6 +36,7 @@ import {
   EVENT_IN_CHUNK_SIZE,
   eventPasscodeCookieName,
   hashEventPasscode,
+  resolveEventExcludeIndexing,
 } from "./shared";
 
 export type { PublicAttendeePreferences } from "../public-preferences";
@@ -369,6 +370,7 @@ export async function getPublishedEventBySlug(
         (await constantTimeEqualHashedStrings(options.sessionPasscodeHash, expectedHash)),
     );
     if (!unlocked) {
+      const excludeIndexing = await resolveEventExcludeIndexing(db, event, now);
       const preview: PasscodeLockedEventPreview = {
         id: event.id,
         slug: event.slug,
@@ -383,6 +385,7 @@ export async function getPublishedEventBySlug(
       return {
         status: "passcode_required" as const,
         event: preview,
+        excludeIndexing,
         fields: [] as Array<typeof eventRegistrationFields.$inferSelect>,
         attendees: [] as Array<{
           id: string;
@@ -413,7 +416,7 @@ export async function getPublishedEventBySlug(
   const attendeeWhere = event.parentEventId
     ? and(eq(eventAttendees.eventId, storageEventId), eq(eventAttendees.originalEventId, event.id))
     : and(eq(eventAttendees.eventId, storageEventId), parentChildVisibilityGuard);
-  const [fields, attendees, hiddenAttendeeCount] = await Promise.all([
+  const [fields, attendees, hiddenAttendeeCount, excludeIndexing] = await Promise.all([
     db
       .select()
       .from(eventRegistrationFields)
@@ -441,6 +444,7 @@ export async function getPublishedEventBySlug(
           .from(eventAttendees)
           .where(attendeeWhere)
           .then((rows) => Number(rows[0]?.total ?? 0)),
+    resolveEventExcludeIndexing(db, event, now),
   ]);
   const publicNames = new Set(
     fields.filter((field) => field.publicInfo).map((field) => field.name),
@@ -451,6 +455,7 @@ export async function getPublishedEventBySlug(
   return {
     status: "ok" as const,
     event: projectPublicEventDetail(env, event),
+    excludeIndexing,
     fields,
     registrationState,
     attendeeCount,

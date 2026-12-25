@@ -42,7 +42,7 @@ import {
   scrubPiiFromAlertText,
 } from "@/platform/observability/alerts";
 import { canAccessAdmin, hasPermission } from "@/platform/permissions";
-import { getLegacyRedirect } from "@/platform/routing/legacy-redirects";
+import { buildLegacyRedirectResponse } from "@/platform/routing/legacy-redirects";
 import { hostnameFromHostHeader, isLocalHostname } from "@/platform/routing/local-host";
 import { isObviousProbePath } from "@/platform/routing/probes";
 import { parseCookiePairs, readCookieValue } from "@/platform/security/cookies";
@@ -301,15 +301,9 @@ async function handleRequest(
   }
 
   // 4. Legacy Django paths that have a stable platform equivalent.
-  const legacyTarget = getLegacyRedirect(url.pathname);
-  if (legacyTarget && (request.method === "GET" || request.method === "HEAD")) {
-    const target = new URL(legacyTarget, url.origin);
-    for (const [key, value] of url.searchParams.entries()) {
-      if (!target.searchParams.has(key)) {
-        target.searchParams.append(key, value);
-      }
-    }
-    return ensureNoStore(Response.redirect(target.toString(), 301));
+  const legacyRedirect = buildLegacyRedirectResponse(request, url);
+  if (legacyRedirect) {
+    return ensureNoStore(legacyRedirect);
   }
 
   // 5. Public pages, admin UI, and TanStack Start server functions wrapped with Paraglide i18n.

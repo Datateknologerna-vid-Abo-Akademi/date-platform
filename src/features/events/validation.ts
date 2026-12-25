@@ -4,9 +4,14 @@ import type { EventRow } from "./schema";
 
 export {
   buildEventExcerpt,
+  EVENT_INDEXING_GRACE_PERIOD_DAYS,
+  EVENT_INDEXING_GRACE_PERIOD_MS,
   formatRegistrationDeadline,
   formatRelativeDuration,
+  isEventPastIndexingGracePeriod,
+  PAST_EVENTS_INDEXABLE_COUNT,
   parseStoredPreferenceRecord,
+  shouldExcludeEventFromIndexing,
 } from "./display";
 
 export const EventRegistrationInputSchema = z.object({

@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { eventBillingConfigurations } from "@/features/billing/schema";
 import { clearD1RateLimit, consumeD1RateLimit } from "@/platform/auth/rate-limit";
 import { eventCacheTag, PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
@@ -6,6 +6,11 @@ import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { constantTimeEqualHashedStrings, sha256Hex } from "@/platform/security/encoding";
 import { deleteMediaObject, isSafeStorageKey } from "@/platform/storage";
+import {
+  isEventPastIndexingGracePeriod,
+  PAST_EVENTS_INDEXABLE_COUNT,
+  shouldExcludeEventFromIndexing,
+} from "../display";
 import { type eventRegistrationFields, events } from "../schema";
 import type { DynamicAnswersValidationResult } from "../validation";
 
@@ -234,4 +239,36 @@ export function formatDynamicValidationError(
     case "field_too_long":
       return `Value is too long for field: ${label}`;
   }
+}
+
+/**
+ * Evaluates whether a published event detail page should emit
+ * `<meta name="robots" content="noindex">`, matching legacy Django
+ * `Event.exclude_indexing() and not Event.in_past_event_list()`.
+ * Skips the D1 query completely when the event is still within the 7-day grace period.
+ */
+export async function resolveEventExcludeIndexing(
+  db: ReturnType<typeof createDb>,
+  event: { id: string; eventDateEnd: Date },
+  now: Date,
+): Promise<boolean> {
+  if (!isEventPastIndexingGracePeriod(event.eventDateEnd, now)) {
+    return false;
+  }
+  const recentPast = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(
+      and(
+        isNotNull(events.publishedAt),
+        lte(events.publishedAt, now),
+        lte(events.eventDateEnd, now),
+      ),
+    )
+    .orderBy(desc(events.eventDateEnd), desc(events.id))
+    .limit(PAST_EVENTS_INDEXABLE_COUNT);
+  return shouldExcludeEventFromIndexing(event.eventDateEnd, {
+    inPastEventList: recentPast.some((row) => row.id === event.id),
+    now,
+  });
 }
