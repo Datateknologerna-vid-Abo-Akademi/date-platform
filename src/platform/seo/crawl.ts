@@ -1,5 +1,9 @@
 import type { AssociationConfig } from "@associations/schema";
-import { and, desc, eq, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lte } from "drizzle-orm";
+import {
+  PAST_EVENTS_INDEXABLE_COUNT,
+  shouldExcludeEventFromIndexing,
+} from "@/features/events/display";
 import { events } from "@/features/events/schema";
 import { galleryAlbums } from "@/features/gallery/schema";
 import { newsPosts, staticPages } from "@/features/pages/schema";
@@ -133,16 +137,17 @@ export async function buildAssociationSitemapXml(
       : Promise.resolve([]),
     features.events
       ? db
-          .select({ slug: events.slug, updatedAt: events.updatedAt })
+          .select({
+            id: events.id,
+            slug: events.slug,
+            updatedAt: events.updatedAt,
+            eventDateEnd: events.eventDateEnd,
+            signUpMembersOnly: events.signUpMembersOnly,
+            passcode: events.passcode,
+          })
           .from(events)
-          .where(
-            and(
-              isNotNull(events.publishedAt),
-              lte(events.publishedAt, now),
-              isNull(events.passcode),
-            ),
-          )
-          .orderBy(desc(events.eventDateStart))
+          .where(and(isNotNull(events.publishedAt), lte(events.publishedAt, now)))
+          .orderBy(desc(events.eventDateEnd), desc(events.id))
           .limit(250)
           .catch(() => [])
       : Promise.resolve([]),
@@ -206,7 +211,23 @@ export async function buildAssociationSitemapXml(
       lastmod: formatLastMod(row.updatedAt),
     });
   }
+  const nowMs = now.getTime();
+  const recentPastEventIds = new Set(
+    eventRows
+      .filter((row) => row.eventDateEnd.getTime() <= nowMs)
+      .slice(0, PAST_EVENTS_INDEXABLE_COUNT)
+      .map((row) => row.id),
+  );
   for (const row of eventRows) {
+    if (row.signUpMembersOnly || (row.passcode && row.passcode.length > 0)) continue;
+    if (
+      shouldExcludeEventFromIndexing(row.eventDateEnd, {
+        inPastEventList: recentPastEventIds.has(row.id),
+        now,
+      })
+    ) {
+      continue;
+    }
     entries.push({
       path: `/events/${encodeURIComponent(row.slug)}`,
       lastmod: formatLastMod(row.updatedAt),

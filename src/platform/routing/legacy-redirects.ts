@@ -2,6 +2,10 @@ const EXACT_REDIRECTS: Record<string, string> = {
   "/members/login": "/login",
   "/members/signup": "/signup",
   "/members/logout": "/login",
+  "/members/password_reset": "/forgot-password",
+  "/members/password_reset/done": "/forgot-password",
+  "/members/password_change": "/members/security",
+  "/members/password_change/done": "/members/security",
   "/members/info": "/members/profile",
   "/members/functionary": "/members/funktionar",
   "/members/funktionarer": "/members/functionaries",
@@ -70,11 +74,16 @@ function safeDecodePathname(pathname: string): string | null {
 }
 
 const LEGACY_REDIRECT_RULES: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
+  [/^\/members\/two-factor(?:\/.*)?$/, () => "/members/security"],
   [/^\/archive\/pictures\/\d+\/(?:[^/]+\/)?$/, () => "/gallery"],
   [/^\/archive\/exams\/\d+\/$/, () => "/archive/exams"],
   [/^\/archive\/exam-upload\/\d+\/$/, () => "/archive/exams"],
   [/^\/archive\/exams\/upload\/\d+\/$/, () => "/archive/exams"],
   [/^\/archive\/documents\/([^/]+)\/$/, (match) => `/archive/documents/${match[1]}`],
+  [
+    /^\/events\/([^/\\]+)\/change\/([^/\\]+)\/$/,
+    (match) => `/events/${match[1]}/change/${match[2]}`,
+  ],
   [/^\/events\/([^/]+)\/change\/?$/, (match) => `/events/${match[1]}/change`],
   [/^\/events\/([^/]+)\/?$/, (match) => `/events/${match[1]}`],
   [/^\/news\/author\/([^/]+)\/$/, (match) => `/news/author/${match[1]}`],
@@ -96,6 +105,7 @@ const LEGACY_REDIRECT_RULES: Array<[RegExp, (match: RegExpMatchArray) => string]
   [/^\/ctf\/([^/]+)\/([^/]+)\/?$/, (match) => `/ctf/${match[1]}/${match[2]}`],
   [/^\/ctf\/([^/]+)\/?$/, (match) => `/ctf/${match[1]}`],
   [/^\/attendance\/([^/]+)\/?$/, (match) => `/attendance/${match[1]}`],
+  [/^\/booking\/mine\/([^/\\]+)\/edit\/?$/, () => "/booking/mine"],
   [/^\/booking\/([^/]+)\/$/, (match) => `/booking/${match[1]}`],
   [/^\/expenses\/([^/]+)\/$/, (match) => `/expenses/${match[1]}`],
   [/^\/polls\/([^/]+)\/results\/?$/, (match) => `/polls/${match[1]}`],
@@ -129,6 +139,24 @@ export function getLegacyRedirect(pathname: string): string | null {
     if (target && target !== pathname) return target;
   }
   return null;
+}
+
+/**
+ * Builds an HTTP 301 redirect Response for GET/HEAD requests matching a legacy
+ * Django path, preserving existing query parameters without duplicating keys
+ * already set by the redirect target.
+ */
+export function buildLegacyRedirectResponse(request: Request, url: URL): Response | null {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const legacyTarget = getLegacyRedirect(url.pathname);
+  if (!legacyTarget) return null;
+  const target = new URL(legacyTarget, url.origin);
+  for (const [key, value] of url.searchParams.entries()) {
+    if (!target.searchParams.has(key)) {
+      target.searchParams.append(key, value);
+    }
+  }
+  return Response.redirect(target.toString(), 301);
 }
 
 /**
