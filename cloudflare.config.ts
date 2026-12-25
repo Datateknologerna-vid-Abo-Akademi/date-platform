@@ -50,6 +50,12 @@ export default defineConfig({
       B2_PRIVATE_PREFIX: bindings.text("media"),
       B2_PUBLIC_CUSTOM_DOMAIN: bindings.text(""),
       B2_PRIVATE_CUSTOM_DOMAIN: bindings.text(""),
+      // Local secrets populated from `.dev.vars` during `pnpm dev` and `pnpm preview`.
+      // `scripts/build-deploy-config.mjs` rebuilds `env` for remote targets so production
+      // deploys continue using `cf workers secrets put` without requiring `--secrets-file`.
+      BETTER_AUTH_SECRET: bindings.secret(),
+      BETTER_AUTH_URL: bindings.secret(),
+      SIGNING_SECRET: bindings.secret(),
       // Provision D1 databases with EU jurisdiction:
       //   cf d1 create --name date-platform-<target> --jurisdiction eu
       DB: bindings.d1({

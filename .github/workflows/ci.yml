@@ -49,6 +49,11 @@ jobs:
             package.json pnpm-lock.yaml cloudflare.config.ts; then
             echo "suite=public" >> "$GITHUB_OUTPUT"
           fi
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]] && ! git diff --quiet --no-renames HEAD^1 HEAD -- \
+            src/routes/admin src/components/admin src/platform/auth src/platform/permissions \
+            tests/e2e/admin- tests/e2e/helpers cloudflare.config.ts; then
+            echo "admin_smoke=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
@@ -97,6 +102,17 @@ jobs:
           node scripts/d1-exec.mjs --local --file tests/e2e/admin-workflows.sql
 
       # Admin list counts depend on the admin fixtures alone.
+      - name: Run Playwright admin smoke tests
+        if: steps.browser.outputs.suite == 'public' && steps.browser.outputs.admin_smoke == 'true'
+        run: |
+          {
+            echo "BETTER_AUTH_URL=http://localhost:5173"
+            echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)"
+            echo "SIGNING_SECRET=$(openssl rand -hex 32)"
+          } > .dev.vars
+          pnpm exec playwright test --workers=2 tests/e2e/admin-smoke.spec.ts
+
+      # Admin list counts depend on the admin fixtures alone.
       - name: Run Playwright admin tests
         if: steps.browser.outputs.suite == 'full'
         run: |
@@ -121,6 +137,7 @@ jobs:
                 tests/e2e/a11y-smoke.spec.ts \
                 tests/e2e/login-layout.spec.ts \
                 tests/e2e/language-switch.spec.ts \
+                tests/e2e/mobile-smoke.spec.ts \
                 tests/e2e/public-workflows.spec.ts
               ;;
             full) pnpm exec playwright test --workers=2 'tests/e2e/(?!admin-)' ;;

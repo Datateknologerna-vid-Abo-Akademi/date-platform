@@ -281,7 +281,15 @@ export function buildDeployConfigObject({
     throw new Error("Base Worker config is missing Durable Object export EventRegistrationRoom.");
   }
 
-  const { CACHE: _legacyKvCache, ...baseEnv } = base.env ?? {};
+  // Strip legacy KV cache bindings and local-only `{ type: "secret" }` declarations
+  // used by `.dev.vars` in local dev/preview; remote Workers provision secrets via
+  // `cf workers secrets put`.
+  const baseEnv = Object.fromEntries(
+    Object.entries(base.env ?? {}).filter(
+      ([key, binding]) =>
+        key !== "CACHE" && !(binding && typeof binding === "object" && binding.type === "secret"),
+    ),
+  );
   const nextEnv = {
     ...baseEnv,
     ASSOCIATION_ID: textBinding(associationId),

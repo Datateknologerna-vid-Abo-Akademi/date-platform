@@ -79,6 +79,9 @@ describe("CI deploy bundle artifact smoke test", () => {
             ASSOCIATION_ID: { type: "text", value: "date" },
             ENABLE_LANGUAGE_FEATURES: { type: "text", value: "false" },
             B2_PUBLIC_CUSTOM_DOMAIN: { type: "text", value: "cdn.example.org" },
+            BETTER_AUTH_SECRET: { type: "secret" },
+            BETTER_AUTH_URL: { type: "secret" },
+            SIGNING_SECRET: { type: "secret" },
             DB: { type: "d1", name: "date-db", id: "00000000-0000-4000-8000-000000000001" },
             EMAIL: { type: "send-email" },
             JOBS: { type: "queue", name: "base-queue" },
@@ -137,6 +140,9 @@ describe("CI deploy bundle artifact smoke test", () => {
       expect(generated.env?.B2_PUBLIC_CUSTOM_DOMAIN?.value).toBe("cdn.example.org");
       expect(generated.env?.EVENT_ROOM?.worker).toBe("date-platform-date");
       expect(generated.env).not.toHaveProperty("CACHE");
+      expect(generated.env).not.toHaveProperty("BETTER_AUTH_SECRET");
+      expect(generated.env).not.toHaveProperty("SIGNING_SECRET");
+      expect(generated.env).not.toHaveProperty("BETTER_AUTH_URL");
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
