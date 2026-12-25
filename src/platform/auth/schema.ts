@@ -17,6 +17,8 @@ export const user = sqliteTable("user", {
   twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).notNull().default(false),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(false),
   isSuperuser: integer("is_superuser", { mode: "boolean" }).notNull().default(false),
+  /** Timestamp when this user first opened or dismissed the in-admin help cue (synced across devices). */
+  adminHelpSeenAt: integer("admin_help_seen_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });

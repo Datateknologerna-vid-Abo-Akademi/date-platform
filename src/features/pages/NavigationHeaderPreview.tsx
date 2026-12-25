@@ -590,6 +590,7 @@ export function NavigationHeaderPreview<T extends NavigationTreeItemLike>({
   return (
     <section
       ref={containerRef}
+      data-admin-tour="navigation-preview"
       className="admin-section relative z-20 overflow-visible"
       aria-label={translateAdminPhrase("Header menu")}
     >

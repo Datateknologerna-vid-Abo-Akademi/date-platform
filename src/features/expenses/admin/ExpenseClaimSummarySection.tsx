@@ -22,6 +22,7 @@ export function ExpenseClaimSummarySection({
   return (
     <>
       <AdminSection
+        tourId="expense-summary"
         icon={<Receipt className="h-4 w-4" />}
         title="Claim details"
         description="What was submitted, by whom, and its review, signing, and payment state."

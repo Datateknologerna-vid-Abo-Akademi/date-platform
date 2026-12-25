@@ -85,6 +85,7 @@ export function CtfDetailsSection({
 
   return (
     <AdminSection
+      tourId="ctf-details"
       icon={<FileText className="h-4 w-4" />}
       title="Details"
       description="Title, schedule, and the description shown on the public page."

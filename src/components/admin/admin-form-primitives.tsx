@@ -6,14 +6,16 @@ export function AdminFormSection({
   title,
   description,
   children,
+  tourId,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   description: string;
   children: React.ReactNode;
+  tourId?: string;
 }) {
   return (
-    <section className="admin-section overflow-hidden">
+    <section data-admin-tour={tourId} className="admin-section overflow-hidden">
       <div className="flex items-start gap-3 border-b border-[var(--border)] px-5 py-4">
         <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-600">
           <Icon className="h-4 w-4" />

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type AuthorizedAdminAccess,
   clearAdminAccessCache,
+  markAdminHelpSeenInCache,
   resolveAdminAccess,
 } from "@/features/admin/access-cache";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
@@ -19,6 +20,7 @@ function makeAuthorized(overrides: Partial<AuthorizedAdminAccess> = {}): Authori
       membershipTypeName: "Ordinarie medlem",
       hasActiveSubscription: true,
       twoFactorEnabled: true,
+      adminHelpSeen: false,
     },
     permissions: ["events.event.view", "news.post.view"],
     initialTheme: "dark",
@@ -52,6 +54,10 @@ describe("resolveAdminAccess client cache", () => {
     expect(first.status).toBe("authorized");
     expect(second.status).toBe("authorized");
     expect(disabled.status).toBe("feature_disabled");
+
+    markAdminHelpSeenInCache();
+    const afterSeen = await resolveAdminAccess("/admin/events", fetcher);
+    expect(afterSeen.status === "authorized" && afterSeen.summary?.adminHelpSeen).toBe(true);
 
     clearAdminAccessCache();
     await resolveAdminAccess("/admin/events", fetcher);

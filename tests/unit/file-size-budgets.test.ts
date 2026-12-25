@@ -60,7 +60,6 @@ const RATCHET_SLACK_LINES = 50;
 // Do not add new entries here; split new or growing files along feature boundaries instead.
 const LEGACY_LINE_CEILINGS: Record<string, number> = {
   "src/components/admin/admin-ui.tsx": 550,
-  "src/components/admin/help/AdminHelpOverlay.tsx": 530,
   "src/components/events/SeasonalEventShell.tsx": 750,
   "src/components/home/AssociationHomepage.tsx": 470,
   "src/components/home/KkAprilFoolsPage.tsx": 520,

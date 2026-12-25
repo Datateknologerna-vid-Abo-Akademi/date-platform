@@ -19,6 +19,20 @@ export function clearAdminAccessCache(): void {
   browserInFlight = null;
 }
 
+export function markAdminHelpSeenInCache(): void {
+  if (typeof window === "undefined" || !browserCache?.access.summary) return;
+  browserCache = {
+    ...browserCache,
+    access: {
+      ...browserCache.access,
+      summary: {
+        ...browserCache.access.summary,
+        adminHelpSeen: true,
+      },
+    },
+  };
+}
+
 function applyFeatureGate(access: AuthorizedAdminAccess, pathname: string): AdminAccessResult {
   const feature = getAdminFeatureForPath(pathname);
   if (feature && access.enabledFeatures && !access.enabledFeatures[feature]) {

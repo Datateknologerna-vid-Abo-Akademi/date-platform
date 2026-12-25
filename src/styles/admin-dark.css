@@ -65,6 +65,24 @@
   color: var(--admin-ink-strong);
 }
 
+.admin-shell[data-theme="dark"] .admin-help-beacon {
+  background: var(--assoc-admin-accent, #f2c65c);
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+.admin-shell[data-theme="dark"] .admin-help-hint {
+  border-color: var(--border);
+  background: var(--card);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.admin-shell[data-theme="dark"] .admin-help-hint-arrow {
+  border-color: var(--border);
+  background: var(--card);
+}
+
 /* Dark form controls (covers .admin-input and native inputs/textareas/selects) */
 .admin-shell[data-theme="dark"] .admin-input,
 .admin-shell[data-theme="dark"]

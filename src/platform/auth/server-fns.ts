@@ -1,14 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
+import { and, eq, isNull } from "drizzle-orm";
+import { createDb } from "@/platform/database";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { getAdminFeatureForPath } from "@/platform/features";
 import {
   ALL_PERMISSION_KEYS,
+  canAccessAdmin,
   getAdminAccessStatus,
   type PermissionKey,
 } from "@/platform/permissions";
 import { readCookieValue } from "@/platform/security/cookies";
-import { getCurrentActor } from "./session";
+import { user } from "./schema";
+import { ForbiddenError, getCurrentActor, UnauthorizedError } from "./session";
 
 export const getLoginOptionsFn = createServerFn({ method: "GET" }).handler(async () => {
   const env = getEnv();
@@ -65,3 +69,25 @@ export const getAdminAccessFn = createServerFn({ method: "GET" })
       enabledFeatures,
     };
   });
+
+/**
+ * Records on the signed-in user's D1 row that they have seen or acknowledged
+ * the in-admin help button cue so it stays dismissed across devices.
+ */
+export const markAdminHelpSeenFn = createServerFn({ method: "POST" }).handler(async () => {
+  const env = getEnv();
+  const headers = getRequestHeaders();
+  const current = await getCurrentActor(env, headers);
+  if (!current) throw new UnauthorizedError();
+  if (!canAccessAdmin(current.actor)) {
+    throw new ForbiddenError("Admin access required.");
+  }
+
+  const db = createDb(env.DB);
+  await db
+    .update(user)
+    .set({ adminHelpSeenAt: new Date() })
+    .where(and(eq(user.id, current.actor.id), isNull(user.adminHelpSeenAt)));
+
+  return { ok: true as const };
+});

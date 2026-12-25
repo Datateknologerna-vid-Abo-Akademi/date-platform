@@ -7,11 +7,11 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
-import { ChevronRight, ExternalLink, HelpCircle, LogOut, Menu, Moon, Sun, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { ChevronRight, ExternalLink, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { AdminHelpTrigger } from "@/components/admin/AdminHelpTrigger";
 import { clearAdminAccessCache, resolveAdminAccess } from "@/features/admin/access-cache";
 import { getAdminCopy } from "@/features/admin/copy";
-import { ADMIN_HELP_TRIGGER_COPY } from "@/features/admin/help/trigger-copy";
 import { buildAdminNavGroups } from "@/features/admin/nav";
 import { authClient } from "@/platform/auth/client";
 import { getAdminAccessFn } from "@/platform/auth/server-fns";
@@ -86,14 +86,26 @@ function AdminLayout() {
   const pathname = useRouterState({
     select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname,
   });
+  const searchStr = useRouterState({
+    select: (s) => s.resolvedLocation?.searchStr ?? s.location.searchStr ?? "",
+  });
   const activePathname = useRouterState({
     select: (s) => s.location.pathname,
   });
-  const helpCopy = ADMIN_HELP_TRIGGER_COPY[locale];
   const [mobileOpen, setMobileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpMounted, setHelpMounted] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => access.initialTheme ?? "light");
+
+  const handleToggleHelp = useCallback(() => {
+    setHelpMounted(true);
+    setHelpOpen((prev) => !prev);
+  }, []);
+
+  const handleOpenHelp = useCallback(() => {
+    setHelpMounted(true);
+    setHelpOpen(true);
+  }, []);
 
   useIsomorphicLayoutEffect(() => {
     const stored = window.localStorage.getItem("admin-theme");
@@ -353,20 +365,13 @@ function AdminLayout() {
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              data-admin-tour="help-button"
-              onClick={() => {
-                setHelpMounted(true);
-                setHelpOpen(true);
-              }}
-              aria-label={helpCopy.buttonTitle}
-              title={helpCopy.buttonTitle}
-              className="admin-help-trigger"
-            >
-              <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">{helpCopy.buttonLabel}</span>
-            </button>
+            <AdminHelpTrigger
+              locale={locale}
+              helpOpen={helpOpen}
+              initialSeen={Boolean(access.summary?.adminHelpSeen)}
+              onToggleHelp={handleToggleHelp}
+              onOpenHelp={handleOpenHelp}
+            />
             <button
               type="button"
               data-admin-tour="theme-toggle"
@@ -395,6 +400,7 @@ function AdminLayout() {
             open={helpOpen}
             onClose={() => setHelpOpen(false)}
             pathname={pathname}
+            searchStr={searchStr}
             locale={locale}
             navGroups={groups}
             permissions={access.permissions}

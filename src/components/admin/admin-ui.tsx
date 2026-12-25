@@ -111,6 +111,7 @@ export function AdminSection({
   children,
   footer,
   tone = "default",
+  tourId,
 }: {
   icon?: React.ReactNode;
   title: string;
@@ -119,10 +120,12 @@ export function AdminSection({
   children: React.ReactNode;
   footer?: React.ReactNode;
   tone?: "default" | "danger";
+  tourId?: string;
 }) {
   const headerTone = tone === "danger" ? "bg-red-50 text-red-700" : "bg-stone-100 text-stone-600";
   return (
     <section
+      data-admin-tour={tourId}
       className={`admin-section overflow-hidden ${tone === "danger" ? "border-red-200" : ""}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">

@@ -242,10 +242,14 @@ export function EventAttendeesPanel({
   }
 
   return (
-    <div className="space-y-5">
+    <div data-admin-tour="event-attendees" className="space-y-5">
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
+          <form
+            onSubmit={submitSearch}
+            data-admin-search-form="true"
+            className="flex items-center gap-2"
+          >
             <label className="sr-only" htmlFor="attendee-search">
               {translateAdminPhrase("Search attendee")}
             </label>

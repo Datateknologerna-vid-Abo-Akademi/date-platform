@@ -119,6 +119,7 @@ export function CtfPostMortemPanel({
 
   return (
     <AdminSection
+      tourId="ctf-post-mortem"
       icon={<BookOpen className="h-4 w-4" />}
       title="Post-mortem"
       description="A public write-up of the CTF, shown after the event ends."

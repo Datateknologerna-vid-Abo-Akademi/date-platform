@@ -82,7 +82,7 @@ export function MemberGroupsPermissionsPanel({
   }
 
   return (
-    <section className="admin-section overflow-hidden">
+    <section data-admin-tour="member-groups" className="admin-section overflow-hidden">
       <div className="border-b border-[var(--border)] px-5 py-4">
         <h2 className="text-sm font-semibold text-stone-900">Groups &amp; permissions</h2>
         <p className="text-xs text-stone-500">

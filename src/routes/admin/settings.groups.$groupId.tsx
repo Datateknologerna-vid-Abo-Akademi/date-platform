@@ -275,7 +275,7 @@ function AdminStaffGroupDetailPage() {
         </div>
       ) : null}
 
-      <section className="admin-section space-y-4 p-5">
+      <section data-admin-tour="group-details" className="admin-section space-y-4 p-5">
         <h2 className="text-sm font-semibold text-stone-900">
           {translateAdminPhrase("Group details")}
         </h2>
@@ -308,7 +308,11 @@ function AdminStaffGroupDetailPage() {
         </div>
       </section>
 
-      <section id="group-permissions" className="admin-section scroll-mt-20 overflow-hidden">
+      <section
+        id="group-permissions"
+        data-admin-tour="group-permissions"
+        className="admin-section scroll-mt-20 overflow-hidden"
+      >
         <div className="space-y-3 border-b border-[var(--border)] px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold text-stone-900">
@@ -452,7 +456,7 @@ function AdminStaffGroupDetailPage() {
       </section>
 
       {filteredScopeEntries.length > 0 || !hasActivePermissionFilter ? (
-        <section className="admin-section overflow-hidden">
+        <section data-admin-tour="group-scopes" className="admin-section overflow-hidden">
           <div className="border-b border-[var(--border)] px-5 py-4">
             <h2 className="text-sm font-semibold text-stone-900">
               {translateAdminPhrase("Scopes")}

@@ -283,6 +283,7 @@ export function RegistrationFieldsPanel({
 
   return (
     <AdminSection
+      tourId="event-registration-fields"
       icon={<ListChecks className="h-4 w-4" />}
       title="Registration fields"
       description="Custom questions shown after the participant enters their details."

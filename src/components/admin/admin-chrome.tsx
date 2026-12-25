@@ -116,7 +116,7 @@ export function AdminSearchForm({
   showIcon?: boolean;
 }) {
   return (
-    <form onSubmit={onSubmit} className="flex items-center gap-2">
+    <form onSubmit={onSubmit} data-admin-search-form="true" className="flex items-center gap-2">
       <label className="sr-only" htmlFor={id}>
         {translateAdminPhrase(label)}
       </label>
@@ -169,7 +169,11 @@ export function AdminSubNav<TKey extends string>({
       : "flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1";
 
   return (
-    <nav aria-label={translateAdminPhrase(label)} className={navClassName}>
+    <nav
+      data-admin-tour="section-tabs"
+      aria-label={translateAdminPhrase(label)}
+      className={navClassName}
+    >
       {visible.map((item) => {
         const Icon = item.icon;
         const isActive = active === item.key;

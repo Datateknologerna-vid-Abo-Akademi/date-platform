@@ -95,7 +95,7 @@ export function MembersGdprLookupPanel() {
   }
 
   return (
-    <section className="admin-section overflow-hidden">
+    <section data-admin-tour="members-gdpr-lookup" className="admin-section overflow-hidden">
       <button
         type="button"
         className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-stone-50/80"

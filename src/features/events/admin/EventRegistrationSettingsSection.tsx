@@ -19,6 +19,7 @@ export function EventRegistrationSettingsSection({
 }) {
   return (
     <AdminFormSection
+      tourId="event-registration-settings"
       icon={Users}
       title="Registration"
       description="Capacity, sign-up windows, cancelling, and participant options."

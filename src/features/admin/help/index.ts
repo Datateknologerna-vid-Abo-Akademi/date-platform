@@ -1,3 +1,4 @@
+export { summarizeAdminHelpAccess } from "./access";
 export {
   ADMIN_HELP_CATALOG,
   buildAdminTourSteps,
@@ -5,11 +6,30 @@ export {
   getAccessibleHelpEntries,
   getAdminHelpEntry,
   getAdminPageKind,
+  getAdminSubpageIntro,
+  getAdminSubpageSegment,
+  getRelatedHelpEntries,
+  KNOWN_SUBPAGE_SEGMENTS,
+  searchHelpEntries,
 } from "./catalog";
+export {
+  ADMIN_HELP_CONCEPTS,
+  ADMIN_HELP_SEARCH_CHIPS,
+  ADMIN_HELP_STARTER_PATHS,
+  getAccessibleStarterPaths,
+} from "./onboarding";
 export { buildSpotlightRect, computeTourCardLayout } from "./positioning";
 export type {
+  AdminHelpAccessCapability,
+  AdminHelpAccessSummary,
+  AdminHelpConcept,
   AdminHelpEntry,
   AdminHelpMode,
+  AdminHelpSearchChip,
+  AdminHelpSearchMatch,
+  AdminHelpStarterPath,
+  AdminHelpStarterStep,
+  AdminHelpSubpageIntro,
   AdminHelpTask,
   AdminPageKind,
   AdminTourStepDefinition,

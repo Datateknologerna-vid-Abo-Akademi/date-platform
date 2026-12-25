@@ -103,7 +103,7 @@ export function MemberSecurityPanel({
 
   return (
     <>
-      <section className="admin-section p-5">
+      <section data-admin-tour="member-security" className="admin-section p-5">
         <p className="text-[10px] font-semibold tracking-[0.14em] text-stone-500 uppercase">
           Account
         </p>

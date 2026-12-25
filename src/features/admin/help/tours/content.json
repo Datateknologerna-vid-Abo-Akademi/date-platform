@@ -1,0 +1,545 @@
+{
+  "subpageIntros": {
+    "/admin/news": {
+      "categories": {
+        "title": {
+          "en": "News categories",
+          "sv": "Nyhetskategorier",
+          "fi": "Uutiskategoriat"
+        },
+        "body": {
+          "en": "Group news posts under trilingual categories with clean URL slugs so visitors can filter announcements by topic.",
+          "sv": "Gruppera nyhetsinlägg under flerspråkiga kategorier med tydliga URL-sluggar så att besökare kan filtrera nyheter.",
+          "fi": "Ryhmittele uutiset monikielisiin kategorioihin selkeillä URL-tunnisteilla suodatusta varten."
+        }
+      }
+    },
+    "/admin/exams": {
+      "settings": {
+        "title": {
+          "en": "Exam bank access settings",
+          "sv": "Åtkomstinställningar för tentbanken",
+          "fi": "Tenttipankin käyttöoikeusasetukset"
+        },
+        "body": {
+          "en": "Control whether members must sign in and whether a shared unlock password is required to browse or download old exams.",
+          "sv": "Styr om medlemmar måste logga in och om ett gemensamt lösenord krävs för att läsa eller ladda ner gamla tenter.",
+          "fi": "Määritä vaatiiko tenttipankki kirjautumisen tai yhteisen salasanan vanhojen tenttien selaamiseen."
+        }
+      }
+    }
+  },
+  "tourSteps": {
+    "/admin/news": [
+      {
+        "id": "news-list-actions",
+        "selectors": ["[data-admin-tour=\"page-actions\"]"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Create posts or manage categories",
+          "sv": "Skapa inlägg eller hantera kategorier",
+          "fi": "Luo uutinen tai hallitse kategorioita"
+        },
+        "body": {
+          "en": "Start a new news post or jump to Categories to organize announcements into filterable topics.",
+          "sv": "Skapa ett nytt nyhetsinlägg eller öppna Kategorier för att organisera inlägg efter ämne.",
+          "fi": "Aloita uusi uutinen tai avaa Kategoriat luokitellaksesi julkaisut aiheittain."
+        }
+      },
+      {
+        "id": "news-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Drafts, scheduled posts, and bulk publish",
+          "sv": "Utkast, schemalagda inlägg och masspublicering",
+          "fi": "Luonnokset, ajastetut ja joukkojulkaisu"
+        },
+        "body": {
+          "en": "Drafts stay hidden from visitors until published; future dates go live automatically. Use row checkboxes to publish or unpublish several posts together.",
+          "sv": "Utkast döljs för besökare tills de publiceras och framtida datum publiceras automatiskt. Använd kryssrutorna för att masspublicera.",
+          "fi": "Luonnokset pysyvät piilossa julkaisuun asti ja tulevat ajankohdat julkaistaan automaattisesti. Valintaruuduilla voit julkaista useita kerralla."
+        }
+      },
+      {
+        "id": "news-categories-table",
+        "selectors": ["main table"],
+        "pageKinds": ["subpage"],
+        "subpages": ["categories"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Trilingual category labels and slugs",
+          "sv": "Flerspråkiga kategorinamn och sluggar",
+          "fi": "Monikieliset kategorianimet ja tunnisteet"
+        },
+        "body": {
+          "en": "Open any category to edit its SV / EN / FI names and public filter slug. Deleting a category leaves existing posts intact without a category.",
+          "sv": "Öppna en kategori för att ändra namn på SV / EN / FI och publik slug. Raderar du en kategori finns inläggen kvar utan kategori.",
+          "fi": "Avaa kategoria muokataksesi sen SV / EN / FI -nimiä ja tunnistetta. Kategorian poisto ei poista siihen liitettyjä uutisia."
+        }
+      }
+    ],
+    "/admin/pages": [
+      {
+        "id": "pages-section-tabs",
+        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
+        "pageKinds": ["list", "create", "detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Pages and Header menu work together",
+          "sv": "Sidor och Huvudmeny hör ihop",
+          "fi": "Sivut ja Ylävalikko toimivat yhdessä"
+        },
+        "body": {
+          "en": "Static pages hold the content at /pages/<slug>. Switch to Header menu here whenever you want to add, reorder, or group pages in the site's top navigation bar.",
+          "sv": "Statiska sidor innehåller texten på /pages/<slug>. Växla till Huvudmeny här när du vill lägga in, ordna eller gruppera sidor i toppmenyn.",
+          "fi": "Staattiset sivut sisältävät sisällön osoitteessa /pages/<slug>. Vaihda Ylävalikkoon lisätäksesi tai järjestääksesi sivuja yläpalkissa."
+        }
+      },
+      {
+        "id": "pages-list-filter",
+        "selectors": ["[data-admin-tour=\"filter-bar\"]"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Find drafts, members-only, or standalone pages",
+          "sv": "Hitta utkast, medlemssidor eller fristående sidor",
+          "fi": "Löydä luonnokset, jäsensivut tai valikon ulkopuoliset sivut"
+        },
+        "body": {
+          "en": "Open Filters to spot hidden drafts, members-only pages, or standalone pages that are not yet linked in the Header menu.",
+          "sv": "Öppna Filter för att hitta dolda utkast, sidor bara för medlemmar eller fristående sidor som ännu inte ligger i huvudmenyn.",
+          "fi": "Avaa Suodattimet löytääksesi luonnokset, vain jäsenille näkyvät sivut tai sivut, joita ei vielä ole linkitetty ylävalikkoon."
+        }
+      }
+    ],
+    "/admin/navigation": [
+      {
+        "id": "navigation-item-form",
+        "selectors": ["main form"],
+        "pageKinds": ["create", "detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Link destination, dropdown parent, and audience",
+          "sv": "Länkmål, rullgardinsmeny och synlighet",
+          "fi": "Linkin kohde, alavalikko ja kohderyhmä"
+        },
+        "body": {
+          "en": "Set the SV / EN / FI label, point to a static page (/pages/<slug>) or external URL, optionally nest it under a parent dropdown, and choose whether everyone or only signed-in members see it.",
+          "sv": "Ange etikett på SV / EN / FI, peka på en statisk sida (/pages/<slug>) eller extern URL, lägg den under en överordnad meny vid behov och välj vem som ser länken.",
+          "fi": "Aseta otsikot kielittäin, anna sivun osoite (/pages/<slug>) tai ulkoinen URL, liitä tarvittaessa alavalikkoon ja valitse näkyvyys."
+        }
+      }
+    ],
+    "/admin/ads": [
+      {
+        "id": "ads-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Sponsor order and visibility",
+          "sv": "Sponsorernas ordning och synlighet",
+          "fi": "Sponsoreiden järjestys ja näkyvyys"
+        },
+        "body": {
+          "en": "Lower display order numbers appear earlier in the public sponsor carousel. Toggle Active off to pause a sponsor without deleting its logo.",
+          "sv": "Lägre ordningsnummer visas först i sponsorkarusellen. Stäng av Aktiv för att pausa en sponsor utan att radera loggan.",
+          "fi": "Pienempi järjestysnumero näkyy karusellissa ensin. Voit piilottaa sponsorin poistamatta sen logoa."
+        }
+      },
+      {
+        "id": "ads-detail-form",
+        "selectors": ["main form"],
+        "pageKinds": ["create", "detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Sponsor logo, link URL, and carousel order",
+          "sv": "Sponsorlogga, mållänk och ordning",
+          "fi": "Sponsorin logo, linkki ja järjestys"
+        },
+        "body": {
+          "en": "Upload a crisp logo (transparent PNG or SVG works best across themes), paste the full https:// target URL, and set its display order.",
+          "sv": "Ladda upp en skarp logga (transparent PNG eller SVG fungerar bäst i ljust och mörkt tema), ange fullständig https://-länk och välj ordningsnummer.",
+          "fi": "Lataa selkeä logo (läpinäkyvä PNG tai SVG toimii parhaiten), syötä täydellinen https://-osoite ja aseta järjestysnumero."
+        }
+      }
+    ],
+    "/admin/instagram": [
+      {
+        "id": "instagram-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Curated Instagram embeds",
+          "sv": "Valda Instagram-inlägg",
+          "fi": "Valitut Instagram-upotukset"
+        },
+        "body": {
+          "en": "Posts listed as active render on the homepage Instagram widget in display-order sequence. Open a row to update its URL or hide it.",
+          "sv": "Aktiva inlägg visas i startsidans Instagram-sektion i angiven ordning. Öppna en rad för att byta länk eller dölja den.",
+          "fi": "Aktiiviset julkaisut näytetään etusivun Instagram-osiossa järjestyksessä. Avaa rivi muokataksesi tai piilottaaksesi sen."
+        }
+      },
+      {
+        "id": "instagram-detail-form",
+        "selectors": ["main form"],
+        "pageKinds": ["create", "detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Paste a public Instagram post URL",
+          "sv": "Klistra in en publik Instagram-länk",
+          "fi": "Liitä julkisen Instagram-julkaisun osoite"
+        },
+        "body": {
+          "en": "Paste the permalink of a public post or reel (https://www.instagram.com/p/...) and set its order. Private accounts cannot be embedded.",
+          "sv": "Klistra in länken till ett publikt inlägg (https://www.instagram.com/p/...) och ange visningsordning. Privata konton kan inte bäddas in.",
+          "fi": "Liitä julkisen julkaisun osoite (https://www.instagram.com/p/...) ja aseta järjestys. Yksityisiä tilejä ei voi upottaa."
+        }
+      }
+    ],
+    "/admin/gallery": [
+      {
+        "id": "gallery-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Albums by year, visibility, and freshmen rule",
+          "sv": "Album efter år, synlighet och gulisskydd",
+          "fi": "Albumit vuoden, näkyvyyden ja fuksirajauksen mukaan"
+        },
+        "body": {
+          "en": "Open any album to upload photos or change its cover image. Use Filters above to isolate drafts, members-only albums, or a specific year.",
+          "sv": "Öppna ett album för att ladda upp foton eller byta omslagsbild. Använd Filter ovan för att filtrera på år, utkast eller medlemsalbum.",
+          "fi": "Avaa albumi ladataksesi kuvia tai vaihtaaksesi kansikuvan. Suodattimilla löydät luonnokset, jäsenalbumit tai tietyn vuoden."
+        }
+      },
+      {
+        "id": "gallery-photos",
+        "selectors": ["[data-admin-tour=\"gallery-photos\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Batch-upload photos and pick the album cover",
+          "sv": "Ladda upp flera bilder och välj omslagsbild",
+          "fi": "Lataa kuvia erässä ja valitse kansikuva"
+        },
+        "body": {
+          "en": "Select multiple JPG, PNG, WebP, or HEIC images at once (they are automatically optimized), search photos by filename, mark any photo as the album cover, or delete individual shots.",
+          "sv": "Välj flera JPG-, PNG-, WebP- eller HEIC-bilder på en gång (de optimeras automatiskt), sök på filnamn, ange omslagsbild eller ta bort enskilda foton.",
+          "fi": "Valitse useita kuvia kerralla (kuvat optimoidaan automaattisesti), hae tiedostonimellä, aseta kansikuva tai poista yksittäisiä kuvia."
+        }
+      }
+    ],
+    "/admin/archive": [
+      {
+        "id": "archive-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Document collections and access visibility",
+          "sv": "Dokumentsamlingar och synlighet",
+          "fi": "Asiakirjakokoelmat ja näkyvyys"
+        },
+        "body": {
+          "en": "Each collection groups PDFs (such as board minutes or bylaws) under one visibility setting. Open a collection and switch to its Documents tab to upload files.",
+          "sv": "Varje samling samlar PDF:er (t.ex. styrelseprotokoll eller stadgar) under samma synlighetsregel. Öppna samlingen och gå till fliken Dokument för att ladda upp filer.",
+          "fi": "Jokainen kokoelma kokoaa PDF-tiedostot (esim. pöytäkirjat tai säännöt) saman näkyvyysasetuksen alle. Lataa tiedostot kokoelman Asiakirjat-välilehdellä."
+        }
+      },
+      {
+        "id": "archive-documents",
+        "selectors": ["[data-admin-tour=\"archive-documents\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "tabs": ["documents"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Upload and manage collection documents",
+          "sv": "Ladda upp och hantera samlingens dokument",
+          "fi": "Lataa ja hallitse kokoelman asiakirjoja"
+        },
+        "body": {
+          "en": "Upload one or more PDF/document files directly into this collection, search files by title or storage key, and remove outdated copies safely.",
+          "sv": "Ladda upp en eller flera PDF- eller dokumentfiler direkt i samlingen, sök på titel eller filnamn och ta bort gamla versioner.",
+          "fi": "Lataa yksi tai useampi PDF-tiedosto kokoelmaan, hae otsikolla ja poista vanhentuneet tiedostot."
+        }
+      }
+    ],
+    "/admin/exams": [
+      {
+        "id": "exams-list-actions",
+        "selectors": ["[data-admin-tour=\"page-actions\"]"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "bottom",
+        "title": {
+          "en": "Add course archives or change Access settings",
+          "sv": "Skapa kursarkiv eller ändra Åtkomstinställningar",
+          "fi": "Luo kurssiarkisto tai muokkaa käyttöoikeuksia"
+        },
+        "body": {
+          "en": "Create a new course folder with New archive, or open Access settings to configure sign-in and shared password rules for the entire exam bank.",
+          "sv": "Skapa en ny kursmapp med Nytt arkiv, eller öppna Åtkomstinställningar för att styra inloggning och gemensamt lösenord för hela tentbanken.",
+          "fi": "Luo uusi kurssikansio tai avaa Käyttöoikeusasetukset määrittääksesi koko tenttipankin kirjautumis- ja salasanasäännöt."
+        }
+      },
+      {
+        "id": "exam-files",
+        "selectors": ["[data-admin-tour=\"exam-files\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "tabs": ["files"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Upload and moderate exam papers",
+          "sv": "Ladda upp och moderera tentfiler",
+          "fi": "Lataa ja hallitse tenttitiedostoja"
+        },
+        "body": {
+          "en": "Upload multiple exam PDFs for this course at once, search existing papers by title, and delete broken or duplicate uploads.",
+          "sv": "Ladda upp flera tent-PDF:er för kursen samtidigt, sök bland befintliga tenter och ta bort dubbletter eller trasiga filer.",
+          "fi": "Lataa useita tenttitiedostoja kerralla, hae tiedostoja otsikolla ja poista virheelliset tai kaksoiskappaleet."
+        }
+      },
+      {
+        "id": "exams-access-settings",
+        "selectors": ["[data-admin-tour=\"exams-access-settings\"]"],
+        "pageKinds": ["subpage"],
+        "subpages": ["settings"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Sign-in requirement and unlock password",
+          "sv": "Krav på inloggning och gemensamt lösenord",
+          "fi": "Kirjautumisvaatimus ja salasana"
+        },
+        "body": {
+          "en": "Choose whether visitors must sign in as members and optionally set a shared exam-bank password to protect course materials.",
+          "sv": "Välj om besökare måste vara inloggade medlemmar och ange vid behov ett gemensamt lösenord för tentbanken.",
+          "fi": "Valitse vaatiiko tenttipankki jäsenkirjautumisen ja aseta halutessasi yhteinen salasana."
+        }
+      }
+    ],
+    "/admin/publications": [
+      {
+        "id": "publications-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Publication series and access rules",
+          "sv": "Publikationsserier och åtkomstregler",
+          "fi": "Julkaisusarjat ja käyttöoikeudet"
+        },
+        "body": {
+          "en": "Each collection (such as a magazine or songbook) can be public, password-protected, or restricted to specific membership types. Open a collection to manage its individual issues.",
+          "sv": "Varje samling (t.ex. föreningstidning eller sångbok) kan vara publik, lösenordsskyddad eller begränsad till vissa medlemstyper. Öppna samlingen för att hantera enskilda nummer.",
+          "fi": "Kokoelma voi olla julkinen, salasanasuojattu tai rajattu tietyille jäsenyystyypeille. Avaa kokoelma hallitaksesi sen numeroita."
+        }
+      },
+      {
+        "id": "publication-issues",
+        "selectors": ["[data-admin-tour=\"publication-issues\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "tabs": ["issues"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Upload magazine issues, covers, and PDFs",
+          "sv": "Lägg till nummer, omslag och PDF-filer",
+          "fi": "Lisää numeroita, kansikuvia ja PDF-tiedostoja"
+        },
+        "body": {
+          "en": "Add individual issues with trilingual titles, upload the issue PDF and cover image, and control visibility or member-login requirements per issue.",
+          "sv": "Lägg till enskilda utgåvor med flerspråkiga titlar, ladda upp PDF och omslagsbild och styr synlighet eller inloggningskrav per nummer.",
+          "fi": "Lisää yksittäisiä numeroita monikielisillä otsikoilla, lataa PDF ja kansikuva sekä säädä näkyvyys numerokohtaisesti."
+        }
+      }
+    ],
+    "/admin/ctf": [
+      {
+        "id": "ctf-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "CTF competitions and draft state",
+          "sv": "CTF-tävlingar och utkastläge",
+          "fi": "CTF-kilpailut ja luonnostila"
+        },
+        "body": {
+          "en": "Keep a CTF as a draft while adding and testing flags. Open any CTF row to manage flags, progressive clues, participant guesses, and the post-mortem write-up.",
+          "sv": "Håll en CTF som utkast medan du lägger in och testar flaggor. Öppna valfri rad för att hantera flaggor, ledtrådar, gissningar och efteranalys.",
+          "fi": "Pidä CTF luonnoksena lippuja testatessa. Avaa rivi hallitaksesi lippuja, vihjeitä, arvauksia ja jälkianalyysia."
+        }
+      },
+      {
+        "id": "ctf-details",
+        "selectors": ["[data-admin-tour=\"ctf-details\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "CTF schedule and public description",
+          "sv": "CTF-tider och publik beskrivning",
+          "fi": "CTF-aikataulu ja julkinen kuvaus"
+        },
+        "body": {
+          "en": "Click Edit details to update the start/end window, publish time, or multilingual description shown on the public CTF page.",
+          "sv": "Klicka på Redigera detaljer för att ändra start- och sluttid, publiceringsdatum eller flerspråkig beskrivning.",
+          "fi": "Napsauta Muokkaa tietoja päivittääksesi alku- ja loppuajan, julkaisutilan tai kuvauksen."
+        }
+      },
+      {
+        "id": "ctf-flags",
+        "selectors": ["[data-admin-tour=\"ctf-flags\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Flags, secret strings, clues, and solutions",
+          "sv": "Flaggor, flaggsträngar, ledtrådar och lösningar",
+          "fi": "Liput, merkkijonot, vihjeet ja ratkaisut"
+        },
+        "body": {
+          "en": "Add each challenge flag with its public slug and exact secret flag value, plus optional clues revealed during play and solution notes.",
+          "sv": "Lägg till varje flagga med publik slug och exakt hemlig flaggsträng samt valfria ledtrådar och lösningsanteckningar.",
+          "fi": "Lisää jokainen lippu julkisella tunnisteella ja täsmällisellä arvolla sekä mahdollisilla vihjeillä ja ratkaisuilla."
+        }
+      },
+      {
+        "id": "ctf-guesses",
+        "selectors": ["[data-admin-tour=\"ctf-guesses\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Monitor participant guesses",
+          "sv": "Följ deltagarnas gissningar",
+          "fi": "Seuraa osallistujien arvauksia"
+        },
+        "body": {
+          "en": "Search submitted flag guesses and filter by correct/incorrect attempts to verify scoring or spot formatting typos during a live event.",
+          "sv": "Sök bland inskickade gissningar och filtrera på rätt eller fel svar för att följa tävlingen i realtid.",
+          "fi": "Hae lähetettyjä arvauksia ja suodata oikeiden tai väärien yritysten mukaan kilpailun aikana."
+        }
+      },
+      {
+        "id": "ctf-post-mortem",
+        "selectors": ["[data-admin-tour=\"ctf-post-mortem\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Publish the post-mortem write-up",
+          "sv": "Publicera efteranalysen",
+          "fi": "Julkaise jälkianalyysi"
+        },
+        "body": {
+          "en": "Draft the CTF wrap-up and official solutions here and publish it once the competition closes.",
+          "sv": "Skriv sammanfattning och lösningar här och publicera efteranalysen när tävlingen är avslutad.",
+          "fi": "Kirjoita kilpailun yhteenveto ja ratkaisut tähän ja julkaise ne kilpailun päätyttyä."
+        }
+      }
+    ],
+    "/admin/polls": [
+      {
+        "id": "polls-list-table",
+        "selectors": ["main table"],
+        "pageKinds": ["list"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Open and closed polls",
+          "sv": "Öppna och stängda omröstningar",
+          "fi": "Avoimet ja suljetut äänestykset"
+        },
+        "body": {
+          "en": "Open any poll to view live vote totals, toggle whether voting is open, or inspect recorded voters. Remember to close polls once voting ends.",
+          "sv": "Öppna en omröstning för att se röstantal, öppna eller stänga röstningen och se vilka som röstat. Kom ihåg att stänga omröstningen när den är klar.",
+          "fi": "Avaa äänestys nähdäksesi tulokset, avataksesi tai sulkeaksesi äänestyksen ja tarkistaaksesi äänestäneet."
+        }
+      },
+      {
+        "id": "poll-details",
+        "selectors": ["[data-admin-tour=\"poll-details\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Choices lock automatically after the first vote",
+          "sv": "Alternativen låses efter första rösten",
+          "fi": "Vaihtoehdot lukittuvat ensimmäisen äänen jälkeen"
+        },
+        "body": {
+          "en": "Edit the question, voting restriction, result visibility, and answer choices here. Once anyone casts a vote, choices lock automatically so results cannot be tampered with.",
+          "sv": "Redigera frågan, vem som får rösta, resultatvisning och svarsalternativ här. Så fort första rösten kommit in låses alternativen automatiskt.",
+          "fi": "Muokkaa kysymystä, äänioikeusrajausta, tulosten näkyvyyttä ja vaihtoehtoja. Ensimmäisen äänen jälkeen vaihtoehdot lukittuvat automaattisesti."
+        }
+      },
+      {
+        "id": "poll-voters",
+        "selectors": ["[data-admin-tour=\"poll-voters\"]"],
+        "pageKinds": ["detail"],
+        "subpages": ["root"],
+        "optionalIfMissing": true,
+        "placement": "top",
+        "title": {
+          "en": "Ballot-secret voter roll",
+          "sv": "Röstlängd med valhemlighet",
+          "fi": "Äänestäjäluettelo vaalisalaisuudella"
+        },
+        "body": {
+          "en": "Shows which members have already cast a vote to prevent double-voting, without ever linking a member's name to the option they picked.",
+          "sv": "Visar vilka medlemmar som röstat för att förhindra dubbelröstning, utan att någonsin koppla namn till vilket alternativ de valt.",
+          "fi": "Näyttää äänestäneet jäsenet kaksoisäänestyksen estämiseksi liittämättä koskaan valittua vaihtoehtoa jäsenen nimeen."
+        }
+      }
+    ]
+  }
+}

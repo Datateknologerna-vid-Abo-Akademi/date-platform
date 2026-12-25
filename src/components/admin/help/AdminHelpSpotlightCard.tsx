@@ -7,8 +7,54 @@ import type {
 } from "@/features/admin/help";
 import { AdminHelpHeaderBar } from "./AdminHelpHeaderBar";
 
+export function AdminHelpSpotlightBackdrop({
+  maskId,
+  viewport,
+  spotlight,
+}: {
+  maskId: string;
+  viewport: { width: number; height: number };
+  spotlight: { top: number; left: number; width: number; height: number } | null;
+}) {
+  return (
+    <svg
+      className="admin-help-backdrop-svg"
+      viewBox={`0 0 ${viewport.width} ${viewport.height}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <mask id={maskId}>
+          <rect x="0" y="0" width={viewport.width} height={viewport.height} fill="white" />
+          {spotlight ? (
+            <rect
+              className="admin-help-cutout-rect"
+              x={spotlight.left}
+              y={spotlight.top}
+              width={spotlight.width}
+              height={spotlight.height}
+              rx="12"
+              ry="12"
+              fill="black"
+            />
+          ) : null}
+        </mask>
+      </defs>
+      <rect
+        className="admin-help-veil"
+        x="0"
+        y="0"
+        width={viewport.width}
+        height={viewport.height}
+        mask={`url(#${maskId})`}
+      />
+    </svg>
+  );
+}
+
 export function AdminHelpSpotlightCard({
   cardRef,
+  closeRef,
   layout,
   step,
   stepIds,
@@ -19,11 +65,13 @@ export function AdminHelpSpotlightCard({
   onSelectStep,
   onPrevious,
   onNext,
+  onFinish,
   onClose,
   onChangeMode,
   onToggleTourScope,
 }: {
   cardRef: React.RefObject<HTMLDivElement | null>;
+  closeRef?: React.RefObject<HTMLButtonElement | null>;
   layout: CardLayout;
   step: ResolvedTourStep | null;
   stepIds: readonly string[];
@@ -34,6 +82,7 @@ export function AdminHelpSpotlightCard({
   onSelectStep: (index: number) => void;
   onPrevious: () => void;
   onNext: () => void;
+  onFinish: () => void;
   onClose: () => void;
   onChangeMode: (next: AdminHelpMode) => void;
   onToggleTourScope: () => void;
@@ -83,13 +132,20 @@ export function AdminHelpSpotlightCard({
         mode="tour"
         onChangeMode={onChangeMode}
         onClose={onClose}
+        closeRef={closeRef}
         uiCopy={uiCopy}
         compact
       />
 
-      <div className="overflow-y-auto px-5 py-4">
+      <div
+        role="tabpanel"
+        aria-labelledby="admin-help-tab-tour"
+        className="overflow-y-auto px-5 py-4"
+      >
         <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
-          <span className="font-semibold tabular-nums">{stepCounter}</span>
+          <span className="font-semibold tabular-nums" aria-live="polite">
+            {stepCounter}
+          </span>
           {!isOverview ? (
             <button
               type="button"
@@ -136,7 +192,7 @@ export function AdminHelpSpotlightCard({
         )}
 
         {totalSteps > 1 ? (
-          <nav className="mt-4 flex flex-wrap items-center gap-1.5" aria-label={stepCounter}>
+          <nav className="mt-3 flex flex-wrap items-center gap-0.5" aria-label={stepCounter}>
             {stepIds.map((stepId, idx) => (
               <button
                 key={stepId}
@@ -147,16 +203,23 @@ export function AdminHelpSpotlightCard({
                 aria-current={idx === stepIndex ? "step" : undefined}
                 onClick={() => onSelectStep(idx)}
                 className={`admin-help-dot ${idx === stepIndex ? "is-active" : ""}`}
-              />
+              >
+                <span className="admin-help-dot-pip" aria-hidden="true" />
+              </button>
             ))}
           </nav>
         ) : null}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] px-4 py-3">
-        <span className="hidden text-[11px] text-stone-500 sm:inline">
-          {uiCopy.tour.keyboardHint}
-        </span>
+        <button
+          type="button"
+          onClick={() => onChangeMode("guide")}
+          className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 hover:text-stone-900"
+        >
+          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+          {uiCopy.tour.openGuideLink}
+        </button>
         <div className="ml-auto flex items-center gap-2">
           {!isFirst ? (
             <button
@@ -170,7 +233,7 @@ export function AdminHelpSpotlightCard({
           ) : null}
           <button
             type="button"
-            onClick={isLast ? onClose : onNext}
+            onClick={isLast ? onFinish : onNext}
             className="admin-primary-button h-8 px-3.5 py-1 text-xs"
           >
             {isLast ? (

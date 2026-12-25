@@ -166,7 +166,11 @@ export function ExamFilesPanel({
     <div className="space-y-5">
       <AdminFilterBar
         search={
-          <form onSubmit={submitSearch} className="flex items-center gap-2">
+          <form
+            onSubmit={submitSearch}
+            data-admin-search-form="true"
+            className="flex items-center gap-2"
+          >
             <label className="sr-only" htmlFor="exam-file-search">
               Search exam files
             </label>
@@ -201,6 +205,7 @@ export function ExamFilesPanel({
       />
 
       <AdminSection
+        tourId="exam-files"
         icon={<FileText className="h-4 w-4" />}
         title="Exam files"
         description="Upload exam papers and remove files you no longer need."

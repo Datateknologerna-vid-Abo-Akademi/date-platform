@@ -337,6 +337,7 @@ function PollDetailView({ data }: { data: PollDetailData }) {
 
       <form onSubmit={save}>
         <AdminSection
+          tourId="poll-details"
           icon={<ListChecks className="h-4 w-4" />}
           title="Poll details"
           description="Question, voting rules, answer choices, and vote counts."
@@ -375,6 +376,7 @@ function PollDetailView({ data }: { data: PollDetailData }) {
       </form>
 
       <AdminSection
+        tourId="poll-voters"
         icon={<Users className="h-4 w-4" />}
         title="Recorded voters"
         description="Members recorded as having voted in this poll. Choices are never linked to voters to preserve ballot secrecy."

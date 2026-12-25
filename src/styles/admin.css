@@ -355,3 +355,41 @@
   outline: 2px solid var(--assoc-admin-accent-hover, #c99b2e);
   outline-offset: 2px;
 }
+
+.admin-help-beacon {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--assoc-admin-accent-hover, #c99b2e);
+  box-shadow: 0 0 0 2px var(--card, #ffffff);
+}
+
+.admin-help-hint {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -1.25rem;
+  z-index: 40;
+  width: min(18rem, calc(100vw - 1.5rem));
+  border: 1px solid var(--border, #e4e0d7);
+  border-radius: 0.875rem;
+  background: var(--card, #ffffff);
+  padding: 0.8rem 0.9rem;
+  box-shadow:
+    0 16px 40px rgba(15, 14, 13, 0.16),
+    0 2px 8px rgba(15, 14, 13, 0.08);
+}
+
+.admin-help-hint-arrow {
+  position: absolute;
+  top: -6px;
+  right: 2.25rem;
+  width: 11px;
+  height: 11px;
+  border-top: 1px solid var(--border, #e4e0d7);
+  border-left: 1px solid var(--border, #e4e0d7);
+  background: var(--card, #ffffff);
+  transform: rotate(45deg);
+}

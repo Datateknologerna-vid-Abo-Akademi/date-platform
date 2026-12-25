@@ -1,65 +1,47 @@
-/* Visual admin help & spotlight walkthrough overlay.
-   All rules are strictly scoped under .admin-help-dialog or .admin-help-trigger
+/* Visual admin help dialog shell, spotlight overlay, and header chrome.
+   Panel-level rules live in admin-help-panels.css.
+   All rules are strictly scoped under .admin-help* or .admin-shell
    so they never affect public pages or unrelated admin controls. */
 
-.admin-help-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  height: 2rem;
-  min-width: 2rem;
-  border-radius: 9999px;
-  border: 1px solid var(--border, #e4e0d7);
-  background: var(--card, #ffffff);
-  padding: 0 0.5rem;
-  color: #57534e;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease;
+.admin-help-dialog {
+  --ah-surface: #ffffff;
+  --ah-subtle: #faf9f6;
+  --ah-hover: #f5f3ee;
+  --ah-border: #e4e0d7;
+  --ah-border-strong: #a8a29e;
+  --ah-ink: #1c1917;
+  --ah-ink-body: #44403c;
+  --ah-ink-muted: #57534e;
+  --ah-modebar: #f4f3ef;
+  --ah-tab-active-bg: #ffffff;
+  --ah-tab-active-border: #e4e0d7;
+  --ah-veil: rgba(15, 14, 13, 0.62);
+  --ah-dot: #d6d3d1;
+  --ah-dot-active: var(--assoc-admin-accent-hover, #c99b2e);
+  --ah-current-bg: #fef3c7;
+  --ah-current-fg: #92400e;
+  --ah-granted-bg: #ecfdf5;
+  --ah-granted-fg: #065f46;
+  --ah-shadow: 0 24px 60px rgba(15, 14, 13, 0.28), 0 4px 16px rgba(15, 14, 13, 0.12);
+  --ah-drawer-shadow: -12px 0 36px rgba(15, 14, 13, 0.14);
 }
 
-.admin-help-trigger:hover {
-  border-color: #a8a29e;
-  background: #f5f3ee;
-  color: #1c1917;
-}
-
-.admin-help-trigger:focus-visible {
-  outline: 2px solid var(--assoc-admin-accent-hover, #c99b2e);
-  outline-offset: 2px;
-}
-
-.admin-shell[data-theme="dark"] .admin-help-trigger {
-  border-color: #3a3531;
-  background: #1a1918;
-  color: #d6d3d1;
-}
-
-.admin-shell[data-theme="dark"] .admin-help-trigger:hover {
-  border-color: #57534e;
-  background: #292524;
-  color: #fafaf9;
-}
-
-/* Native top-layer modal dialog covering the viewport so the SVG spotlight
-   can cut out live page elements while the rest of the page stays inert. */
-.admin-help-dialog:modal {
+.admin-help-dialog:modal,
+.admin-help-dialog.is-docked[open] {
   position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
   max-width: none;
   max-height: none;
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  color: #1c1917;
+  color: var(--ah-ink);
+}
+
+.admin-help-dialog:modal {
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -68,6 +50,37 @@
   background: transparent;
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+.admin-help-dialog.is-docked[open] {
+  inset: 3.5rem 0 0 auto;
+  z-index: 45;
+  width: min(440px, 100vw);
+  height: calc(100dvh - 3.5rem);
+  overflow: visible;
+}
+
+.admin-shell[data-theme="dark"] .admin-help-dialog {
+  --ah-surface: #1a1918;
+  --ah-subtle: #22201e;
+  --ah-hover: #292524;
+  --ah-border: #3a3531;
+  --ah-border-strong: #57534e;
+  --ah-ink: #fafaf9;
+  --ah-ink-body: #d6d3d1;
+  --ah-ink-muted: #b8b2ac;
+  --ah-modebar: #121110;
+  --ah-tab-active-bg: #292524;
+  --ah-tab-active-border: #44403c;
+  --ah-veil: rgba(0, 0, 0, 0.74);
+  --ah-dot: #4a443f;
+  --ah-dot-active: var(--assoc-admin-accent, #f2c65c);
+  --ah-current-bg: #3a2c0e;
+  --ah-current-fg: #f5d78e;
+  --ah-granted-bg: #103128;
+  --ah-granted-fg: #8ee0c2;
+  --ah-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --ah-drawer-shadow: -14px 0 40px rgba(0, 0, 0, 0.55);
 }
 
 .admin-help-backdrop-svg {
@@ -79,11 +92,7 @@
 }
 
 .admin-help-veil {
-  fill: rgba(15, 14, 13, 0.62);
-}
-
-.admin-shell[data-theme="dark"] .admin-help-veil {
-  fill: rgba(0, 0, 0, 0.74);
+  fill: var(--ah-veil);
 }
 
 .admin-help-cutout-rect {
@@ -114,13 +123,11 @@
   z-index: 2;
   display: flex;
   flex-direction: column;
-  border: 1px solid #e4e0d7;
+  border: 1px solid var(--ah-border);
   border-radius: 1rem;
-  background: #ffffff;
-  color: #1c1917;
-  box-shadow:
-    0 24px 60px rgba(15, 14, 13, 0.28),
-    0 4px 16px rgba(15, 14, 13, 0.12);
+  background: var(--ah-surface);
+  color: var(--ah-ink);
+  box-shadow: var(--ah-shadow);
 }
 
 .admin-help-surface.is-tour-card {
@@ -134,32 +141,27 @@
   top: 50%;
   left: 50%;
   width: min(700px, calc(100vw - 24px));
-  max-height: min(84dvh, 780px);
+  max-height: min(86dvh, 780px);
   transform: translate(-50%, -50%);
 }
 
-.admin-shell[data-theme="dark"] .admin-help-surface {
-  border-color: #3a3531;
-  background: #1a1918;
-  color: #f5f5f4;
-  box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.65),
-    0 0 0 1px rgba(255, 255, 255, 0.04);
+.admin-help-surface.is-drawer-panel {
+  position: static;
+  width: 100%;
+  height: 100%;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  box-shadow: var(--ah-drawer-shadow);
 }
 
 .admin-help-arrow {
   position: absolute;
   width: 12px;
   height: 12px;
-  background: #ffffff;
-  border: 1px solid #e4e0d7;
+  background: var(--ah-surface);
+  border: 1px solid var(--ah-border);
   transform: rotate(45deg);
   pointer-events: none;
-}
-
-.admin-shell[data-theme="dark"] .admin-help-arrow {
-  background: #1a1918;
-  border-color: #3a3531;
 }
 
 .admin-help-arrow[data-side="bottom"] {
@@ -191,134 +193,81 @@
   align-items: center;
   gap: 2px;
   border-radius: 0.625rem;
-  border: 1px solid #e4e0d7;
-  background: #f4f3ef;
+  border: 1px solid var(--ah-border);
+  background: var(--ah-modebar);
   padding: 2px;
 }
 
-.admin-shell[data-theme="dark"] .admin-help-modebar {
-  border-color: #3a3531;
-  background: #121110;
-}
-
 .admin-help-mode-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  border: 0;
+  gap: 0.3rem;
+  border: 1px solid transparent;
   border-radius: 0.5rem;
   background: transparent;
-  padding: 0.32rem 0.6rem;
-  color: #57534e;
-  font-size: 0.75rem;
+  padding: 0.32rem 0.55rem;
+  color: var(--ah-ink-muted);
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   transition:
     background-color 120ms ease,
+    border-color 120ms ease,
     color 120ms ease;
 }
 
-.admin-help-search-input {
-  padding-left: 2.35rem;
-}
-
 .admin-help-mode-tab:hover {
-  color: #1c1917;
+  color: var(--ah-ink);
 }
 
 .admin-help-mode-tab[aria-selected="true"] {
-  background: #ffffff;
-  color: #1c1917;
+  border-color: var(--ah-tab-active-border);
+  background: var(--ah-tab-active-bg);
+  color: var(--ah-ink);
   box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08);
 }
 
-.admin-shell[data-theme="dark"] .admin-help-mode-tab {
-  color: #a8a29e;
+.admin-help-mode-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.45rem -1px;
+  border-block-end: 2px solid var(--assoc-admin-accent-hover, #c99b2e);
 }
 
-.admin-shell[data-theme="dark"] .admin-help-mode-tab:hover {
-  color: #fafaf9;
-}
-
-.admin-shell[data-theme="dark"] .admin-help-mode-tab[aria-selected="true"] {
-  background: #292524;
-  color: #fafaf9;
-}
-
-.admin-help-tip {
-  border-left: 3px solid var(--assoc-admin-accent, #f2c65c);
-  border-radius: 0.5rem;
-  background: #faf8f3;
-  padding: 0.625rem 0.75rem;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: #44403c;
-}
-
-.admin-shell[data-theme="dark"] .admin-help-tip {
-  background: #24211f;
-  color: #d6d3d1;
-}
-
-.admin-help-dot {
-  height: 0.45rem;
-  width: 0.45rem;
-  border-radius: 9999px;
-  border: 0;
-  background: #d6d3d1;
-  padding: 0;
-  cursor: pointer;
-  transition:
-    width 160ms ease,
-    background-color 160ms ease;
-}
-
-.admin-help-dot.is-active {
-  width: 1.25rem;
-  background: var(--assoc-admin-accent-hover, #c99b2e);
-}
-
-.admin-shell[data-theme="dark"] .admin-help-dot {
-  background: #4a443f;
-}
-
-.admin-shell[data-theme="dark"] .admin-help-dot.is-active {
-  background: var(--assoc-admin-accent, #f2c65c);
-}
-
-.admin-help-task-card {
-  border: 1px solid #e4e0d7;
-  border-radius: 0.75rem;
-  background: #faf9f6;
-  padding: 0.9rem 1rem;
-}
-
-.admin-shell[data-theme="dark"] .admin-help-task-card {
-  border-color: #3a3531;
-  background: #22201e;
-}
-
-.admin-help-step-num {
+.admin-help-close-btn {
   display: inline-flex;
-  height: 1.35rem;
-  width: 1.35rem;
-  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 9999px;
-  background: var(--assoc-admin-accent, #f2c65c);
-  color: var(--assoc-admin-accent-fg, #1c1917);
-  font-size: 0.7rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  min-width: 2rem;
+  min-height: 2rem;
+  border-radius: 0.5rem;
+  color: var(--ah-ink-muted);
+  cursor: pointer;
+}
+
+.admin-help-close-btn:hover {
+  background: var(--ah-hover);
+  color: var(--ah-ink);
+}
+
+@media (max-width: 440px) {
+  .admin-help-mode-tab {
+    padding: 0.3rem 0.45rem;
+    font-size: 0.7rem;
+  }
+
+  .admin-help-mode-tab-icon {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .admin-help-cutout-rect,
   .admin-help-spotlight-ring,
-  .admin-help-surface.is-tour-card,
-  .admin-help-dot {
+  .admin-help-surface.is-tour-card {
     transition: none;
   }
 }

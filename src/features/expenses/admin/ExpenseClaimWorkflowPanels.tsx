@@ -38,6 +38,7 @@ export function ExpenseClaimNextStepSection({
 
   return (
     <AdminSection
+      tourId="expense-workflow"
       icon={<FileSignature className="h-4 w-4" />}
       title="Next step"
       description={
@@ -196,6 +197,7 @@ export function ExpenseClaimUndoSection({
 
       {hasUndoStep ? (
         <AdminSection
+          tourId="expense-undo"
           icon={<RotateCcw className="h-4 w-4" />}
           title="Undo steps"
           description="Steps are undone in reverse order: undo payment first, then remove signature, then reset to pending."

@@ -113,6 +113,7 @@ function AdminExamSettingsPage() {
       {canChange ? (
         <form onSubmit={save}>
           <AdminSection
+            tourId="exams-access-settings"
             icon={<Lock className="h-4 w-4" />}
             title="Exam bank access"
             description="Sign-in requirement and shared unlock password."
@@ -190,6 +191,7 @@ function AdminExamSettingsPage() {
         </form>
       ) : (
         <AdminSection
+          tourId="exams-access-settings"
           icon={<Lock className="h-4 w-4" />}
           title="Exam bank access"
           description="Sign-in requirement and shared unlock password."

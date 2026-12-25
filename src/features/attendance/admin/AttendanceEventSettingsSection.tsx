@@ -158,6 +158,7 @@ export function AttendanceEventSettingsSection({
 
       <form onSubmit={save}>
         <AdminSection
+          tourId="attendance-event-settings"
           icon={<ClipboardCheck className="h-4 w-4" />}
           title="Event details"
           description="Meeting title, schedule, code validity, and guest check-in access."
@@ -189,6 +190,7 @@ export function AttendanceEventSettingsSection({
 
       {permissions.canChange ? (
         <AdminSection
+          tourId="attendance-code-secret"
           icon={<KeyRound className="h-4 w-4" />}
           title="Check-in code secret"
           description="Rotate the TOTP secret if a meeting check-in code has leaked. Active codes become invalid immediately."
@@ -213,6 +215,7 @@ export function AttendanceEventSettingsSection({
       {manualEntryPanel}
 
       <AdminSection
+        tourId="attendance-reports-export"
         icon={<Download className="h-4 w-4" />}
         title="Meeting reports"
         description="Open the printable HTML meeting report or export Excel-safe CSV reports."
