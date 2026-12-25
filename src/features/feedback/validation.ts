@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { FEEDBACK_MAX_LENGTH } from "./display";
 
-export const FEEDBACK_MAX_LENGTH = 1500;
+export { FEEDBACK_MAX_LENGTH };
 
 /**
  * Parity rule (`docs/dev/feedback.md`):

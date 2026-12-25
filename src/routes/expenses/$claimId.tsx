@@ -2,8 +2,8 @@ import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-route
 import { ArrowLeft, FileText, Receipt, Shield } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatExpenseStatus, formatPaymentMethod } from "@/features/expenses/display";
 import { getExpenseClaimFn } from "@/features/expenses/server-fns";
-import { formatExpenseStatus, formatPaymentMethod } from "@/features/expenses/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
 import { formatHelsinkiLocaleDate } from "@/platform/i18n/helsinki-time";

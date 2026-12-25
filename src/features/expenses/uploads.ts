@@ -1,5 +1,5 @@
 import { uploadFileToStorage } from "@/lib/uploads";
-import { buildReceiptStorageKey, buildSignatureStorageKey } from "./validation";
+import { buildReceiptStorageKey, buildSignatureStorageKey } from "./display";
 
 export async function uploadExpenseReceipt(
   file: File,

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { m } from "@/paraglide/messages";
-import { scannedAttendanceCode } from "./validation";
+import { scannedAttendanceCode } from "./display";
 
 export function MeetingScanner({ slug, onCode }: { slug: string; onCode: (code: string) => void }) {
   const video = React.useRef<HTMLVideoElement>(null);

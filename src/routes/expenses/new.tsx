@@ -4,8 +4,6 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { checkExpenseSubmitAccessFn, submitExpenseClaimFn } from "@/features/expenses/server-fns";
-import { uploadExpenseReceipt } from "@/features/expenses/uploads";
 import {
   ALLOWED_RECEIPT_EXTENSIONS,
   isValidIban,
@@ -13,7 +11,9 @@ import {
   MAX_RECEIPTS_PER_CLAIM,
   MAX_TOTAL_RECEIPT_BYTES,
   parsePositiveEurToCents,
-} from "@/features/expenses/validation";
+} from "@/features/expenses/display";
+import { checkExpenseSubmitAccessFn, submitExpenseClaimFn } from "@/features/expenses/server-fns";
+import { uploadExpenseReceipt } from "@/features/expenses/uploads";
 import { m } from "@/paraglide/messages";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 

@@ -1,7 +1,7 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { BookOpen, ChevronRight } from "lucide-react";
+import { publicationPreview } from "@/features/publications/display";
 import { listPublicationCollectionsFn } from "@/features/publications/server-fns";
-import { publicationPreview } from "@/features/publications/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
