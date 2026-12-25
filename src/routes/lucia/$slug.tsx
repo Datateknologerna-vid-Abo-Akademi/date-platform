@@ -2,8 +2,8 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { LUCIA_HEAD, LuciaLoginGate, LuciaShell } from "@/components/lucia/LuciaShell";
+import { toSafeRenderedLuciaUrl } from "@/features/lucia/display";
 import { getLuciaCandidateFn } from "@/features/lucia/server-fns";
-import { toSafeRenderedLuciaUrl } from "@/features/lucia/validation";
 
 export const Route = createFileRoute("/lucia/$slug")({
   loaderDeps: ({ search }) => ({

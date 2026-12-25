@@ -22,6 +22,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { publicationPreview } from "@/features/publications/display";
 import { PdfPage } from "@/features/publications/PdfPage";
 import { PdfThumbnail } from "@/features/publications/PdfThumbnail";
 import {
@@ -37,7 +38,6 @@ import {
   normalizeTargetPage,
   type PagesPerView,
 } from "@/features/publications/spread-layout";
-import { publicationPreview } from "@/features/publications/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { HARASSMENT_MAX_LENGTH } from "./display";
 
-export const HARASSMENT_MAX_LENGTH = 1500;
+export { HARASSMENT_MAX_LENGTH };
 
 export const HarassmentReportInputSchema = z
   .object({

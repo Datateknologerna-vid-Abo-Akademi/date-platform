@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { LUCIA_HEAD, LuciaLoginGate, LuciaShell } from "@/components/lucia/LuciaShell";
+import { toSafeRenderedLuciaUrl } from "@/features/lucia/display";
 import { listLuciaCandidatesFn } from "@/features/lucia/server-fns";
-import { toSafeRenderedLuciaUrl } from "@/features/lucia/validation";
 
 export const Route = createFileRoute("/lucia/candidates")({
   loaderDeps: ({ search }) => ({

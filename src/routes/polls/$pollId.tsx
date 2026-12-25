@@ -3,8 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { formatPollRestriction } from "@/features/polls/display";
 import { castPollVoteFn, getPollDetailFn } from "@/features/polls/server-fns";
-import { formatPollRestriction } from "@/features/polls/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import {

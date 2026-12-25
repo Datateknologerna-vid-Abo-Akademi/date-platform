@@ -5,8 +5,8 @@ import { TurnstileWidget } from "@/components/forms/TurnstileWidget";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { HARASSMENT_MAX_LENGTH } from "@/features/harassment/display";
 import { submitHarassmentReportFn } from "@/features/harassment/server-fns";
-import { HARASSMENT_MAX_LENGTH } from "@/features/harassment/validation";
 import { m } from "@/paraglide/messages";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 

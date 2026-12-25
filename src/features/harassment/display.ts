@@ -1,0 +1,1 @@
+export const HARASSMENT_MAX_LENGTH = 1500;

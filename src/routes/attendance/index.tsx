@@ -1,8 +1,8 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { CalendarCheck } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getAttendanceEventStatus } from "@/features/attendance/display";
 import { listAttendanceEventsFn } from "@/features/attendance/server-fns";
-import { getAttendanceEventStatus } from "@/features/attendance/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";

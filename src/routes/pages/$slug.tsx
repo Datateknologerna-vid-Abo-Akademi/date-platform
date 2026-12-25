@@ -1,7 +1,7 @@
 import { createFileRoute, getRouteApi, notFound, redirect } from "@tanstack/react-router";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
+import { toSafeCssBackgroundUrl } from "@/features/pages/display";
 import { getStaticPageFn } from "@/features/pages/server-fns";
-import { toSafeCssBackgroundUrl } from "@/features/pages/validation";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildOgMetaTags, siteNameFromMatches } from "@/platform/seo/og-meta";
 
