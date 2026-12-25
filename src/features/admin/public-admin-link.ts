@@ -1,8 +1,5 @@
-import {
-  type AssociationConfig,
-  resolveHeaderVisibility,
-  type SupportedLocale,
-} from "@associations/schema";
+import type { AssociationConfig, SupportedLocale } from "@associations/schema";
+import { resolveHeaderVisibility } from "@associations/visibility";
 import type { PermissionKey } from "@/platform/permissions";
 
 type FeatureKey = keyof AssociationConfig["features"];

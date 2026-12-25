@@ -1,10 +1,10 @@
-import {
-  type AssociationConfig,
-  type HomepageBottomSectionKey,
-  type HomepageSidebarSectionKey,
-  resolveHomepageVisibility,
-  type SupportedLocale,
+import type {
+  AssociationConfig,
+  HomepageBottomSectionKey,
+  HomepageSidebarSectionKey,
+  SupportedLocale,
 } from "@associations/schema";
+import { resolveHomepageVisibility } from "@associations/visibility";
 import { Link } from "@tanstack/react-router";
 import type * as React from "react";
 import type { ReactNode } from "react";

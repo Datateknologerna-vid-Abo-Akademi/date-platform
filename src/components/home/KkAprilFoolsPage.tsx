@@ -6,7 +6,7 @@ import {
   isValidNavTarget,
   type NavItemLike,
   type NavigationNode,
-} from "@/features/pages/validation";
+} from "@/features/pages/public-navigation";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { resolveInternalNavHref } from "@/platform/routing/legacy-redirects";
 import { type PartnerBannerItem, toSafeLinkHref } from "./PartnerCarousel";

@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { helsinkiDayEndIso, helsinkiDayStartIso } from "@/components/admin/admin-format";
 import { isInternalPath } from "@/components/home/PartnerCarousel";
+import { performHeaderSignOut } from "@/components/layout/site-chrome-helpers";
 import { formatNewsPublishedAt } from "@/components/news/news-format";
 import { formatFinnishDate } from "@/features/alumni/mapping";
+import { parseDocumentSearch } from "@/features/archive/document-search";
+import { documentSearchSchema } from "@/features/archive/validation";
 import {
   expenseStatusLabel,
   expenseStatusTone,
@@ -106,5 +109,104 @@ describe("Bundle lazy-loading and admin lexicon invariants", () => {
     const adminRoute = fs.readFileSync(path.join(ROOT, "src/routes/admin/route.tsx"), "utf8");
     expect(adminRoute).not.toMatch(/import\s+\{[^}]*AdminHelpOverlay[^}]*\}\s+from/);
     expect(adminRoute).toContain('import("@/components/admin/help/AdminHelpOverlay")');
+  });
+
+  it("keeps admin copy, authClient, permissions catalogue, and association schemas out of eager public entry imports", () => {
+    const siteHeader = fs.readFileSync(
+      path.join(ROOT, "src/components/layout/SiteHeader.tsx"),
+      "utf8",
+    );
+    expect(siteHeader).not.toMatch(/^\s*import\s+.*from\s+["']@\/platform\/auth\/client["']/m);
+    expect(siteHeader).toContain('import("@/platform/auth/client")');
+    expect(siteHeader).toContain('from "@associations/visibility"');
+    expect(siteHeader).toContain('from "@/features/pages/public-navigation"');
+
+    const platformFeatures = fs.readFileSync(path.join(ROOT, "src/platform/features.ts"), "utf8");
+    expect(platformFeatures).not.toContain('from "@associations/index"');
+
+    const paymentDraft = fs.readFileSync(
+      path.join(ROOT, "src/features/members/subscription-payment-draft.ts"),
+      "utf8",
+    );
+    expect(paymentDraft).not.toContain("./SubscriptionFields");
+    expect(paymentDraft).not.toContain("@/features/admin/copy");
+
+    const recipientsSearch = fs.readFileSync(
+      path.join(ROOT, "src/components/admin/notification-recipients-search.ts"),
+      "utf8",
+    );
+    expect(recipientsSearch).not.toContain("@/features/admin/copy");
+    expect(recipientsSearch).not.toContain("@/components/admin/admin-ui");
+
+    for (const rel of [
+      "src/routes/admin/feedback.settings.tsx",
+      "src/routes/admin/harassment.recipients.tsx",
+    ]) {
+      const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+      expect(src).toContain('from "@/components/admin/notification-recipients-search"');
+    }
+
+    for (const rel of ["src/routes/gallery/index.tsx", "src/routes/gallery/$slug.tsx"]) {
+      const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+      expect(src).toContain('from "@/features/gallery/redirect-url"');
+      expect(src).not.toContain('from "@/features/gallery/policy"');
+    }
+  });
+
+  it("keeps parseDocumentSearch in parity with documentSearchSchema", () => {
+    const cases: Array<Record<string, unknown>> = [
+      {},
+      { title__contains: "  minutes  ", collection: "board", sort: "-date", page: "2" },
+      { collection: 42, sort: "title", page: 3 },
+      { title__contains: "x".repeat(151), collection: "y".repeat(121), sort: "bogus", page: "0" },
+      { collection: 1.5, page: "-4" },
+      { collection: Number.MAX_SAFE_INTEGER + 1, page: Number.MAX_SAFE_INTEGER + 1 },
+      { collection: -Number.MAX_SAFE_INTEGER - 1, page: "9007199254740992" },
+    ];
+    for (const input of cases) {
+      const parsed = parseDocumentSearch(input);
+      const schemaParsed = documentSearchSchema.parse(input);
+      expect(parsed.title__contains).toBe(schemaParsed.title__contains);
+      expect(parsed.collection).toBe(schemaParsed.collection);
+      expect(parsed.sort).toBe(schemaParsed.sort);
+      expect(parsed.page).toBe(schemaParsed.page);
+    }
+  });
+
+  it("falls back to direct /api/auth/sign-out when the auth client chunk fails to load", async () => {
+    const signOut = vi.fn(async () => ({ data: { success: true } }));
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+
+    const normal = await performHeaderSignOut({
+      loadAuthClient: async () => ({ signOut }),
+      fetchSignOut: fetchMock as unknown as typeof fetch,
+    });
+    expect(normal).toEqual({ usedFallback: false, ok: true });
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const fallback = await performHeaderSignOut({
+      loadAuthClient: async () => {
+        throw new Error("Failed to fetch dynamically imported module");
+      },
+      fetchSignOut: fetchMock as unknown as typeof fetch,
+    });
+    expect(fallback).toEqual({ usedFallback: true, ok: true });
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/sign-out", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+
+    const failedBoth = await performHeaderSignOut({
+      loadAuthClient: async () => {
+        throw new Error("chunk 404");
+      },
+      fetchSignOut: (async () => {
+        throw new Error("network down");
+      }) as unknown as typeof fetch,
+    });
+    expect(failedBoth).toEqual({ usedFallback: true, ok: false });
   });
 });

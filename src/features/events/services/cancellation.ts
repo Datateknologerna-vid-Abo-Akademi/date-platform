@@ -2,7 +2,7 @@ import { eq, or } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
-import { getFeatureFlags } from "@/platform/features";
+import { getFeatureFlags } from "@/platform/features-server";
 import { eventAttendees } from "../schema";
 import { eventRequiresAuthForManagement, getManagedRegistration } from "./management";
 import { getEventSlugById, notifyEventRoomInvalidated, purgeEventPublicCache } from "./shared";

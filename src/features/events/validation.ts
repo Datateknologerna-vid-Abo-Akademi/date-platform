@@ -549,34 +549,7 @@ export function buildEventExcerpt(raw: string | null | undefined, maxWords = 20)
   return `${words.slice(0, maxWords).join(" ")}...`;
 }
 
-function hasControlCharacters(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
-
-/**
- * Validates that an event redirect link is a safe http(s) URL or root-relative path.
- */
-export function normalizeSafeEventRedirectLink(raw: string | null | undefined): string | null {
-  const trimmed = raw?.trim();
-  if (!trimmed || hasControlCharacters(trimmed)) return null;
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-    if (trimmed.includes("\\")) return null;
-    return trimmed;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.toString();
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
+export { normalizeSafeEventRedirectLink } from "./redirect-link";
 
 /**
  * Formats an event registration deadline in Europe/Helsinki as `D.M.YYYY HH:MM`.

@@ -19,6 +19,7 @@ import {
   formatPublicPreference,
   selectPublicAttendeeFields,
 } from "@/features/events/public-preferences";
+import { normalizeSafeEventRedirectLink } from "@/features/events/redirect-link";
 import {
   getEventBySlugFn,
   getEventLiveAttendeesFn,
@@ -26,10 +27,7 @@ import {
   unlockEventPasscodeFn,
 } from "@/features/events/server-fns";
 import { useLiveAttendees } from "@/features/events/use-live-attendees";
-import {
-  formatRelativeDuration,
-  normalizeSafeEventRedirectLink,
-} from "@/features/events/validation";
+import { formatRelativeDuration } from "@/features/events/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";

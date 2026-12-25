@@ -1,5 +1,8 @@
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
+import { parseNonNegativeDecimalToCents } from "./subscription-payment-draft";
+
+export { parseNonNegativeDecimalToCents };
 
 export type SubscriptionScale = "year" | "month" | "day";
 
@@ -18,26 +21,6 @@ export const EMPTY_SUBSCRIPTION_DRAFT: SubscriptionDraft = {
   renewalScale: "year",
   renewalPeriod: "1",
 };
-
-const NON_NEGATIVE_DECIMAL_RE = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/;
-
-/**
- * Parses a non-negative price or amount with either a dot or comma decimal
- * separator into integer cents. Rejects trailing garbage, signs, exponents,
- * and multiple separators.
- */
-export function parseNonNegativeDecimalToCents(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!NON_NEGATIVE_DECIMAL_RE.test(trimmed)) return null;
-  const [wholePart = "", fractionPart = ""] = trimmed.replace(",", ".").split(".");
-  const whole = wholePart === "" ? 0 : Number.parseInt(wholePart, 10);
-  if (!Number.isSafeInteger(whole)) return null;
-  const fraction = fractionPart.padEnd(3, "0");
-  const centsPart = Number.parseInt(fraction.slice(0, 2), 10);
-  const roundingDigit = Number.parseInt(fraction.charAt(2) || "0", 10);
-  const cents = whole * 100 + centsPart + (roundingDigit >= 5 ? 1 : 0);
-  return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
-}
 
 export function parseWholeNumber(raw: string): number | null {
   const trimmed = raw.trim();

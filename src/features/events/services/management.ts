@@ -3,7 +3,7 @@ import { eventInvoices } from "@/features/billing/schema";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { getFeatureFlags } from "@/platform/features";
+import { getFeatureFlags } from "@/platform/features-server";
 import { enqueueJob } from "@/platform/jobs/producer";
 import { fromBase64UrlSafe, sha256Hex, toBase64Url } from "@/platform/security/encoding";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";

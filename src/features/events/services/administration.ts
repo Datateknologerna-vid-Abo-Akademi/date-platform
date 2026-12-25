@@ -4,7 +4,7 @@ import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import { runPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
-import { assertFeatureFlag } from "@/platform/features";
+import { assertFeatureFlag } from "@/platform/features-server";
 import { adminAuditLog } from "@/platform/permissions/schema";
 import { buildPublicMediaUrl } from "@/platform/storage";
 import { normalizeHexColor } from "../dominant-color";

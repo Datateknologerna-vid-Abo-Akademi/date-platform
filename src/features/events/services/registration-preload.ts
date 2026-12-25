@@ -11,7 +11,7 @@ import {
 } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { getFeatureFlags } from "@/platform/features";
+import { getFeatureFlags } from "@/platform/features-server";
 import { readCookieValue } from "@/platform/security/cookies";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
 import { eventRegistrationFields, events } from "../schema";

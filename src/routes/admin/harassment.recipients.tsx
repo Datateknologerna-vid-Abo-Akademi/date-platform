@@ -3,11 +3,11 @@ import { Mail } from "lucide-react";
 import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
 import { HarassmentSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
+import { NotificationRecipientsPanel } from "@/components/admin/notification-recipients-panel";
 import {
-  NotificationRecipientsPanel,
   notificationRecipientsLoaderDeps,
   validateNotificationRecipientsSearch,
-} from "@/components/admin/notification-recipients-panel";
+} from "@/components/admin/notification-recipients-search";
 import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import {
   addHarassmentRecipientFn,
