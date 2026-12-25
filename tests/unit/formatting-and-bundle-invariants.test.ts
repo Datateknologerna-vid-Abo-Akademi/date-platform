@@ -154,7 +154,28 @@ describe("Bundle lazy-loading and admin lexicon invariants", () => {
 
     const rootRoute = fs.readFileSync(path.join(ROOT, "src/routes/__root.tsx"), "utf8");
     expect(rootRoute).not.toContain("cdnjs.cloudflare.com");
-    expect(rootRoute).not.toContain("line-awesome");
+    expect(rootRoute).not.toContain("font-awesome-line-awesome");
+    expect(rootRoute).toContain("LineAwesomeSprite");
+
+    const lineAwesomeSrc = fs.readFileSync(
+      path.join(ROOT, "src/components/icons/line-awesome.tsx"),
+      "utf8",
+    );
+    expect(lineAwesomeSrc).toContain("<symbol");
+    expect(lineAwesomeSrc).toContain("<use href=");
+
+    for (const rel of [
+      "src/routes/events/$slug/index.tsx",
+      "src/routes/events/$slug/change/index.tsx",
+      "src/routes/events/$slug/change/$token.tsx",
+      "src/routes/booking/index.tsx",
+      "src/routes/ctf/$slug/$flagSlug.tsx",
+      "src/routes/ctf/post-mortem/$slug.tsx",
+    ]) {
+      const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+      expect(src).toContain('from "@/features/events/display"');
+      expect(src).not.toContain('from "@/features/events/validation"');
+    }
 
     for (const rel of [
       "src/routes/admin/functionaries.assignments.new.tsx",

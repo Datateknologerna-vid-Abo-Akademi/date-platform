@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { getCtfFlagFn, submitFlagGuessFn } from "@/features/ctf/server-fns";
-import { formatRelativeDuration } from "@/features/events/validation";
+import { formatRelativeDuration } from "@/features/events/display";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import {

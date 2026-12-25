@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatRelativeDuration } from "@/features/events/display";
 import {
   formatPublicPreference,
   selectPublicAttendeeFields,
@@ -27,7 +28,6 @@ import {
   unlockEventPasscodeFn,
 } from "@/features/events/server-fns";
 import { useLiveAttendees } from "@/features/events/use-live-attendees";
-import { formatRelativeDuration } from "@/features/events/validation";
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";

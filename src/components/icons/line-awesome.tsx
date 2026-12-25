@@ -2,8 +2,10 @@
  * Self-hosted subset of Line Awesome SVG icons (https://github.com/icons8/line-awesome).
  *
  * Replaces the render-blocking `cdnjs.cloudflare.com` Line Awesome stylesheet and
- * webfont download with only the exact glyphs used by public pages, preserving the
- * original Line Awesome look with zero external network requests.
+ * webfont download with a single inline SVG `<symbol>` sprite (`<LineAwesomeSprite />`
+ * mounted once in `src/routes/__root.tsx`) referenced via `<use href="#la-icon-..." />`.
+ * This preserves the exact Line Awesome look with zero external network requests and
+ * avoids repeating raw SVG path data across cards in lists.
  *
  * How to add a new icon:
  * 1. Find the SVG in `https://github.com/icons8/line-awesome/tree/master/svg`
@@ -39,6 +41,8 @@
 
 import type * as React from "react";
 
+export const LINE_AWESOME_SYMBOL_PREFIX = "la-icon-";
+
 export const LINE_AWESOME_PATHS = {
   "book-open-solid":
     "M 3 6 L 3 25 L 13 25 C 14.101563 25 15 25.898438 15 27 L 17 27 C 17 25.898438 17.898438 25 19 25 L 29 25 L 29 6 L 19 6 C 17.808594 6 16.734375 6.527344 16 7.359375 C 15.265625 6.527344 14.191406 6 13 6 Z M 5 8 L 13 8 C 14.101563 8 15 8.898438 15 10 L 17 10 C 17 8.898438 17.898438 8 19 8 L 27 8 L 27 23 L 19 23 C 17.808594 23 16.734375 23.527344 16 24.359375 C 15.265625 23.527344 14.191406 23 13 23 L 5 23 Z M 15 12 L 15 14 L 17 14 L 17 12 Z M 15 16 L 15 18 L 17 18 L 17 16 Z M 15 20 L 15 22 L 17 22 L 17 20 Z",
@@ -61,6 +65,35 @@ export const LINE_AWESOME_PATHS = {
 } as const;
 
 export type LineAwesomeIconName = keyof typeof LINE_AWESOME_PATHS;
+
+const LINE_AWESOME_ENTRIES = Object.entries(LINE_AWESOME_PATHS) as Array<
+  [LineAwesomeIconName, string]
+>;
+
+/**
+ * Hidden inline SVG symbol sprite mounted once per public document in `__root.tsx`.
+ * Uses zero-size absolute positioning instead of `display: none` for consistent `<use>` rendering.
+ */
+export function LineAwesomeSprite() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      focusable="false"
+      width={0}
+      height={0}
+      style={{ position: "absolute", width: 0, height: 0, overflow: "hidden" }}
+    >
+      <defs>
+        {LINE_AWESOME_ENTRIES.map(([name, d]) => (
+          <symbol key={name} id={`${LINE_AWESOME_SYMBOL_PREFIX}${name}`} viewBox="0 0 32 32">
+            <path d={d} />
+          </symbol>
+        ))}
+      </defs>
+    </svg>
+  );
+}
 
 export interface LineAwesomeIconProps extends Omit<React.SVGProps<SVGSVGElement>, "children"> {
   name: LineAwesomeIconName;
@@ -92,7 +125,7 @@ export function LineAwesomeIcon({
       className={classes}
       {...rest}
     >
-      <path d={LINE_AWESOME_PATHS[name]} />
+      <use href={`#${LINE_AWESOME_SYMBOL_PREFIX}${name}`} />
     </svg>
   );
 }

@@ -9,6 +9,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import * as React from "react";
+import { LineAwesomeSprite } from "@/components/icons/line-awesome";
 import { CookieBanner } from "@/components/layout/CookieBanner";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -259,6 +260,7 @@ function RootDocument() {
             }`}
           />
         ) : null}
+        {!isAdmin ? <LineAwesomeSprite /> : null}
         {!isAdmin ? (
           <a
             href="#main-content"
