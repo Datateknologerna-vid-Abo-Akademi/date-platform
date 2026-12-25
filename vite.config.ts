@@ -190,6 +190,9 @@ export default defineConfig(({ command }) => ({
     }),
     cloudflare({
       viteEnvironment: { name: "ssr" },
+      ...(process.env.CLOUDFLARE_PERSIST_STATE?.trim()
+        ? { persistState: { path: process.env.CLOUDFLARE_PERSIST_STATE.trim() } }
+        : {}),
     }),
     tailwindcss(),
     tanstackStart(),

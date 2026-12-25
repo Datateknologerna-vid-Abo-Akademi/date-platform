@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = Number.parseInt(process.env.PLAYWRIGHT_PORT ?? "5173", 10) || 5173;
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${port}`;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -7,7 +10,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:5173",
+    baseURL,
     trace: "on-first-retry",
   },
   projects: [
@@ -19,9 +22,9 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_SKIP_WEBSERVER
     ? undefined
     : {
-        command: "pnpm preview --port 5173",
-        url: "http://localhost:5173",
-        reuseExistingServer: !process.env.CI,
+        command: `pnpm preview --port ${port}`,
+        url: baseURL,
+        reuseExistingServer: !process.env.CI && !process.env.CLOUDFLARE_PERSIST_STATE,
         timeout: 60_000,
       },
 });
