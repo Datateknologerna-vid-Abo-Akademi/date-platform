@@ -1953,11 +1953,9 @@ test.describe("admin disabled feature workflow", () => {
     await signInAsAdmin(page);
   });
 
+  // `defaultAssociationConfig` enables `billing` (covered in `admin-feature-enabled.spec.ts`)
+  // and disables `instagram`, `klotterplanket`, and `lucia`.
   for (const route of [
-    "/admin/billing",
-    "/admin/billing/new",
-    "/admin/billing/invoices",
-    "/admin/billing/e2e_event_published",
     "/admin/instagram",
     "/admin/instagram/new",
     "/admin/instagram/e2e-missing-embed",
