@@ -348,6 +348,7 @@ export const registerForEventFn = createServerFn({ method: "POST" })
       registrationTermsEnabled: getAssociationConfig(env).features.registrationTerms,
       prefetchedContext: preloaded.prefetched,
       atomicRateLimitRules: rules,
+      now: new Date(preloaded.evaluatedAtMs),
       waitUntil: getRequestWaitUntil(),
     });
   });

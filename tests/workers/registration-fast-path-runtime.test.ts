@@ -1,4 +1,4 @@
-import { makeSignature } from "better-auth/crypto";
+import { hashPassword, makeSignature } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { eventBillingConfigurations } from "@/features/billing/schema";
@@ -14,9 +14,11 @@ import {
   subscriptionPayments,
   subscriptions,
 } from "@/features/members/schema";
+import { createAuth } from "@/platform/auth";
 import { readD1RateLimit } from "@/platform/auth/rate-limit";
-import { session, user } from "@/platform/auth/schema";
+import { account, session, user } from "@/platform/auth/schema";
 import {
+  getCurrentActor,
   resolveBetterAuthSessionCookieName,
   verifyBetterAuthSessionCookieToken,
 } from "@/platform/auth/session";
@@ -809,5 +811,330 @@ describe("Registration single-batch preload fast path", () => {
       },
     );
     expect(c2).toEqual({ ok: false, code: "rate_limited" });
+  });
+
+  it("verifies an actual Better Auth signInEmail Set-Cookie response and matches getCurrentActor", async () => {
+    const env = makeEnv();
+    const db = createDb(env.DB);
+    const now = new Date();
+    const runId = crypto.randomUUID().slice(0, 8);
+    const userId = `fp_ba_user_${runId}`;
+    const email = `fp-ba-${runId}@example.org`;
+    const password = `FastPath!${runId}Pass`;
+    const passwordHash = await hashPassword(password);
+    const subId = `fp_ba_sub_${runId}`;
+    const groupId = `fp_ba_grp_${runId}`;
+    const eventSlug = `fp-ba-ev-${runId}`;
+
+    await db.batch([
+      db.insert(user).values({
+        id: userId,
+        name: "Better Auth Member",
+        email,
+        emailVerified: true,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      }),
+      db.insert(account).values({
+        id: `fp_ba_acc_${runId}`,
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: passwordHash,
+        createdAt: now,
+        updatedAt: now,
+      }),
+      db.insert(subscriptions).values({
+        id: subId,
+        name: `BA Sub ${runId}`,
+        priceCents: 1500,
+        doesExpire: true,
+        renewalScale: "year",
+        renewalPeriod: 1,
+      }),
+      db.insert(subscriptionPayments).values({
+        id: `fp_ba_pay_${runId}`,
+        userId,
+        subscriptionId: subId,
+        datePaid: new Date(now.getTime() - 10_000),
+        dateExpires: new Date(now.getTime() + 86_400_000),
+        createdAt: now,
+      }),
+      db.insert(staffGroups).values({
+        id: groupId,
+        name: `BA-Group-${runId}`,
+        createdAt: now,
+        updatedAt: now,
+      }),
+      db.insert(staffGroupMembers).values({
+        userId,
+        groupId,
+        assignedAt: now,
+      }),
+      db.insert(events).values({
+        id: `fp_ba_ev_${runId}`,
+        slug: eventSlug,
+        titleSv: "Better Auth Integration Event",
+        eventDateStart: new Date(now.getTime() + 86_400_000),
+        eventDateEnd: new Date(now.getTime() + 90_000_000),
+        signUpEnabled: true,
+        signUpOpenMembers: new Date(now.getTime() - 60_000),
+        signUpOpenOthers: new Date(now.getTime() - 60_000),
+        signUpDeadline: new Date(now.getTime() + 80_000_000),
+        publishedAt: new Date(now.getTime() - 60_000),
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ]);
+
+    const auth = createAuth(env);
+    const loginRes = await auth.api.signInEmail({
+      body: { email, password },
+      headers: new Headers({ "cf-connecting-ip": "198.51.100.42" }),
+      asResponse: true,
+    });
+    expect(loginRes.status).toBe(200);
+
+    const setCookieHeader = loginRes.headers.get("set-cookie");
+    expect(setCookieHeader).toBeTruthy();
+    const cookiePair = (setCookieHeader ?? "").split(";")[0] ?? "";
+    expect(cookiePair).toContain(`${resolveBetterAuthSessionCookieName(env)}=`);
+
+    const requestHeaders = new Headers({ cookie: cookiePair });
+    const verifiedToken = await verifyBetterAuthSessionCookieToken(env, requestHeaders);
+    expect(verifiedToken).toBeTruthy();
+
+    const [preloaded, fullCurrent] = await Promise.all([
+      preloadEventRegistrationContext(env, requestHeaders, eventSlug),
+      getCurrentActor(env, requestHeaders),
+    ]);
+    expect(fullCurrent).not.toBeNull();
+    expect(preloaded.actor).toEqual({
+      id: fullCurrent?.actor.id,
+      hasActiveSubscription: fullCurrent?.actor.hasActiveSubscription,
+      staffGroups: fullCurrent?.actor.staffGroups,
+    });
+  });
+
+  it("preserves idempotent replay precedence after an admin edits field choices and uses a consistent publication timestamp", async () => {
+    const env = makeEnv();
+    const db = createDb(env.DB);
+    const now = new Date();
+    const runId = crypto.randomUUID().slice(0, 8);
+    const eventId = `fp_idem_ev_${runId}`;
+    const eventSlug = `fp-idem-ev-${runId}`;
+    const fieldId = `fp_idem_f_${runId}`;
+
+    await db.batch([
+      db.insert(events).values({
+        id: eventId,
+        slug: eventSlug,
+        titleSv: "Field Change Idempotency Event",
+        eventDateStart: new Date(now.getTime() + 86_400_000),
+        eventDateEnd: new Date(now.getTime() + 90_000_000),
+        signUpEnabled: true,
+        avecAllowed: true,
+        signUpOpenMembers: new Date(now.getTime() - 60_000),
+        signUpOpenOthers: new Date(now.getTime() - 60_000),
+        signUpDeadline: new Date(now.getTime() + 80_000_000),
+        publishedAt: new Date(now.getTime() - 60_000),
+        createdAt: now,
+        updatedAt: now,
+      }),
+      db.insert(eventRegistrationFields).values({
+        id: fieldId,
+        eventId,
+        name: "tier",
+        labelSv: "Prisklass",
+        fieldType: "choice",
+        required: true,
+        choiceList: "Student,Alumni",
+        choiceNumber: 10,
+      }),
+    ]);
+
+    const idempotencyKey = `fp-field-change-${runId}-123456`;
+    const initialPreloaded = await preloadEventRegistrationContext(env, new Headers(), eventSlug, {
+      now,
+      clientKey: "198.51.100.55",
+    });
+    const initialRules = resolvePreloadedRegistrationRateLimits(
+      eventSlug,
+      initialPreloaded,
+      "198.51.100.55",
+    ).rules;
+
+    const first = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Primary",
+        lastName: "Person",
+        email: `idem-primary-${runId}@example.org`,
+        anonymous: false,
+        preferences: { tier: "Student" },
+        avec: {
+          firstName: "Avec",
+          lastName: "Person",
+          email: `idem-avec-${runId}@example.org`,
+          anonymous: false,
+          preferences: { tier: "Student" },
+        },
+        idempotencyKey,
+      },
+      {
+        isMember: true,
+        isAuthenticated: true,
+        prefetchedContext: initialPreloaded.prefetched,
+        atomicRateLimitRules: initialRules,
+        now: new Date(initialPreloaded.evaluatedAtMs),
+      },
+    );
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+
+    // Admin changes choiceList so "Student" is no longer a valid choice.
+    await db
+      .update(eventRegistrationFields)
+      .set({ choiceList: "EarlyBird,VIP" })
+      .where(eq(eventRegistrationFields.id, fieldId));
+
+    const updatedPreloaded = await preloadEventRegistrationContext(env, new Headers(), eventSlug, {
+      now,
+      clientKey: "198.51.100.55",
+    });
+    const retryRules = resolvePreloadedRegistrationRateLimits(
+      eventSlug,
+      updatedPreloaded,
+      "198.51.100.55",
+    ).rules;
+
+    // Retrying with the original idempotencyKey must still replay instead of failing invalid_field.
+    const replay = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Primary",
+        lastName: "Person",
+        email: `idem-primary-${runId}@example.org`,
+        anonymous: false,
+        preferences: { tier: "Student" },
+        avec: {
+          firstName: "Avec",
+          lastName: "Person",
+          email: `idem-avec-${runId}@example.org`,
+          anonymous: false,
+          preferences: { tier: "Student" },
+        },
+        idempotencyKey,
+      },
+      {
+        isMember: true,
+        isAuthenticated: true,
+        prefetchedContext: updatedPreloaded.prefetched,
+        atomicRateLimitRules: retryRules,
+        now: new Date(updatedPreloaded.evaluatedAtMs),
+      },
+    );
+    expect(replay).toMatchObject({
+      ok: true,
+      attendeeId: first.attendeeId,
+      attendeeNr: first.attendeeNr,
+      avecAttendeeId: first.avecAttendeeId,
+      avecAttendeeNr: first.avecAttendeeNr,
+      replayed: true,
+    });
+
+    // When only the avec choice becomes invalid (primary valid), replay still wins.
+    const avecOnlyReplay = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Primary",
+        lastName: "Person",
+        email: `idem-primary-${runId}@example.org`,
+        anonymous: false,
+        preferences: { tier: "EarlyBird" },
+        avec: {
+          firstName: "Avec",
+          lastName: "Person",
+          email: `idem-avec-${runId}@example.org`,
+          anonymous: false,
+          preferences: { tier: "Student" },
+        },
+        idempotencyKey,
+      },
+      {
+        isMember: true,
+        isAuthenticated: true,
+        prefetchedContext: updatedPreloaded.prefetched,
+        atomicRateLimitRules: retryRules,
+        now: new Date(updatedPreloaded.evaluatedAtMs),
+      },
+    );
+    expect(avecOnlyReplay).toMatchObject({
+      ok: true,
+      attendeeId: first.attendeeId,
+      replayed: true,
+    });
+
+    // Consistent publication timestamp: if preload evaluated before publishedAt
+    // (skipping CAPTCHA because isPublished === false), passing preloaded.evaluatedAtMs
+    // to registerEventSignup rejects the event consistently even if wall time moved past publishedAt.
+    const scheduledSlug = `fp-sched-${runId}`;
+    const publishedAt = new Date(now.getTime() - 1_000); // Already in the past by wall clock
+    const preloadTimeBeforePublish = new Date(publishedAt.getTime() - 5_000);
+    await db.insert(events).values({
+      id: `fp_sched_${runId}`,
+      slug: scheduledSlug,
+      titleSv: "Scheduled Captcha Event",
+      eventDateStart: new Date(now.getTime() + 86_400_000),
+      eventDateEnd: new Date(now.getTime() + 90_000_000),
+      signUpEnabled: true,
+      captchaRequired: true,
+      signUpOpenMembers: new Date(now.getTime() - 60_000),
+      signUpOpenOthers: new Date(now.getTime() - 60_000),
+      signUpDeadline: new Date(now.getTime() + 80_000_000),
+      publishedAt,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const schedPreloaded = await preloadEventRegistrationContext(
+      env,
+      new Headers(),
+      scheduledSlug,
+      {
+        now: preloadTimeBeforePublish,
+        clientKey: "198.51.100.88",
+      },
+    );
+    const schedLimits = resolvePreloadedRegistrationRateLimits(
+      scheduledSlug,
+      schedPreloaded,
+      "198.51.100.88",
+    );
+    expect(schedLimits.isPublished).toBe(false);
+
+    const schedResult = await registerEventSignup(
+      env,
+      {
+        eventSlug: scheduledSlug,
+        firstName: "Boundary",
+        lastName: "Tester",
+        email: `boundary-${runId}@example.org`,
+        anonymous: false,
+        preferences: {},
+      },
+      {
+        isMember: true,
+        isAuthenticated: true,
+        prefetchedContext: schedPreloaded.prefetched,
+        atomicRateLimitRules: schedLimits.rules,
+        now: new Date(schedPreloaded.evaluatedAtMs),
+      },
+    );
+    expect(schedResult).toEqual({ ok: false, code: "event_not_found" });
   });
 });

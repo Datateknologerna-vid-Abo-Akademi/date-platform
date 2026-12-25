@@ -322,6 +322,29 @@ export async function registerEventSignup(
     return existingReplay;
   }
 
+  const maybeReplayBeforeDynamicFailure = async (): Promise<RegisterEventResult | null> => {
+    if (!idempotencyKeyHash || options.prefetchedContext === undefined) {
+      return null;
+    }
+    const replayed = await findIdempotentRegistration(
+      db,
+      storageEventId,
+      event,
+      idempotencyKeyHash,
+      input.email,
+    );
+    if (!replayed) {
+      return null;
+    }
+    if (atomicRateLimitRules.length > 0) {
+      const rlResults = await consumeD1RateLimitsBatch(env, atomicRateLimitRules);
+      if (rlResults.some((result) => !result.allowed)) {
+        return { ok: false, code: "rate_limited" };
+      }
+    }
+    return replayed;
+  };
+
   let cleanedPrimaryPreferences: Record<string, string | boolean | number> = {};
   if (eventFields.length > 0) {
     const dynamicCheck = validateDynamicRegistrationAnswers(
@@ -329,6 +352,10 @@ export async function registerEventSignup(
       input.preferences,
     );
     if (!dynamicCheck.ok) {
+      const replayed = await maybeReplayBeforeDynamicFailure();
+      if (replayed) {
+        return replayed;
+      }
       return rejectWithRateLimit("invalid_field");
     }
     cleanedPrimaryPreferences = dynamicCheck.cleaned;
@@ -353,6 +380,10 @@ export async function registerEventSignup(
         input.avec.preferences ?? {},
       );
       if (!avecCheck.ok) {
+        const replayed = await maybeReplayBeforeDynamicFailure();
+        if (replayed) {
+          return replayed;
+        }
         return rejectWithRateLimit("invalid_field");
       }
       avecPreferences = avecCheck.cleaned;

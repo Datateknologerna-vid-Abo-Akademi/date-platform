@@ -558,6 +558,7 @@ async function handleRegisterProd(
       registrationTermsEnabled: getAssociationConfig(platformEnv).features.registrationTerms,
       prefetchedContext: preloaded.prefetched,
       atomicRateLimitRules: rules,
+      now: new Date(preloaded.evaluatedAtMs),
       waitUntil: (promise) => ctx.waitUntil(promise),
     });
     const registerMs = Number((performance.now() - registerStart).toFixed(2));
