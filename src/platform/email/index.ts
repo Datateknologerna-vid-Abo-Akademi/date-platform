@@ -5,6 +5,7 @@ import { isPlaceholderEmail } from "./placeholder";
 export {
   generatePlaceholderEmail,
   getDisplayEmail,
+  getValidAccountEmail,
   isPlaceholderEmail,
   NO_EMAIL_PLACEHOLDER_DOMAIN,
 } from "./placeholder";

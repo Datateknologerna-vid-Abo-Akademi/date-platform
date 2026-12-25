@@ -7,6 +7,7 @@ import {
 } from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
+import { getValidAccountEmail } from "@/platform/email/placeholder";
 import type { PlatformEnv } from "@/platform/env";
 import { getFeatureFlags } from "@/platform/features-server";
 import {
@@ -77,6 +78,7 @@ export type RegisterEventResult =
         | "event_not_found"
         | "registration_closed"
         | "invalid_passcode"
+        | "email_required"
         | "duplicate_email"
         | "child_event_full"
         | "avec_not_allowed"
@@ -175,6 +177,7 @@ export async function registerEventSignup(
     isAuthenticated?: boolean;
     actorGroups?: readonly string[];
     userId?: string | null;
+    actorEmail?: string | null;
     locale?: "sv" | "en" | "fi";
     sessionPasscodeHash?: string | null;
     registrationTermsEnabled?: boolean;
@@ -260,10 +263,15 @@ export async function registerEventSignup(
     }
   }
 
+  const resolvedEmail = getValidAccountEmail(options.actorEmail) ?? input.email ?? null;
+  if (!resolvedEmail) {
+    return rejectWithRateLimit("email_required");
+  }
+
   if (input.avec && !event.avecAllowed) {
     return rejectWithRateLimit("avec_not_allowed");
   }
-  if (input.avec && input.avec.email === input.email) {
+  if (input.avec && input.avec.email === resolvedEmail) {
     return rejectWithRateLimit("avec_same_email");
   }
 
@@ -295,7 +303,7 @@ export async function registerEventSignup(
         ? Promise.resolve(event)
         : db.query.events.findFirst({ where: eq(events.id, storageEventId) }),
       idempotencyKeyHash
-        ? findIdempotentRegistration(db, storageEventId, event, idempotencyKeyHash, input.email)
+        ? findIdempotentRegistration(db, storageEventId, event, idempotencyKeyHash, resolvedEmail)
         : Promise.resolve(null),
       db
         .select()
@@ -331,7 +339,7 @@ export async function registerEventSignup(
       storageEventId,
       event,
       idempotencyKeyHash,
-      input.email,
+      resolvedEmail,
     );
     if (!replayed) {
       return null;
@@ -466,7 +474,7 @@ export async function registerEventSignup(
     storageEventId,
     originalEventId,
     options.userId ?? null,
-    input.email,
+    resolvedEmail,
     input.firstName,
     input.lastName,
     input.anonymous ? 1 : 0,
@@ -561,7 +569,7 @@ export async function registerEventSignup(
           storageEventId,
           event,
           idempotencyKeyHash,
-          input.email,
+          resolvedEmail,
         );
         if (replayed) {
           return replayed;
@@ -597,7 +605,7 @@ export async function registerEventSignup(
         storageEventId,
         event,
         idempotencyKeyHash,
-        input.email,
+        resolvedEmail,
       );
       if (replayed) {
         return replayed;

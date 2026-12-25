@@ -29,6 +29,7 @@ import {
 } from "@/features/events/server-fns";
 import { useLiveAttendees } from "@/features/events/use-live-attendees";
 import { m } from "@/paraglide/messages";
+import { getValidAccountEmail } from "@/platform/email/placeholder";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
 import { buildOgMetaTags, siteNameFromMatches } from "@/platform/seo/og-meta";
@@ -220,6 +221,7 @@ function UnlockedEventDetailPage({
   const [firstName, setFirstName] = React.useState("");
   const [lastName, setLastName] = React.useState("");
   const [email, setEmail] = React.useState("");
+  const [forceEmailInput, setForceEmailInput] = React.useState(false);
   const [anonymous, setAnonymous] = React.useState(false);
   const [termsAccepted, setTermsAccepted] = React.useState(false);
   const [preferences, setPreferences] = React.useState<Record<string, string | boolean>>({});
@@ -294,6 +296,8 @@ function UnlockedEventDetailPage({
   const requiresTerms = association.features.registrationTerms && event.requireRegistrationTerms;
   const termsError = m.events_terms_error();
   const avecSameEmailError = m.events_avec_same_email_error();
+  const accountEmail =
+    !forceEmailInput && currentUser ? getValidAccountEmail(currentUser.email) : null;
   const seasonalTheme = detectSeasonalTheme(
     event.slug,
     rootSearch.theme,
@@ -309,17 +313,13 @@ function UnlockedEventDetailPage({
       setStatusMessage({ kind: "error", text: termsError });
       return;
     }
-    if (
-      event.avecAllowed &&
-      includeAvec &&
-      avecEmail.trim().toLowerCase() === email.trim().toLowerCase()
-    ) {
+    const normalizedEmail = accountEmail ?? email.trim().toLowerCase();
+    if (event.avecAllowed && includeAvec && avecEmail.trim().toLowerCase() === normalizedEmail) {
       setStatusMessage({ kind: "error", text: avecSameEmailError });
       return;
     }
     setSubmitting(true);
 
-    const normalizedEmail = email.trim().toLowerCase();
     const normalizedAvecEmail =
       event.avecAllowed && includeAvec ? avecEmail.trim().toLowerCase() : "";
     const submissionSignature = `${event.slug}|${normalizedEmail}|${normalizedAvecEmail}`;
@@ -337,7 +337,7 @@ function UnlockedEventDetailPage({
           eventSlug: event.slug,
           firstName,
           lastName,
-          email,
+          email: accountEmail ? undefined : email,
           anonymous,
           termsAccepted,
           preferences,
@@ -387,24 +387,29 @@ function UnlockedEventDetailPage({
           window.location.hash = "#/attendee-list";
         }
       } else {
+        if (result.code === "email_required") {
+          setForceEmailInput(true);
+        }
         const errorText =
           result.code === "duplicate_email"
             ? m.events_signup_duplicate()
-            : result.code === "avec_same_email"
-              ? avecSameEmailError
-              : result.code === "invalid_field"
-                ? m.events_invalid_answers()
-                : result.code === "child_event_full"
-                  ? m.events_signup_full()
-                  : result.code === "captcha_failed"
-                    ? m.form_captcha_failed()
-                    : result.code === "terms_required"
-                      ? termsError
-                      : result.code === "rate_limited"
-                        ? m.events_passcode_rate_limited()
-                        : result.code === "invalid_passcode"
-                          ? m.events_passcode_invalid()
-                          : m.events_closed();
+            : result.code === "email_required"
+              ? m.events_email_required()
+              : result.code === "avec_same_email"
+                ? avecSameEmailError
+                : result.code === "invalid_field"
+                  ? m.events_invalid_answers()
+                  : result.code === "child_event_full"
+                    ? m.events_signup_full()
+                    : result.code === "captcha_failed"
+                      ? m.form_captcha_failed()
+                      : result.code === "terms_required"
+                        ? termsError
+                        : result.code === "rate_limited"
+                          ? m.events_passcode_rate_limited()
+                          : result.code === "invalid_passcode"
+                            ? m.events_passcode_invalid()
+                            : m.events_closed();
         setStatusMessage({ kind: "error", text: errorText });
       }
     } catch {
@@ -517,18 +522,29 @@ function UnlockedEventDetailPage({
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <label htmlFor="reg-email" className="text-sm font-medium">
-          {m.common_email()}
-        </label>
-        <Input
-          id="reg-email"
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-      </div>
+      {accountEmail ? (
+        <p className="text-sm text-[var(--muted-foreground)]">
+          {m.events_using_account_email({ email: accountEmail })}
+        </p>
+      ) : (
+        <div className="space-y-1.5">
+          <label htmlFor="reg-email" className="text-sm font-medium">
+            {m.common_email()}
+          </label>
+          <Input
+            id="reg-email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          {currentUser ? (
+            <p className="text-xs text-[var(--muted-foreground)]">
+              {m.events_fallback_email_hint()}
+            </p>
+          ) : null}
+        </div>
+      )}
 
       <label className="flex items-center gap-2 text-sm">
         <input

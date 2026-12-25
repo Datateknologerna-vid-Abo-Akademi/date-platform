@@ -66,6 +66,7 @@ export interface SessionActorSummary {
 
 export interface RegistrationActor {
   id: string;
+  email: string;
   hasActiveSubscription: boolean;
   staffGroups: string[];
 }
@@ -156,6 +157,7 @@ export function buildRegistrationActorBatchQueries(
   const sessionUserQuery = db
     .select({
       userId: user.id,
+      email: user.email,
       hasActiveSubscription: sql<number>`EXISTS (
         SELECT 1
         FROM ${subscriptionPayments}
@@ -184,13 +186,18 @@ export function buildRegistrationActorBatchQueries(
 }
 
 export function parseRegistrationActorBatchResults(
-  sessionUserRows: ReadonlyArray<{ userId: string; hasActiveSubscription: number | boolean }>,
+  sessionUserRows: ReadonlyArray<{
+    userId: string;
+    email: string;
+    hasActiveSubscription: number | boolean;
+  }>,
   staffGroupRows: ReadonlyArray<{ name: string }>,
 ): RegistrationActor | null {
   const record = sessionUserRows[0];
   if (!record?.userId) return null;
   return {
     id: record.userId,
+    email: record.email,
     hasActiveSubscription: Boolean(record.hasActiveSubscription),
     staffGroups: staffGroupRows.map((row) => row.name).sort(),
   };

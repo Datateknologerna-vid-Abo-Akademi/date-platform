@@ -343,6 +343,7 @@ export const registerForEventFn = createServerFn({ method: "POST" })
       isAuthenticated,
       actorGroups: preloaded.actor?.staffGroups ?? [],
       userId: preloaded.actor?.id ?? null,
+      actorEmail: preloaded.actor?.email ?? null,
       locale: "sv",
       sessionPasscodeHash: preloaded.sessionPasscodeHash,
       clientKey,
