@@ -256,3 +256,64 @@
   );
   color: #111111;
 }
+
+/* Floating cookie notice dock */
+@keyframes cookieBannerEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cookie-banner {
+  position: fixed;
+  z-index: 900;
+  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  inset-inline-start: max(0.75rem, env(safe-area-inset-left, 0px));
+  inset-inline-end: max(0.75rem, env(safe-area-inset-right, 0px));
+  pointer-events: none;
+  animation: cookieBannerEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (min-width: 640px) {
+  .cookie-banner {
+    bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+    inset-inline-start: auto;
+    inset-inline-end: max(1.25rem, env(safe-area-inset-right, 0px));
+    width: min(25rem, calc(100vw - 2.5rem));
+  }
+}
+
+.cookie-banner__card {
+  pointer-events: auto;
+  max-block-size: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--card-foreground);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.08);
+  overflow-wrap: break-word;
+}
+
+html[data-surface="dark"] .cookie-banner__card {
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.cookie-banner__summary {
+  text-wrap: pretty;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cookie-banner {
+    animation: none;
+  }
+}
