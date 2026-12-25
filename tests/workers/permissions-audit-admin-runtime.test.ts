@@ -1,4 +1,7 @@
+import { defaultAssociationConfig } from "@associations/index";
 import { beforeAll, describe, expect, it } from "vitest";
+import { memberProfiles, membershipTypes } from "@/features/members/schema";
+import { searchAdminMembers } from "@/features/members/service";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import {
@@ -7,7 +10,11 @@ import {
   staffGroupPermissions,
   staffGroups,
 } from "@/platform/permissions/schema";
-import { listAdminAuditLogPage, listPermissionCataloguePage } from "@/platform/permissions/service";
+import {
+  listAdminAuditLogPage,
+  listPermissionCataloguePage,
+  searchGroupCandidateMembers,
+} from "@/platform/permissions/service";
 import { testEnv } from "./setup";
 
 const now = Date.now();
@@ -185,5 +192,60 @@ describe("Permission catalogue and audit log admin data", () => {
       "member.password.reset",
     ]);
     expect(page.targetTypes).toEqual(["member", "staff_group"]);
+  });
+
+  it("applies association-configured restrictedMembershipTypeName across D1 queries and catalogue copy", async () => {
+    const db = createDb(testEnv.DB);
+    await db.insert(membershipTypes).values([
+      {
+        id: "perm_mt_evig_sf",
+        name: "Evig SF:are",
+        permissionProfile: "ordinary",
+        createdAt: new Date(now),
+      },
+      {
+        id: "perm_mt_evig_hf",
+        name: "Evig HF:are",
+        permissionProfile: "ordinary",
+        createdAt: new Date(now),
+      },
+    ]);
+    await db.insert(memberProfiles).values([
+      {
+        userId: "perm_admin",
+        firstName: "SF",
+        lastName: "Lifetime",
+        membershipTypeId: "perm_mt_evig_sf",
+        updatedAt: new Date(now),
+      },
+      {
+        userId: "perm_other",
+        firstName: "HF",
+        lastName: "Lifetime",
+        membershipTypeId: "perm_mt_evig_hf",
+        updatedAt: new Date(now),
+      },
+    ]);
+
+    const customEnv = {
+      ...testEnv,
+      ASSOCIATION_ID: "hf" as const,
+      ASSOCIATION_CONFIG: JSON.stringify({
+        ...defaultAssociationConfig,
+        id: "hf",
+        restrictedMembershipTypeName: "Evig HF:are",
+      }),
+    };
+
+    const catalogue = await listPermissionCataloguePage(customEnv, { kind: "scope" });
+    expect(catalogue.items[0]?.description).toContain("Evig HF:are");
+
+    const members = await searchAdminMembers(customEnv, { lifetimeOnly: true });
+    expect(members.items.map((row) => row.id)).toEqual(["perm_other"]);
+
+    const candidates = await searchGroupCandidateMembers(customEnv, "perm_group_board", "", 10, {
+      lifetimeOnly: true,
+    });
+    expect(candidates.map((row) => row.id)).toEqual(["perm_other"]);
   });
 });

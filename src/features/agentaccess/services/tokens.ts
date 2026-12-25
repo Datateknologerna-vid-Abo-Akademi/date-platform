@@ -4,7 +4,11 @@ import { user as authUsers } from "@/platform/auth/schema";
 import { loadActorByUserId } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { type AuthActor, canActorAccessMemberByScope } from "@/platform/permissions";
+import {
+  type AuthActor,
+  canActorAccessMemberByScope,
+  getRestrictedMembershipTypeName,
+} from "@/platform/permissions";
 import { randomHex, sha256Hex } from "@/platform/security/encoding";
 import { canActorUseAgentAccess, parseAgentScope } from "../policy";
 import { agentAccessTokens, agentHandleMappings } from "../schema";
@@ -283,12 +287,13 @@ export async function listAgentHandleMappingsForActor(
           .where(inArray(authUsers.id, chunk)),
       );
     }
+    const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
     const chunkResults = await Promise.all(memberQueries);
     for (const members of chunkResults) {
       for (const member of members) {
         if (
           !input.isSuperuser &&
-          !canActorAccessMemberByScope(effectiveActor, member.membershipTypeName)
+          !canActorAccessMemberByScope(effectiveActor, member.membershipTypeName, restrictedType)
         ) {
           continue;
         }

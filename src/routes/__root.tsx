@@ -303,6 +303,7 @@ function RootDocument() {
         {!isFullTakeover && !isAdmin ? (
           <SiteFooter
             association={association}
+            locale={locale}
             partnerBadgeHref={albinsAngelsHref}
             year={footerYear}
           />

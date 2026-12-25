@@ -4,10 +4,11 @@ import { z } from "zod";
 import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { ForbiddenError } from "@/platform/auth/session";
 import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
-import type { PlatformEnv } from "@/platform/env";
+import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import {
   type AuthActor,
   canActorAccessMemberByScope,
+  getRestrictedMembershipTypeName,
   isLifetimeScopedActor,
 } from "@/platform/permissions";
 import { getMemberMembershipTypeName } from "@/platform/permissions/service";
@@ -40,8 +41,12 @@ async function assertActorCanAccessPaymentMember(
   if (!isLifetimeScopedActor(actor)) {
     return;
   }
+  const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
   const target = await getMemberMembershipTypeName(env, userId);
-  if (target.exists && !canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+  if (
+    target.exists &&
+    !canActorAccessMemberByScope(actor, target.membershipTypeName, restrictedType)
+  ) {
     throw new ForbiddenError("Lifetime member scope required.");
   }
 }

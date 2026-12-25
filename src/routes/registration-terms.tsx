@@ -1,10 +1,11 @@
+import type { SupportedLocale } from "@associations/schema";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { RichHtmlContent } from "@/components/content/RichHtmlContent";
 import { getActiveLocale } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
-const CONTENT = {
+export const REGISTRATION_TERMS_CONTENT = {
   sv: {
     title: "Anmälningsvillkor gällande evenemang",
     back: "Tillbaka",
@@ -37,7 +38,27 @@ const CONTENT = {
       </ul>
     `,
   },
+  fi: {
+    title: "Tapahtumien ilmoittautumisehdot",
+    back: "Takaisin",
+    html: `
+      <p>Ilmoittautuminen tapahtumaan on sitova ilmoittautumisajan päätyttyä. Jos sinulle tulee este etkä pääse osallistumaan, sinun on ilmoitettava siitä tapahtuman järjestäjille mahdollisimman pian ilmoittautumislomakkeessa mainittujen kanavien kautta.</p>
+      <p>Jos perut ilmoittautumisesi ilmoittautumisajan päätyttyä, olet velvollinen maksamaan koko osallistumismaksun, ellei tilallesi löydy sijaista. Jos olet varasijalla etkä pääse osallistumaan, sinun on peruttava ilmoittautumisesi.</p>
+      <h2>Varasijat ja sijaiset</h2>
+      <ul>
+        <li>Tapahtuman ilmoittautumisajan päätyttyä vapautuva paikka tarjotaan järjestyksessä seuraavalle varasijalla olevalle henkilölle.</li>
+        <li>Jos peruutus tehdään tapahtumaa edeltävänä päivänä, seuraavaan varasijalla olevaan otetaan yhteyttä, ja hänen on vastattava viimeistään seuraavana päivänä klo 12.00.</li>
+        <li>Jos peruutus tehdään tapahtumapäivänä ja tapahtumassa on varasijalista, varasijalla oleviin otetaan yhteyttä järjestyksessä. Jokaisella on yksi (1) tunti aikaa vastata, minkä jälkeen paikka tarjotaan seuraavalle.</li>
+        <li>Jos kukaan varasijalla olevista ei ota paikkaa vastaan, perunut osallistuja vastaa itse sijaisen löytämisestä tai osallistumismaksun maksamisesta.</li>
+        <li>Sijainen voidaan ilmoittaa viimeistään 90 minuuttia ennen tapahtuman alkua. Jos sijaista ei ilmoiteta ajoissa, perunut osallistuja vastaa osallistumismaksusta.</li>
+      </ul>
+    `,
+  },
 } as const;
+
+export function getRegistrationTermsContent(locale: SupportedLocale) {
+  return REGISTRATION_TERMS_CONTENT[locale] ?? REGISTRATION_TERMS_CONTENT.sv;
+}
 
 export const Route = createFileRoute("/registration-terms")({
   head: ({ matches }) =>
@@ -54,7 +75,7 @@ export const Route = createFileRoute("/registration-terms")({
 
 function RegistrationTermsPage() {
   const locale = getActiveLocale();
-  const content = locale === "en" ? CONTENT.en : CONTENT.sv;
+  const content = getRegistrationTermsContent(locale);
 
   return (
     <div className="mx-auto max-w-[50rem]">

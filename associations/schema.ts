@@ -10,6 +10,13 @@ export * from "./homepage-templates.ts";
 export const SupportedLocaleSchema = z.enum(["sv", "en", "fi"]);
 export type SupportedLocale = z.infer<typeof SupportedLocaleSchema>;
 
+export const LocalizedStringOverridesSchema = z.object({
+  sv: z.string().min(1).optional(),
+  en: z.string().min(1).optional(),
+  fi: z.string().min(1).optional(),
+});
+export type LocalizedStringOverrides = z.infer<typeof LocalizedStringOverridesSchema>;
+
 export const AssociationIdSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,31}$/, "Association id must be a lowercase alphanumeric slug");
@@ -206,6 +213,7 @@ export const AssociationHeroSchema = z.object({
   logoAlt: z.string().optional(),
   aboutSv: z.array(z.string()).default([]),
   aboutEn: z.array(z.string()).default([]),
+  aboutFi: z.array(z.string()).default([]),
 });
 
 export const MemberSignupConfigSchema = z.object({
@@ -323,11 +331,15 @@ export const AssociationConfigSchema = z.object({
   id: AssociationIdSchema,
   name: z.string(),
   fullName: z.string(),
+  /** Optional per-locale overrides for `fullName` (e.g. "Pulterit rf" in Swedish vs "Pulterit ry" in Finnish/English). */
+  fullNameByLocale: LocalizedStringOverridesSchema.optional(),
   shortName: z.string(),
   siteUrl: z.string().url(),
   email: z.string().email(),
   address: z.object({
     line1: z.string(),
+    /** Optional per-locale overrides for `address.line1` (e.g. "Geohuset" / "Geotalo" / "Geohouse"). */
+    line1ByLocale: LocalizedStringOverridesSchema.optional(),
     line2: z.string().optional(),
     postalCode: z.string(),
     officeHours: z.string().optional(),
@@ -355,6 +367,12 @@ export const AssociationConfigSchema = z.object({
       }),
     )
     .optional(),
+  /**
+   * Optional membership type name that lifetime-scoped member admins
+   * (`members.member.manage_lifetime`) may view and manage (for example `"Evig SF:are"`).
+   * Falls back to `"Evig SF:are"` when unset.
+   */
+  restrictedMembershipTypeName: z.string().trim().min(1).optional(),
   alumni: z
     .object({
       name: z.string(),
@@ -449,6 +467,9 @@ export type AssociationConfig = z.infer<typeof AssociationConfigSchema>;
 export {
   type ResolvedHeaderVisibility,
   type ResolvedHomepageVisibility,
+  resolveAssociationAddressLine1,
+  resolveAssociationFullName,
   resolveHeaderVisibility,
+  resolveHeroAboutParagraphs,
   resolveHomepageVisibility,
 } from "./visibility.ts";

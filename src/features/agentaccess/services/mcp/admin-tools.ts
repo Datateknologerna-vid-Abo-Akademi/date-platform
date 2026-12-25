@@ -4,10 +4,11 @@ import { expenseClaims } from "@/features/expenses/schema";
 import { memberProfiles, membershipTypes } from "@/features/members/schema";
 import { setMemberActiveStatus } from "@/features/members/service";
 import { user as authUsers } from "@/platform/auth/schema";
+import { getAssociationConfig } from "@/platform/env";
 import {
   canActorAccessMemberByScope,
+  getRestrictedMembershipTypeName,
   isLifetimeScopedActor,
-  LIFETIME_MEMBERSHIP_TYPE_NAME,
 } from "@/platform/permissions";
 import {
   assertActorDominatesTargetMember,
@@ -125,7 +126,8 @@ async function setMemberActiveViaHandle(
   if (!nextActive && member.id === ctx.resolved.userId) {
     return denyResult("Cannot deactivate your own account");
   }
-  if (!canActorAccessMemberByScope(ctx.resolved.actor, member.membershipTypeName)) {
+  const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(ctx.env));
+  if (!canActorAccessMemberByScope(ctx.resolved.actor, member.membershipTypeName, restrictedType)) {
     return denyResult("Member is outside your permission scope");
   }
   if (member.isSuperuser && !ctx.resolved.actor.isSuperuser) {
@@ -204,6 +206,7 @@ export const adminToolHandlers: Record<string, McpToolHandler> = {
   }),
 
   members_member_list: async ({ env, db, resolved, limit, offset, search, searchPattern }) => {
+    const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
     const numericYear = /^\d{4}$/.test(search) ? Number.parseInt(search, 10) : null;
     const rows = await db
       .select(MEMBER_SELECT)
@@ -213,7 +216,7 @@ export const adminToolHandlers: Record<string, McpToolHandler> = {
       .where(
         combineWhere(
           isLifetimeScopedActor(resolved.actor)
-            ? eq(membershipTypes.name, LIFETIME_MEMBERSHIP_TYPE_NAME)
+            ? eq(membershipTypes.name, restrictedType)
             : undefined,
           searchPattern
             ? numericYear !== null
@@ -230,7 +233,7 @@ export const adminToolHandlers: Record<string, McpToolHandler> = {
       .offset(offset);
     const { pageRows, nextCursor } = paginateRows(rows, limit, offset);
     const scopedRows = pageRows.filter((row) =>
-      canActorAccessMemberByScope(resolved.actor, row.membershipTypeName),
+      canActorAccessMemberByScope(resolved.actor, row.membershipTypeName, restrictedType),
     );
     const items = await Promise.all(
       scopedRows.map((row) =>
@@ -263,7 +266,10 @@ export const adminToolHandlers: Record<string, McpToolHandler> = {
     const found = await resolveScopedMemberByHandle(ctx);
     if (!found.ok) return found.error;
     const { member } = found;
-    if (!canActorAccessMemberByScope(ctx.resolved.actor, member.membershipTypeName)) {
+    const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(ctx.env));
+    if (
+      !canActorAccessMemberByScope(ctx.resolved.actor, member.membershipTypeName, restrictedType)
+    ) {
       return denyResult("Member is outside your permission scope");
     }
     return okResult(

@@ -4,8 +4,8 @@ import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
 import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
-import type { PlatformEnv } from "@/platform/env";
-import { LIFETIME_MEMBERSHIP_TYPE_NAME } from "@/platform/permissions";
+import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
+import { getRestrictedMembershipTypeName } from "@/platform/permissions";
 import { memberProfiles, membershipTypes, subscriptionPayments, subscriptions } from "./schema";
 
 export class SubscriptionPaymentInputError extends Error {
@@ -413,7 +413,9 @@ export async function listSubscriptionPaymentsAdminPage(
     );
   }
   if (params.lifetimeOnly) {
-    conditions.push(eq(membershipTypes.name, LIFETIME_MEMBERSHIP_TYPE_NAME));
+    conditions.push(
+      eq(membershipTypes.name, getRestrictedMembershipTypeName(getAssociationConfig(env))),
+    );
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const userJoin = eq(user.id, subscriptionPayments.userId);
@@ -578,11 +580,14 @@ export async function listPaymentFormOptionsAdmin(
       username: user.username,
     })
     .from(user);
-  const membersQuery = options?.lifetimeOnly
+  const restrictedType = options?.lifetimeOnly
+    ? getRestrictedMembershipTypeName(getAssociationConfig(env))
+    : null;
+  const membersQuery = restrictedType
     ? memberBase
         .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
         .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
-        .where(and(ne(user.email, ""), eq(membershipTypes.name, LIFETIME_MEMBERSHIP_TYPE_NAME)))
+        .where(and(ne(user.email, ""), eq(membershipTypes.name, restrictedType)))
         .orderBy(asc(user.name))
         .limit(500)
     : memberBase.where(ne(user.email, "")).orderBy(asc(user.name)).limit(500);

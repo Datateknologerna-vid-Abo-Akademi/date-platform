@@ -2,9 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { ForbiddenError, requirePermission } from "@/platform/auth/session";
-import { getEnv, type PlatformEnv } from "@/platform/env";
+import { getAssociationConfig, getEnv, type PlatformEnv } from "@/platform/env";
 import { isPermissionKey, type PermissionKey } from "./catalogue";
-import { type AuthActor, canActorAccessMemberByScope, isLifetimeScopedActor } from "./index";
+import {
+  type AuthActor,
+  canActorAccessMemberByScope,
+  getRestrictedMembershipTypeName,
+  isLifetimeScopedActor,
+} from "./index";
 import {
   addMemberToGroup,
   createStaffGroup,
@@ -30,8 +35,12 @@ async function assertActorCanAccessTargetMember(
   userId: string,
 ): Promise<void> {
   if (!isLifetimeScopedActor(actor)) return;
+  const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
   const target = await getMemberMembershipTypeName(env, userId);
-  if (target.exists && !canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+  if (
+    target.exists &&
+    !canActorAccessMemberByScope(actor, target.membershipTypeName, restrictedType)
+  ) {
     throw new ForbiddenError("Lifetime member scope required.");
   }
 }
