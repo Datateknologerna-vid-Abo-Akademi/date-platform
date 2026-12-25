@@ -78,6 +78,7 @@ export const TEST_ASSOCIATIONS = {
       animation: "none",
       aboutSv: ["Svensk beskrivning för testföreningen."],
       aboutEn: ["English description for the test association."],
+      aboutFi: ["Suomenkielinen kuvaus testijärjestölle."],
     },
     homepage: {
       template: "bottom-partners",

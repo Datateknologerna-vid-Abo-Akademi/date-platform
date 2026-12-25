@@ -3,7 +3,7 @@ import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { LIFETIME_MEMBERSHIP_TYPE_NAME } from "@/platform/permissions";
+import { getRestrictedMembershipTypeName } from "@/platform/permissions";
 import { staffGroupMembers, staffGroups } from "@/platform/permissions/schema";
 import { memberProfiles, membershipTypes, subscriptionPayments, subscriptions } from "../schema";
 import { buildPhoneSearchVariants } from "../validation";
@@ -64,7 +64,8 @@ export async function searchAdminMembers(env: PlatformEnv, params: AdminMemberSe
 
   const conditions = [];
   if (params.lifetimeOnly) {
-    conditions.push(eq(membershipTypes.name, LIFETIME_MEMBERSHIP_TYPE_NAME));
+    const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
+    conditions.push(eq(membershipTypes.name, restrictedType));
   }
   const rawQuery = params.query?.trim() ?? "";
   if (rawQuery) {

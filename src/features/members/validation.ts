@@ -6,6 +6,7 @@ import {
   canAccessAdmin,
   canActorAccessMemberByScope,
   hasPermission,
+  LIFETIME_MEMBERSHIP_TYPE_NAME,
 } from "@/platform/permissions";
 
 /**
@@ -119,18 +120,19 @@ export function getAssociationSignupConfig(
  * Parity with `members/tests_sf_access.py::SFMemberAdminAccessTests`:
  * - Full member admins (`members.member.view` without `members.member.manage_lifetime`)
  *   can manage any membership type.
- * - Restricted lifetime-member admins (SF `Inauta` with `members.member.manage_lifetime`)
- *   can only manage lifetime members (`Evig SF:are`).
+ * - Restricted lifetime-member admins (for example SF `Inauta` with `members.member.manage_lifetime`)
+ *   can only manage the association's configured lifetime membership type.
  * - Board groups without `members.member.view` (HF/SF `styrelse`) cannot manage members.
  */
 export function canAdminManageMemberType(
   actor: AuthActor | null,
   targetMembershipTypeName: string | null,
+  restrictedMembershipTypeName: string = LIFETIME_MEMBERSHIP_TYPE_NAME,
 ): boolean {
   if (!canAccessAdmin(actor) || !hasPermission(actor, "members.member.view")) {
     return false;
   }
-  return canActorAccessMemberByScope(actor, targetMembershipTypeName);
+  return canActorAccessMemberByScope(actor, targetMembershipTypeName, restrictedMembershipTypeName);
 }
 
 const PHONE_SEARCH_ONLY_RE = /^[\d+\-()./\s]+$/;

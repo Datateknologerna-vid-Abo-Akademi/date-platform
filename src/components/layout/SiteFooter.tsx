@@ -1,7 +1,12 @@
-import type { AssociationConfig } from "@associations/schema";
+import type { AssociationConfig, SupportedLocale } from "@associations/schema";
+import {
+  resolveAssociationAddressLine1,
+  resolveAssociationFullName,
+} from "@associations/visibility";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { m } from "@/paraglide/messages";
+import { getActiveLocale } from "@/platform/i18n";
 
 function SocialPlatformIcon({ platform }: { platform: string }) {
   switch (platform) {
@@ -52,14 +57,19 @@ function SocialPlatformIcon({ platform }: { platform: string }) {
 
 export function SiteFooter({
   association,
+  locale,
   partnerBadgeHref,
   year: initialYear,
 }: {
   association: AssociationConfig;
+  locale?: SupportedLocale;
   partnerBadgeHref?: string | null;
   year?: number;
 }) {
   const isLight = association.palette.isLightCanvas;
+  const activeLocale = locale ?? getActiveLocale(association);
+  const resolvedFullName = resolveAssociationFullName(association, activeLocale);
+  const resolvedAddressLine1 = resolveAssociationAddressLine1(association.address, activeLocale);
   const [year, setYear] = useState<number | null>(initialYear ?? null);
   useEffect(() => {
     setYear(new Date().getFullYear());
@@ -103,7 +113,7 @@ export function SiteFooter({
             {association.branding.footerLogoUrl ? (
               <img
                 src={association.branding.footerLogoUrl}
-                alt={`${association.fullName} logo`}
+                alt={`${resolvedFullName} logo`}
                 className={`max-h-[120px] w-auto object-contain md:max-h-[200px] ${
                   association.branding.invertFooterLogo ? "brightness-0 invert" : ""
                 } ${isLight ? "drop-shadow-[0_4px_12px_rgba(0,0,0,0.22)]" : ""}`}
@@ -114,9 +124,11 @@ export function SiteFooter({
           </div>
 
           <div className="mx-auto max-w-[22rem] space-y-5 text-base leading-relaxed md:mx-0 md:max-w-none">
-            <p>{m.footer_board_contact({ association: association.fullName })}</p>
             <p>
-              {m.footer_email_heading()}:
+              {m.footer_board_contact({ association: resolvedFullName }, { locale: activeLocale })}
+            </p>
+            <p>
+              {m.footer_email_heading({}, { locale: activeLocale })}:
               <br />
               <a href={`mailto:${association.email}`} className="hover:underline">
                 {association.email}
@@ -129,9 +141,9 @@ export function SiteFooter({
               ) : null}
             </p>
             <p>
-              {m.footer_address_heading()}:
+              {m.footer_address_heading({}, { locale: activeLocale })}:
               <br />
-              {association.address.line1}
+              {resolvedAddressLine1}
               {association.address.line2 ? (
                 <>
                   <br />
@@ -183,7 +195,7 @@ export function SiteFooter({
 
         {association.branding.showDateCredit ? (
           <p className="mb-2 mt-4 text-center text-sm">
-            {m.footer_date_credit_prefix()}{" "}
+            {m.footer_date_credit_prefix({}, { locale: activeLocale })}{" "}
             <a
               href="https://datateknologerna.org/"
               target="_blank"

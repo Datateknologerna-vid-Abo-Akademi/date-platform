@@ -1,4 +1,5 @@
 import type { HomepageLayoutVariant } from "@associations/schema";
+import { resolveHeroAboutParagraphs } from "@associations/visibility";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { BookOpen, MessageSquare, ShieldAlert, Sparkles, Users, Vote } from "lucide-react";
 import { type ComponentType, lazy, Suspense } from "react";
@@ -63,10 +64,7 @@ function HomePage() {
     );
   }
 
-  const aboutParagraphs =
-    locale === "en" && (association.hero?.aboutEn.length ?? 0) > 0
-      ? (association.hero?.aboutEn ?? [])
-      : (association.hero?.aboutSv ?? []);
+  const aboutParagraphs = resolveHeroAboutParagraphs(association.hero, locale);
 
   const quickLinks: HomepageQuickLink[] = [
     {

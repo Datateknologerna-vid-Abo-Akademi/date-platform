@@ -19,16 +19,18 @@ const TEMPLATE_TO_THEME: Record<string, Exclude<SeasonalEventTheme, "default">> 
 
 const KK100_SLUG_PATTERNS = [
   /^kk[-_]?100(?:[-_]?\d{2,4})?$/,
-  /^100[-_]?kemistbaal(?:[-_]?\d{2,4})?$/,
+  /^100[-_]?(?:kemist)?baal(?:[-_]?\d{2,4})?$/,
 ];
-const KK100_TITLE_PATTERNS = [/^(?:kk\s*100|100\s*kemistbaal)(?:\s+\d{4})?$/];
+const KK100_TITLE_PATTERNS = [/^(?:kk\s*100|100\s*(?:kemist)?baal)(?:\s+\d{4})?$/];
 const BAAL_SLUG_PATTERNS = [/^(?:kemist)?baal(?:[-_]?(?:\d{2,4}|[ivxlcdm]+))?$/];
 const BAAL_TITLE_PATTERNS = [/^(?:kemist)?baal(?:\s+(?:\d{2,4}|[ivxlcdm]+))?$/];
 const ARSFEST_SLUG_PATTERNS = [
   /^(?:arsfest|annual-ball|biologica)(?:[-_]?(?:\d{2,4}|[ivxlcdm]+))?$/,
+  /^arsfest[-_](?:stipendiater|gaster)(?:[-_]?(?:\d{2,4}|[ivxlcdm]+))?$/,
 ];
 const ARSFEST_TITLE_PATTERNS = [
   /^(?:årsfest|arsfest|annual ball|biologica)(?:\s+(?:\d{2,4}|[ivxlcdm]+))?$/,
+  /^(?:årsfest|arsfest)\s+(?:gäster|gaster)(?:\s+(?:\d{2,4}|[ivxlcdm]+))?$/,
 ];
 const TOMTEJAKT_SLUG_PATTERNS = [/^tomtejakt(?:en)?(?:[-_]?\d{2,4})?$/];
 const TOMTEJAKT_TITLE_PATTERNS = [/^tomtejakt(?:en)?(?:\s+\d{2,4})?$/];

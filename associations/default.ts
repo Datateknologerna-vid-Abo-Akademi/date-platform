@@ -94,6 +94,9 @@ export const defaultAssociationConfig = AssociationConfigSchema.parse({
     aboutEn: [
       "An open student association platform built on Cloudflare Workers for membership management, event registration, archives, and board operations.",
     ],
+    aboutFi: [
+      "Avoin opiskelijajärjestöalusta Cloudflare Workers -ympäristössä jäsenrekisteriä, tapahtumailmoittautumisia, arkistoja ja hallitustyötä varten.",
+    ],
   },
   homepage: {
     template: "bottom-partners",

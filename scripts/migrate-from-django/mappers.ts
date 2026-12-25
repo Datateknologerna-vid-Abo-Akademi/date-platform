@@ -753,7 +753,7 @@ export function mapDjangoDumpToD1Sql(
     const backgroundImageColor =
       rawBgColor && /^#[0-9a-f]{6}$/i.test(rawBgColor) ? rawBgColor.toLowerCase() : null;
     const avecAllowed = asBool(obj.fields.sign_up_avec ?? obj.fields.avec, false);
-    const template = asNullableString(obj.fields.template);
+    const template = asNullableString(obj.fields.template)?.trim() || null;
     const rawRedirectLink = asNullableString(obj.fields.redirect_link)?.trim() || null;
     const redirectLink = rawRedirectLink ? sanitizeImportedUrl(rawRedirectLink) : null;
     if (rawRedirectLink && !redirectLink) {

@@ -1,3 +1,4 @@
+import { resolveAssociationConfig } from "@associations/index";
 import { and, asc, count, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { memberProfiles, membershipTypes } from "@/features/members/schema";
 import { user } from "@/platform/auth/schema";
@@ -5,7 +6,7 @@ import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
 import { isPermissionKey, type PermissionKey } from "../catalogue";
-import { type AuthActor, LIFETIME_MEMBERSHIP_TYPE_NAME } from "../index";
+import { type AuthActor, getRestrictedMembershipTypeName } from "../index";
 import { staffGroupMembers, staffGroupPermissions, staffGroups } from "../schema";
 import {
   assertActorCanAssignGroupIds,
@@ -150,7 +151,10 @@ export async function searchGroupCandidateMembers(
     .where(eq(staffGroupMembers.groupId, groupId));
   const conditions = [notInArray(user.id, existingMembers)];
   if (options?.lifetimeOnly) {
-    conditions.push(eq(membershipTypes.name, LIFETIME_MEMBERSHIP_TYPE_NAME));
+    const restrictedType = getRestrictedMembershipTypeName(
+      resolveAssociationConfig(env.ASSOCIATION_ID, env.ASSOCIATION_CONFIG),
+    );
+    conditions.push(eq(membershipTypes.name, restrictedType));
   }
   const needle = query.trim().toLowerCase();
   if (needle) {

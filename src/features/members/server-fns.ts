@@ -15,6 +15,7 @@ import { assertFeatureEnabled } from "@/platform/features";
 import {
   type AuthActor,
   canActorAccessMemberByScope,
+  getRestrictedMembershipTypeName,
   hasAdminAccess,
   hasPermission,
   isLifetimeScopedActor,
@@ -69,7 +70,8 @@ async function assertActorCanMutateMemberTarget(
   target: { membershipTypeName: string | null; isSuperuser: boolean } | null,
   superuserMessage: string,
 ): Promise<void> {
-  if (target && !canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+  const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
+  if (target && !canActorAccessMemberByScope(actor, target.membershipTypeName, restrictedType)) {
     throw new ForbiddenError("Lifetime member scope required.");
   }
   if (target?.isSuperuser && !actor.isSuperuser) {
@@ -94,10 +96,11 @@ async function assertActorCanBulkMutateMembers(
   const targets = new Map(
     (await getAdminMemberAccessSummaries(env, memberIds)).map((target) => [target.id, target]),
   );
+  const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
   for (const memberId of memberIds) {
     const target = targets.get(memberId);
     if (!target) continue;
-    if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+    if (!canActorAccessMemberByScope(actor, target.membershipTypeName, restrictedType)) {
       throw new ForbiddenError("Lifetime member scope required.");
     }
     if (target.isSuperuser && !actor.isSuperuser) {
@@ -347,7 +350,11 @@ export const getAdminMemberFn = createServerFn({ method: "GET" })
   .handler(
     adminHandler("members.member.view", async ({ env, actor, data: memberId }) => {
       const member = await getAdminMemberDetail(env, memberId);
-      if (member && !canActorAccessMemberByScope(actor, member.membershipTypeName)) {
+      const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
+      if (
+        member &&
+        !canActorAccessMemberByScope(actor, member.membershipTypeName, restrictedType)
+      ) {
         throw new ForbiddenError("Lifetime member scope required.");
       }
       const db = createDb(env.DB);
@@ -476,7 +483,8 @@ export const updateAdminMemberFn = createServerFn({ method: "POST" })
       if (!target) {
         return { ok: false as const, code: "not_found" as const };
       }
-      if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+      const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
+      if (!canActorAccessMemberByScope(actor, target.membershipTypeName, restrictedType)) {
         throw new ForbiddenError("Lifetime member scope required.");
       }
       if (isLifetimeScopedActor(actor) && data.membershipTypeId !== target.membershipTypeId) {
@@ -541,6 +549,7 @@ export const bulkSetMemberStaffGroupFn = createServerFn({ method: "POST" })
             target,
           ]),
         );
+        const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
         for (const memberId of data.memberIds) {
           const target = targets.get(memberId);
           if (!target) continue;
@@ -549,7 +558,7 @@ export const bulkSetMemberStaffGroupFn = createServerFn({ method: "POST" })
           }
           if (
             isLifetimeScopedActor(actor) &&
-            !canActorAccessMemberByScope(actor, target.membershipTypeName)
+            !canActorAccessMemberByScope(actor, target.membershipTypeName, restrictedType)
           ) {
             throw new ForbiddenError("Lifetime member scope required.");
           }
@@ -603,7 +612,8 @@ export const exportMemberGdprAdminFn = createServerFn({ method: "POST" })
       if (!target) {
         return null;
       }
-      if (!canActorAccessMemberByScope(actor, target.membershipTypeName)) {
+      const restrictedType = getRestrictedMembershipTypeName(getAssociationConfig(env));
+      if (!canActorAccessMemberByScope(actor, target.membershipTypeName, restrictedType)) {
         throw new ForbiddenError("Lifetime member scope required.");
       }
       return exportMemberGdprAdmin(env, actor.id, data.memberId, target.email);
