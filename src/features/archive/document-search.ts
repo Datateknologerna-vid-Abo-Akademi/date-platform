@@ -35,7 +35,7 @@ export function parseDocumentSearch(search: Record<string, unknown>): DocumentSe
     if (search.collection.length <= 120) {
       out.collection = search.collection;
     }
-  } else if (typeof search.collection === "number" && Number.isInteger(search.collection)) {
+  } else if (typeof search.collection === "number" && Number.isSafeInteger(search.collection)) {
     out.collection = String(search.collection);
   }
 
@@ -48,7 +48,7 @@ export function parseDocumentSearch(search: Record<string, unknown>): DocumentSe
 
   if (search.page !== undefined && search.page !== null && search.page !== "") {
     const parsedPage = Number(search.page);
-    if (Number.isInteger(parsedPage) && parsedPage > 0) {
+    if (Number.isSafeInteger(parsedPage) && parsedPage > 0) {
       out.page = parsedPage;
     }
   }

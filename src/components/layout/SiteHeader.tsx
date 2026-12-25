@@ -16,6 +16,7 @@ import { TopLevelNavigationItem } from "./NavigationMenu";
 import {
   headerActionClass,
   navigationLabels,
+  performHeaderSignOut,
   resolveHeaderControlVisibility,
 } from "./site-chrome-helpers";
 
@@ -167,12 +168,21 @@ export function SiteHeader({
 
   async function handleSignOut() {
     clearAdminAccessCache();
+    let usedFallback = false;
     try {
-      const { authClient } = await import("@/platform/auth/client");
-      await authClient.signOut();
+      const result = await performHeaderSignOut({
+        loadAuthClient: async () => (await import("@/platform/auth/client")).authClient,
+      });
+      usedFallback = result.usedFallback;
+    } catch {
+      // Fall through so menus close and router/page state refreshes.
     } finally {
       closeAllMenus();
-      await router.invalidate();
+      if (usedFallback && typeof window !== "undefined") {
+        window.location.reload();
+      } else {
+        await router.invalidate();
+      }
     }
   }
 

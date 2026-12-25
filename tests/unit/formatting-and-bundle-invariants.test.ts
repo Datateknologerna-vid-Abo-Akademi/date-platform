@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { helsinkiDayEndIso, helsinkiDayStartIso } from "@/components/admin/admin-format";
 import { isInternalPath } from "@/components/home/PartnerCarousel";
+import { performHeaderSignOut } from "@/components/layout/site-chrome-helpers";
 import { formatNewsPublishedAt } from "@/components/news/news-format";
 import { formatFinnishDate } from "@/features/alumni/mapping";
 import { parseDocumentSearch } from "@/features/archive/document-search";
@@ -159,6 +160,8 @@ describe("Bundle lazy-loading and admin lexicon invariants", () => {
       { collection: 42, sort: "title", page: 3 },
       { title__contains: "x".repeat(151), collection: "y".repeat(121), sort: "bogus", page: "0" },
       { collection: 1.5, page: "-4" },
+      { collection: Number.MAX_SAFE_INTEGER + 1, page: Number.MAX_SAFE_INTEGER + 1 },
+      { collection: -Number.MAX_SAFE_INTEGER - 1, page: "9007199254740992" },
     ];
     for (const input of cases) {
       const parsed = parseDocumentSearch(input);
@@ -168,5 +171,42 @@ describe("Bundle lazy-loading and admin lexicon invariants", () => {
       expect(parsed.sort).toBe(schemaParsed.sort);
       expect(parsed.page).toBe(schemaParsed.page);
     }
+  });
+
+  it("falls back to direct /api/auth/sign-out when the auth client chunk fails to load", async () => {
+    const signOut = vi.fn(async () => ({ data: { success: true } }));
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+
+    const normal = await performHeaderSignOut({
+      loadAuthClient: async () => ({ signOut }),
+      fetchSignOut: fetchMock as unknown as typeof fetch,
+    });
+    expect(normal).toEqual({ usedFallback: false, ok: true });
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const fallback = await performHeaderSignOut({
+      loadAuthClient: async () => {
+        throw new Error("Failed to fetch dynamically imported module");
+      },
+      fetchSignOut: fetchMock as unknown as typeof fetch,
+    });
+    expect(fallback).toEqual({ usedFallback: true, ok: true });
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/sign-out", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+
+    const failedBoth = await performHeaderSignOut({
+      loadAuthClient: async () => {
+        throw new Error("chunk 404");
+      },
+      fetchSignOut: (async () => {
+        throw new Error("network down");
+      }) as unknown as typeof fetch,
+    });
+    expect(failedBoth).toEqual({ usedFallback: true, ok: false });
   });
 });

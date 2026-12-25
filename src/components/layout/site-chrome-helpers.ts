@@ -159,3 +159,43 @@ export function isDesktopViewport(): boolean {
 export function isExternalHttpHref(href: string): boolean {
   return /^https?:\/\//i.test(href);
 }
+
+export interface HeaderSignOutDeps {
+  loadAuthClient: () => Promise<{ signOut: () => Promise<unknown> }>;
+  fetchSignOut?: typeof fetch;
+}
+
+export interface HeaderSignOutResult {
+  usedFallback: boolean;
+  ok: boolean;
+}
+
+/**
+ * Signs out via the lazily loaded Better Auth client, falling back to a direct
+ * same-origin `POST /api/auth/sign-out` when the dynamic chunk fails to load
+ * (for example, on a stale tab open across a deployment).
+ */
+export async function performHeaderSignOut({
+  loadAuthClient,
+  fetchSignOut = fetch,
+}: HeaderSignOutDeps): Promise<HeaderSignOutResult> {
+  let authClient: { signOut: () => Promise<unknown> };
+  try {
+    authClient = await loadAuthClient();
+  } catch {
+    try {
+      const response = await fetchSignOut("/api/auth/sign-out", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      return { usedFallback: true, ok: response.ok };
+    } catch {
+      return { usedFallback: true, ok: false };
+    }
+  }
+
+  await authClient.signOut();
+  return { usedFallback: false, ok: true };
+}
