@@ -343,6 +343,7 @@
   "roles_year": "Year",
   "roles_add": "Add",
   "roles_empty": "You have no positions listed.",
+  "roles_no_active_roles": "No active roles are currently available for signup.",
   "roles_error": "Could not save your change.",
   "roles_duplicate": "This role is already listed for that year or is no longer available.",
   "roles_directory": "All officeholders",

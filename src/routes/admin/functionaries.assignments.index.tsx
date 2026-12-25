@@ -209,6 +209,8 @@ function AdminFunctionaryAssignmentsPage() {
   }
 
   const roleTitle = (id: string) => options.roles.find((role) => role.id === id)?.titleSv ?? "Role";
+  const formatRoleOption = (role: (typeof options.roles)[number]) =>
+    role.isActive ? role.titleSv : `${role.titleSv} (${translateAdminPhrase("Inactive")})`;
   const activeFilters = [
     ...(search.q
       ? [
@@ -296,7 +298,7 @@ function AdminFunctionaryAssignmentsPage() {
                 <option value="all">{translateAdminPhrase("All roles")}</option>
                 {options.roles.map((role) => (
                   <option key={role.id} value={role.id}>
-                    {role.titleSv}
+                    {formatRoleOption(role)}
                   </option>
                 ))}
               </select>
@@ -428,7 +430,7 @@ function AdminFunctionaryAssignmentsPage() {
                               >
                                 {options.roles.map((role) => (
                                   <option key={role.id} value={role.id}>
-                                    {role.titleSv}
+                                    {formatRoleOption(role)}
                                   </option>
                                 ))}
                               </select>
@@ -481,7 +483,7 @@ function AdminFunctionaryAssignmentsPage() {
                           >
                             {options.roles.map((role) => (
                               <option key={role.id} value={role.id}>
-                                {role.titleSv}
+                                {formatRoleOption(role)}
                               </option>
                             ))}
                           </select>

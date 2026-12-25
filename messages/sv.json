@@ -343,6 +343,7 @@
   "roles_year": "År",
   "roles_add": "Lägg till",
   "roles_empty": "Du har inga registrerade poster.",
+  "roles_no_active_roles": "Inga aktiva funktionärsposter är tillgängliga för registrering just nu.",
   "roles_error": "Det gick inte att spara ändringen.",
   "roles_duplicate": "Posten finns redan för det året eller är inte längre tillgänglig.",
   "roles_directory": "Alla funktionärer",

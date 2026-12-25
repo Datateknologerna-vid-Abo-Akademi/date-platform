@@ -343,6 +343,7 @@
   "roles_year": "Vuosi",
   "roles_add": "Lisää",
   "roles_empty": "Sinulla ei ole merkittyjä tehtäviä.",
+  "roles_no_active_roles": "Aktiivisia toimihenkilötehtäviä ei ole tällä hetkellä saatavilla ilmoittautumista varten.",
   "roles_error": "Muutosta ei voitu tallentaa.",
   "roles_duplicate": "Tehtävä on jo merkitty kyseiselle vuodelle tai sitä ei enää ole.",
   "roles_directory": "Kaikki toimihenkilöt",

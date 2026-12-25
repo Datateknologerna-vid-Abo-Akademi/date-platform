@@ -6,8 +6,16 @@ import { ctfEvents, ctfFlags, ctfGuesses } from "@/features/ctf/schema";
 import { events } from "@/features/events/schema";
 import { functionaryAssignments, functionaryRoles } from "@/features/functionaries/schema";
 import {
+  addFunctionaryAssignmentAdmin,
+  addOwnFunctionary,
+  createFunctionaryRoleAdmin,
+  getFunctionaryRoleAdmin,
+  getOwnFunctionaries,
+  listFunctionaryAssignmentOptionsAdmin,
+  listFunctionaryRolesAdminPage,
   listPublicFunctionaries,
   updateFunctionaryAssignmentAdmin,
+  updateFunctionaryRoleAdmin,
 } from "@/features/functionaries/service";
 import { listPaymentFormOptionsAdmin } from "@/features/members/products-service";
 import {
@@ -523,5 +531,114 @@ describe("Wave 4C workers runtime: members, alumni, and functionaries parity", (
       year: 2026,
     });
     expect(missing).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("hides inactive functionary roles from self-service signup while preserving historical records", async () => {
+    const db = createDb(testEnv.DB);
+    const now = new Date();
+    const userId = "w4c_inactive_role_member";
+    await db.insert(user).values({
+      id: userId,
+      name: "Historical Member",
+      email: "inactive-role-member@example.invalid",
+      username: "hist_member",
+      isActive: true,
+      isSuperuser: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Default isActive = true on newly created roles
+    const activeCreated = await createFunctionaryRoleAdmin(testEnv, {
+      titleSv: "Issue7 Active Role",
+      titleEn: "Issue7 Active Role EN",
+      isBoard: false,
+      isTutor: false,
+      sortOrder: 10,
+    });
+    const activeRole = await getFunctionaryRoleAdmin(testEnv, activeCreated.id);
+    expect(activeRole?.isActive).toBe(true);
+
+    // Create a second role and toggle it to inactive after recording a historical assignment
+    const retiredCreated = await createFunctionaryRoleAdmin(testEnv, {
+      titleSv: "Issue7 Retired Role",
+      titleEn: "Issue7 Retired Role EN",
+      isBoard: false,
+      isTutor: true,
+      sortOrder: 20,
+    });
+    expect((await getFunctionaryRoleAdmin(testEnv, retiredCreated.id))?.isActive).toBe(true);
+
+    // Member signs up while role is active (historical year)
+    expect(
+      await addOwnFunctionary(testEnv, userId, { roleId: retiredCreated.id, year: 2023 }),
+    ).toEqual({ ok: true });
+
+    // Admin marks the role inactive
+    expect(
+      await updateFunctionaryRoleAdmin(testEnv, retiredCreated.id, { isActive: false }),
+    ).toEqual({ ok: true });
+    expect((await getFunctionaryRoleAdmin(testEnv, retiredCreated.id))?.isActive).toBe(false);
+
+    // Self-service signup rejects inactive roles atomically, succeeds for active roles
+    expect(
+      await addOwnFunctionary(testEnv, userId, { roleId: retiredCreated.id, year: 2026 }),
+    ).toEqual({ ok: false });
+    expect(
+      await addOwnFunctionary(testEnv, userId, { roleId: activeCreated.id, year: 2026 }),
+    ).toEqual({ ok: true });
+
+    // getOwnFunctionaries excludes inactive roles from signup options, preserves history
+    const own = await getOwnFunctionaries(testEnv, userId);
+    expect(own.roles.some((r) => r.id === activeCreated.id)).toBe(true);
+    expect(own.roles.some((r) => r.id === retiredCreated.id)).toBe(false);
+    expect(own.history.map((h) => ({ title: h.roleTitleSv, year: h.year }))).toEqual([
+      { title: "Issue7 Active Role", year: 2026 },
+      { title: "Issue7 Retired Role", year: 2023 },
+    ]);
+
+    // Public directory still shows historical assignments and keeps retired role in filter list
+    const publicHistorical = await listPublicFunctionaries(testEnv, {
+      requestedYear: 2023,
+      requestedRoleId: retiredCreated.id,
+      isAuthenticated: true,
+    });
+    expect(publicHistorical.roles.some((r) => r.id === retiredCreated.id)).toBe(true);
+    expect(publicHistorical.sections.tutor).toHaveLength(1);
+    expect(publicHistorical.sections.tutor[0]?.roleId).toBe(retiredCreated.id);
+    expect(publicHistorical.sections.tutor[0]?.displayName).toBe("Historical Member");
+
+    // Admin list returns isActive and filters by status ("active" / "inactive")
+    const allFiltered = await listFunctionaryRolesAdminPage(testEnv, { query: "Issue7" });
+    expect(allFiltered.items.map((r) => ({ id: r.id, isActive: r.isActive }))).toEqual([
+      { id: activeCreated.id, isActive: true },
+      { id: retiredCreated.id, isActive: false },
+    ]);
+    const activeOnly = await listFunctionaryRolesAdminPage(testEnv, {
+      query: "Issue7",
+      status: "active",
+    });
+    expect(activeOnly.items.map((r) => r.id)).toEqual([activeCreated.id]);
+    const inactiveOnly = await listFunctionaryRolesAdminPage(testEnv, {
+      query: "Issue7",
+      status: "inactive",
+    });
+    expect(inactiveOnly.items.map((r) => r.id)).toEqual([retiredCreated.id]);
+
+    // Admin can still see inactive roles in assignment options and assign historical records
+    const options = await listFunctionaryAssignmentOptionsAdmin(testEnv);
+    const retiredOption = options.roles.find((r) => r.id === retiredCreated.id);
+    expect(retiredOption).toEqual({
+      id: retiredCreated.id,
+      titleSv: "Issue7 Retired Role",
+      isActive: false,
+    });
+    const adminHistorical = await addFunctionaryAssignmentAdmin(testEnv, {
+      roleId: retiredCreated.id,
+      userId: null,
+      displayName: "Past Officer",
+      year: 2022,
+    });
+    expect(adminHistorical.ok).toBe(true);
   });
 });

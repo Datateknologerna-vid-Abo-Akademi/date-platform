@@ -53,6 +53,7 @@ const ROLE_SELECT = {
   titleFi: functionaryRoles.titleFi,
   isBoard: functionaryRoles.isBoard,
   isTutor: functionaryRoles.isTutor,
+  isActive: functionaryRoles.isActive,
   sortOrder: functionaryRoles.sortOrder,
 };
 
@@ -73,6 +74,7 @@ function serializeRole(row: {
   titleFi: string | null;
   isBoard: boolean;
   isTutor: boolean;
+  isActive: boolean;
   sortOrder: number;
 }) {
   return {
@@ -82,6 +84,7 @@ function serializeRole(row: {
     title_fi: row.titleFi,
     is_board: row.isBoard,
     is_tutor: row.isTutor,
+    is_active: row.isActive,
     sort_order: row.sortOrder,
   };
 }
@@ -371,6 +374,7 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
       titleFi: optStrArg(args, "title_fi"),
       isBoard: args.is_board === true,
       isTutor: args.is_tutor === true,
+      isActive: optBoolArg(args, "is_active") ?? true,
       sortOrder: optIntArg(args, "sort_order") ?? 0,
     });
     return okResult({ created: true, id: created.id });
@@ -394,6 +398,9 @@ export const activitiesToolHandlers: Record<string, McpToolHandler> = {
         : {}),
       ...(optBoolArg(args, "is_tutor") !== undefined
         ? { isTutor: optBoolArg(args, "is_tutor") }
+        : {}),
+      ...(optBoolArg(args, "is_active") !== undefined
+        ? { isActive: optBoolArg(args, "is_active") }
         : {}),
       ...(optIntArg(args, "sort_order") !== undefined
         ? { sortOrder: optIntArg(args, "sort_order") }

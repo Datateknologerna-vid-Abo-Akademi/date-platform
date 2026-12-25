@@ -71,7 +71,7 @@ function OwnRoles() {
           <h1 className="text-lg font-semibold leading-none tracking-tight">{m.roles_title()}</h1>
         </CardHeader>
         <CardContent className="space-y-5">
-          {roles.length > 0 && (
+          {roles.length > 0 ? (
             <form
               className="flex flex-wrap items-end gap-3"
               onSubmit={async (event) => {
@@ -111,6 +111,8 @@ function OwnRoles() {
               </label>
               <Button disabled={busy}>{m.roles_add()}</Button>
             </form>
+          ) : (
+            <p className="text-sm text-[var(--muted-foreground)]">{m.roles_no_active_roles()}</p>
           )}
           {error && (
             <p role="alert" className="text-sm text-[var(--destructive)]">

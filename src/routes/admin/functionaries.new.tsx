@@ -59,6 +59,7 @@ function AdminFunctionaryRoleNewPage() {
             titleFi: draft.titleFi.trim() || undefined,
             isBoard: draft.isBoard,
             isTutor: draft.isTutor,
+            isActive: draft.isActive,
             sortOrder,
           },
         });
