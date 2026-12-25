@@ -160,6 +160,23 @@ export function isExternalHttpHref(href: string): boolean {
   return /^https?:\/\//i.test(href);
 }
 
+/**
+ * Builds the accessible name for the navbar brand link so text-only logos
+ * include their visible label in the accessible name (WCAG 2.5.3).
+ */
+export function resolveHeaderBrandAriaLabel(
+  association: Pick<AssociationConfig, "name" | "shortName" | "branding">,
+): string {
+  if (association.branding.headerLogoUrl) {
+    return association.name;
+  }
+  const visibleText = (association.branding.headerLogoText ?? association.shortName).trim();
+  if (!visibleText || association.name.toLowerCase().includes(visibleText.toLowerCase())) {
+    return association.name;
+  }
+  return `${visibleText}, ${association.name}`;
+}
+
 export interface HoverMenuTriggerDecision {
   nextOpen: boolean;
   openedByHover: boolean;

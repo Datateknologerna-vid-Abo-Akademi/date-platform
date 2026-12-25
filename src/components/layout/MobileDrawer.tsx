@@ -9,7 +9,11 @@ import type { SessionActorSummary } from "@/platform/auth/session";
 import { LOCALE_LABELS, switchLocale } from "@/platform/i18n";
 import { LanguageFlag } from "./LocaleSwitcher";
 import { TopLevelNavigationItem } from "./NavigationMenu";
-import { type HeaderControlVisibility, navigationLabels } from "./site-chrome-helpers";
+import {
+  type HeaderControlVisibility,
+  navigationLabels,
+  resolveHeaderBrandAriaLabel,
+} from "./site-chrome-helpers";
 
 const drawerActionClass =
   "flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-start text-sm font-medium text-inherit transition-colors hover:bg-current/15 focus-visible:outline-2 focus-visible:outline-offset-[-2px]";
@@ -80,7 +84,7 @@ export function MobileDrawer({
           <Link
             to="/"
             onClick={onCloseAll}
-            aria-label={association.name}
+            aria-label={resolveHeaderBrandAriaLabel(association)}
             className="flex min-w-0 items-center gap-2"
           >
             {association.branding.headerLogoUrl ? (
