@@ -6,18 +6,15 @@ import { ForbiddenError, getCurrentActor, UnauthorizedError } from "@/platform/a
 import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { hasPermission } from "@/platform/permissions";
-import { hostnameFromHostHeader, isLocalHostname } from "@/platform/routing/local-host";
 import {
   canActorUseAgentAccess,
   filterGrantableScopesForActor,
   getAllScopeDescriptions,
-  getCanonicalMcpResourceUrl,
   getGrantableScopeDescriptionsForActor,
   isSafeOauthRedirectUri,
-  isValidMcpResourceIndicator,
-  parseAgentScope,
 } from "./policy";
 import {
+  buildOauthErrorRedirect,
   createOauthClientAdmin,
   deleteOauthClientAdmin,
   getOauthClientAdmin,
@@ -30,6 +27,7 @@ import {
   listAgentTokensForUser,
   listOauthClientsAdminPage,
   mintPersonalAccessToken,
+  resolveOauthAuthorizeContext,
   revokeAgentTokenAdmin,
   revokePersonalAccessToken,
   setDynamicClientRegistrationEnabled,
@@ -133,102 +131,12 @@ const AuthorizeQuerySchema = z.object({
   prompt: z.string().optional(),
 });
 
-function resolveCanonicalMcpResource(headers: Headers, siteUrl: string): string {
-  const rawHost = headers.get("host")?.trim();
-  if (rawHost && !/[\s/\\]/.test(rawHost)) {
-    const forwardedProto = headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-    const hostname = hostnameFromHostHeader(rawHost);
-    const proto =
-      forwardedProto === "http" || forwardedProto === "https"
-        ? forwardedProto
-        : isLocalHostname(hostname)
-          ? "http"
-          : "https";
-    try {
-      return getCanonicalMcpResourceUrl(`${proto}://${rawHost}`);
-    } catch {
-      // Fallback to association siteUrl below.
-    }
-  }
-  return getCanonicalMcpResourceUrl(siteUrl);
-}
-
-function buildOauthErrorRedirect(redirectUri: string, error: string, state?: string): string {
-  const target = new URL(redirectUri);
-  target.searchParams.set("error", error);
-  if (state) target.searchParams.set("state", state);
-  return target.toString();
-}
-
 async function authorizeContext(
   input: z.infer<typeof AuthorizeQuerySchema>,
   actor: NonNullable<Awaited<ReturnType<typeof getCurrentActor>>>["actor"],
   headers: Headers,
 ) {
-  const env = getEnv();
-  if (env.MCP_ENABLED === "false") {
-    return { status: "disabled" as const };
-  }
-  if (!canActorUseAgentAccess(actor)) {
-    return { status: "forbidden" as const };
-  }
-  const association = getAssociationConfig(env);
-  const client = await getOauthClientByClientId(env, input.client_id);
-  if (!client) return { status: "invalid_client" as const };
-
-  const redirectUris = JSON.parse(client.redirectUrisJson) as string[];
-  if (!isSafeOauthRedirectUri(input.redirect_uri) || !redirectUris.includes(input.redirect_uri)) {
-    return { status: "invalid_redirect" as const };
-  }
-
-  const mcpResourceUrl = resolveCanonicalMcpResource(headers, association.siteUrl);
-  if (
-    input.resource !== undefined &&
-    !isValidMcpResourceIndicator(input.resource, mcpResourceUrl)
-  ) {
-    return {
-      status: "invalid_target" as const,
-      redirectUrl: buildOauthErrorRedirect(input.redirect_uri, "invalid_target", input.state),
-      mcpResourceUrl,
-    };
-  }
-
-  if (input.response_type !== "code" || input.code_challenge_method !== "S256") {
-    return { status: "invalid_request" as const };
-  }
-
-  const promptTokens = (input.prompt ?? "").trim().split(/\s+/).filter(Boolean);
-  if (promptTokens.includes("none")) {
-    return {
-      status: "consent_required" as const,
-      redirectUrl: buildOauthErrorRedirect(input.redirect_uri, "consent_required", input.state),
-    };
-  }
-
-  const allowedClientScopes = new Set(JSON.parse(client.allowedScopesJson) as string[]);
-  const grantableForActor = new Set(
-    Object.keys(getGrantableScopeDescriptionsForActor(actor, association)),
-  );
-  const requested = input.scope.split(/\s+/).filter(Boolean);
-  const scopes = Array.from(
-    new Set(
-      requested.filter(
-        (scope) =>
-          allowedClientScopes.has(scope) &&
-          grantableForActor.has(scope) &&
-          parseAgentScope(scope, association) !== null,
-      ),
-    ),
-  );
-  if (scopes.length === 0) return { status: "invalid_scope" as const };
-
-  return {
-    status: "ok" as const,
-    clientName: client.name,
-    scopes,
-    associationName: association.name,
-    mcpResourceUrl,
-  };
+  return resolveOauthAuthorizeContext(getEnv(), input, actor, headers);
 }
 
 export const getOauthAuthorizeContextFn = createServerFn({ method: "GET" })
