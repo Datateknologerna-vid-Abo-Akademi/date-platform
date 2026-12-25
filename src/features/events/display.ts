@@ -1,4 +1,4 @@
-import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
+import { formatHelsinkiDateTimeDot, HELSINKI_TIME_ZONE } from "@/platform/i18n/helsinki-time";
 
 type DurationUnit = "year" | "month" | "week" | "day" | "hour" | "minute";
 
@@ -145,6 +145,21 @@ export function buildEventExcerpt(raw: string | null | undefined, maxWords = 20)
  */
 export function formatRegistrationDeadline(value: Date | string): string {
   return formatHelsinkiDateTimeDot(value, { pad: false });
+}
+
+/**
+ * Formats an event start date/time in Europe/Helsinki with weekday and dotted date
+ * (parity with Django `event.event_date_start|date:"l j.n.Y H:i"`).
+ */
+export function formatEventStartDateTime(value: Date | string, locale: "sv" | "en" | "fi"): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const bcp47 = locale === "en" ? "en-GB" : locale === "fi" ? "fi-FI" : "sv-FI";
+  const weekday = new Intl.DateTimeFormat(bcp47, {
+    weekday: "long",
+    timeZone: HELSINKI_TIME_ZONE,
+  }).format(date);
+  return `${weekday} ${formatHelsinkiDateTimeDot(date, { pad: false })}`;
 }
 
 /**

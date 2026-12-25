@@ -1,9 +1,17 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link, redirect } from "@tanstack/react-router";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatRegistrationDeadline, parseStoredPreferenceRecord } from "@/features/events/display";
+import {
+  ManagedRegistrationCancelSection,
+  ManagedRegistrationFieldControl,
+} from "@/features/events/components/ManagedRegistrationSections";
+import {
+  formatEventStartDateTime,
+  formatRegistrationDeadline,
+  parseStoredPreferenceRecord,
+} from "@/features/events/display";
 import {
   cancelManagedRegistrationFn,
   getManagedRegistrationFn,
@@ -12,6 +20,8 @@ import {
 import { m } from "@/paraglide/messages";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
+
+const rootRouteApi = getRouteApi("__root__");
 
 export const Route = createFileRoute("/events/$slug/change/$token")({
   remountDeps: ({ params }) => params,
@@ -41,9 +51,11 @@ export const Route = createFileRoute("/events/$slug/change/$token")({
 });
 
 function ManagedRegistrationPage() {
+  const { association } = rootRouteApi.useLoaderData();
   const { slug, token } = Route.useParams();
   const state = Route.useLoaderData();
   const locale = getActiveLocale();
+  const associationEmail = association.email?.trim() ?? "";
 
   const [firstName, setFirstName] = React.useState(state?.attendee.firstName ?? "");
   const [lastName, setLastName] = React.useState(state?.attendee.lastName ?? "");
@@ -208,109 +220,31 @@ function ManagedRegistrationPage() {
     }
   }
 
-  function renderFieldControl(
-    field: NonNullable<typeof state>["fields"][number],
-    values: Record<string, string | boolean | number>,
-    setValues: React.Dispatch<React.SetStateAction<Record<string, string | boolean | number>>>,
-    idPrefix: string,
-    allowRequired: boolean,
-  ) {
-    const label = pickLocalizedText(
-      { sv: field.labelSv, en: field.labelEn, fi: field.labelFi },
-      locale,
-    );
-    const inputId = `${idPrefix}-${field.id}`;
-    const choices = field.choiceList
-      ? field.choiceList
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean)
-      : [];
-    const currentValue = String(values[field.name] ?? "");
-    const displayChoices =
-      currentValue && !choices.includes(currentValue) ? [...choices, currentValue] : choices;
-
-    const isPriceLocked = Boolean(
-      state?.hasInvoice && state.lockedPriceField && field.name === state.lockedPriceField,
-    );
-    const controlDisabled = !state?.canEdit || busy || isPriceLocked;
-
-    if (field.fieldType === "checkbox") {
-      return (
-        <label key={inputId} htmlFor={inputId} className="flex items-center gap-2 text-sm">
-          <input
-            id={inputId}
-            type="checkbox"
-            required={allowRequired && field.required && !isPriceLocked}
-            disabled={controlDisabled}
-            checked={Boolean(values[field.name])}
-            onChange={(e) => setValues((prev) => ({ ...prev, [field.name]: e.target.checked }))}
-          />
-          <span>{label}</span>
-        </label>
-      );
-    }
-
-    if (
-      (field.fieldType === "choice" || field.fieldType === "select") &&
-      displayChoices.length > 0
-    ) {
-      return (
-        <div key={inputId} className="space-y-1.5">
-          <label htmlFor={inputId} className="text-sm font-medium">
-            {label}
-          </label>
-          <select
-            id={inputId}
-            required={allowRequired && field.required && !isPriceLocked}
-            disabled={controlDisabled}
-            value={currentValue}
-            onChange={(e) => setValues((prev) => ({ ...prev, [field.name]: e.target.value }))}
-            className="flex h-9 w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-1 text-sm"
-          >
-            <option value="">--</option>
-            {displayChoices.map((choice) => (
-              <option key={choice} value={choice}>
-                {choice}
-              </option>
-            ))}
-          </select>
-        </div>
-      );
-    }
-
-    return (
-      <div key={inputId} className="space-y-1.5">
-        <label htmlFor={inputId} className="text-sm font-medium">
-          {label}
-        </label>
-        <Input
-          id={inputId}
-          type={field.fieldType === "number" ? "number" : "text"}
-          required={allowRequired && field.required && !isPriceLocked}
-          disabled={controlDisabled}
-          value={String(values[field.name] ?? "")}
-          onChange={(e) => setValues((prev) => ({ ...prev, [field.name]: e.target.value }))}
-        />
-      </div>
-    );
-  }
-
   return (
     <Card className="mx-auto max-w-lg">
       <CardHeader>
         <CardTitle>{m.events_manage_heading({ event: eventTitle })}</CardTitle>
-        <CardDescription>
-          #{state.attendee.attendeeNr} ({state.attendee.email})
+        <CardDescription className="space-y-0.5">
+          <time className="block" dateTime={new Date(state.event.eventDateStart).toISOString()}>
+            {formatEventStartDateTime(state.event.eventDateStart, locale)}
+          </time>
+          <span className="block">
+            #{state.attendee.attendeeNr} ({state.attendee.email})
+          </span>
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {m.events_manage_registered_summary({
-            name: `${state.attendee.firstName} ${state.attendee.lastName}`,
-            email: state.attendee.email,
-          })}
-        </p>
+        <div className="space-y-1 text-sm text-[var(--muted-foreground)]">
+          <p>
+            {m.events_manage_registered_summary({
+              name: `${state.attendee.firstName} ${state.attendee.lastName}`,
+              email: state.attendee.email,
+            })}
+          </p>
+          {state.avecForName ? (
+            <p>{m.events_manage_avec_for({ name: state.avecForName })}</p>
+          ) : null}
+        </div>
         <div className="space-y-1">
           <h2 className="text-base font-semibold">{m.events_manage_edit_heading()}</h2>
           <p className="text-sm text-[var(--muted-foreground)]">
@@ -359,9 +293,21 @@ function ManagedRegistrationPage() {
             <span>{m.events_hide_name()}</span>
           </label>
 
-          {primaryFields.map((field) =>
-            renderFieldControl(field, preferences, setPreferences, "m-field", !state.isAvec),
-          )}
+          {primaryFields.map((field) => (
+            <ManagedRegistrationFieldControl
+              key={`m-field-${field.id}`}
+              field={field}
+              values={preferences}
+              setValues={setPreferences}
+              idPrefix="m-field"
+              allowRequired={!state.isAvec}
+              canEdit={state.canEdit}
+              busy={busy}
+              hasInvoice={state.hasInvoice}
+              lockedPriceField={state.lockedPriceField}
+              locale={locale}
+            />
+          ))}
 
           {state.avec ? (
             <div className="space-y-4 rounded-md border border-[var(--border)] p-4">
@@ -406,15 +352,21 @@ function ManagedRegistrationPage() {
                 />
                 <span>{m.events_manage_hide_avec()}</span>
               </label>
-              {avecFields.map((field) =>
-                renderFieldControl(
-                  field,
-                  avecPreferences,
-                  setAvecPreferences,
-                  "m-avec-field",
-                  false,
-                ),
-              )}
+              {avecFields.map((field) => (
+                <ManagedRegistrationFieldControl
+                  key={`m-avec-field-${field.id}`}
+                  field={field}
+                  values={avecPreferences}
+                  setValues={setAvecPreferences}
+                  idPrefix="m-avec-field"
+                  allowRequired={false}
+                  canEdit={state.canEdit}
+                  busy={busy}
+                  hasInvoice={state.hasInvoice}
+                  lockedPriceField={state.lockedPriceField}
+                  locale={locale}
+                />
+              ))}
             </div>
           ) : null}
 
@@ -433,63 +385,19 @@ function ManagedRegistrationPage() {
             {m.common_save_changes()}
           </Button>
         </form>
-        <div className="space-y-2 border-t border-[var(--border)] pt-4">
-          <h2 className="text-base font-semibold">{m.events_manage_cancel_heading()}</h2>
-          {state.hasInvoice ? (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              {m.events_manage_cancel_invoiced_note()}
-            </p>
-          ) : state.canCancel ? (
-            <>
-              <p className="text-sm text-[var(--muted-foreground)]">
-                {state.avec
-                  ? m.events_manage_cancel_with_avec({
-                      deadline: formatRegistrationDeadline(
-                        state.cancelDeadline ?? state.changeDeadline,
-                      ),
-                    })
-                  : m.events_manage_cancel_solo({
-                      deadline: formatRegistrationDeadline(
-                        state.cancelDeadline ?? state.changeDeadline,
-                      ),
-                    })}
-              </p>
-              {confirmingCancel ? (
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    disabled={busy}
-                    onClick={handleCancel}
-                  >
-                    {m.events_manage_confirm_cancel()}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => setConfirmingCancel(false)}
-                  >
-                    {m.events_manage_keep()}
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  disabled={busy}
-                  onClick={() => setConfirmingCancel(true)}
-                >
-                  {m.events_manage_cancel_button()}
-                </Button>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              {m.events_manage_cancel_closed_short()}
-            </p>
-          )}
-        </div>
+        <ManagedRegistrationCancelSection
+          hasInvoice={state.hasInvoice}
+          canCancel={state.canCancel}
+          hasAvec={Boolean(state.avec)}
+          cancelDeadline={state.cancelDeadline}
+          changeDeadline={state.changeDeadline}
+          associationEmail={associationEmail}
+          confirmingCancel={confirmingCancel}
+          busy={busy}
+          onStartConfirm={() => setConfirmingCancel(true)}
+          onAbortConfirm={() => setConfirmingCancel(false)}
+          onConfirmCancel={handleCancel}
+        />
         <Link
           to="/events/$slug"
           params={{ slug }}

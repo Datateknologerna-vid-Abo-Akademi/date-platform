@@ -302,7 +302,7 @@ function AttendanceOverviewPage() {
   async function saveEditTime(changeId: string) {
     const iso = helsinkiLocalToIso(editingTimeValue);
     if (!iso) {
-      setActionError("Choose a valid Helsinki date and time.");
+      setActionError(m.meeting_invalid_timestamp());
       return;
     }
     setBusy(changeId);
@@ -326,7 +326,9 @@ function AttendanceOverviewPage() {
     const trimmedAttendee = manualAttendee.trim();
     if (!trimmedAttendee) {
       setActionError(
-        manualKind === "member" ? "Enter a member email or username." : "Enter a guest name.",
+        manualKind === "member"
+          ? m.meeting_manual_member_required()
+          : m.meeting_manual_guest_required(),
       );
       return;
     }
@@ -334,7 +336,7 @@ function AttendanceOverviewPage() {
     if (manualTimestamp.trim()) {
       const converted = helsinkiLocalToIso(manualTimestamp);
       if (!converted) {
-        setActionError("Choose a valid Helsinki date and time.");
+        setActionError(m.meeting_invalid_timestamp());
         return;
       }
       timestampIso = converted;
@@ -354,10 +356,10 @@ function AttendanceOverviewPage() {
       if (!result.ok) {
         setActionError(
           result.code === "member_not_found"
-            ? "No matching member was found for that email or username."
+            ? m.meeting_manual_member_not_found()
             : result.code === "event_not_found"
-              ? "Attendance event not found."
-              : "Enter a member or guest to record.",
+              ? m.meeting_manual_event_not_found()
+              : m.meeting_manual_attendee_required(),
         );
         return;
       }
@@ -448,15 +450,13 @@ function AttendanceOverviewPage() {
               <div className="space-y-0.5">
                 <p className="font-semibold">
                   {wsPermanentCloseCode === 4003
-                    ? "Live connection stopped: session no longer has permission to view this meeting."
+                    ? m.meeting_stale_forbidden()
                     : wsPermanentCloseCode === 4004
-                      ? "Live connection stopped: this attendance event was removed."
-                      : "Connection stale: the displayed check-in code may be out of date."}
+                      ? m.meeting_stale_removed()
+                      : m.meeting_stale_code()}
                 </p>
                 {wsPermanentCloseCode === null ? (
-                  <p className="text-xs opacity-90">
-                    Retrying live connection every 5 seconds and refreshing the code automatically.
-                  </p>
+                  <p className="text-xs opacity-90">{m.meeting_stale_retrying()}</p>
                 ) : null}
               </div>
             </div>
@@ -525,27 +525,35 @@ function AttendanceOverviewPage() {
               className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-3"
             >
               <p className="mb-2 text-xs font-semibold text-[var(--foreground)]">
-                Add manual entry
+                {m.meeting_manual_heading()}
               </p>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <select
-                  aria-label="Attendee type"
+                  aria-label={m.meeting_manual_kind_label()}
                   className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-2.5 text-sm"
                   value={manualKind}
                   onChange={(e) => setManualKind(e.target.value as "member" | "guest")}
                 >
-                  <option value="member">Member</option>
-                  <option value="guest">Guest</option>
+                  <option value="member">{m.meeting_member()}</option>
+                  <option value="guest">{m.meeting_guest()}</option>
                 </select>
                 <Input
-                  aria-label={manualKind === "member" ? "Member email or username" : "Guest name"}
-                  placeholder={manualKind === "member" ? "Email or username" : "Guest name"}
+                  aria-label={
+                    manualKind === "member"
+                      ? m.meeting_manual_member_label()
+                      : m.meeting_manual_guest_label()
+                  }
+                  placeholder={
+                    manualKind === "member"
+                      ? m.meeting_manual_member_placeholder()
+                      : m.meeting_manual_guest_label()
+                  }
                   value={manualAttendee}
                   onChange={(e) => setManualAttendee(e.target.value)}
                   maxLength={manualKind === "member" ? 200 : 120}
                 />
                 <select
-                  aria-label="Change action"
+                  aria-label={m.meeting_manual_action_label()}
                   className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-2.5 text-sm"
                   value={manualType}
                   onChange={(e) => setManualType(e.target.value as "ENTER" | "LEAVE")}
@@ -554,7 +562,7 @@ function AttendanceOverviewPage() {
                   <option value="LEAVE">{m.meeting_leave()}</option>
                 </select>
                 <Input
-                  aria-label="Optional Helsinki timestamp"
+                  aria-label={m.meeting_manual_timestamp_label()}
                   type="datetime-local"
                   value={manualTimestamp}
                   onChange={(e) => setManualTimestamp(e.target.value)}
@@ -562,11 +570,11 @@ function AttendanceOverviewPage() {
               </div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-[var(--muted-foreground)]">
-                  Leave timestamp blank to record now (Helsinki time).
+                  {m.meeting_manual_timestamp_hint()}
                 </span>
                 <Button type="submit" size="sm" disabled={manualSaving}>
                   <Plus className="mr-1 h-3.5 w-3.5" />
-                  {manualSaving ? "Recording..." : "Add entry"}
+                  {manualSaving ? m.meeting_manual_saving() : m.meeting_manual_submit()}
                 </Button>
               </div>
             </form>
@@ -593,7 +601,7 @@ function AttendanceOverviewPage() {
                     {editingTimeId === change.id ? (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Input
-                          aria-label="Edit Helsinki timestamp"
+                          aria-label={m.meeting_edit_timestamp_label()}
                           type="datetime-local"
                           className="h-8 w-auto text-xs"
                           value={editingTimeValue}
@@ -605,7 +613,7 @@ function AttendanceOverviewPage() {
                           disabled={busy === change.id}
                           onClick={() => void saveEditTime(change.id)}
                         >
-                          Save
+                          {m.common_save()}
                         </Button>
                         <Button
                           type="button"
@@ -636,7 +644,7 @@ function AttendanceOverviewPage() {
                           onClick={() => startEditTime(change.id, change.timestamp)}
                         >
                           <Clock className="mr-1 h-3.5 w-3.5" />
-                          Time
+                          {m.meeting_time()}
                         </Button>
                         <Button
                           type="button"

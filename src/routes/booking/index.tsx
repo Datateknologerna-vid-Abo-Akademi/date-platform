@@ -1,4 +1,5 @@
 import { createFileRoute, getRouteApi, Link, notFound } from "@tanstack/react-router";
+import { BookingBoardContact } from "@/features/booking/BookingBoardContact";
 import { listBookableRoomsFn } from "@/features/booking/server-fns";
 import { formatBookingRange } from "@/features/booking/time-range-helpers";
 import { buildEventExcerpt } from "@/features/events/display";
@@ -32,7 +33,6 @@ const BOOKING_COPY = {
     manageCode: "Hantera med bokningskod",
     upcoming: "Kommande bokningar",
     noUpcoming: "Inga kommande bokningar.",
-    contactPrefix: "Har du frågor om en bokning, kontakta styrelsen via",
   },
   en: {
     heading: "Bookable spaces",
@@ -41,7 +41,6 @@ const BOOKING_COPY = {
     manageCode: "Manage with booking code",
     upcoming: "Upcoming bookings",
     noUpcoming: "No upcoming bookings.",
-    contactPrefix: "If you have questions about a booking, contact the board at",
   },
   fi: {
     heading: "Varattavat tilat",
@@ -50,7 +49,6 @@ const BOOKING_COPY = {
     manageCode: "Hallitse varauskoodilla",
     upcoming: "Tulevat varaukset",
     noUpcoming: "Ei tulevia varauksia.",
-    contactPrefix: "Jos sinulla on kysyttävää varauksesta, ota yhteyttä hallitukseen osoitteessa",
   },
 } as const;
 
@@ -210,20 +208,13 @@ function BookingPage() {
           )}
         </section>
 
-        <p
+        <BookingBoardContact
+          email={association.email}
           className={`mt-5 text-[0.9rem] leading-relaxed ${
             isDarkSurface ? "text-[#888888]" : "text-zinc-600"
           }`}
-        >
-          {copy.contactPrefix}{" "}
-          <a
-            href={`mailto:${association.email}`}
-            className="text-[var(--assoc-link)] hover:text-[var(--assoc-link-hover)] hover:underline"
-          >
-            {association.email}
-          </a>
-          .
-        </p>
+          linkClassName="text-[var(--assoc-link)] hover:text-[var(--assoc-link-hover)] hover:underline"
+        />
       </div>
     </div>
   );

@@ -1,9 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowLeft, KeyRound, Trash2 } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BookingBoardContact } from "@/features/booking/BookingBoardContact";
 import { bookingFormError } from "@/features/booking/form-errors";
 import {
   cancelBookingByCancelCodeFn,
@@ -21,6 +22,8 @@ import { m } from "@/paraglide/messages";
 import { getActiveLocale } from "@/platform/i18n";
 import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
+
+const rootRouteApi = getRouteApi("__root__");
 
 export const Route = createFileRoute("/booking/cancel")({
   validateSearch: (search): { code?: string } => ({
@@ -48,16 +51,26 @@ export const Route = createFileRoute("/booking/cancel")({
 type LookupBooking = NonNullable<Awaited<ReturnType<typeof lookupBookingByCancelCodeFn>>>;
 
 function CancelBookingByCodePage() {
+  const { association } = rootRouteApi.useLoaderData();
   const { code, booking } = Route.useLoaderData();
-  return <BookingManager key={code} initialCode={code} initialBooking={booking} />;
+  return (
+    <BookingManager
+      key={code}
+      initialCode={code}
+      initialBooking={booking}
+      associationEmail={association.email}
+    />
+  );
 }
 
 function BookingManager({
   initialCode,
   initialBooking,
+  associationEmail,
 }: {
   initialCode: string;
   initialBooking: LookupBooking | null;
+  associationEmail?: string | null;
 }) {
   const [code, setCode] = React.useState(initialCode);
   const [booking, setBooking] = React.useState<LookupBooking | null>(initialBooking);
@@ -303,6 +316,8 @@ function BookingManager({
           </CardContent>
         </Card>
       ) : null}
+
+      <BookingBoardContact email={associationEmail} />
     </div>
   );
 }

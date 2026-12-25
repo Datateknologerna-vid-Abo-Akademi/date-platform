@@ -1,4 +1,5 @@
 import { and, eq, gt, gte, isNull, lt, ne } from "drizzle-orm";
+import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isPlaceholderEmail } from "@/platform/email";
 import { buildBookingConfirmationEmail } from "@/platform/email/templates";
@@ -275,6 +276,7 @@ export async function createRoomBooking(
   if (confirmationOutboxEntry) {
     await dispatchOutboxEntriesFastPath(env, [confirmationOutboxEntry], { now });
   }
+  await purgePublicCache([PUBLIC_CACHE_TAGS.bookingRooms]);
 
   return { ok: true as const, id, cancelCode };
 }
@@ -487,6 +489,7 @@ export async function editRoomBooking(
   if (editOutboxEntry) {
     await dispatchOutboxEntriesFastPath(env, [editOutboxEntry], { now });
   }
+  await purgePublicCache([PUBLIC_CACHE_TAGS.bookingRooms]);
 
   return { ok: true as const, id: existing.id, notified: shouldNotify };
 }
@@ -547,6 +550,7 @@ export async function cancelRoomBooking(
   if (!deletedRow) {
     return { ok: false as const, code: "booking_not_found" as const };
   }
+  await purgePublicCache([PUBLIC_CACHE_TAGS.bookingRooms]);
 
   return { ok: true as const, id: deletedRow.id };
 }

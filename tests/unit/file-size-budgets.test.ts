@@ -115,7 +115,6 @@ const LEGACY_LINE_CEILINGS: Record<string, number> = {
   "src/routes/admin/publications.$collectionId.tsx": 560,
   "src/routes/admin/settings.groups.$groupId.tsx": 700,
   "src/routes/attendance/$slug/overview.tsx": 710,
-  "src/routes/events/$slug/change/$token.tsx": 520,
   "src/routes/events/$slug/index.tsx": 1080,
   "src/routes/gallery/$slug.tsx": 820,
   "src/routes/members/security.tsx": 580,

@@ -16,6 +16,7 @@ import { m } from "@/paraglide/messages";
 import { pickLocalizedText } from "@/platform/i18n";
 import { buildRichHtmlExcerpt } from "@/platform/security/rich-excerpt";
 import { EventCalendar } from "./EventCalendar";
+import { HomepageBookings } from "./HomepageBookings";
 import { InstagramSection } from "./InstagramSection";
 import { LunchWidget } from "./LunchWidget";
 import { isInternalPath, PartnersSection, toSafeLinkHref } from "./PartnerCarousel";
@@ -264,7 +265,7 @@ export function AssociationHomepage({
   quickLinks,
 }: HomepageLayoutProps) {
   const opts = { locale };
-  const { news, events, rooms, ads, instagram } = data;
+  const { news, events, bookings, ads, instagram } = data;
   const { features, homepage } = association;
   const visibility = resolveHomepageVisibility(association);
   const otherLinks = quickLinks.filter((item) => item.to !== "/social/harassment");
@@ -307,17 +308,7 @@ export function AssociationHomepage({
       />
     ) : null,
     bookings: visibility.showBookings ? (
-      <section className="assoc-home__booking">
-        <h2 className="assoc-home__section-title">
-          <Link to="/booking">{m.home_room_booking({}, opts)}</Link>
-        </h2>
-        <Link to="/booking" className="assoc-home__text-link">
-          {m.home_room_booking_fallback({}, opts)}
-        </Link>
-        {rooms.length > 0 ? (
-          <p>{m.home_room_booking_count({ count: String(rooms.length) }, opts)}</p>
-        ) : null}
-      </section>
+      <HomepageBookings bookings={bookings} nowMs={data.nowMs} locale={locale} />
     ) : null,
     lunch:
       visibility.lunchPlacement === "sidebar" ? (

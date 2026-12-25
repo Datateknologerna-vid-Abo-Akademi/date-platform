@@ -1,10 +1,35 @@
-import { and, asc, count, eq, gte, isNull, ne, or } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNull, lte, ne, or } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { constantTimeEqual } from "@/platform/security/encoding";
+import {
+  HOMEPAGE_BOOKINGS_LIMIT,
+  HOMEPAGE_BOOKINGS_WINDOW_DAYS,
+  type PublicBookingSummary,
+  selectHomepagePublicBookings,
+} from "../homepage-bookings";
 import { bookableRooms, bookingSettings, roomBookings, roomClosures } from "../schema";
 import { deriveBookingCancelCode, hashBookingCancelCode } from "../validation";
 import { getBookingSecret, ROOM_PUBLIC_COLUMNS } from "./shared";
+
+export {
+  HOMEPAGE_BOOKINGS_LIMIT,
+  HOMEPAGE_BOOKINGS_WINDOW_DAYS,
+  type PublicBookingSummary,
+  selectHomepagePublicBookings,
+};
+
+const PUBLIC_BOOKING_COLUMNS = {
+  id: roomBookings.id,
+  title: roomBookings.title,
+  startsAt: roomBookings.startsAt,
+  endsAt: roomBookings.endsAt,
+  roomId: bookableRooms.id,
+  roomSlug: bookableRooms.slug,
+  roomNameSv: bookableRooms.nameSv,
+  roomNameEn: bookableRooms.nameEn,
+  roomNameFi: bookableRooms.nameFi,
+} as const;
 
 export async function listBookableRooms(env: PlatformEnv) {
   const association = getAssociationConfig(env);
@@ -32,24 +57,18 @@ export async function countActiveBookableRooms(env: PlatformEnv): Promise<number
   return Number(row?.total ?? 0);
 }
 
-export async function listUpcomingPublicBookings(env: PlatformEnv, limit = 20, now = new Date()) {
+export async function listUpcomingPublicBookings(
+  env: PlatformEnv,
+  limit = 20,
+  now = new Date(),
+): Promise<PublicBookingSummary[]> {
   const association = getAssociationConfig(env);
   if (!association.features.booking) {
     return [];
   }
   const db = createDb(env.DB);
   return db
-    .select({
-      id: roomBookings.id,
-      title: roomBookings.title,
-      startsAt: roomBookings.startsAt,
-      endsAt: roomBookings.endsAt,
-      roomId: bookableRooms.id,
-      roomSlug: bookableRooms.slug,
-      roomNameSv: bookableRooms.nameSv,
-      roomNameEn: bookableRooms.nameEn,
-      roomNameFi: bookableRooms.nameFi,
-    })
+    .select(PUBLIC_BOOKING_COLUMNS)
     .from(roomBookings)
     .innerJoin(bookableRooms, eq(bookableRooms.id, roomBookings.roomId))
     .where(
@@ -57,6 +76,40 @@ export async function listUpcomingPublicBookings(env: PlatformEnv, limit = 20, n
         eq(bookableRooms.isActive, true),
         ne(roomBookings.status, "cancelled"),
         gte(roomBookings.endsAt, now),
+      ),
+    )
+    .orderBy(asc(roomBookings.startsAt))
+    .limit(limit);
+}
+
+/**
+ * Public bookings widget query matching legacy `date/views.py` (`_homepage_context`):
+ * up to 5 non-cancelled bookings on active rooms starting within the next 7 days,
+ * ordered by `startsAt ASC`, returning only public non-PII fields.
+ */
+export async function listHomepageUpcomingBookings(
+  env: PlatformEnv,
+  options?: { limit?: number; windowDays?: number; now?: Date },
+): Promise<PublicBookingSummary[]> {
+  const association = getAssociationConfig(env);
+  if (!association.features.booking) {
+    return [];
+  }
+  const now = options?.now ?? new Date();
+  const limit = options?.limit ?? HOMEPAGE_BOOKINGS_LIMIT;
+  const windowDays = options?.windowDays ?? HOMEPAGE_BOOKINGS_WINDOW_DAYS;
+  const windowEnd = new Date(now.getTime() + windowDays * 24 * 60 * 60 * 1000);
+  const db = createDb(env.DB);
+  return db
+    .select(PUBLIC_BOOKING_COLUMNS)
+    .from(roomBookings)
+    .innerJoin(bookableRooms, eq(bookableRooms.id, roomBookings.roomId))
+    .where(
+      and(
+        eq(bookableRooms.isActive, true),
+        ne(roomBookings.status, "cancelled"),
+        gte(roomBookings.startsAt, now),
+        lte(roomBookings.startsAt, windowEnd),
       ),
     )
     .orderBy(asc(roomBookings.startsAt))
