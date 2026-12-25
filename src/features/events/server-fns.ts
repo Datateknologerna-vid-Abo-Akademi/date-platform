@@ -6,7 +6,6 @@ import {
   setCookie,
   setResponseHeader,
 } from "@tanstack/react-start/server";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { countActiveBookableRooms } from "@/features/booking/service";
 import {
@@ -22,7 +21,6 @@ import { consumeD1RateLimitsBatch } from "@/platform/auth/rate-limit";
 import { ForbiddenError, getCurrentActor } from "@/platform/auth/session";
 import { eventCacheTag, PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
-import { createDb } from "@/platform/database";
 import { AdminListPageSchema } from "@/platform/database/pagination";
 import {
   getAssociationConfig,
@@ -44,7 +42,6 @@ import { readCookieValue } from "@/platform/security/cookies";
 import { isValidBackgroundImageKey } from "@/platform/security/css-url";
 import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
 import { verifyTurnstile } from "@/platform/security/turnstile";
-import { events } from "./schema";
 import {
   addEventRegistrationField,
   adminAddEventAttendee,
@@ -80,11 +77,10 @@ import {
   verifyEventPasscode,
 } from "./service";
 import {
-  EventRegistrationInputSchema,
-  isEventPublished,
-  RequestManagementLinkInputSchema,
-  resolveEventRegistrationRateLimits,
-} from "./validation";
+  preloadEventRegistrationContext,
+  resolvePreloadedRegistrationRateLimits,
+} from "./services/registration-preload";
+import { EventRegistrationInputSchema, RequestManagementLinkInputSchema } from "./validation";
 
 function getClientRateLimitKey(headers: { get(name: string): string | null }): string {
   const direct = headers.get("cf-connecting-ip")?.trim();
@@ -318,38 +314,13 @@ export const registerForEventFn = createServerFn({ method: "POST" })
     assertFeatureEnabled(getAssociationConfig(env), "events");
     const headers = getRequestHeaders();
     const clientKey = getClientRateLimitKey(headers);
-    const db = createDb(env.DB);
-    const [current, eventRow, sessionPasscodeHash] = await Promise.all([
-      getCurrentActor(env, headers).catch(() => null),
-      db.select().from(events).where(eq(events.slug, data.eventSlug)).limit(1),
-      readEventPasscodeGrant(env, data.eventSlug),
-    ]);
-    const prefetchedEvent = eventRow[0] ?? null;
-    const isPublished = Boolean(prefetchedEvent && isEventPublished(prefetchedEvent));
-    // Key authenticated users by userId so students on shared campus NAT Wi-Fi
-    // do not share one IP rate-limit bucket or contend on the same D1 rows.
-    // Anonymous requests share a campus NAT Wi-Fi IP, so allow higher shared-IP
-    // headroom (60/event, 120/global; 120/event, 240/global when CAPTCHA-protected).
-    const isAuthenticatedUser = Boolean(current?.actor.id);
-    const rateLimitSubject = isAuthenticatedUser ? `user:${current?.actor.id}` : clientKey;
-    const { eventLimit, globalLimit, windowSeconds } = resolveEventRegistrationRateLimits({
-      isAuthenticated: isAuthenticatedUser,
-      isPublished,
-      captchaRequired: Boolean(prefetchedEvent?.captchaRequired),
+    const preloaded = await preloadEventRegistrationContext(env, headers, data.eventSlug, {
+      clientKey,
     });
-    const [eventRate, globalRate] = await consumeD1RateLimitsBatch(env, [
-      {
-        key: `events:register:${data.eventSlug}:${rateLimitSubject}`,
-        limit: eventLimit,
-        windowSeconds,
-      },
-      {
-        key: `events:register:global:${rateLimitSubject}`,
-        limit: globalLimit,
-        windowSeconds,
-      },
-    ]);
-    if (!eventRate?.allowed || !globalRate?.allowed) {
+    const prefetchedEvent = preloaded.prefetched.event;
+    const { rules, alreadyRateLimited, isAuthenticated, isPublished } =
+      resolvePreloadedRegistrationRateLimits(data.eventSlug, preloaded, clientKey);
+    if (alreadyRateLimited) {
       return { ok: false as const, code: "rate_limited" as const };
     }
     if (isPublished && prefetchedEvent?.captchaRequired) {
@@ -359,19 +330,25 @@ export const registerForEventFn = createServerFn({ method: "POST" })
         headers.get("cf-connecting-ip"),
       );
       if (!captcha.ok) {
+        const rlResults = await consumeD1RateLimitsBatch(env, rules);
+        if (rlResults.some((result) => !result.allowed)) {
+          return { ok: false as const, code: "rate_limited" as const };
+        }
         return { ok: false as const, code: "captcha_failed" as const };
       }
     }
     return registerEventSignup(env, data, {
-      isMember: current?.actor.hasActiveSubscription ?? false,
-      isAuthenticated: Boolean(current),
-      actorGroups: current?.actor.staffGroups ?? [],
-      userId: current?.actor.id ?? null,
+      isMember: preloaded.actor?.hasActiveSubscription ?? false,
+      isAuthenticated,
+      actorGroups: preloaded.actor?.staffGroups ?? [],
+      userId: preloaded.actor?.id ?? null,
       locale: "sv",
-      sessionPasscodeHash,
+      sessionPasscodeHash: preloaded.sessionPasscodeHash,
       clientKey,
       registrationTermsEnabled: getAssociationConfig(env).features.registrationTerms,
-      prefetchedEvent,
+      prefetchedContext: preloaded.prefetched,
+      atomicRateLimitRules: rules,
+      now: new Date(preloaded.evaluatedAtMs),
       waitUntil: getRequestWaitUntil(),
     });
   });

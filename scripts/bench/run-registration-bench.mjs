@@ -33,8 +33,8 @@ const BILLING_DISPATCH_POLL_INTERVAL_MS = 250;
 
 export const BENCH_THRESHOLDS = {
   maxP95MsAt100Concurrent: 500,
-  maxProdP95MsAt100Concurrent: 1000,
-  maxBillingP95MsAt100Concurrent: 1200,
+  maxProdP95MsAt100Concurrent: 500,
+  maxBillingP95MsAt100Concurrent: 500,
   maxOversubscriptions: 0,
   maxInvariantFailures: 0,
   maxOverloadErrorsAt100: 0,
@@ -46,9 +46,9 @@ export function getInstrumentMetadata(suite) {
     return {
       suite: "prod",
       unitOfAnalysis:
-        "One HTTP POST /bench/register-prod request (paired with direct POST /bench/register) executing parallel auth + event lookup, D1 rate limiting, and registerEventSignup on an isolated remote EU Worker + EU D1 database.",
+        "One HTTP POST /bench/register-prod request (paired with direct POST /bench/register) executing single-batch auth + event preload, folded D1 rate limiting, and registerEventSignup on an isolated remote EU Worker + EU D1 database.",
       decides:
-        "End-to-end production registration latency (< 1,000 ms server p95 for ordinary prod-100, < 1,200 ms server p95 for billed prod-billing-100, < 500 ms for direct standalone), stage breakdown, billing outbox dispatch, and zero oversubscriptions or invariant violations.",
+        "End-to-end production registration latency (< 500 ms server p95 for ordinary prod-100, < 500 ms server p95 for billed prod-billing-100, < 500 ms for direct standalone), stage breakdown, billing outbox dispatch, and zero oversubscriptions or invariant violations.",
       doesNotDecide:
         "Browser SSR latency, Turnstile external API latency, Queue consumer throughput, or WebSocket fan-out scaling.",
       thresholds: BENCH_THRESHOLDS,
@@ -554,6 +554,7 @@ async function runProdConcurrencyCell(
         email: `prod-${runId}-${idx}@bench.invalid`,
         anonymous: idx % 5 === 0,
         preferences: {},
+        idempotencyKey: `bench-${runId}-${idx}-${crypto.randomBytes(4).toString("hex")}`,
         clientKey: `bench-${runId}-ip-${idx}`,
         ...(userEntry?.sessionCookie ? { sessionCookie: userEntry.sessionCookie } : {}),
         ...(simulateQueueMs > 0 ? { simulateQueueMs } : {}),
@@ -1084,6 +1085,15 @@ export function evaluateSuiteVerdict(armResult) {
       c.concurrency === 100 &&
       Boolean(c.billingEnabled),
   );
+  const directCells100 =
+    suite === "prod"
+      ? cells.filter(
+          (c) =>
+            c.stopReason !== "errored" &&
+            c.kind === "standalone_concurrency" &&
+            c.concurrency === 100,
+        )
+      : [];
   const serverP95Values = primaryCells100
     .filter((c) => hasValidLatencySample(c.serverLatencyMs))
     .map((c) => c.serverLatencyMs.p95);
@@ -1093,17 +1103,26 @@ export function evaluateSuiteVerdict(armResult) {
   const billingServerP95Values = billingCells100
     .filter((c) => hasValidLatencySample(c.serverLatencyMs))
     .map((c) => c.serverLatencyMs.p95);
+  const directServerP95Values = directCells100
+    .filter((c) => hasValidLatencySample(c.serverLatencyMs))
+    .map((c) => c.serverLatencyMs.p95);
   const primaryServerLatencyPresent =
     primaryCells100.length > 0 && serverP95Values.length === primaryCells100.length;
   const primaryClientLatencyPresent =
     primaryCells100.length > 0 && clientP95Values.length === primaryCells100.length;
   const billingServerLatencyPresent =
     billingCells100.length === 0 || billingServerP95Values.length === billingCells100.length;
+  const directServerLatencyPresent =
+    directCells100.length === 0 || directServerP95Values.length === directCells100.length;
   const serverP95At100 = primaryServerLatencyPresent ? summarizeLatency(serverP95Values).p50 : null;
   const clientP95At100 = primaryClientLatencyPresent ? summarizeLatency(clientP95Values).p50 : null;
   const billingServerP95At100 =
     billingCells100.length > 0 && billingServerLatencyPresent
       ? summarizeLatency(billingServerP95Values).p50
+      : null;
+  const directServerP95At100 =
+    directCells100.length > 0 && directServerLatencyPresent
+      ? summarizeLatency(directServerP95Values).p50
       : null;
 
   const primaryP95ThresholdMs =
@@ -1121,6 +1140,11 @@ export function evaluateSuiteVerdict(armResult) {
     (billingServerLatencyPresent &&
       billingServerP95At100 !== null &&
       billingServerP95At100 <= BENCH_THRESHOLDS.maxBillingP95MsAt100Concurrent);
+  const directServerP95At100WithinThreshold =
+    directCells100.length === 0 ||
+    (directServerLatencyPresent &&
+      directServerP95At100 !== null &&
+      directServerP95At100 <= BENCH_THRESHOLDS.maxP95MsAt100Concurrent);
 
   if (primaryServerLatencyPresent && serverP95At100 !== null && !serverP95At100WithinThreshold) {
     checkFailures.push(
@@ -1132,8 +1156,15 @@ export function evaluateSuiteVerdict(armResult) {
       `billing_latency: server p95@100=${billingServerP95At100 ?? "missing"}ms exceeded threshold ${BENCH_THRESHOLDS.maxBillingP95MsAt100Concurrent}ms`,
     );
   }
+  if (directCells100.length > 0 && !directServerP95At100WithinThreshold) {
+    checkFailures.push(
+      `direct_latency: server p95@100=${directServerP95At100 ?? "missing"}ms exceeded threshold ${BENCH_THRESHOLDS.maxP95MsAt100Concurrent}ms`,
+    );
+  }
 
-  const cellsAt100 = Array.from(new Set([...primaryCells100, ...billingCells100]));
+  const cellsAt100 = Array.from(
+    new Set([...primaryCells100, ...billingCells100, ...directCells100]),
+  );
   const overloadAt100 = cellsAt100.reduce((acc, c) => acc + (c.httpOverloadErrors ?? 0), 0);
   const nonStressCells = cells.filter((c) => c.stopReason !== "errored" && !isStressCell(c));
   const nonStressOverloadErrors = nonStressCells.reduce(
@@ -1146,9 +1177,13 @@ export function evaluateSuiteVerdict(armResult) {
   const checks = {
     controlsPassed: Boolean(armResult.controls?.allPassed),
     serverLatencyMeasuredOk:
-      serverLatencyMeasuredOk && primaryServerLatencyPresent && billingServerLatencyPresent,
+      serverLatencyMeasuredOk &&
+      primaryServerLatencyPresent &&
+      billingServerLatencyPresent &&
+      directServerLatencyPresent,
     serverP95At100WithinThreshold,
     billingServerP95At100WithinThreshold,
+    directServerP95At100WithinThreshold,
     clientP95At100WithinThreshold:
       primaryClientLatencyPresent &&
       clientP95At100 !== null &&
@@ -1172,6 +1207,7 @@ export function evaluateSuiteVerdict(armResult) {
       checks.serverLatencyMeasuredOk &&
       checks.serverP95At100WithinThreshold &&
       checks.billingServerP95At100WithinThreshold &&
+      checks.directServerP95At100WithinThreshold &&
       checks.zeroOversubscriptions &&
       checks.zeroInvariantFailures &&
       checks.zeroOverloadAt100 &&
@@ -1185,10 +1221,13 @@ export function evaluateSuiteVerdict(armResult) {
       checks.authenticatedResolutionOk,
     serverP95At100Ms: serverP95At100,
     billingServerP95At100Ms: billingServerP95At100,
+    directServerP95At100Ms: directServerP95At100,
     clientP95At100Ms: clientP95At100,
     serverP95At100Summary: serverP95Values.length > 0 ? summarizeLatency(serverP95Values) : null,
     billingServerP95At100Summary:
       billingServerP95Values.length > 0 ? summarizeLatency(billingServerP95Values) : null,
+    directServerP95At100Summary:
+      directServerP95Values.length > 0 ? summarizeLatency(directServerP95Values) : null,
     clientP95At100Summary: clientP95Values.length > 0 ? summarizeLatency(clientP95Values) : null,
     overloadAt100,
     nonStressOverloadErrors,

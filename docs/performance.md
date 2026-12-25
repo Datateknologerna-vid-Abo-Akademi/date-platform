@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | Public homepage / news / events (cache hit) | < 40 ms TTFB | Workers Caching (`Cloudflare-CDN-Cache-Control: max-age=30, stale-while-revalidate=120`) + tag purge |
 | Public homepage / event detail (cache miss) | < 120 ms TTFB | Indexed D1 queries (<= 3 round trips, zero full-table scans) + Smart Placement |
-| Event registration POST (steady state) | < 150 ms | Batched D1 rate-limit check + pure-D1 atomic `batch()` + `waitUntil` post-commit cache purge, live broadcast, and conditional billing outbox dispatch |
-| Event registration burst (100 concurrent) | 0 oversubscriptions, < 500 ms p95 | Pure-D1 atomic `batch()` conditional capacity check and step-10 numbering (no Durable Object write-path contention) |
+| Event registration POST (steady state) | < 150 ms | Two-round-trip pure-D1 path: Web Crypto Better Auth cookie verification + single preload `batch()` (auth, event, fields, billing, rate-limit read) + single atomic write `batch()` (folded D1 rate-limit upserts, capacity check, step-10 numbering, conditional billing outbox) + `waitUntil` post-commit cache purge, live broadcast, and outbox dispatch |
+| Event registration burst (100 concurrent) | 0 oversubscriptions, < 500 ms p95 | Two-round-trip pure-D1 atomic `batch()` (no Durable Object write-path contention, no separate rate-limit round trip) |
 | Live attendee broadcast | < 100 ms fan-out | Hibernatable WebSockets in `EventRegistrationRoom` (post-commit `waitUntil` fan-out only) |
 | Admin bootstrap & page load | < 200 ms p95 | Better Auth session + single D1 `batch()` for actor, profile, subscription, and permissions |
 | Permission / group mutation | < 250 ms p95 | Single D1 `batch()` writing mutation + audit row |
@@ -36,4 +36,4 @@
 - **Worker upload**: 9.75 MiB raw / 2.06 MiB gzip (305 ms startup).
 - **Edge-cached public TTFB**: `/` 21 ms p50 (41 ms p95), `/events` 16 ms p50 (40 ms p95), `/events/<slug>` 11 ms p50 (28 ms p95), `/api/v1/health` 14 ms p50 (29 ms p95).
 - **Remote EU production rehearsal**: `/` 46 ms p50, `/events` 41 ms p50, `/news` 40 ms p50, `/publications/publications` 100 ms p50.
-- **Event registration burst (remote EU D1, #57)**: 100 concurrent signups at 487-494 ms server p95 with 0 oversubscriptions.
+- **Event registration burst (remote EU D1 + real Queue, 5 repeats at N=100)**: full authenticated `prod-100` at 297/345 ms server p50/p95 (373 ms client p95, 258 req/s), billed `prod-billing-100` at 332/350 ms server p50/p95 (387 ms client p95, 100/100 real Queue dispatch), hard-capped `prod-child-cap30-100` at 269/284 ms server p50/p95 with 0 oversubscriptions.

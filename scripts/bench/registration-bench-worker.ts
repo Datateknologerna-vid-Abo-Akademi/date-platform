@@ -7,15 +7,16 @@ import { eventAttendees, events } from "@/features/events/schema";
 import {
   buildManagementExpiry,
   cancelManagedRegistration,
-  eventPasscodeCookieName,
   signSignupManagementToken,
 } from "@/features/events/service";
 import { registerEventSignup } from "@/features/events/services/registration";
 import {
+  preloadEventRegistrationContext,
+  resolvePreloadedRegistrationRateLimits,
+} from "@/features/events/services/registration-preload";
+import {
   type EventRegistrationInput,
   EventRegistrationInputSchema,
-  isEventPublished,
-  resolveEventRegistrationRateLimits,
 } from "@/features/events/validation";
 import {
   memberProfiles,
@@ -23,18 +24,11 @@ import {
   subscriptionPayments,
   subscriptions,
 } from "@/features/members/schema";
-import {
-  consumeD1RateLimitsBatch,
-  type D1RateLimitConsumeOptions,
-} from "@/platform/auth/rate-limit";
 import { authRateLimit, session, user } from "@/platform/auth/schema";
-import { getCurrentActor } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { jobOutbox } from "@/platform/jobs/schema";
-import { readCookieValue } from "@/platform/security/cookies";
 import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
-import { verifyAccessGrantToken } from "@/platform/security/grants";
 
 export { EventRegistrationRoom };
 
@@ -522,59 +516,31 @@ async function handleRegisterProd(
     }
 
     const clientKey = getClientRateLimitKey(effectiveHeaders, explicitClientKey);
-    const db = createDb(platformEnv.DB);
 
     const preloadStart = performance.now();
-    const passcodeCookie = readCookieValue(
-      effectiveHeaders.get("cookie"),
-      eventPasscodeCookieName(input.eventSlug),
+    const preloaded = await preloadEventRegistrationContext(
+      platformEnv,
+      effectiveHeaders,
+      input.eventSlug,
+      { clientKey },
     );
-    const [current, eventRow, sessionPasscodeHash] = await Promise.all([
-      getCurrentActor(platformEnv, effectiveHeaders).catch(() => null),
-      db.select().from(events).where(eq(events.slug, input.eventSlug)).limit(1),
-      verifyAccessGrantToken(platformEnv, passcodeCookie, {
-        scope: "event_passcode",
-        resource: input.eventSlug,
-      }),
-    ]);
     const preloadMs = Number((performance.now() - preloadStart).toFixed(2));
 
-    const prefetchedEvent = eventRow[0] ?? null;
-    const isAuthenticated = Boolean(current?.actor.id);
-    const isPublished = Boolean(prefetchedEvent && isEventPublished(prefetchedEvent));
-    const rateLimitSubject = current?.actor.id ? `user:${current.actor.id}` : clientKey;
-    const { eventLimit, globalLimit, windowSeconds } = resolveEventRegistrationRateLimits({
-      isAuthenticated,
-      isPublished,
-      captchaRequired: Boolean(prefetchedEvent?.captchaRequired),
-    });
+    const { rules, alreadyRateLimited, isAuthenticated } = resolvePreloadedRegistrationRateLimits(
+      input.eventSlug,
+      preloaded,
+      clientKey,
+    );
 
-    const rules: D1RateLimitConsumeOptions[] = [
-      {
-        key: `events:register:${input.eventSlug}:${rateLimitSubject}`,
-        limit: eventLimit,
-        windowSeconds,
-      },
-      {
-        key: `events:register:global:${rateLimitSubject}`,
-        limit: globalLimit,
-        windowSeconds,
-      },
-    ];
-
-    const rateLimitStart = performance.now();
-    const [eventRate, globalRate] = await consumeD1RateLimitsBatch(platformEnv, rules);
-    const rateLimitMs = Number((performance.now() - rateLimitStart).toFixed(2));
-
-    if (!eventRate?.allowed || !globalRate?.allowed) {
+    if (alreadyRateLimited) {
       const serverMs = Number((performance.now() - startedAt).toFixed(2));
       return jsonResponse({
         ok: false,
         code: "rate_limited",
-        authenticated: Boolean(current),
-        rateLimitPath: "batch",
+        authenticated: isAuthenticated,
+        rateLimitPath: "folded",
         queueMode,
-        timingsMs: { preloadMs, rateLimitMs, registerMs: 0 },
+        timingsMs: { preloadMs, rateLimitMs: 0, registerMs: 0 },
         serverMs,
         mode: BENCH_MODE,
       });
@@ -582,15 +548,17 @@ async function handleRegisterProd(
 
     const registerStart = performance.now();
     const result = await registerEventSignup(platformEnv, input, {
-      isMember: current?.actor.hasActiveSubscription ?? false,
-      isAuthenticated: Boolean(current),
-      actorGroups: current?.actor.staffGroups ?? [],
-      userId: current?.actor.id ?? null,
+      isMember: preloaded.actor?.hasActiveSubscription ?? false,
+      isAuthenticated,
+      actorGroups: preloaded.actor?.staffGroups ?? [],
+      userId: preloaded.actor?.id ?? null,
       locale: "sv",
-      sessionPasscodeHash,
+      sessionPasscodeHash: preloaded.sessionPasscodeHash,
       clientKey,
       registrationTermsEnabled: getAssociationConfig(platformEnv).features.registrationTerms,
-      prefetchedEvent,
+      prefetchedContext: preloaded.prefetched,
+      atomicRateLimitRules: rules,
+      now: new Date(preloaded.evaluatedAtMs),
       waitUntil: (promise) => ctx.waitUntil(promise),
     });
     const registerMs = Number((performance.now() - registerStart).toFixed(2));
@@ -598,10 +566,10 @@ async function handleRegisterProd(
 
     return jsonResponse({
       ...result,
-      authenticated: Boolean(current),
-      rateLimitPath: "batch",
+      authenticated: isAuthenticated,
+      rateLimitPath: "folded",
       queueMode,
-      timingsMs: { preloadMs, rateLimitMs, registerMs },
+      timingsMs: { preloadMs, rateLimitMs: 0, registerMs },
       serverMs,
       mode: BENCH_MODE,
     });

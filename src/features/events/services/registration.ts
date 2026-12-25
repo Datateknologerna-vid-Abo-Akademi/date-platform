@@ -1,4 +1,10 @@
 import { and, asc, count, eq, getTableName, lte } from "drizzle-orm";
+import {
+  buildD1RateLimitUpsertStatement,
+  consumeD1RateLimitsBatch,
+  type D1RateLimitConsumeOptions,
+  parseD1RateLimitRow,
+} from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import type { PlatformEnv } from "@/platform/env";
@@ -147,6 +153,13 @@ async function findIdempotentRegistration(
   };
 }
 
+export interface PrefetchedEventRegistrationContext {
+  event: typeof events.$inferSelect | null;
+  storageEvent: typeof events.$inferSelect | null;
+  eventFields: Array<typeof eventRegistrationFields.$inferSelect>;
+  billingSummary: { hasInvoiceBilling: boolean; priceSelector: string | null };
+}
+
 /**
  * Registers an attendee (and optional avec) atomically in D1 using a single
  * `env.DB.batch([...])` transaction for capacity admission, monotonic step-10
@@ -168,6 +181,8 @@ export async function registerEventSignup(
     clientKey?: string | null;
     clientIp?: string | null;
     prefetchedEvent?: typeof events.$inferSelect | null;
+    prefetchedContext?: PrefetchedEventRegistrationContext;
+    atomicRateLimitRules?: readonly D1RateLimitConsumeOptions[];
     now?: Date;
     waitUntil?: ((promise: Promise<unknown>) => void) | null;
   },
@@ -178,20 +193,35 @@ export async function registerEventSignup(
   const input = EventRegistrationInputSchema.parse(rawInput);
   const db = createDb(env.DB);
   const evaluationNow = options.now ?? new Date();
+  const atomicRateLimitRules = options.atomicRateLimitRules ?? [];
+
+  const rejectWithRateLimit = async (
+    code: Extract<RegisterEventResult, { ok: false }>["code"],
+  ): Promise<RegisterEventResult> => {
+    if (atomicRateLimitRules.length > 0) {
+      const rlResults = await consumeD1RateLimitsBatch(env, atomicRateLimitRules);
+      if (rlResults.some((result) => !result.allowed)) {
+        return { ok: false, code: "rate_limited" };
+      }
+    }
+    return { ok: false, code };
+  };
 
   const event =
-    options.prefetchedEvent !== undefined
-      ? options.prefetchedEvent
-      : await db.query.events.findFirst({
-          where: eq(events.slug, input.eventSlug),
-        });
+    options.prefetchedContext !== undefined
+      ? options.prefetchedContext.event
+      : options.prefetchedEvent !== undefined
+        ? options.prefetchedEvent
+        : await db.query.events.findFirst({
+            where: eq(events.slug, input.eventSlug),
+          });
 
   if (!event || !isEventPublished(event, evaluationNow)) {
-    return { ok: false, code: "event_not_found" };
+    return rejectWithRateLimit("event_not_found");
   }
 
   if (event.signUpMembersOnly && options.isAuthenticated === false) {
-    return { ok: false, code: "registration_closed" };
+    return rejectWithRateLimit("registration_closed");
   }
 
   const isCommodore = options.isAuthenticated !== false && hasCommodoreGroup(options.actorGroups);
@@ -202,7 +232,7 @@ export async function registerEventSignup(
       now: evaluationNow,
     })
   ) {
-    return { ok: false, code: "registration_closed" };
+    return rejectWithRateLimit("registration_closed");
   }
 
   if (event.passcode && event.passcode.length > 0) {
@@ -214,7 +244,7 @@ export async function registerEventSignup(
     if (!sessionMatch) {
       const candidatePasscode = typeof input.passcode === "string" ? input.passcode.trim() : "";
       if (!candidatePasscode) {
-        return { ok: false, code: "invalid_passcode" };
+        return rejectWithRateLimit("invalid_passcode");
       }
       const attempt = await attemptEventPasscode(
         env,
@@ -225,16 +255,16 @@ export async function registerEventSignup(
         Date.now(),
       );
       if (!attempt.ok) {
-        return { ok: false, code: attempt.code };
+        return rejectWithRateLimit(attempt.code);
       }
     }
   }
 
   if (input.avec && !event.avecAllowed) {
-    return { ok: false, code: "avec_not_allowed" };
+    return rejectWithRateLimit("avec_not_allowed");
   }
   if (input.avec && input.avec.email === input.email) {
-    return { ok: false, code: "avec_same_email" };
+    return rejectWithRateLimit("avec_same_email");
   }
 
   if (
@@ -244,36 +274,76 @@ export async function registerEventSignup(
       input.termsAccepted,
     )
   ) {
-    return { ok: false, code: "terms_required" };
+    return rejectWithRateLimit("terms_required");
   }
 
   const storageEventId = event.parentEventId ?? event.id;
   const idempotencyKeyHash = input.idempotencyKey ? await sha256Hex(input.idempotencyKey) : null;
 
-  const [storageEvent, existingReplay, eventFields, billingSummary] = await Promise.all([
-    storageEventId === event.id
-      ? Promise.resolve(event)
-      : db.query.events.findFirst({ where: eq(events.id, storageEventId) }),
-    idempotencyKeyHash
-      ? findIdempotentRegistration(db, storageEventId, event, idempotencyKeyHash, input.email)
-      : Promise.resolve(null),
-    db
-      .select()
-      .from(eventRegistrationFields)
-      .where(eq(eventRegistrationFields.eventId, event.id))
-      .orderBy(asc(eventRegistrationFields.choiceNumber)),
-    billingEnabled
-      ? resolveEventBillingSummary(db, event.id, event.parentEventId)
-      : Promise.resolve({ hasInvoiceBilling: false, priceSelector: null }),
-  ]);
+  let storageEvent: typeof events.$inferSelect | null | undefined;
+  let existingReplay: Extract<RegisterEventResult, { ok: true }> | null = null;
+  let eventFields: Array<typeof eventRegistrationFields.$inferSelect>;
+  let billingSummary: { hasInvoiceBilling: boolean; priceSelector: string | null };
+
+  if (options.prefetchedContext !== undefined) {
+    storageEvent = options.prefetchedContext.storageEvent;
+    eventFields = options.prefetchedContext.eventFields;
+    billingSummary = options.prefetchedContext.billingSummary;
+  } else {
+    [storageEvent, existingReplay, eventFields, billingSummary] = await Promise.all([
+      storageEventId === event.id
+        ? Promise.resolve(event)
+        : db.query.events.findFirst({ where: eq(events.id, storageEventId) }),
+      idempotencyKeyHash
+        ? findIdempotentRegistration(db, storageEventId, event, idempotencyKeyHash, input.email)
+        : Promise.resolve(null),
+      db
+        .select()
+        .from(eventRegistrationFields)
+        .where(eq(eventRegistrationFields.eventId, event.id))
+        .orderBy(asc(eventRegistrationFields.choiceNumber)),
+      billingEnabled
+        ? resolveEventBillingSummary(db, event.id, event.parentEventId)
+        : Promise.resolve({ hasInvoiceBilling: false, priceSelector: null }),
+    ]);
+  }
 
   if (!storageEvent) {
-    return { ok: false, code: "event_not_found" };
+    return rejectWithRateLimit("event_not_found");
   }
 
   if (existingReplay) {
+    if (atomicRateLimitRules.length > 0) {
+      const rlResults = await consumeD1RateLimitsBatch(env, atomicRateLimitRules);
+      if (rlResults.some((result) => !result.allowed)) {
+        return { ok: false, code: "rate_limited" };
+      }
+    }
     return existingReplay;
   }
+
+  const maybeReplayBeforeDynamicFailure = async (): Promise<RegisterEventResult | null> => {
+    if (!idempotencyKeyHash || options.prefetchedContext === undefined) {
+      return null;
+    }
+    const replayed = await findIdempotentRegistration(
+      db,
+      storageEventId,
+      event,
+      idempotencyKeyHash,
+      input.email,
+    );
+    if (!replayed) {
+      return null;
+    }
+    if (atomicRateLimitRules.length > 0) {
+      const rlResults = await consumeD1RateLimitsBatch(env, atomicRateLimitRules);
+      if (rlResults.some((result) => !result.allowed)) {
+        return { ok: false, code: "rate_limited" };
+      }
+    }
+    return replayed;
+  };
 
   let cleanedPrimaryPreferences: Record<string, string | boolean | number> = {};
   if (eventFields.length > 0) {
@@ -282,7 +352,11 @@ export async function registerEventSignup(
       input.preferences,
     );
     if (!dynamicCheck.ok) {
-      return { ok: false, code: "invalid_field" };
+      const replayed = await maybeReplayBeforeDynamicFailure();
+      if (replayed) {
+        return replayed;
+      }
+      return rejectWithRateLimit("invalid_field");
     }
     cleanedPrimaryPreferences = dynamicCheck.cleaned;
   }
@@ -306,7 +380,11 @@ export async function registerEventSignup(
         input.avec.preferences ?? {},
       );
       if (!avecCheck.ok) {
-        return { ok: false, code: "invalid_field" };
+        const replayed = await maybeReplayBeforeDynamicFailure();
+        if (replayed) {
+          return replayed;
+        }
+        return rejectWithRateLimit("invalid_field");
       }
       avecPreferences = avecCheck.cleaned;
     }
@@ -324,6 +402,22 @@ export async function registerEventSignup(
 
   const now = new Date();
   const nowMs = now.getTime();
+  const preparedRateLimits = atomicRateLimitRules.map((rule) =>
+    buildD1RateLimitUpsertStatement(env, rule, nowMs),
+  );
+  const rateLimitPredicate =
+    preparedRateLimits.length > 0
+      ? preparedRateLimits
+          .map(() => "(SELECT count FROM auth_rate_limits WHERE key = ?) <= ?")
+          .join(" AND ")
+      : "1 = 1";
+  const rateLimitBindings: Array<string | number> = [];
+  for (const item of preparedRateLimits) {
+    rateLimitBindings.push(item.rule.key, item.rule.limit);
+  }
+  const admissionPredicate = `(${capPredicate}) AND (${rateLimitPredicate})`;
+  const admissionBindings: Array<string | number> = [...capBindings, ...rateLimitBindings];
+
   const attendeeId = crypto.randomUUID();
   const avecId = input.avec ? crypto.randomUUID() : null;
   const originalEventId = event.parentEventId ? event.id : null;
@@ -343,14 +437,15 @@ export async function registerEventSignup(
       )
     : [];
 
-  // Statement 1: conditionally advance the monotonic step-10 counter if capacity allows.
+  // Statement 1 (after any folded rate-limit upserts): conditionally advance
+  // the monotonic step-10 counter if capacity and rate limits allow.
   const updateCounterStmt = env.DB.prepare(
     `UPDATE ${EVENTS_TABLE}
      SET ${EV.attendeeNrCounter} = ((MAX(0, ${EV.attendeeNrCounter}, COALESCE((SELECT MAX(${ATT.attendeeNr}) FROM ${ATTENDEES_TABLE} WHERE ${ATT.eventId} = ?), 0)) / 10) * 10) + ?,
          ${EV.updatedAt} = ?
-     WHERE ${EV.id} = ? AND (${capPredicate})
+     WHERE ${EV.id} = ? AND (${admissionPredicate})
      RETURNING ${EV.attendeeNrCounter}`,
-  ).bind(storageEventId, stepIncrement, nowMs, storageEventId, ...capBindings);
+  ).bind(storageEventId, stepIncrement, nowMs, storageEventId, ...admissionBindings);
 
   // Statement 2: conditionally insert the primary attendee using the newly allocated number.
   const primaryNrExpr =
@@ -364,7 +459,7 @@ export async function registerEventSignup(
      )
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ${primaryNrExpr}, NULL, ?, ?, ?, ?
      FROM ${EVENTS_TABLE} e
-     WHERE e.${EV.id} = ? AND (${capPredicate})
+     WHERE e.${EV.id} = ? AND (${admissionPredicate})
      RETURNING ${ATT.attendeeNr}`,
   ).bind(
     attendeeId,
@@ -380,11 +475,16 @@ export async function registerEventSignup(
     nowMs,
     nowMs,
     storageEventId,
-    ...capBindings,
+    ...admissionBindings,
   );
 
   const primaryExistsSql = `SELECT 1 FROM ${ATTENDEES_TABLE} WHERE ${ATT.id} = ?`;
-  const statements: D1PreparedStatement[] = [updateCounterStmt, insertPrimaryStmt];
+  const rlOffset = preparedRateLimits.length;
+  const statements: D1PreparedStatement[] = [
+    ...preparedRateLimits.map((item) => item.stmt),
+    updateCounterStmt,
+    insertPrimaryStmt,
+  ];
 
   // Statement 3 (optional): insert the paired avec only if the primary row was admitted.
   if (input.avec && avecId) {
@@ -445,6 +545,16 @@ export async function registerEventSignup(
     batchResults = await env.DB.batch(statements);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
+      // UNIQUE constraint failures roll back the entire D1 batch, including any
+      // folded rate-limit upserts. Consume rate-limit quota explicitly so
+      // duplicate-email spam cannot bypass rate limiting, while preserving
+      // rate_limited precedence over duplicate_email / idempotent replay.
+      if (atomicRateLimitRules.length > 0) {
+        const rlResults = await consumeD1RateLimitsBatch(env, atomicRateLimitRules);
+        if (rlResults.some((result) => !result.allowed)) {
+          return { ok: false, code: "rate_limited" };
+        }
+      }
       if (idempotencyKeyHash) {
         const replayed = await findIdempotentRegistration(
           db,
@@ -462,7 +572,23 @@ export async function registerEventSignup(
     throw error;
   }
 
-  const primaryRows = (batchResults[1]?.results ?? []) as Array<Record<string, unknown>>;
+  // Enforce folded rate-limit precedence before capacity / replay checks:
+  // when any rule exceeded its limit, updateCounterStmt and insertPrimaryStmt
+  // were gated off (0 rows affected) while auth_rate_limits committed cleanly.
+  if (rlOffset > 0) {
+    const rateLimited = preparedRateLimits.some((item, idx) => {
+      const row = (batchResults[idx]?.results?.[0] ?? null) as {
+        count: number;
+        reset_at: number;
+      } | null;
+      return !parseD1RateLimitRow(row, item.rule, item.currentMs, item.resetAt).allowed;
+    });
+    if (rateLimited) {
+      return { ok: false, code: "rate_limited" };
+    }
+  }
+
+  const primaryRows = (batchResults[rlOffset + 1]?.results ?? []) as Array<Record<string, unknown>>;
   const primaryRow = primaryRows[0];
   if (!primaryRow) {
     if (idempotencyKeyHash) {
@@ -483,7 +609,7 @@ export async function registerEventSignup(
   const primaryNr = Number(primaryRow[ATT.attendeeNr]);
   const avecRow =
     input.avec && avecId
-      ? ((batchResults[2]?.results ?? []) as Array<Record<string, unknown>>)[0]
+      ? ((batchResults[rlOffset + 2]?.results ?? []) as Array<Record<string, unknown>>)[0]
       : undefined;
   const avecNr = avecRow ? Number(avecRow[ATT.attendeeNr]) : undefined;
 

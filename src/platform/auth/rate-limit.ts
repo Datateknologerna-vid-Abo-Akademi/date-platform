@@ -35,7 +35,31 @@ const RATE_LIMIT_UPSERT_SQL = `INSERT INTO auth_rate_limits (key, count, reset_a
        reset_at = CASE WHEN auth_rate_limits.reset_at <= ? THEN ? ELSE auth_rate_limits.reset_at END
      RETURNING count, reset_at`;
 
-function toRateLimitResult(
+export interface PreparedD1RateLimitUpsert {
+  rule: D1RateLimitConsumeOptions;
+  currentMs: number;
+  resetAt: number;
+  stmt: D1PreparedStatement;
+}
+
+export function buildD1RateLimitUpsertStatement(
+  env: Pick<PlatformEnv, "DB">,
+  rule: D1RateLimitConsumeOptions,
+  defaultNow = Date.now(),
+): PreparedD1RateLimitUpsert {
+  const currentMs = rule.now ?? defaultNow;
+  const resetAt = currentMs + rule.windowSeconds * 1000;
+  const stmt = env.DB.prepare(RATE_LIMIT_UPSERT_SQL).bind(
+    rule.key,
+    resetAt,
+    currentMs,
+    currentMs,
+    resetAt,
+  );
+  return { rule, currentMs, resetAt, stmt };
+}
+
+export function parseD1RateLimitRow(
   row: { count: number; reset_at: number } | null | undefined,
   options: D1RateLimitConsumeOptions,
   currentMs: number,
@@ -69,12 +93,9 @@ export async function consumeD1RateLimit(
   env: Pick<PlatformEnv, "DB">,
   options: D1RateLimitConsumeOptions,
 ): Promise<D1RateLimitConsumeResult> {
-  const currentMs = options.now ?? Date.now();
-  const resetAt = currentMs + options.windowSeconds * 1000;
-  const row = await env.DB.prepare(RATE_LIMIT_UPSERT_SQL)
-    .bind(options.key, resetAt, currentMs, currentMs, resetAt)
-    .first<{ count: number; reset_at: number }>();
-  return toRateLimitResult(row, options, currentMs, resetAt);
+  const prepared = buildD1RateLimitUpsertStatement(env, options);
+  const row = await prepared.stmt.first<{ count: number; reset_at: number }>();
+  return parseD1RateLimitRow(row, prepared.rule, prepared.currentMs, prepared.resetAt);
 }
 
 /**
@@ -87,25 +108,14 @@ export async function consumeD1RateLimitsBatch(
 ): Promise<D1RateLimitConsumeResult[]> {
   if (rules.length === 0) return [];
   const defaultNow = Date.now();
-  const prepared = rules.map((rule) => {
-    const currentMs = rule.now ?? defaultNow;
-    const resetAt = currentMs + rule.windowSeconds * 1000;
-    const stmt = env.DB.prepare(RATE_LIMIT_UPSERT_SQL).bind(
-      rule.key,
-      resetAt,
-      currentMs,
-      currentMs,
-      resetAt,
-    );
-    return { rule, currentMs, resetAt, stmt };
-  });
+  const prepared = rules.map((rule) => buildD1RateLimitUpsertStatement(env, rule, defaultNow));
 
   const batchResults = await env.DB.batch<{ count: number; reset_at: number }>(
     prepared.map((item) => item.stmt),
   );
 
   return prepared.map((item, idx) =>
-    toRateLimitResult(batchResults[idx]?.results?.[0], item.rule, item.currentMs, item.resetAt),
+    parseD1RateLimitRow(batchResults[idx]?.results?.[0], item.rule, item.currentMs, item.resetAt),
   );
 }
 

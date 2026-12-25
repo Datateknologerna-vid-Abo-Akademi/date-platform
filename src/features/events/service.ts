@@ -59,6 +59,7 @@ export {
   verifyEventPasscode,
 } from "./services/publication";
 export {
+  type PrefetchedEventRegistrationContext,
   type RegisterEventResult,
   registerEventSignup,
 } from "./services/registration";

@@ -479,13 +479,13 @@ describe("benchmark verdict evaluation", () => {
         makeCleanProdCell({
           name: "prod-billing-100",
           billingEnabled: true,
-          serverLatencyMs: makeLatency(2000),
+          serverLatencyMs: makeLatency(550),
         }),
       ],
     });
     expect(slowBilling.passed).toBe(false);
     expect(slowBilling.serverP95At100Ms).toBe(80);
-    expect(slowBilling.billingServerP95At100Ms).toBe(2000);
+    expect(slowBilling.billingServerP95At100Ms).toBe(550);
     expect(slowBilling.checks.serverP95At100WithinThreshold).toBe(true);
     expect(slowBilling.checks.billingServerP95At100WithinThreshold).toBe(false);
     expect(slowBilling.checkFailures.some((f) => f.includes("billing_latency"))).toBe(true);
@@ -494,7 +494,7 @@ describe("benchmark verdict evaluation", () => {
       suite: "prod",
       controls: { allPassed: true, controls: [] },
       cells: [
-        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(2000) }),
+        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(550) }),
         makeCleanProdCell({
           name: "prod-billing-100",
           billingEnabled: true,
@@ -503,11 +503,50 @@ describe("benchmark verdict evaluation", () => {
       ],
     });
     expect(slowNormal.passed).toBe(false);
-    expect(slowNormal.serverP95At100Ms).toBe(2000);
+    expect(slowNormal.serverP95At100Ms).toBe(550);
     expect(slowNormal.billingServerP95At100Ms).toBe(80);
     expect(slowNormal.checks.serverP95At100WithinThreshold).toBe(false);
     expect(slowNormal.checks.billingServerP95At100WithinThreshold).toBe(true);
     expect(slowNormal.checkFailures.some((f) => f.includes("primary_latency"))).toBe(true);
+
+    const slowDirect = evaluateSuiteVerdict({
+      suite: "prod",
+      controls: { allPassed: true, controls: [] },
+      cells: [
+        {
+          name: "direct-100",
+          kind: "standalone_concurrency",
+          stopReason: "completed",
+          initialExisting: 0,
+          concurrency: 100,
+          totalRequests: 100,
+          accepted: 100,
+          businessRejected: 0,
+          httpOverloadErrors: 0,
+          otherErrors: 0,
+          codeCounts: {},
+          clientLatencyMs: makeLatency(600),
+          serverLatencyMs: makeLatency(550),
+          verify: {
+            ok: true,
+            invariants: { totalAttendees: 100, childAttendees: 0, oversubscribed: false },
+            failures: [],
+          },
+        },
+        makeCleanProdCell({ name: "prod-100", serverLatencyMs: makeLatency(80) }),
+        makeCleanProdCell({
+          name: "prod-billing-100",
+          billingEnabled: true,
+          serverLatencyMs: makeLatency(80),
+        }),
+      ],
+    });
+    expect(slowDirect.passed).toBe(false);
+    expect(slowDirect.directServerP95At100Ms).toBe(550);
+    expect(slowDirect.checks.serverP95At100WithinThreshold).toBe(true);
+    expect(slowDirect.checks.billingServerP95At100WithinThreshold).toBe(true);
+    expect(slowDirect.checks.directServerP95At100WithinThreshold).toBe(false);
+    expect(slowDirect.checkFailures.some((f) => f.includes("direct_latency"))).toBe(true);
   });
 
   it("passes a clean suite across uncapped, billing-enabled, child hard-cap, mixed cancel, and idempotency cells", () => {
