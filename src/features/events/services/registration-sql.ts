@@ -29,9 +29,13 @@ export interface RegistrationWindowSqlGuard {
 }
 
 /**
- * Builds an atomic SQLite `EXISTS (...)` predicate enforcing that the target
- * event is still published, signup-enabled, and within the opening/deadline
- * window at D1 commit time (matching `isRegistrationOpen`).
+ * Builds an atomic SQLite `EXISTS (...)` predicate enforcing that the live
+ * target event row is still published, signup-enabled, and within the
+ * opening/deadline window at the request's post-Turnstile admission timestamp
+ * (`nowMs`, matching `isRegistrationOpen`). Evaluating against `nowMs` rather
+ * than a post-queue wall clock ensures stale preloads cannot bypass concurrent
+ * admin schedule changes while bursts submitted before the deadline are not
+ * rejected due to D1 write-queue latency.
  */
 export function buildRegistrationWindowSqlGuard(params: {
   eventId: string;

@@ -213,15 +213,21 @@ export const AUTO_OPEN_MAX_DELAY_MS = 10 * 60 * 1000;
 export const AUTO_OPEN_SAFETY_BUFFER_MS = 150;
 
 /**
- * Computes the server-clock-calibrated delay (in ms) before auto-refreshing an
- * event page when registration opens within the next 10 minutes. Uses the
- * server's `nowMs` so browser clock skew does not refresh early or miss opening.
+ * Computes the delay (in ms) before auto-refreshing an event page when
+ * registration opens within the next 10 minutes. Accounts for bounded edge
+ * cache age (`cacheMaxAgeMs`) using `clientNowMs - state.nowMs` clamped to
+ * `[0, cacheMaxAgeMs]` so cached responses open on time while skewed client
+ * clocks cannot trigger premature refresh loops.
  */
-export function computeRegistrationAutoOpenDelayMs(state: {
-  canRegisterNow: boolean;
-  nextSignupTime: Date | string | null;
-  nowMs: number;
-}): number | null {
+export function computeRegistrationAutoOpenDelayMs(
+  state: {
+    canRegisterNow: boolean;
+    nextSignupTime: Date | string | null;
+    nowMs: number;
+    cacheMaxAgeMs?: number;
+  },
+  clientNowMs: number = Date.now(),
+): number | null {
   if (state.canRegisterNow || !state.nextSignupTime) {
     return null;
   }
@@ -229,8 +235,23 @@ export function computeRegistrationAutoOpenDelayMs(state: {
   if (!Number.isFinite(openMs) || !Number.isFinite(state.nowMs)) {
     return null;
   }
-  const remainingMs = openMs - state.nowMs;
-  if (remainingMs <= 0 || remainingMs > AUTO_OPEN_MAX_DELAY_MS) {
+  const serverRemainingMs = openMs - state.nowMs;
+  if (serverRemainingMs <= 0) {
+    return null;
+  }
+  const maxCacheAgeMs =
+    typeof state.cacheMaxAgeMs === "number" && Number.isFinite(state.cacheMaxAgeMs)
+      ? Math.max(0, state.cacheMaxAgeMs)
+      : 0;
+  const estimatedCacheAgeMs =
+    maxCacheAgeMs > 0 && Number.isFinite(clientNowMs)
+      ? Math.max(0, Math.min(maxCacheAgeMs, clientNowMs - state.nowMs))
+      : 0;
+  const remainingMs = openMs - (state.nowMs + estimatedCacheAgeMs);
+  if (remainingMs <= 0) {
+    return serverRemainingMs <= AUTO_OPEN_MAX_DELAY_MS ? AUTO_OPEN_SAFETY_BUFFER_MS : null;
+  }
+  if (remainingMs > AUTO_OPEN_MAX_DELAY_MS) {
     return null;
   }
   return remainingMs + AUTO_OPEN_SAFETY_BUFFER_MS;

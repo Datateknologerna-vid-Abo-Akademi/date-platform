@@ -37,7 +37,7 @@ export interface ResolvedRegistrationRateLimits {
   alreadyRateLimited: boolean;
   isAuthenticated: boolean;
   isPublished: boolean;
-  closedAtArrival: boolean;
+  arrivalRejectionCode: "event_not_found" | "registration_closed" | null;
 }
 
 /**
@@ -89,17 +89,20 @@ export function resolvePreloadedRegistrationRateLimits(
   });
   const isMember = preloaded.actor?.hasActiveSubscription ?? false;
   const isCommodore = isAuthenticated && hasCommodoreGroup(preloaded.actor?.staffGroups);
-  const closedAtArrival = Boolean(
-    isPublished &&
-      prefetchedEvent &&
-      ((prefetchedEvent.signUpMembersOnly && !isAuthenticated) ||
-        !isRegistrationOpen(prefetchedEvent, {
-          isMember,
-          isCommodore,
-          now: new Date(preloaded.evaluatedAtMs),
-        })),
-  );
-  return { rules, alreadyRateLimited, isAuthenticated, isPublished, closedAtArrival };
+  let arrivalRejectionCode: "event_not_found" | "registration_closed" | null = null;
+  if (!isPublished || !prefetchedEvent) {
+    arrivalRejectionCode = "event_not_found";
+  } else if (
+    (prefetchedEvent.signUpMembersOnly && !isAuthenticated) ||
+    !isRegistrationOpen(prefetchedEvent, {
+      isMember,
+      isCommodore,
+      now: new Date(preloaded.evaluatedAtMs),
+    })
+  ) {
+    arrivalRejectionCode = "registration_closed";
+  }
+  return { rules, alreadyRateLimited, isAuthenticated, isPublished, arrivalRejectionCode };
 }
 
 /**

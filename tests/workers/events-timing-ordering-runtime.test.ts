@@ -11,7 +11,10 @@ import {
   registerEventSignup,
   updateAdminEvent,
 } from "@/features/events/service";
-import { preloadEventRegistrationContext } from "@/features/events/services/registration-preload";
+import {
+  preloadEventRegistrationContext,
+  resolvePreloadedRegistrationRateLimits,
+} from "@/features/events/services/registration-preload";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
@@ -430,5 +433,47 @@ describe("Event registration timing and ordering guarantees", () => {
     expect(immRes.status).toBe(200);
     expect(immRes.headers.get("cache-control")).toBe("private, no-store");
     vi.restoreAllMocks();
+  });
+
+  it("rejects scheduled unpublished events at arrival so they cannot skip Turnstile across publishedAt", async () => {
+    const env = makeEventEnv();
+    const db = createDb(env.DB);
+    const runId = crypto.randomUUID().slice(0, 8);
+    const slug = `sched-pub-${runId}`;
+    const baseMs = Date.now();
+
+    await seedTimingEvent(db, {
+      id: `evt_sched_${runId}`,
+      slug,
+      captchaRequired: true,
+      publishedAt: new Date(baseMs + 50),
+      signUpOpenMembers: new Date(baseMs - 60_000),
+      signUpOpenOthers: new Date(baseMs - 60_000),
+    });
+
+    const preloadedBeforePub = await preloadEventRegistrationContext(env, new Headers(), slug, {
+      now: new Date(baseMs),
+      clientKey: "203.0.113.9",
+    });
+    const resolvedBeforePub = resolvePreloadedRegistrationRateLimits(
+      slug,
+      preloadedBeforePub,
+      "203.0.113.9",
+    );
+    expect(resolvedBeforePub.isPublished).toBe(false);
+    expect(resolvedBeforePub.arrivalRejectionCode).toBe("event_not_found");
+
+    // Once published and within open window, arrivalRejectionCode clears so Turnstile runs.
+    const preloadedAfterPub = await preloadEventRegistrationContext(env, new Headers(), slug, {
+      now: new Date(baseMs + 100),
+      clientKey: "203.0.113.9",
+    });
+    const resolvedAfterPub = resolvePreloadedRegistrationRateLimits(
+      slug,
+      preloadedAfterPub,
+      "203.0.113.9",
+    );
+    expect(resolvedAfterPub.isPublished).toBe(true);
+    expect(resolvedAfterPub.arrivalRejectionCode).toBeNull();
   });
 });

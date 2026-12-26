@@ -128,11 +128,15 @@ function UnlockedEventDetailPage({
   const { event, fields, registrationState, attendees: initialAttendees } = detail;
 
   React.useEffect(() => {
-    const delayMs = computeRegistrationAutoOpenDelayMs({
-      canRegisterNow: registrationState.canRegisterNow,
-      nextSignupTime: registrationState.nextSignupTime,
-      nowMs: registrationState.nowMs,
-    });
+    const delayMs = computeRegistrationAutoOpenDelayMs(
+      {
+        canRegisterNow: registrationState.canRegisterNow,
+        nextSignupTime: registrationState.nextSignupTime,
+        nowMs: registrationState.nowMs,
+        cacheMaxAgeMs: registrationState.cacheMaxAgeMs,
+      },
+      Date.now(),
+    );
     if (delayMs === null) {
       return;
     }
@@ -146,6 +150,7 @@ function UnlockedEventDetailPage({
     registrationState.canRegisterNow,
     registrationState.nextSignupTime,
     registrationState.nowMs,
+    registrationState.cacheMaxAgeMs,
     router,
   ]);
   const locale = getActiveLocale();

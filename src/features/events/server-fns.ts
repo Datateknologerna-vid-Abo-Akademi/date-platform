@@ -18,7 +18,7 @@ import { loadPublicShellData } from "@/features/pages/services/navigation";
 import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimitsBatch } from "@/platform/auth/rate-limit";
 import { ForbiddenError, getCurrentActor } from "@/platform/auth/session";
-import { eventCacheTag, PUBLIC_CACHE_TAGS } from "@/platform/cache";
+import { eventCacheTag, hasOnlyCacheSafeCookies, PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
 import { AdminListPageSchema } from "@/platform/database/pagination";
 import {
@@ -239,22 +239,15 @@ export const getEventBySlugFn = createServerFn({ method: "GET" })
       isAuthenticated,
       actorGroups: current?.actor.staffGroups ?? [],
     });
-    if (
-      detail?.status === "ok" &&
-      !detail.event.signUpMembersOnly &&
-      !detail.event.requiresPasscode
-    ) {
-      const cachePolicy = resolveEventPublicCachePolicy(
-        detail.event,
-        detail.registrationState.nowMs,
-      );
-      if (cachePolicy) {
-        cachePublicServerFnResponse({
-          ...cachePolicy,
-          tags: [eventCacheTag(slug)],
-        });
-      } else {
-        setResponseHeader("Cache-Control", "private, no-store");
+    const cachePolicy =
+      detail?.status === "ok" && !detail.event.signUpMembersOnly && !detail.event.requiresPasscode
+        ? resolveEventPublicCachePolicy(detail.event, detail.registrationState.nowMs)
+        : null;
+    if (detail?.status === "ok" && cachePolicy) {
+      cachePublicServerFnResponse({ ...cachePolicy, tags: [eventCacheTag(slug)] });
+      if (hasOnlyCacheSafeCookies(headers.get("cookie") ?? null)) {
+        detail.registrationState.cacheMaxAgeMs =
+          (cachePolicy.ttlSeconds + cachePolicy.staleWhileRevalidateSeconds) * 1000;
       }
     } else if (detail) {
       setResponseHeader("Cache-Control", "private, no-store");
@@ -327,19 +320,19 @@ export const registerForEventFn = createServerFn({ method: "POST" })
       clientKey,
     });
     const prefetchedEvent = preloaded.prefetched.event;
-    const { rules, alreadyRateLimited, isAuthenticated, isPublished, closedAtArrival } =
+    const { rules, alreadyRateLimited, isAuthenticated, arrivalRejectionCode } =
       resolvePreloadedRegistrationRateLimits(data.eventSlug, preloaded, clientKey);
     if (alreadyRateLimited) {
       return { ok: false as const, code: "rate_limited" as const };
     }
-    if (closedAtArrival) {
+    if (arrivalRejectionCode) {
       const rlResults = await consumeD1RateLimitsBatch(env, rules);
       if (rlResults.some((result) => !result.allowed)) {
         return { ok: false as const, code: "rate_limited" as const };
       }
-      return { ok: false as const, code: "registration_closed" as const };
+      return { ok: false as const, code: arrivalRejectionCode };
     }
-    if (isPublished && prefetchedEvent?.captchaRequired) {
+    if (prefetchedEvent?.captchaRequired) {
       const captcha = await verifyTurnstile(
         env,
         data.turnstileToken,

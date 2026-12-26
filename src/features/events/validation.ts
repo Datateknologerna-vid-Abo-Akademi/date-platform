@@ -180,6 +180,8 @@ export interface RegistrationWindowState {
   managementOpen: boolean;
   showAttendeeList: boolean;
   nowMs: number;
+  /** Maximum edge cache age (ms) for this response; 0 when served uncached. */
+  cacheMaxAgeMs?: number;
 }
 
 /**
@@ -457,9 +459,10 @@ export function resolveEventPublicCachePolicy(
   if (event.signUpEnabled) {
     if (event.signUpOpenMembers) candidates.push(event.signUpOpenMembers.getTime());
     if (event.signUpOpenOthers) candidates.push(event.signUpOpenOthers.getTime());
-    candidates.push(getRegistrationChangeDeadline(event).getTime());
+    // Deadlines are inclusive (`nowMs <= deadline`), so state flips at `deadline + 1`.
+    candidates.push(getRegistrationChangeDeadline(event).getTime() + 1);
     const cancelDeadline = getRegistrationCancelDeadline(event);
-    if (cancelDeadline) candidates.push(cancelDeadline.getTime());
+    if (cancelDeadline) candidates.push(cancelDeadline.getTime() + 1);
   }
 
   let nearestFutureMs: number | null = null;

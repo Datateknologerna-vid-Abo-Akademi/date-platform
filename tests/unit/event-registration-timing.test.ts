@@ -53,10 +53,23 @@ describe("event registration timing helpers", () => {
       staleWhileRevalidateSeconds: 120,
     });
 
-    // 4 seconds before signUpDeadline: no-store.
+    // 4 seconds before signUpDeadline and at the exact inclusive deadline millisecond: no-store.
     expect(
       resolveEventPublicCachePolicy(BASE_EVENT, BASE_EVENT.signUpDeadline.getTime() - 4_000),
     ).toBeNull();
+    expect(
+      resolveEventPublicCachePolicy(BASE_EVENT, BASE_EVENT.signUpDeadline.getTime()),
+    ).toBeNull();
+    expect(
+      resolveEventPublicCachePolicy(BASE_EVENT, BASE_EVENT.signUpCancellingDeadline.getTime()),
+    ).toBeNull();
+    // 1 ms after deadline: already closed, safe to cache normally.
+    expect(
+      resolveEventPublicCachePolicy(BASE_EVENT, BASE_EVENT.signUpDeadline.getTime() + 1),
+    ).toEqual({
+      ttlSeconds: 30,
+      staleWhileRevalidateSeconds: 120,
+    });
 
     // When signup is disabled, ignore signup timestamps.
     expect(
@@ -81,38 +94,94 @@ describe("event registration timing helpers", () => {
     expect(headers.get("vary")).toBe("Cookie");
   });
 
-  it("computes server-clock-calibrated auto-open delay only within the 10-minute pre-open window", () => {
+  it("computes auto-open delay accounting for edge cache age without letting skewed clocks loop", () => {
     const openAt = new Date("2026-05-01T12:00:00.000Z");
+    const openMs = openAt.getTime();
+
+    // Uncached page (cacheMaxAgeMs=0): uses exact server nowMs regardless of client clock skew.
     expect(
-      computeRegistrationAutoOpenDelayMs({
-        canRegisterNow: false,
-        nextSignupTime: openAt,
-        nowMs: openAt.getTime() - 15_000,
-      }),
+      computeRegistrationAutoOpenDelayMs(
+        {
+          canRegisterNow: false,
+          nextSignupTime: openAt,
+          nowMs: openMs - 15_000,
+          cacheMaxAgeMs: 0,
+        },
+        openMs + 60_000,
+      ),
     ).toBe(15_000 + AUTO_OPEN_SAFETY_BUFFER_MS);
 
+    // 25-second-old cached response (rendered at -30s with 29s max-age, loaded at -5s):
+    // must open right at +150ms (5_150ms delay), not 25.15 seconds late.
     expect(
-      computeRegistrationAutoOpenDelayMs({
-        canRegisterNow: true,
-        nextSignupTime: openAt,
-        nowMs: openAt.getTime() - 15_000,
-      }),
+      computeRegistrationAutoOpenDelayMs(
+        {
+          canRegisterNow: false,
+          nextSignupTime: openAt,
+          nowMs: openMs - 30_000,
+          cacheMaxAgeMs: 29_000,
+        },
+        openMs - 5_000,
+      ),
+    ).toBe(5_000 + AUTO_OPEN_SAFETY_BUFFER_MS);
+
+    // Skewed-fast client clock on a cached response clamps cache age to cacheMaxAgeMs.
+    expect(
+      computeRegistrationAutoOpenDelayMs(
+        {
+          canRegisterNow: false,
+          nextSignupTime: openAt,
+          nowMs: openMs - 30_000,
+          cacheMaxAgeMs: 29_000,
+        },
+        openMs + 300_000,
+      ),
+    ).toBe(1_000 + AUTO_OPEN_SAFETY_BUFFER_MS);
+
+    // Skewed-slow client clock never delays beyond server remaining time.
+    expect(
+      computeRegistrationAutoOpenDelayMs(
+        {
+          canRegisterNow: false,
+          nextSignupTime: openAt,
+          nowMs: openMs - 30_000,
+          cacheMaxAgeMs: 29_000,
+        },
+        openMs - 120_000,
+      ),
+    ).toBe(30_000 + AUTO_OPEN_SAFETY_BUFFER_MS);
+
+    expect(
+      computeRegistrationAutoOpenDelayMs(
+        {
+          canRegisterNow: true,
+          nextSignupTime: openAt,
+          nowMs: openMs - 15_000,
+        },
+        openMs - 15_000,
+      ),
     ).toBeNull();
 
     expect(
-      computeRegistrationAutoOpenDelayMs({
-        canRegisterNow: false,
-        nextSignupTime: openAt,
-        nowMs: openAt.getTime() - AUTO_OPEN_MAX_DELAY_MS - 1,
-      }),
+      computeRegistrationAutoOpenDelayMs(
+        {
+          canRegisterNow: false,
+          nextSignupTime: openAt,
+          nowMs: openMs - AUTO_OPEN_MAX_DELAY_MS - 1,
+        },
+        openMs - AUTO_OPEN_MAX_DELAY_MS - 1,
+      ),
     ).toBeNull();
 
     expect(
-      computeRegistrationAutoOpenDelayMs({
-        canRegisterNow: false,
-        nextSignupTime: openAt,
-        nowMs: openAt.getTime(),
-      }),
+      computeRegistrationAutoOpenDelayMs(
+        {
+          canRegisterNow: false,
+          nextSignupTime: openAt,
+          nowMs: openMs,
+        },
+        openMs,
+      ),
     ).toBeNull();
   });
 
