@@ -197,7 +197,8 @@ describe("Bundle lazy-loading and admin lexicon invariants", () => {
 
     const authSessionSrc = fs.readFileSync(path.join(ROOT, "src/platform/auth/session.ts"), "utf8");
     expect(authSessionSrc).not.toMatch(/^\s*import\s+.*createAuth.*from\s+["']\.\/index["']/m);
-    expect(authSessionSrc).toContain('import("./index")');
+    expect(authSessionSrc).not.toContain('import("./index")');
+    expect(authSessionSrc).not.toContain("createAuth(");
   });
 
   it("keeps parseDocumentSearch in parity with documentSearchSchema", () => {
