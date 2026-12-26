@@ -19,12 +19,12 @@ const OUTBOX_SQL_CHUNK_SIZE = 50;
 const OUTBOX_QUEUE_BATCH_SIZE = 100;
 /**
  * Conservative total UTF-8 byte budget per Cloudflare Queues `sendBatch` call.
- * Cloudflare caps `sendBatch` at 256 KB total and 128 KB per individual message;
- * reserving 16 KB headroom and 128 B per-message framing overhead keeps batches
- * safely below the wire limit.
+ * Cloudflare defines Queue limits in decimal KB: 256,000 B total per `sendBatch`
+ * and 128,000 B per individual message. Reserving 16,000 B headroom and 128 B
+ * per-message framing overhead keeps batches safely below the wire limit.
  */
-export const OUTBOX_QUEUE_MAX_BATCH_BYTES = 240 * 1024;
-export const OUTBOX_QUEUE_MAX_MESSAGE_BYTES = 128 * 1024;
+export const OUTBOX_QUEUE_MAX_BATCH_BYTES = 240_000;
+export const OUTBOX_QUEUE_MAX_MESSAGE_BYTES = 128_000;
 const OUTBOX_QUEUE_MESSAGE_OVERHEAD_BYTES = 128;
 const OUTBOX_FALLBACK_SEND_CONCURRENCY = 25;
 const TEXT_ENCODER = new TextEncoder();
@@ -35,7 +35,12 @@ function estimateQueueMessageBytes(job: PlatformJob): number {
 
 function isQueuePayloadSizeError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /size|limit|too large|payload|exceeded|256\s*k?b|128\s*k?b/i.test(message);
+  if (/rate[\s_-]*limit|too many requests|\b429\b/i.test(message)) {
+    return false;
+  }
+  return /(?:payload|message|body|batch)[^.\n]{0,40}(?:too large|size|exceed|limit)|(?:too large|max(?:imum)?\s+(?:payload|message|batch)?\s*size|\b256\s*k?b\b|\b128\s*k?b\b|128,?000|256,?000)/i.test(
+    message,
+  );
 }
 
 export function computeOutboxBackoffMs(attempts: number): number {

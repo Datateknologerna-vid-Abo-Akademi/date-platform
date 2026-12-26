@@ -269,7 +269,7 @@ describe("Batched outbox drainer, pagination, and composite indexes", () => {
       type: "email.send",
       to: "oversized@example.org",
       subject: "Huge attachment",
-      textBody: "a".repeat(140 * 1024),
+      textBody: "a".repeat(128_500),
       locale: "sv",
       outboxId: "oversized_outbox_1",
     };
@@ -300,7 +300,31 @@ describe("Batched outbox drainer, pagination, and composite indexes", () => {
       },
     ]);
 
-    const mixedSummary = await drainJobOutbox(strictQueueEnv, undefined, { limit: 20, now });
+    const strictDecimalQueueEnv = {
+      ...testEnv,
+      JOBS: {
+        send: async (job: PlatformJob) => {
+          const bytes = encoder.encode(JSON.stringify(job)).byteLength;
+          if (bytes > 128_000) {
+            throw new Error("Queue message exceeds 128 KB limit");
+          }
+          dispatchedPayloads.push(job);
+        },
+        sendBatch: async (batch: Iterable<{ body: PlatformJob }>) => {
+          const arr = Array.from(batch);
+          const totalBytes = arr.reduce(
+            (sum, item) => sum + encoder.encode(JSON.stringify(item.body)).byteLength,
+            0,
+          );
+          if (arr.length > 100 || totalBytes > 256_000) {
+            throw new Error("Queue sendBatch payload size exceeds 256 KB limit");
+          }
+          for (const item of arr) dispatchedPayloads.push(item.body);
+        },
+      },
+    } as unknown as PlatformEnv;
+
+    const mixedSummary = await drainJobOutbox(strictDecimalQueueEnv, undefined, { limit: 20, now });
     expect(mixedSummary).toEqual({
       scanned: 6,
       claimed: 6,
@@ -314,6 +338,64 @@ describe("Batched outbox drainer, pagination, and composite indexes", () => {
       .where(eq(jobOutbox.id, "oversized_outbox_1"));
     expect(oversizedRow[0]?.status).toBe("pending");
     expect(oversizedRow[0]?.attempts).toBe(1);
+
+    // 3. Rate-limit errors on sendBatch must NOT trigger per-message send fallback amplification.
+    await testEnv.DB.prepare("DELETE FROM job_outbox").run();
+    const rateLimitedEntries = Array.from({ length: 50 }, (_, index) =>
+      prepareOutboxEntry(
+        {
+          type: "email.send",
+          to: `rl-${index}@example.org`,
+          subject: `RL #${index}`,
+          textBody: "Rate limit amplification check",
+          locale: "sv",
+        },
+        { id: `rl_outbox_${index}`, now: dueAt, initialDelayMs: 0 },
+      ),
+    );
+    for (let i = 0; i < rateLimitedEntries.length; i += 8) {
+      await db.insert(jobOutbox).values(
+        rateLimitedEntries.slice(i, i + 8).map((entry) => ({
+          id: entry.id,
+          jobType: entry.jobType,
+          payloadJson: entry.payloadJson,
+          recipientEmail: entry.recipientEmail,
+          subjectEmail: entry.subjectEmail,
+          status: "pending" as const,
+          attempts: 0,
+          nextAttemptAt: dueAt,
+          createdAt: dueAt,
+          updatedAt: dueAt,
+        })),
+      );
+    }
+
+    let rlSendBatchCalls = 0;
+    let rlSingleSendCalls = 0;
+    const rateLimitQueueEnv = {
+      ...testEnv,
+      JOBS: {
+        send: async () => {
+          rlSingleSendCalls++;
+          throw new Error("Rate limit exceeded");
+        },
+        sendBatch: async () => {
+          rlSendBatchCalls++;
+          throw new Error("Rate limit exceeded");
+        },
+      },
+    } as unknown as PlatformEnv;
+
+    const rlSummary = await drainJobOutbox(rateLimitQueueEnv, undefined, { limit: 50, now });
+    expect(rlSummary).toEqual({
+      scanned: 50,
+      claimed: 50,
+      dispatched: 0,
+      retried: 50,
+      failed: 0,
+    });
+    expect(rlSendBatchCalls).toBe(1);
+    expect(rlSingleSendCalls).toBe(0);
   });
 
   it("creates the five composite performance indexes in D1", async () => {
