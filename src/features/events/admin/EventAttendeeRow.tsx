@@ -4,6 +4,7 @@ import { AdminDeleteAction, AdminStatusBadge } from "@/components/admin/admin-ui
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
+import { formatHelsinkiDateTimeDot } from "@/platform/i18n/helsinki-time";
 import { parseStoredPreferenceRecord } from "../validation";
 import {
   type AttendeeEditDraft,
@@ -75,7 +76,12 @@ export function EventAttendeeRow({
             />
           </td>
         ) : null}
-        <td className="px-4 py-3 font-mono text-xs text-stone-500">#{attendee.attendeeNr}</td>
+        <td className="px-4 py-3 font-mono text-xs text-stone-500">
+          <div>#{attendee.attendeeNr}</div>
+          <div className="mt-0.5 text-[11px] font-normal text-stone-400">
+            {formatHelsinkiDateTimeDot(attendee.createdAt, { includeSeconds: true })}
+          </div>
+        </td>
         <td className="px-4 py-3">
           {isEditing ? (
             <div className="flex flex-wrap gap-2">

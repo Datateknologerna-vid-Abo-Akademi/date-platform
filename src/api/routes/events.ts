@@ -5,7 +5,9 @@ import {
   getPublishedEventBySlug,
   listPublishedEventsForFeed,
 } from "@/features/events/service";
+import { resolveEventPublicCachePolicy } from "@/features/events/validation";
 import { getCurrentActor } from "@/platform/auth/session";
+import { buildEdgeCacheControl } from "@/platform/cache";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { readCookieValue } from "@/platform/security/cookies";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
@@ -80,6 +82,16 @@ export const eventsApiRoutes = new Hono<{ Bindings: PlatformEnv }>()
     }
     if (isAuthenticated || detail.event.requiresPasscode || detail.event.signUpMembersOnly) {
       c.header("Cache-Control", "private, no-store");
+    } else {
+      const cachePolicy = resolveEventPublicCachePolicy(
+        detail.event,
+        detail.registrationState.nowMs,
+      );
+      if (!cachePolicy) {
+        c.header("Cache-Control", "private, no-store");
+      } else {
+        c.header("Cloudflare-CDN-Cache-Control", buildEdgeCacheControl(cachePolicy));
+      }
     }
     return c.json(detail);
   });

@@ -208,3 +208,30 @@ export function shouldExcludeEventFromIndexing(
   if (options.inPastEventList) return false;
   return isEventPastIndexingGracePeriod(eventDateEnd, options.now);
 }
+
+export const AUTO_OPEN_MAX_DELAY_MS = 10 * 60 * 1000;
+export const AUTO_OPEN_SAFETY_BUFFER_MS = 150;
+
+/**
+ * Computes the server-clock-calibrated delay (in ms) before auto-refreshing an
+ * event page when registration opens within the next 10 minutes. Uses the
+ * server's `nowMs` so browser clock skew does not refresh early or miss opening.
+ */
+export function computeRegistrationAutoOpenDelayMs(state: {
+  canRegisterNow: boolean;
+  nextSignupTime: Date | string | null;
+  nowMs: number;
+}): number | null {
+  if (state.canRegisterNow || !state.nextSignupTime) {
+    return null;
+  }
+  const openMs = toEpochMs(state.nextSignupTime);
+  if (!Number.isFinite(openMs) || !Number.isFinite(state.nowMs)) {
+    return null;
+  }
+  const remainingMs = openMs - state.nowMs;
+  if (remainingMs <= 0 || remainingMs > AUTO_OPEN_MAX_DELAY_MS) {
+    return null;
+  }
+  return remainingMs + AUTO_OPEN_SAFETY_BUFFER_MS;
+}

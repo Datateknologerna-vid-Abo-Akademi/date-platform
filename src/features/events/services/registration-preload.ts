@@ -15,7 +15,12 @@ import { getFeatureFlags } from "@/platform/features-server";
 import { readCookieValue } from "@/platform/security/cookies";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
 import { eventRegistrationFields, events } from "../schema";
-import { isEventPublished, resolveEventRegistrationRateLimits } from "../validation";
+import {
+  hasCommodoreGroup,
+  isEventPublished,
+  isRegistrationOpen,
+  resolveEventRegistrationRateLimits,
+} from "../validation";
 import type { PrefetchedEventRegistrationContext } from "./registration";
 import { eventPasscodeCookieName } from "./shared";
 
@@ -32,6 +37,7 @@ export interface ResolvedRegistrationRateLimits {
   alreadyRateLimited: boolean;
   isAuthenticated: boolean;
   isPublished: boolean;
+  closedAtArrival: boolean;
 }
 
 /**
@@ -81,7 +87,19 @@ export function resolvePreloadedRegistrationRateLimits(
       bucket.count >= rule.limit
     );
   });
-  return { rules, alreadyRateLimited, isAuthenticated, isPublished };
+  const isMember = preloaded.actor?.hasActiveSubscription ?? false;
+  const isCommodore = isAuthenticated && hasCommodoreGroup(preloaded.actor?.staffGroups);
+  const closedAtArrival = Boolean(
+    isPublished &&
+      prefetchedEvent &&
+      ((prefetchedEvent.signUpMembersOnly && !isAuthenticated) ||
+        !isRegistrationOpen(prefetchedEvent, {
+          isMember,
+          isCommodore,
+          now: new Date(preloaded.evaluatedAtMs),
+        })),
+  );
+  return { rules, alreadyRateLimited, isAuthenticated, isPublished, closedAtArrival };
 }
 
 /**

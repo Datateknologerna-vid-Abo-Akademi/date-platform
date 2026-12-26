@@ -1,4 +1,4 @@
-import { and, asc, count, eq, getTableName, lte } from "drizzle-orm";
+import { asc, eq, getTableName } from "drizzle-orm";
 import {
   buildD1RateLimitUpsertStatement,
   consumeD1RateLimitsBatch,
@@ -27,6 +27,13 @@ import {
   registrationTermsMissing,
   validateDynamicRegistrationAnswers,
 } from "../validation";
+import {
+  buildRegistrationCountAndWindowStmt,
+  buildRegistrationWindowSqlGuard,
+  classifyRegistrationAdmissionFailure,
+  findIdempotentRegistration,
+  type RegistrationCountAndWindowRow,
+} from "./registration-sql";
 import {
   attemptEventPasscode,
   hashEventPasscode,
@@ -87,73 +94,6 @@ export type RegisterEventResult =
         | "terms_required"
         | "rate_limited";
     };
-
-async function findIdempotentRegistration(
-  db: ReturnType<typeof createDb>,
-  storageEventId: string,
-  event: Pick<typeof events.$inferSelect, "id" | "parentEventId" | "signUpMaxParticipants">,
-  idempotencyKeyHash: string,
-  email: string,
-): Promise<Extract<RegisterEventResult, { ok: true }> | null> {
-  const matchConditions = [
-    eq(eventAttendees.eventId, storageEventId),
-    eq(eventAttendees.idempotencyKeyHash, idempotencyKeyHash),
-    eq(eventAttendees.email, email),
-  ];
-  if (event.parentEventId) {
-    matchConditions.push(eq(eventAttendees.originalEventId, event.id));
-  }
-  const [primary] = await db
-    .select({
-      id: eventAttendees.id,
-      attendeeNr: eventAttendees.attendeeNr,
-    })
-    .from(eventAttendees)
-    .where(and(...matchConditions))
-    .limit(1);
-  if (!primary) {
-    return null;
-  }
-
-  const [avecRows, positionRows] = await Promise.all([
-    db
-      .select({
-        id: eventAttendees.id,
-        attendeeNr: eventAttendees.attendeeNr,
-      })
-      .from(eventAttendees)
-      .where(
-        and(eq(eventAttendees.eventId, storageEventId), eq(eventAttendees.avecForId, primary.id)),
-      )
-      .limit(1),
-    event.signUpMaxParticipants > 0 && !event.parentEventId
-      ? db
-          .select({ position: count() })
-          .from(eventAttendees)
-          .where(
-            and(
-              eq(eventAttendees.eventId, storageEventId),
-              lte(eventAttendees.attendeeNr, primary.attendeeNr),
-            ),
-          )
-      : Promise.resolve([]),
-  ]);
-  const avec = avecRows[0];
-  const position = Number(positionRows[0]?.position ?? 0);
-  const isReserveOverflow =
-    event.signUpMaxParticipants > 0 &&
-    !event.parentEventId &&
-    position > event.signUpMaxParticipants;
-
-  return {
-    ok: true,
-    attendeeId: primary.id,
-    attendeeNr: primary.attendeeNr,
-    ...(avec ? { avecAttendeeId: avec.id, avecAttendeeNr: avec.attendeeNr } : {}),
-    isReserveOverflow,
-    replayed: true,
-  };
-}
 
 export interface PrefetchedEventRegistrationContext {
   event: typeof events.$inferSelect | null;
@@ -408,7 +348,7 @@ export async function registerEventSignup(
     ? [storageEventId, event.id, seats, event.signUpMaxParticipants]
     : [];
 
-  const now = new Date();
+  const now = evaluationNow;
   const nowMs = now.getTime();
   const preparedRateLimits = atomicRateLimitRules.map((rule) =>
     buildD1RateLimitUpsertStatement(env, rule, nowMs),
@@ -423,8 +363,18 @@ export async function registerEventSignup(
   for (const item of preparedRateLimits) {
     rateLimitBindings.push(item.rule.key, item.rule.limit);
   }
-  const admissionPredicate = `(${capPredicate}) AND (${rateLimitPredicate})`;
-  const admissionBindings: Array<string | number> = [...capBindings, ...rateLimitBindings];
+  const { predicate: windowPredicate, bindings: windowBindings } = buildRegistrationWindowSqlGuard({
+    eventId: event.id,
+    isMember: options.isMember,
+    isCommodore,
+    nowMs,
+  });
+  const admissionPredicate = `(${windowPredicate}) AND (${capPredicate}) AND (${rateLimitPredicate})`;
+  const admissionBindings: Array<string | number> = [
+    ...windowBindings,
+    ...capBindings,
+    ...rateLimitBindings,
+  ];
 
   const attendeeId = crypto.randomUUID();
   const avecId = input.avec ? crypto.randomUUID() : null;
@@ -455,9 +405,12 @@ export async function registerEventSignup(
      RETURNING ${EV.attendeeNrCounter}`,
   ).bind(storageEventId, stepIncrement, nowMs, storageEventId, ...admissionBindings);
 
-  // Statement 2: conditionally insert the primary attendee using the newly allocated number.
+  // Statement 2: conditionally insert the primary attendee using the newly allocated number
+  // and a D1-enforced monotonic commit timestamp (O(log N) via uniq_event_attendees_event_nr)
+  // so created_at is never inverted relative to attendee_nr under concurrent bursts.
   const primaryNrExpr =
     seats === 2 ? `e.${EV.attendeeNrCounter} - 10` : `e.${EV.attendeeNrCounter}`;
+  const monotonicCreatedAtExpr = `MAX(?, COALESCE((SELECT ${ATT.createdAt} FROM ${ATTENDEES_TABLE} WHERE ${ATT.eventId} = ? ORDER BY ${ATT.attendeeNr} DESC LIMIT 1), 0))`;
   const insertPrimaryStmt = env.DB.prepare(
     `INSERT INTO ${ATTENDEES_TABLE} (
        ${ATT.id}, ${ATT.eventId}, ${ATT.originalEventId}, ${ATT.userId},
@@ -465,10 +418,10 @@ export async function registerEventSignup(
        ${ATT.attendeeNr}, ${ATT.avecForId}, ${ATT.idempotencyKeyHash},
        ${ATT.preferencesJson}, ${ATT.createdAt}, ${ATT.updatedAt}
      )
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ${primaryNrExpr}, NULL, ?, ?, ?, ?
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ${primaryNrExpr}, NULL, ?, ?, ${monotonicCreatedAtExpr}, ${monotonicCreatedAtExpr}
      FROM ${EVENTS_TABLE} e
      WHERE e.${EV.id} = ? AND (${admissionPredicate})
-     RETURNING ${ATT.attendeeNr}`,
+     RETURNING ${ATT.attendeeNr}, ${ATT.createdAt}`,
   ).bind(
     attendeeId,
     storageEventId,
@@ -481,7 +434,9 @@ export async function registerEventSignup(
     idempotencyKeyHash,
     JSON.stringify(cleanedPrimaryPreferences),
     nowMs,
+    storageEventId,
     nowMs,
+    storageEventId,
     storageEventId,
     ...admissionBindings,
   );
@@ -494,8 +449,10 @@ export async function registerEventSignup(
     insertPrimaryStmt,
   ];
 
-  // Statement 3 (optional): insert the paired avec only if the primary row was admitted.
+  // Statement 3 (optional): insert the paired avec only if the primary row was admitted,
+  // inheriting the primary attendee's committed timestamp so the pair stays aligned.
   if (input.avec && avecId) {
+    const primaryCreatedAtExpr = `(SELECT ${ATT.createdAt} FROM ${ATTENDEES_TABLE} WHERE ${ATT.id} = ?)`;
     const insertAvecStmt = env.DB.prepare(
       `INSERT INTO ${ATTENDEES_TABLE} (
          ${ATT.id}, ${ATT.eventId}, ${ATT.originalEventId}, ${ATT.userId},
@@ -503,10 +460,10 @@ export async function registerEventSignup(
          ${ATT.attendeeNr}, ${ATT.avecForId}, ${ATT.idempotencyKeyHash},
          ${ATT.preferencesJson}, ${ATT.createdAt}, ${ATT.updatedAt}
        )
-       SELECT ?, ?, ?, NULL, ?, ?, ?, ?, e.${EV.attendeeNrCounter}, ?, NULL, ?, ?, ?
+       SELECT ?, ?, ?, NULL, ?, ?, ?, ?, e.${EV.attendeeNrCounter}, ?, NULL, ?, ${primaryCreatedAtExpr}, ${primaryCreatedAtExpr}
        FROM ${EVENTS_TABLE} e
        WHERE e.${EV.id} = ? AND EXISTS (${primaryExistsSql})
-       RETURNING ${ATT.attendeeNr}`,
+       RETURNING ${ATT.attendeeNr}, ${ATT.createdAt}`,
     ).bind(
       avecId,
       storageEventId,
@@ -517,8 +474,8 @@ export async function registerEventSignup(
       input.avec.anonymous ? 1 : 0,
       attendeeId,
       JSON.stringify(avecPreferences),
-      nowMs,
-      nowMs,
+      attendeeId,
+      attendeeId,
       storageEventId,
       attendeeId,
     );
@@ -530,23 +487,15 @@ export async function registerEventSignup(
     statements.push(buildConditionalRawOutboxInsert(env, entry, primaryExistsSql, [attendeeId]));
   }
 
-  // Final statement: read post-insert counts inside the same atomic transaction.
-  const countStmt = event.parentEventId
-    ? env.DB.prepare(
-        `SELECT
-           COUNT(*) AS total,
-           COALESCE(SUM(CASE WHEN ${ATT.originalEventId} = ? THEN 1 ELSE 0 END), 0) AS child_total
-         FROM ${ATTENDEES_TABLE}
-         WHERE ${ATT.eventId} = ?`,
-      ).bind(event.id, storageEventId)
-    : env.DB.prepare(
-        `SELECT
-           COUNT(*) AS total,
-           0 AS child_total
-         FROM ${ATTENDEES_TABLE}
-         WHERE ${ATT.eventId} = ?`,
-      ).bind(storageEventId);
-  statements.push(countStmt);
+  // Final statement: read post-insert counts and live target event window state
+  // inside the same atomic transaction (0 extra round trips).
+  statements.push(
+    buildRegistrationCountAndWindowStmt(env, {
+      storageEventId,
+      eventId: event.id,
+      hasParentEvent: Boolean(event.parentEventId),
+    }),
+  );
 
   let batchResults: D1Result<Record<string, unknown>>[];
   try {
@@ -596,6 +545,10 @@ export async function registerEventSignup(
     }
   }
 
+  const countRow = (batchResults[batchResults.length - 1]?.results ?? [])[0] as
+    | RegistrationCountAndWindowRow
+    | undefined;
+
   const primaryRows = (batchResults[rlOffset + 1]?.results ?? []) as Array<Record<string, unknown>>;
   const primaryRow = primaryRows[0];
   if (!primaryRow) {
@@ -611,19 +564,28 @@ export async function registerEventSignup(
         return replayed;
       }
     }
-    return { ok: false, code: isHardCappedChild ? "child_event_full" : "event_not_found" };
+    return {
+      ok: false,
+      code: classifyRegistrationAdmissionFailure(countRow, {
+        signUpMaxParticipants: event.signUpMaxParticipants,
+        parentEventId: event.parentEventId,
+        isHardCappedChild,
+        isMember: options.isMember,
+        isCommodore,
+        now,
+      }),
+    };
   }
 
   const primaryNr = Number(primaryRow[ATT.attendeeNr]);
+  const committedCreatedAtMs = Number(primaryRow[ATT.createdAt] ?? nowMs);
+  const committedTimestampIso = new Date(committedCreatedAtMs).toISOString();
   const avecRow =
     input.avec && avecId
       ? ((batchResults[rlOffset + 2]?.results ?? []) as Array<Record<string, unknown>>)[0]
       : undefined;
   const avecNr = avecRow ? Number(avecRow[ATT.attendeeNr]) : undefined;
 
-  const countRow = (batchResults[batchResults.length - 1]?.results ?? [])[0] as
-    | { total?: number; child_total?: number }
-    | undefined;
   const parentTotalCount = Number(countRow?.total ?? 0);
   const childTotalCount = event.parentEventId
     ? Number(countRow?.child_total ?? 0)
@@ -675,7 +637,7 @@ export async function registerEventSignup(
           attendeeNr: primaryNr,
           publicPreferences,
           totalCount: targetTotalCount,
-          timestamp: now.toISOString(),
+          timestamp: committedTimestampIso,
         });
       }
       if (input.avec && avecId && avecNr !== undefined) {
@@ -692,7 +654,7 @@ export async function registerEventSignup(
             attendeeNr: avecNr,
             publicPreferences: avecPublicPreferences,
             totalCount: targetTotalCount,
-            timestamp: now.toISOString(),
+            timestamp: committedTimestampIso,
           });
         }
       }

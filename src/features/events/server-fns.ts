@@ -80,7 +80,11 @@ import {
   preloadEventRegistrationContext,
   resolvePreloadedRegistrationRateLimits,
 } from "./services/registration-preload";
-import { EventRegistrationInputSchema, RequestManagementLinkInputSchema } from "./validation";
+import {
+  EventRegistrationInputSchema,
+  RequestManagementLinkInputSchema,
+  resolveEventPublicCachePolicy,
+} from "./validation";
 
 async function isRequestAuthenticated(
   env: ReturnType<typeof getEnv>,
@@ -240,11 +244,18 @@ export const getEventBySlugFn = createServerFn({ method: "GET" })
       !detail.event.signUpMembersOnly &&
       !detail.event.requiresPasscode
     ) {
-      cachePublicServerFnResponse({
-        ttlSeconds: 30,
-        staleWhileRevalidateSeconds: 120,
-        tags: [eventCacheTag(slug)],
-      });
+      const cachePolicy = resolveEventPublicCachePolicy(
+        detail.event,
+        detail.registrationState.nowMs,
+      );
+      if (cachePolicy) {
+        cachePublicServerFnResponse({
+          ...cachePolicy,
+          tags: [eventCacheTag(slug)],
+        });
+      } else {
+        setResponseHeader("Cache-Control", "private, no-store");
+      }
     } else if (detail) {
       setResponseHeader("Cache-Control", "private, no-store");
     }
@@ -316,10 +327,17 @@ export const registerForEventFn = createServerFn({ method: "POST" })
       clientKey,
     });
     const prefetchedEvent = preloaded.prefetched.event;
-    const { rules, alreadyRateLimited, isAuthenticated, isPublished } =
+    const { rules, alreadyRateLimited, isAuthenticated, isPublished, closedAtArrival } =
       resolvePreloadedRegistrationRateLimits(data.eventSlug, preloaded, clientKey);
     if (alreadyRateLimited) {
       return { ok: false as const, code: "rate_limited" as const };
+    }
+    if (closedAtArrival) {
+      const rlResults = await consumeD1RateLimitsBatch(env, rules);
+      if (rlResults.some((result) => !result.allowed)) {
+        return { ok: false as const, code: "rate_limited" as const };
+      }
+      return { ok: false as const, code: "registration_closed" as const };
     }
     if (isPublished && prefetchedEvent?.captchaRequired) {
       const captcha = await verifyTurnstile(
@@ -347,7 +365,7 @@ export const registerForEventFn = createServerFn({ method: "POST" })
       registrationTermsEnabled: getAssociationConfig(env).features.registrationTerms,
       prefetchedContext: preloaded.prefetched,
       atomicRateLimitRules: rules,
-      now: new Date(preloaded.evaluatedAtMs),
+      now: new Date(Math.max(Date.now(), preloaded.evaluatedAtMs)),
       waitUntil: getRequestWaitUntil(),
     });
   });
