@@ -47,7 +47,7 @@ On a fresh WSL Ubuntu or Linux machine without Node/pnpm installed yet, you can 
 curl -fsSL https://raw.githubusercontent.com/Datateknologerna-vid-Abo-Akademi/date-platform/main/scripts/setup-dev.sh | bash
 ```
 
-(If you have SSH access to the private `infra` repository, pass `--infra` to also clone `infra` and link all association configs automatically: `... | bash -s -- --infra`.)
+If you maintain a separate repository of external association configs (`<id>/config.json` + `<id>/assets/`), you can pass `--associations-repo <git-url>` (and optional `--associations-subpath <path>` / `--assoc <id>`) to clone and link it automatically.
 
 `pnpm dev` automatically bootstraps a fresh checkout on first run: it creates `.dev.vars` from `.dev.vars.example` with fresh local secrets, generates Cloudflare Worker types, compiles Paraglide messages, and applies local D1 migrations (subsequent runs skip already-completed steps in a few milliseconds). It works out of the box with the built-in `default` demo association.
 
@@ -74,9 +74,9 @@ Local quality-of-life defaults during `pnpm dev`:
 
 You can plug in real association configs (`config.json` + `assets/`) in any of three ways without modifying tracked files:
 
-1. **Drag-and-drop folder (zero env vars)**: copy or symlink one association folder (for example `date/` from `infra/workers/date-platform/associations/`) into `.local/associations/` (auto-activates when a single folder is present), copy multiple association folders into `.local/associations/`, or place `config.json` + `assets/` directly in `.local/association/` (gitignored).
+1. **Drag-and-drop folder (zero env vars)**: copy or symlink one association folder (for example `<id>/` containing `config.json` + `assets/`) into `.local/associations/` (auto-activates when a single folder is present), copy multiple association folders into `.local/associations/`, or place `config.json` + `assets/` directly in `.local/association/` (gitignored).
 2. **`.dev.vars` (or `.env.local`)**: uncomment `ASSOCIATION_CONFIG_PATH` (single `config.json`) or `ASSOCIATIONS_DIR` (directory of `<id>/config.json` + `<id>/assets/`) and optional `ASSOCIATION_ID`.
-3. **Shell override**: `ASSOCIATION_CONFIG_PATH=../infra/.../date/config.json pnpm dev` or `ASSOCIATIONS_DIR=../infra/.../associations ASSOCIATION_ID=date pnpm dev`.
+3. **Shell override**: `ASSOCIATION_CONFIG_PATH=../my-associations/example/config.json pnpm dev` or `ASSOCIATIONS_DIR=../my-associations ASSOCIATION_ID=example pnpm dev`.
 
 Edits to external `config.json` files, inline hero SVGs, or branding assets hot-reload automatically while `pnpm dev` is running. When one or more external associations are loaded, use the bottom-right dev switcher pill or visit `http://localhost:5173/?assoc=<id>` to switch (sticky across navigation, `/admin`, `/api/v1/*`, and `/branding/*` on localhost), and `http://localhost:5173/?assoc=default` or `/?assoc=reset` to switch back.
 

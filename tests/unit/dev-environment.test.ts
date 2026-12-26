@@ -561,13 +561,21 @@ describe("Local dev email preview and media store", () => {
 
     const help = spawnSync("bash", [scriptPath, "--help"], { encoding: "utf8" });
     expect(help.status).toBe(0);
-    expect(help.stdout).toContain("--infra");
+    expect(help.stdout).toContain("--associations-repo");
+    expect(help.stdout).toContain("--associations-dir");
     expect(help.stdout).toContain("--assoc");
+    expect(help.stdout).not.toContain("infra");
 
     const invalidAssoc = spawnSync("bash", [scriptPath, "--assoc", "INVALID_UPPER"], {
       encoding: "utf8",
     });
     expect(invalidAssoc.status).toBe(1);
     expect(invalidAssoc.stderr).toContain("Invalid --assoc value");
+
+    const assocWithoutSource = spawnSync("bash", [scriptPath, "--assoc", "acme"], {
+      encoding: "utf8",
+    });
+    expect(assocWithoutSource.status).toBe(1);
+    expect(assocWithoutSource.stderr).toContain("requires either --associations-repo");
   });
 });
