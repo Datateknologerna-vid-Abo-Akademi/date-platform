@@ -1,6 +1,11 @@
+import { and, eq, gt, lt, ne } from "drizzle-orm";
+import type { createDb } from "@/platform/database";
+import { isPlaceholderEmail } from "@/platform/email";
+import { buildBookingConfirmationEmail } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { bookableRooms } from "../schema";
-import { deriveRoomBookingCode } from "../validation";
+import { prepareOutboxEntry } from "@/platform/jobs/outbox";
+import { bookableRooms, roomBookings, roomClosures } from "../schema";
+import { deriveRoomBookingCode, generateBookingIcs } from "../validation";
 
 export type RoomAccessState = Pick<
   typeof bookableRooms.$inferSelect,
@@ -63,4 +68,96 @@ export function getBookingHost(env: PlatformEnv): string {
 
 export function lockoutKey(roomId: string, sessionKey: string): string {
   return `booking:lockout:${roomId}:${sessionKey}`;
+}
+
+export function prepareBookingConfirmationOutboxEntry(
+  env: PlatformEnv,
+  association: ReturnType<typeof getAssociationConfig>,
+  params: {
+    bookingId: string;
+    roomName: string;
+    bookerEmail: string;
+    title: string;
+    purpose?: string;
+    startsAt: Date;
+    endsAt: Date;
+    cancelCode?: string;
+    isMemberBooking: boolean;
+    now: Date;
+  },
+) {
+  const normalizedEmail = params.bookerEmail.trim().toLowerCase();
+  if (!normalizedEmail || isPlaceholderEmail(normalizedEmail)) {
+    return null;
+  }
+  const icsContent = generateBookingIcs({
+    bookingId: params.bookingId,
+    roomName: params.roomName,
+    title: params.title,
+    description: params.purpose ?? "",
+    cancelUrl: buildBookingCancelUrl(env, params.cancelCode),
+    startsAt: params.startsAt,
+    endsAt: params.endsAt,
+    host: getBookingHost(env),
+    dtstamp: params.now,
+  });
+  const confirmationEmail = buildBookingConfirmationEmail({
+    association,
+    locale: association.defaultLocale,
+    roomName: params.roomName,
+    title: params.title,
+    purpose: params.purpose || undefined,
+    startsAt: params.startsAt,
+    endsAt: params.endsAt,
+    cancelCode: params.cancelCode,
+    isMemberBooking: params.isMemberBooking,
+  });
+  return prepareOutboxEntry(
+    {
+      type: "email.send",
+      to: normalizedEmail,
+      calendar: { bookingId: params.bookingId, content: icsContent },
+      subject: confirmationEmail.subject,
+      textBody: confirmationEmail.textBody,
+      htmlBody: confirmationEmail.htmlBody,
+      locale: confirmationEmail.locale,
+    },
+    { now: params.now },
+  );
+}
+
+export async function loadCreateRoomBookingContext(
+  db: ReturnType<typeof createDb>,
+  input: { roomId: string; startsAt: Date; endsAt: Date },
+) {
+  const [roomRows, closures, overlapping] = await db.batch([
+    db.select().from(bookableRooms).where(eq(bookableRooms.id, input.roomId)).limit(1),
+    db
+      .select({ startsAt: roomClosures.startsAt, endsAt: roomClosures.endsAt })
+      .from(roomClosures)
+      .where(
+        and(
+          eq(roomClosures.roomId, input.roomId),
+          lt(roomClosures.startsAt, input.endsAt),
+          gt(roomClosures.endsAt, input.startsAt),
+        ),
+      )
+      .limit(200),
+    db
+      .select({ startsAt: roomBookings.startsAt, endsAt: roomBookings.endsAt })
+      .from(roomBookings)
+      .where(
+        and(
+          eq(roomBookings.roomId, input.roomId),
+          ne(roomBookings.status, "cancelled"),
+          lt(roomBookings.startsAt, input.endsAt),
+          gt(roomBookings.endsAt, input.startsAt),
+        ),
+      ),
+  ]);
+  return {
+    room: roomRows[0] ?? null,
+    closures,
+    overlapping,
+  };
 }

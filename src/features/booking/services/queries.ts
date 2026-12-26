@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, isNull, lte, ne, or } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { constantTimeEqual } from "@/platform/security/encoding";
@@ -119,6 +119,8 @@ export async function listHomepageUpcomingBookings(
 /**
  * Resolves an upcoming booking by its 12-hex-char anonymous cancel/edit code.
  * Only upcoming bookings (`endsAt >= now`) are searchable, matching `booking/access.py`.
+ * Combines the indexed `cancel_code_hash` lookup with a lightweight legacy NULL-hash
+ * existence check in one D1 batch so misses cost 1 RT when no legacy rows exist.
  */
 export async function findBookingByCancelCode(
   env: PlatformEnv,
@@ -130,24 +132,42 @@ export async function findBookingByCancelCode(
 
   const db = createDb(env.DB);
   const cancelCodeHash = await hashBookingCancelCode(cleaned);
-  const hashedRows = await db
-    .select()
-    .from(roomBookings)
-    .where(
-      and(
-        isNull(roomBookings.authorId),
-        ne(roomBookings.status, "cancelled"),
-        gte(roomBookings.endsAt, now),
-        eq(roomBookings.cancelCodeHash, cancelCodeHash),
-      ),
-    )
-    .limit(1);
+  const [hashedRows, legacyProbe] = await db.batch([
+    db
+      .select()
+      .from(roomBookings)
+      .where(
+        and(
+          isNull(roomBookings.authorId),
+          ne(roomBookings.status, "cancelled"),
+          gte(roomBookings.endsAt, now),
+          eq(roomBookings.cancelCodeHash, cancelCodeHash),
+        ),
+      )
+      .limit(1),
+    db
+      .select({ hasLegacy: sql<number>`1`.as("booking_has_legacy_cancel") })
+      .from(roomBookings)
+      .where(
+        and(
+          isNull(roomBookings.authorId),
+          ne(roomBookings.status, "cancelled"),
+          gte(roomBookings.endsAt, now),
+          isNull(roomBookings.cancelCodeHash),
+        ),
+      )
+      .limit(1),
+  ]);
   const hashedMatch = hashedRows[0];
   if (
     hashedMatch?.cancelCodeHash &&
     constantTimeEqual(hashedMatch.cancelCodeHash, cancelCodeHash)
   ) {
     return hashedMatch;
+  }
+
+  if (legacyProbe.length === 0) {
+    return null;
   }
 
   // Backward compatibility for anonymous bookings created before cancel_code_hash
@@ -181,6 +201,23 @@ export async function findBookingByCancelCode(
   return matched;
 }
 
+const CANCEL_CODE_PUBLIC_COLUMNS = {
+  id: roomBookings.id,
+  roomId: roomBookings.roomId,
+  title: roomBookings.title,
+  purpose: roomBookings.purpose,
+  startsAt: roomBookings.startsAt,
+  endsAt: roomBookings.endsAt,
+  cancelCodeHash: roomBookings.cancelCodeHash,
+  roomNameSv: sql<string | null>`${bookableRooms.nameSv}`.as("cancel_room_name_sv"),
+  bookableFromMinutes: sql<number | null>`${bookableRooms.bookableFromMinutes}`.as(
+    "cancel_room_bookable_from",
+  ),
+  bookableUntilMinutes: sql<number | null>`${bookableRooms.bookableUntilMinutes}`.as(
+    "cancel_room_bookable_until",
+  ),
+};
+
 export async function getBookingByCancelCodePublic(
   env: PlatformEnv,
   cancelCode: string,
@@ -188,23 +225,85 @@ export async function getBookingByCancelCodePublic(
 ) {
   const association = getAssociationConfig(env);
   if (!association.features.booking) return null;
-  const booking = await findBookingByCancelCode(env, cancelCode, now);
-  if (!booking) return null;
+  const cleaned = cancelCode.trim().toLowerCase();
+  if (!cleaned) return null;
+
   const db = createDb(env.DB);
-  const room = await db.query.bookableRooms.findFirst({
-    where: eq(bookableRooms.id, booking.roomId),
-  });
+  const cancelCodeHash = await hashBookingCancelCode(cleaned);
+  const [hashedRows, legacyProbe] = await db.batch([
+    db
+      .select(CANCEL_CODE_PUBLIC_COLUMNS)
+      .from(roomBookings)
+      .leftJoin(bookableRooms, eq(bookableRooms.id, roomBookings.roomId))
+      .where(
+        and(
+          isNull(roomBookings.authorId),
+          ne(roomBookings.status, "cancelled"),
+          gte(roomBookings.endsAt, now),
+          eq(roomBookings.cancelCodeHash, cancelCodeHash),
+        ),
+      )
+      .limit(1),
+    db
+      .select({ hasLegacy: sql<number>`1`.as("booking_has_legacy_cancel") })
+      .from(roomBookings)
+      .where(
+        and(
+          isNull(roomBookings.authorId),
+          ne(roomBookings.status, "cancelled"),
+          gte(roomBookings.endsAt, now),
+          isNull(roomBookings.cancelCodeHash),
+        ),
+      )
+      .limit(1),
+  ]);
+
+  let matched =
+    hashedRows[0]?.cancelCodeHash && constantTimeEqual(hashedRows[0].cancelCodeHash, cancelCodeHash)
+      ? hashedRows[0]
+      : null;
+
+  if (!matched) {
+    if (legacyProbe.length === 0) return null;
+    const secret = getBookingSecret(env);
+    const legacyRows = await db
+      .select(CANCEL_CODE_PUBLIC_COLUMNS)
+      .from(roomBookings)
+      .leftJoin(bookableRooms, eq(bookableRooms.id, roomBookings.roomId))
+      .where(
+        and(
+          isNull(roomBookings.authorId),
+          ne(roomBookings.status, "cancelled"),
+          gte(roomBookings.endsAt, now),
+          isNull(roomBookings.cancelCodeHash),
+        ),
+      );
+    for (const row of legacyRows) {
+      const expected = await deriveBookingCancelCode(secret, row.id);
+      if (constantTimeEqual(cleaned, expected)) {
+        matched = row;
+      }
+    }
+    if (matched) {
+      await db
+        .update(roomBookings)
+        .set({ cancelCodeHash })
+        .where(and(eq(roomBookings.id, matched.id), isNull(roomBookings.cancelCodeHash)));
+    }
+  }
+
+  if (!matched) return null;
   return {
-    id: booking.id,
-    roomId: booking.roomId,
-    roomName: room?.nameSv ?? booking.roomId,
-    bookableFromMinutes: room?.bookableFromMinutes ?? null,
-    bookableUntilMinutes: room?.bookableUntilMinutes ?? null,
-    title: booking.title,
-    purpose: booking.purpose,
-    startsAt: booking.startsAt,
-    endsAt: booking.endsAt,
-    started: booking.startsAt.getTime() <= now.getTime(),
+    id: matched.id,
+    roomId: matched.roomId,
+    roomName: matched.roomNameSv ?? matched.roomId,
+    bookableFromMinutes: matched.bookableFromMinutes ?? null,
+    bookableUntilMinutes: matched.bookableUntilMinutes ?? null,
+    title: matched.title,
+    purpose: matched.purpose,
+    startsAt: matched.startsAt,
+    endsAt: matched.endsAt,
+    started: matched.startsAt.getTime() <= now.getTime(),
   };
 }
 
@@ -222,19 +321,23 @@ export async function getBookableRoomById(env: PlatformEnv, roomId: string, now 
           eq(bookableRooms.legacyId, numericLegacyId),
         )
       : or(eq(bookableRooms.id, trimmed), eq(bookableRooms.slug, trimmed));
-  const roomRows = await db
-    .select(ROOM_PUBLIC_COLUMNS)
-    .from(bookableRooms)
-    .where(and(matcher, eq(bookableRooms.isActive, true)))
-    .limit(1);
-  const room = roomRows[0];
-  if (!room) return null;
+  const matchedRoomIdSubquery =
+    numericLegacyId !== null
+      ? sql`(SELECT ${bookableRooms.id} FROM ${bookableRooms} WHERE (${bookableRooms.id} = ${trimmed} OR ${bookableRooms.slug} = ${trimmed} OR ${bookableRooms.legacyId} = ${numericLegacyId}) AND ${bookableRooms.isActive} = 1 LIMIT 1)`
+      : sql`(SELECT ${bookableRooms.id} FROM ${bookableRooms} WHERE (${bookableRooms.id} = ${trimmed} OR ${bookableRooms.slug} = ${trimmed}) AND ${bookableRooms.isActive} = 1 LIMIT 1)`;
 
-  const [closures, bookings, settings] = await Promise.all([
+  const [roomRows, closures, bookings, settings] = await db.batch([
+    db
+      .select(ROOM_PUBLIC_COLUMNS)
+      .from(bookableRooms)
+      .where(and(matcher, eq(bookableRooms.isActive, true)))
+      .limit(1),
     db
       .select()
       .from(roomClosures)
-      .where(and(eq(roomClosures.roomId, room.id), gte(roomClosures.endsAt, now)))
+      .where(
+        and(sql`${roomClosures.roomId} = ${matchedRoomIdSubquery}`, gte(roomClosures.endsAt, now)),
+      )
       .orderBy(asc(roomClosures.startsAt))
       .limit(200),
     db
@@ -247,7 +350,7 @@ export async function getBookableRoomById(env: PlatformEnv, roomId: string, now 
       .from(roomBookings)
       .where(
         and(
-          eq(roomBookings.roomId, room.id),
+          sql`${roomBookings.roomId} = ${matchedRoomIdSubquery}`,
           ne(roomBookings.status, "cancelled"),
           gte(roomBookings.endsAt, now),
         ),
@@ -259,6 +362,8 @@ export async function getBookableRoomById(env: PlatformEnv, roomId: string, now 
       .from(bookingSettings)
       .limit(1),
   ]);
+  const room = roomRows[0];
+  if (!room) return null;
 
   return { room, closures, bookings, codeInstructions: settings[0]?.codeInstructions ?? "" };
 }

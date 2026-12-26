@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { bookableRooms, bookingSettings, roomBookings, roomClosures } from "../schema";
 import { validateRoomBookableHours } from "../validation";
@@ -30,7 +30,7 @@ const ROOM_ADMIN_COLUMNS = {
 const BOOKING_ADMIN_COLUMNS = {
   id: roomBookings.id,
   roomId: roomBookings.roomId,
-  roomName: bookableRooms.nameSv,
+  roomName: sql<string>`${bookableRooms.nameSv}`.as("booking_room_name"),
   title: roomBookings.title,
   bookerName: roomBookings.bookerName,
   bookerEmail: roomBookings.bookerEmail,
@@ -92,32 +92,42 @@ export async function listBookableRoomsAdminPage(
     conditions.push(eq(bookableRooms.isActive, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select({
+        ...ROOM_ADMIN_COLUMNS,
+        closureCount: sql<number>`COUNT(${roomClosures.id})`.as("room_closure_count"),
+      })
+      .from(bookableRooms)
+      .leftJoin(roomClosures, eq(roomClosures.roomId, bookableRooms.id))
+      .where(whereClause)
+      .groupBy(bookableRooms.id)
+      .orderBy(asc(bookableRooms.nameSv), asc(bookableRooms.slug))
+      .limit(limit)
+      .offset(offset);
+
+  const page = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(bookableRooms).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(bookableRooms).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select({ ...ROOM_ADMIN_COLUMNS, closureCount: count(roomClosures.id) })
-        .from(bookableRooms)
-        .leftJoin(roomClosures, eq(roomClosures.roomId, bookableRooms.id))
-        .where(whereClause)
-        .groupBy(bookableRooms.id)
-        .orderBy(asc(bookableRooms.nameSv), asc(bookableRooms.slug))
-        .limit(limit)
-        .offset(offset);
-      return Promise.all(
-        rows.map(async (row) => ({
-          ...row,
-          closureCount: Number(row.closureCount),
-          currentCode: await deriveCurrentRoomCodeOrNull(env, row),
-          lastRotatedAt: row.rotatedAt,
-        })),
-      );
-    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
+  return {
+    ...page,
+    items: await Promise.all(
+      page.items.map(async (row) => ({
+        ...row,
+        closureCount: Number(row.closureCount),
+        currentCode: await deriveCurrentRoomCodeOrNull(env, row),
+        lastRotatedAt: row.rotatedAt,
+      })),
+    ),
+  };
 }
 
 export async function getBookableRoomAdmin(
@@ -191,25 +201,30 @@ export async function listRoomBookingsAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const join = eq(bookableRooms.id, roomBookings.roomId);
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select(BOOKING_ADMIN_COLUMNS)
+      .from(roomBookings)
+      .innerJoin(bookableRooms, join)
+      .where(whereClause)
+      .orderBy(desc(roomBookings.startsAt), desc(roomBookings.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db
-        .select({ total: count() })
-        .from(roomBookings)
-        .innerJoin(bookableRooms, join)
-        .where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db
+          .select({ total: count() })
+          .from(roomBookings)
+          .innerJoin(bookableRooms, join)
+          .where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select(BOOKING_ADMIN_COLUMNS)
-        .from(roomBookings)
-        .innerJoin(bookableRooms, join)
-        .where(whereClause)
-        .orderBy(desc(roomBookings.startsAt), desc(roomBookings.createdAt))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

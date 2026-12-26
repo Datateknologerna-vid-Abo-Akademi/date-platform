@@ -1,10 +1,10 @@
-import { and, eq, ne, or } from "drizzle-orm";
+import { and, eq, ne, or, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { ctfEvents, ctfFlags } from "../schema";
-import { isCtfEnded, isCtfOpen, isCtfPublished } from "../validation";
+import { buildCtfIdBySlugSubquery, buildPublishedCtfFlagDetail } from "./preload";
 
 export async function getPublishedCtfFlag(
   env: PlatformEnv,
@@ -15,44 +15,27 @@ export async function getPublishedCtfFlag(
   const association = getAssociationConfig(env);
   if (!association.features.ctf) return null;
   const db = createDb(env.DB);
-  const ctf = await db.query.ctfEvents.findFirst({ where: eq(ctfEvents.slug, ctfSlug) });
-  if (!ctf || !isCtfPublished(ctf, now)) return null;
+  const ctfIdSubquery = buildCtfIdBySlugSubquery(ctfSlug);
+  const [ctfRows, flagRows] = await db.batch([
+    db.select().from(ctfEvents).where(eq(ctfEvents.slug, ctfSlug)).limit(1),
+    db
+      .select({
+        id: ctfFlags.id,
+        slug: ctfFlags.slug,
+        title: ctfFlags.title,
+        clues: ctfFlags.clues,
+        solverId: ctfFlags.solverId,
+        solvedAt: ctfFlags.solvedAt,
+        solverName: sql<string | null>`${user.name}`.as("ctf_flag_solver_name"),
+        solverUsername: sql<string | null>`${user.username}`.as("ctf_flag_solver_username"),
+      })
+      .from(ctfFlags)
+      .leftJoin(user, eq(user.id, ctfFlags.solverId))
+      .where(and(sql`${ctfFlags.ctfId} = ${ctfIdSubquery}`, eq(ctfFlags.slug, flagSlug)))
+      .limit(1),
+  ]);
 
-  const isOpen = isCtfOpen(ctf, now);
-  const isEnded = isCtfEnded(ctf, now);
-  if (!isOpen) {
-    return { ctf, flag: null, isOpen: false, isEnded: false };
-  }
-
-  const flag = await db.query.ctfFlags.findFirst({
-    where: and(eq(ctfFlags.ctfId, ctf.id), eq(ctfFlags.slug, flagSlug)),
-  });
-  if (!flag) return null;
-
-  let solverName: string | null = null;
-  if (flag.solverId) {
-    const solverRows = await db
-      .select({ name: user.name, username: user.username })
-      .from(user)
-      .where(eq(user.id, flag.solverId))
-      .limit(1);
-    solverName = solverRows[0]?.username || solverRows[0]?.name || null;
-  }
-
-  return {
-    ctf,
-    isOpen,
-    isEnded,
-    flag: {
-      id: flag.id,
-      slug: flag.slug,
-      title: flag.title,
-      clues: flag.clues,
-      solverId: flag.solverId,
-      solverName,
-      solvedAt: flag.solvedAt,
-    },
-  };
+  return buildPublishedCtfFlagDetail(ctfRows[0] ?? null, flagRows[0] ?? null, now);
 }
 
 export type CtfFlagWriteResult =
