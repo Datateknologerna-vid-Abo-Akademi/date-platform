@@ -23,7 +23,8 @@ NODE_MIN_MAJOR="22"
 PNPM_MIN_MAJOR="10"
 LOCK_FILE="${TMPDIR:-/tmp}/date-platform-setup-dev.lock"
 
-WORKSPACE_DIR="${HOME}/code"
+WORKSPACE_DIR="${PWD}"
+WORKSPACE_DIR_EXPLICIT=0
 ASSOC_REPO_URL=""
 ASSOC_REPO_DIR_NAME=""
 ASSOC_SUBPATH="associations"
@@ -51,7 +52,7 @@ Options:
   --associations-dir <path>       Existing local directory of <id>/ association folders to link
   --assoc <id>                    Link and auto-activate a single association from the external
                                   associations directory
-  --dir <path>                    Parent workspace directory (default: ~/code)
+  --dir <path>                    Parent workspace directory (default: current directory)
   --no-seed                       Skip seeding local demo data (pnpm dev:seed)
   --skip-install                  Skip installing system packages, Node, and pnpm
   --allow-windows-fs              Allow workspace under /mnt/<drive> on WSL (not recommended)
@@ -143,10 +144,12 @@ while [[ $# -gt 0 ]]; do
     --dir)
       [[ $# -ge 2 ]] || die "--dir requires a directory path"
       WORKSPACE_DIR="$2"
+      WORKSPACE_DIR_EXPLICIT=1
       shift 2
       ;;
     --dir=*)
       WORKSPACE_DIR="${1#--dir=}"
+      WORKSPACE_DIR_EXPLICIT=1
       shift
       ;;
     --no-seed)
@@ -204,6 +207,15 @@ WORKSPACE_DIR="${WORKSPACE_DIR/#\~/$HOME}"
 mkdir -p "$WORKSPACE_DIR"
 WORKSPACE_DIR="$(cd "$WORKSPACE_DIR" && pwd)"
 
+# If invoked from inside an existing date-platform checkout without an explicit --dir,
+# use its parent directory instead of cloning a nested date-platform/date-platform/.
+if [[ "$WORKSPACE_DIR_EXPLICIT" -eq 0 && -d "${WORKSPACE_DIR}/.git" && -f "${WORKSPACE_DIR}/package.json" ]]; then
+  if grep -q '"name"[[:space:]]*:[[:space:]]*"date-platform"' "${WORKSPACE_DIR}/package.json" 2>/dev/null; then
+    WORKSPACE_DIR="$(dirname "$WORKSPACE_DIR")"
+    log_info "Detected existing date-platform checkout in current directory; using ${WORKSPACE_DIR} as workspace root."
+  fi
+fi
+
 # Guard against running on the Windows filesystem inside WSL (/mnt/c/...), which
 # breaks Vite file-watching HMR and makes pnpm/D1 dramatically slower.
 if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
@@ -213,10 +225,8 @@ if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
 [error] Workspace path '$WORKSPACE_DIR' is on the Windows filesystem inside WSL.
         Node/pnpm installs are much slower there and Vite HMR file watching can break.
 
-Re-run with a native Linux path (recommended):
-  --dir "\$HOME/code"
-
-Or pass --allow-windows-fs if you intentionally want to use $WORKSPACE_DIR.
+Move into a native Linux directory first (for example: cd ~ or mkdir -p ~/dev && cd ~/dev),
+or pass --dir <linux-path> (or --allow-windows-fs to override).
 EOF
       exit 1
     fi
