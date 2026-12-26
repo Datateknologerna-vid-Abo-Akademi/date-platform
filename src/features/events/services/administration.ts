@@ -55,37 +55,27 @@ export async function listAdminEventsPage(env: PlatformEnv, params: EventAdminLi
       sql`(LOWER(${events.titleSv}) LIKE ${pattern} OR LOWER(COALESCE(${events.titleEn}, '')) LIKE ${pattern} OR LOWER(COALESCE(${events.titleFi}, '')) LIKE ${pattern} OR LOWER(${events.slug}) LIKE ${pattern})`,
     );
   }
-  if (params.status === "published") {
+  if (params.status === "published")
     conditions.push(sql`${events.publishedAt} IS NOT NULL AND ${events.publishedAt} <= ${nowMs}`);
-  } else if (params.status === "scheduled") {
+  else if (params.status === "scheduled")
     conditions.push(sql`${events.publishedAt} IS NOT NULL AND ${events.publishedAt} > ${nowMs}`);
-  } else if (params.status === "draft") {
-    conditions.push(sql`${events.publishedAt} IS NULL`);
-  }
-  if (params.registration === "open") {
-    conditions.push(eq(events.signUpEnabled, true));
-  } else if (params.registration === "closed") {
-    conditions.push(eq(events.signUpEnabled, false));
-  }
+  else if (params.status === "draft") conditions.push(sql`${events.publishedAt} IS NULL`);
+  if (params.registration === "open") conditions.push(eq(events.signUpEnabled, true));
+  else if (params.registration === "closed") conditions.push(eq(events.signUpEnabled, false));
   if (params.startsFrom) {
     const fromMs = new Date(params.startsFrom).getTime();
-    if (Number.isFinite(fromMs)) {
-      conditions.push(sql`${events.eventDateStart} >= ${fromMs}`);
-    }
+    if (Number.isFinite(fromMs)) conditions.push(sql`${events.eventDateStart} >= ${fromMs}`);
   }
   if (params.startsTo) {
     const toMs = new Date(params.startsTo).getTime();
-    if (Number.isFinite(toMs)) {
-      conditions.push(sql`${events.eventDateStart} <= ${toMs}`);
-    }
+    if (Number.isFinite(toMs)) conditions.push(sql`${events.eventDateStart} <= ${toMs}`);
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  // Paginate events first and evaluate attendee counts only for the page's
-  // rows via an indexed correlated subquery so large attendee tables are never
-  // scanned and grouped before LIMIT/OFFSET.
-  const selectEventRows = (limit: number, offset: number) =>
-    db
+  // Paginate events in a LIMIT/OFFSET subquery first (SQLite never flattens a
+  // subquery with LIMIT) so attendee counts run only for the page's rows in 1 D1 RT.
+  const selectEventRows = (limit: number, offset: number) => {
+    const pagedEvents = db
       .select({
         id: events.id,
         slug: events.slug,
@@ -98,23 +88,37 @@ export async function listAdminEventsPage(env: PlatformEnv, params: EventAdminLi
         signUpEnabled: events.signUpEnabled,
         signUpMaxParticipants: events.signUpMaxParticipants,
         createdAt: events.createdAt,
-        attendeeCount: sql<number>`(
-          SELECT COUNT(*)
-          FROM event_attendees
-          WHERE event_attendees.event_id = events.id
-        )`.as("attendee_count"),
       })
       .from(events)
       .where(whereClause)
       .orderBy(desc(events.eventDateStart), desc(events.createdAt), desc(events.id))
       .limit(limit)
-      .offset(offset);
+      .offset(offset)
+      .as("paged_events");
+
+    return db
+      .select({
+        id: pagedEvents.id,
+        slug: pagedEvents.slug,
+        titleSv: pagedEvents.titleSv,
+        titleEn: pagedEvents.titleEn,
+        titleFi: pagedEvents.titleFi,
+        eventDateStart: pagedEvents.eventDateStart,
+        eventDateEnd: pagedEvents.eventDateEnd,
+        publishedAt: pagedEvents.publishedAt,
+        signUpEnabled: pagedEvents.signUpEnabled,
+        signUpMaxParticipants: pagedEvents.signUpMaxParticipants,
+        createdAt: pagedEvents.createdAt,
+        attendeeCount:
+          sql<number>`(SELECT COUNT(*) FROM event_attendees WHERE event_attendees.event_id = paged_events.id)`.as(
+            "attendee_count",
+          ),
+      })
+      .from(pagedEvents);
+  };
 
   const normalizeRows = (rows: Awaited<ReturnType<typeof selectEventRows>>) =>
-    rows.map((row) => ({
-      ...row,
-      attendeeCount: Number(row.attendeeCount ?? 0),
-    }));
+    rows.map((row) => ({ ...row, attendeeCount: Number(row.attendeeCount ?? 0) }));
 
   return runBatchedPaginatedQuery({
     ...params,
@@ -123,10 +127,7 @@ export async function listAdminEventsPage(env: PlatformEnv, params: EventAdminLi
         db.select({ total: count() }).from(events).where(whereClause),
         selectEventRows(limit, offset),
       ]);
-      return {
-        totalCount: Number(countRows[0]?.total ?? 0),
-        items: normalizeRows(rows),
-      };
+      return { totalCount: Number(countRows[0]?.total ?? 0), items: normalizeRows(rows) };
     },
     fetchPage: async ({ limit, offset }) => normalizeRows(await selectEventRows(limit, offset)),
   });
