@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { clearD1RateLimit, consumeD1RateLimit, readD1RateLimit } from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
@@ -58,16 +58,16 @@ export async function resolveExamBankRequestAccess(
   return { access, policy };
 }
 
+function policyFromRow(row?: typeof examBankSettings.$inferSelect): ExamBankPolicy {
+  return row
+    ? { requireSignIn: row.requireSignIn, passwordHash: row.passwordHash }
+    : { requireSignIn: true, passwordHash: null };
+}
+
 export async function getExamBankPolicy(env: PlatformEnv): Promise<ExamBankPolicy> {
   const db = createDb(env.DB);
   const rows = await db.select().from(examBankSettings).limit(1);
-  if (!rows[0]) {
-    return { requireSignIn: true, passwordHash: null };
-  }
-  return {
-    requireSignIn: rows[0].requireSignIn,
-    passwordHash: rows[0].passwordHash,
-  };
+  return policyFromRow(rows[0]);
 }
 
 /**
@@ -79,9 +79,7 @@ export async function isExamBankPasswordLocked(
   now = Date.now(),
 ): Promise<boolean> {
   const state = await readD1RateLimit(env, examBankPasswordAttemptKey(clientKey));
-  if (!state) return false;
-  if (state.resetAtMs <= now) return false;
-  return state.count >= EXAM_BANK_PASSWORD_ATTEMPT_LIMIT;
+  return Boolean(state && state.resetAtMs > now && state.count >= EXAM_BANK_PASSWORD_ATTEMPT_LIMIT);
 }
 
 /**
@@ -132,28 +130,12 @@ export async function checkAndRecordExamBankPasswordAttempt(
   };
 }
 
-export async function listExamArchivesWithPolicy(
-  env: PlatformEnv,
-  actor: AuthActor | null,
-  policy: ExamBankPolicy,
-  sessionPasswordHash?: string | null,
+function buildVisibleExamArchivesQuery(
+  db: ReturnType<typeof createDb>,
+  now: Date,
+  hideGulisArchives: boolean,
 ) {
-  const association = getAssociationConfig(env);
-  const access = evaluateExamBankAccess({
-    actor,
-    association,
-    policy,
-    sessionPasswordHash,
-  });
-
-  if (!access.allowed) {
-    return { access, archives: [] as Array<typeof examArchives.$inferSelect> };
-  }
-
-  const db = createDb(env.DB);
-  const now = new Date();
-  const hideGulisArchives = !canActorAccessGulisHiddenExamArchive(actor, association);
-  const rows = await db
+  return db
     .select()
     .from(examArchives)
     .where(
@@ -165,7 +147,33 @@ export async function listExamArchivesWithPolicy(
     )
     .orderBy(asc(examArchives.title), desc(examArchives.publishedAt))
     .limit(500);
+}
 
+function publishedExamArchiveBySlugWhere(slug: string, now: Date) {
+  return and(
+    eq(examArchives.slug, slug),
+    gt(examArchives.publishedAt, new Date(0)),
+    lte(examArchives.publishedAt, now),
+  );
+}
+
+export async function listExamArchivesWithPolicy(
+  env: PlatformEnv,
+  actor: AuthActor | null,
+  policy: ExamBankPolicy,
+  sessionPasswordHash?: string | null,
+) {
+  const association = getAssociationConfig(env);
+  const access = evaluateExamBankAccess({ actor, association, policy, sessionPasswordHash });
+  if (!access.allowed) {
+    return { access, archives: [] as Array<typeof examArchives.$inferSelect> };
+  }
+  const db = createDb(env.DB);
+  const rows = await buildVisibleExamArchivesQuery(
+    db,
+    new Date(),
+    !canActorAccessGulisHiddenExamArchive(actor, association),
+  );
   return { access, archives: rows };
 }
 
@@ -174,8 +182,26 @@ export async function listExamArchives(
   actor: AuthActor | null,
   sessionPasswordHash?: string | null,
 ) {
-  const policy = await getExamBankPolicy(env);
-  return listExamArchivesWithPolicy(env, actor, policy, sessionPasswordHash);
+  const association = getAssociationConfig(env);
+  const db = createDb(env.DB);
+  const [policyRows, rows] = await db.batch([
+    db.select().from(examBankSettings).limit(1),
+    buildVisibleExamArchivesQuery(
+      db,
+      new Date(),
+      !canActorAccessGulisHiddenExamArchive(actor, association),
+    ),
+  ]);
+  const access = evaluateExamBankAccess({
+    actor,
+    association,
+    policy: policyFromRow(policyRows[0]),
+    sessionPasswordHash,
+  });
+  return {
+    access,
+    archives: access.allowed ? rows : ([] as Array<typeof examArchives.$inferSelect>),
+  };
 }
 
 export async function getExamArchiveUploadContext(
@@ -185,38 +211,35 @@ export async function getExamArchiveUploadContext(
   sessionPasswordHash?: string | null,
 ) {
   const association = getAssociationConfig(env);
-  const policy = await getExamBankPolicy(env);
+  const db = createDb(env.DB);
+  const [policyRows, archiveRows] = await db.batch([
+    db.select().from(examBankSettings).limit(1),
+    db
+      .select({
+        id: examArchives.id,
+        slug: examArchives.slug,
+        title: examArchives.title,
+        hideForGulis: examArchives.hideForGulis,
+      })
+      .from(examArchives)
+      .where(publishedExamArchiveBySlugWhere(slug, new Date()))
+      .limit(1),
+  ]);
   const access = evaluateExamBankAccess({
     actor,
     association,
-    policy,
+    policy: policyFromRow(policyRows[0]),
     sessionPasswordHash,
   });
-
-  if (!access.allowed) {
-    return { access, archive: null as { id: string; slug: string; title: string } | null };
-  }
-
-  const db = createDb(env.DB);
-  const archive = await db.query.examArchives.findFirst({
-    where: and(
-      eq(examArchives.slug, slug),
-      gt(examArchives.publishedAt, new Date(0)),
-      lte(examArchives.publishedAt, new Date()),
-    ),
-    columns: { id: true, slug: true, title: true, hideForGulis: true },
-  });
+  const archive = archiveRows[0];
   if (
+    !access.allowed ||
     !archive ||
     (archive.hideForGulis && !canActorAccessGulisHiddenExamArchive(actor, association))
   ) {
-    return { access, archive: null };
+    return { access, archive: null as { id: string; slug: string; title: string } | null };
   }
-
-  return {
-    access,
-    archive: { id: archive.id, slug: archive.slug, title: archive.title },
-  };
+  return { access, archive: { id: archive.id, slug: archive.slug, title: archive.title } };
 }
 
 export async function getExamArchiveBySlug(
@@ -226,40 +249,33 @@ export async function getExamArchiveBySlug(
   sessionPasswordHash?: string | null,
 ) {
   const association = getAssociationConfig(env);
-  const policy = await getExamBankPolicy(env);
+  const db = createDb(env.DB);
+  const archiveWhere = publishedExamArchiveBySlugWhere(slug, new Date());
+  const archiveIdSubquery = sql`(SELECT ${examArchives.id} FROM ${examArchives} WHERE ${archiveWhere} LIMIT 1)`;
+  const [policyRows, archiveRows, files] = await db.batch([
+    db.select().from(examBankSettings).limit(1),
+    db.select().from(examArchives).where(archiveWhere).limit(1),
+    db
+      .select()
+      .from(examFiles)
+      .where(eq(examFiles.archiveId, archiveIdSubquery))
+      .orderBy(desc(examFiles.createdAt))
+      .limit(500),
+  ]);
   const access = evaluateExamBankAccess({
     actor,
     association,
-    policy,
+    policy: policyFromRow(policyRows[0]),
     sessionPasswordHash,
   });
-
-  if (!access.allowed) {
-    return { access, archive: null, files: [] };
-  }
-
-  const db = createDb(env.DB);
-  const archive = await db.query.examArchives.findFirst({
-    where: and(
-      eq(examArchives.slug, slug),
-      gt(examArchives.publishedAt, new Date(0)),
-      lte(examArchives.publishedAt, new Date()),
-    ),
-  });
+  const archive = archiveRows[0];
   if (
+    !access.allowed ||
     !archive ||
     (archive.hideForGulis && !canActorAccessGulisHiddenExamArchive(actor, association))
   ) {
     return { access, archive: null, files: [] };
   }
-
-  const files = await db
-    .select()
-    .from(examFiles)
-    .where(eq(examFiles.archiveId, archive.id))
-    .orderBy(desc(examFiles.createdAt))
-    .limit(500);
-
   const hasB2Creds = hasB2Credentials(env);
   const resolved = await Promise.all(
     files.map(async (file) => ({
@@ -267,13 +283,12 @@ export async function getExamArchiveBySlug(
       downloadUrl: hasB2Creds ? await createPresignedDownloadUrl(env, file.storageKey, 300) : null,
     })),
   );
-
   return { access, archive, files: resolved };
 }
 
 export async function listExamArchivesAdmin(env: PlatformEnv) {
   const db = createDb(env.DB);
-  const [archives, counts] = await Promise.all([
+  const [archives, counts] = await db.batch([
     db.select().from(examArchives).orderBy(asc(examArchives.title)),
     db
       .select({ archiveId: examFiles.archiveId, files: count() })
@@ -311,47 +326,50 @@ export async function listExamArchivesAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  return runPaginatedQuery({
+  const selectArchives = (limit: number, offset: number) =>
+    db
+      .select({
+        id: examArchives.id,
+        slug: examArchives.slug,
+        title: examArchives.title,
+        courseCode: examArchives.courseCode,
+        hideForGulis: examArchives.hideForGulis,
+        publishedAt: examArchives.publishedAt,
+        createdAt: examArchives.createdAt,
+        fileCount: sql<number>`COUNT(${examFiles.id})`.as("file_count"),
+      })
+      .from(examArchives)
+      .leftJoin(examFiles, eq(examFiles.archiveId, examArchives.id))
+      .where(whereClause)
+      .groupBy(examArchives.id)
+      .orderBy(desc(examArchives.publishedAt), asc(examArchives.slug))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(examArchives).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, rows] = await db.batch([
+        db.select({ total: count() }).from(examArchives).where(whereClause),
+        selectArchives(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items: rows };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select({
-          id: examArchives.id,
-          slug: examArchives.slug,
-          title: examArchives.title,
-          courseCode: examArchives.courseCode,
-          hideForGulis: examArchives.hideForGulis,
-          publishedAt: examArchives.publishedAt,
-          createdAt: examArchives.createdAt,
-          fileCount: count(examFiles.id),
-        })
-        .from(examArchives)
-        .leftJoin(examFiles, eq(examFiles.archiveId, examArchives.id))
-        .where(whereClause)
-        .groupBy(examArchives.id)
-        .orderBy(desc(examArchives.publishedAt), asc(examArchives.slug))
-        .limit(limit)
-        .offset(offset);
-      return rows.map((row) => ({ ...row, fileCount: Number(row.fileCount) }));
-    },
+    fetchPage: ({ limit, offset }) => selectArchives(limit, offset),
   });
+  return {
+    ...paged,
+    items: paged.items.map((row) => ({ ...row, fileCount: Number(row.fileCount) })),
+  };
 }
 
 export async function getExamArchiveAdmin(env: PlatformEnv, id: string) {
   const db = createDb(env.DB);
-  const archive = await db.query.examArchives.findFirst({
-    where: eq(examArchives.id, id),
-  });
-  if (!archive) return null;
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(examFiles)
-    .where(eq(examFiles.archiveId, id));
-  return { ...archive, fileCount: Number(countRow?.total ?? 0) };
+  const [archiveRows, countRows] = await db.batch([
+    db.select().from(examArchives).where(eq(examArchives.id, id)).limit(1),
+    db.select({ total: count() }).from(examFiles).where(eq(examFiles.archiveId, id)),
+  ]);
+  return archiveRows[0] ? { ...archiveRows[0], fileCount: Number(countRows[0]?.total ?? 0) } : null;
 }
 
 export type ExamFileAdminListParams = {
@@ -376,31 +394,35 @@ export async function listExamFilesAdminPage(
   }
   const whereClause = and(...conditions);
   const hasB2Creds = hasB2Credentials(env);
-  return runPaginatedQuery({
+  const selectFiles = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(examFiles)
+      .where(whereClause)
+      .orderBy(desc(examFiles.createdAt), asc(examFiles.id))
+      .limit(limit)
+      .offset(offset);
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(examFiles).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, rows] = await db.batch([
+        db.select({ total: count() }).from(examFiles).where(whereClause),
+        selectFiles(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items: rows };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select()
-        .from(examFiles)
-        .where(whereClause)
-        .orderBy(desc(examFiles.createdAt), asc(examFiles.id))
-        .limit(limit)
-        .offset(offset);
-      return Promise.all(
-        rows.map(async (file) => ({
-          ...file,
-          downloadUrl:
-            hasB2Creds && isSafeStorageKey(file.storageKey, "exambank/")
-              ? await createPresignedDownloadUrl(env, file.storageKey, 300)
-              : null,
-        })),
-      );
-    },
+    fetchPage: ({ limit, offset }) => selectFiles(limit, offset),
   });
+  const items = await Promise.all(
+    paged.items.map(async (file) => ({
+      ...file,
+      downloadUrl:
+        hasB2Creds && isSafeStorageKey(file.storageKey, "exambank/")
+          ? await createPresignedDownloadUrl(env, file.storageKey, 300)
+          : null,
+    })),
+  );
+  return { ...paged, items };
 }
 
 export async function createExamArchive(
@@ -527,7 +549,7 @@ export async function addExamFile(
   input: { archiveId: string; title: string; storageKey: string },
 ): Promise<{ ok: true } | { ok: false; code: "key_conflict" | "not_found" }> {
   const db = createDb(env.DB);
-  const [existingArchive, existingKey] = await Promise.all([
+  const [existingArchive, existingKey] = await db.batch([
     db
       .select({ id: examArchives.id })
       .from(examArchives)
@@ -539,12 +561,8 @@ export async function addExamFile(
       .where(eq(examFiles.storageKey, input.storageKey))
       .limit(1),
   ]);
-  if (existingArchive.length === 0) {
-    return { ok: false, code: "not_found" };
-  }
-  if (existingKey.length > 0) {
-    return { ok: false, code: "key_conflict" };
-  }
+  if (existingArchive.length === 0) return { ok: false, code: "not_found" };
+  if (existingKey.length > 0) return { ok: false, code: "key_conflict" };
   try {
     await db.insert(examFiles).values({
       id: crypto.randomUUID(),
@@ -554,17 +572,14 @@ export async function addExamFile(
       createdAt: new Date(),
     });
   } catch (error) {
-    if (isUniqueConstraintError(error)) {
-      return { ok: false, code: "key_conflict" };
-    }
+    if (isUniqueConstraintError(error)) return { ok: false, code: "key_conflict" };
     throw error;
   }
   return { ok: true as const };
 }
 
 export async function listExamFilesAdmin(env: PlatformEnv, archiveId: string) {
-  const db = createDb(env.DB);
-  return db
+  return createDb(env.DB)
     .select()
     .from(examFiles)
     .where(eq(examFiles.archiveId, archiveId))
@@ -577,11 +592,8 @@ export async function updateExamFileAdmin(
   input: { title: string },
 ): Promise<{ ok: true } | { ok: false; code: "not_found" | "title_required" }> {
   const cleanTitle = input.title.trim();
-  if (!cleanTitle) {
-    return { ok: false, code: "title_required" };
-  }
-  const db = createDb(env.DB);
-  const updated = await db
+  if (!cleanTitle) return { ok: false, code: "title_required" };
+  const updated = await createDb(env.DB)
     .update(examFiles)
     .set({ title: cleanTitle })
     .where(eq(examFiles.id, fileId))

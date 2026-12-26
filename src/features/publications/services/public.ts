@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, exists, lte, ne, sql } from "drizzle-orm";
 import { verifyExamBankPassword } from "@/features/exambank/password";
 import { memberProfiles, membershipTypes } from "@/features/members/schema";
 import { clearD1RateLimit, consumeD1RateLimit } from "@/platform/auth/rate-limit";
@@ -13,6 +13,9 @@ import {
   isSafePublicationCoverKey,
   isSafePublicationFileKey,
 } from "../validation";
+import { resolvePublicationIssueFileAccessForRequest } from "./file-access";
+
+export { resolvePublicationIssueFileAccessForRequest };
 
 const PUBLICATION_PASSWORD_ATTEMPT_LIMIT = 5;
 const PUBLICATION_PASSWORD_ATTEMPT_WINDOW_SECONDS = 15 * 60;
@@ -46,20 +49,16 @@ export interface PublicPublicationItem {
   coverUrl: string | null;
 }
 
-function buildProtectedPublicationFileUrl(collectionSlug: string, issueSlug: string): string {
-  return `/api/v1/publications/${encodeURIComponent(collectionSlug)}/${encodeURIComponent(issueSlug)}/file`;
-}
-
 function resolveRenderableCoverUrl(
   env: PlatformEnv,
   coverImageKey: string | null | undefined,
 ): string | null {
-  if (!coverImageKey || !isSafePublicationCoverKey(coverImageKey)) {
-    return null;
-  }
-  // Legacy Django rows sometimes store a PDF file in cover_image; browsers
-  // cannot render PDFs inside <img>, so fall back to the PDF thumbnail viewer.
-  if (coverImageKey.trim().toLowerCase().endsWith(".pdf")) {
+  // Legacy Django rows sometimes store a PDF in cover_image; browsers cannot render PDFs in <img>.
+  if (
+    !coverImageKey ||
+    !isSafePublicationCoverKey(coverImageKey) ||
+    coverImageKey.trim().toLowerCase().endsWith(".pdf")
+  ) {
     return null;
   }
   return buildPublicMediaUrl(env, coverImageKey);
@@ -91,7 +90,7 @@ function projectPublicPublicationItem(
   const pdfUrl = item.redirectUrl
     ? item.redirectUrl
     : item.storageKey && isSafePublicationFileKey(item.storageKey)
-      ? buildProtectedPublicationFileUrl(collectionSlug, item.slug)
+      ? `/api/v1/publications/${encodeURIComponent(collectionSlug)}/${encodeURIComponent(item.slug)}/file`
       : null;
 
   return {
@@ -108,18 +107,43 @@ function projectPublicPublicationItem(
   };
 }
 
-async function resolveActorMembershipTypeId(
-  env: PlatformEnv,
-  actor: AuthActor | null,
-): Promise<string | null> {
-  if (!actor) return null;
-  const db = createDb(env.DB);
-  const rows = await db
+function buildCollectionIdSubquery(collectionSlug: string) {
+  return sql`(SELECT ${publicationCollections.id} FROM ${publicationCollections} WHERE ${publicationCollections.slug} = ${collectionSlug} LIMIT 1)`;
+}
+
+function buildCollectionBySlugQuery(db: ReturnType<typeof createDb>, collectionSlug: string) {
+  return db
+    .select()
+    .from(publicationCollections)
+    .where(eq(publicationCollections.slug, collectionSlug))
+    .limit(1);
+}
+
+function buildCollectionAllowedTypesQuery(
+  db: ReturnType<typeof createDb>,
+  collectionIdSubquery: ReturnType<typeof buildCollectionIdSubquery>,
+) {
+  return db
+    .select({
+      id: sql<string>`${membershipTypes.id}`.as("allowed_mt_id"),
+      permissionProfile: sql<string>`${membershipTypes.permissionProfile}`.as(
+        "allowed_mt_permission_profile",
+      ),
+    })
+    .from(publicationCollectionAllowedTypes)
+    .innerJoin(
+      membershipTypes,
+      eq(membershipTypes.id, publicationCollectionAllowedTypes.membershipTypeId),
+    )
+    .where(eq(publicationCollectionAllowedTypes.collectionId, collectionIdSubquery));
+}
+
+function buildMemberProfileTypeQuery(db: ReturnType<typeof createDb>, userId: string) {
+  return db
     .select({ membershipTypeId: memberProfiles.membershipTypeId })
     .from(memberProfiles)
-    .where(eq(memberProfiles.userId, actor.id))
+    .where(eq(memberProfiles.userId, userId))
     .limit(1);
-  return rows[0]?.membershipTypeId ?? null;
 }
 
 export async function listVisiblePublicationCollections(
@@ -168,22 +192,26 @@ export async function listVisiblePublicationCollections(
 
   const allowMap = new Map<string, Array<{ id: string; permissionProfile: string }>>();
   let actorMembershipTypeId: string | null = null;
-  if (needsMembershipLookup) {
-    const [allowRows, resolvedTypeId] = await Promise.all([
+  if (needsMembershipLookup && actor) {
+    const [allowRows, memberRows] = await db.batch([
       db
         .select({
-          collectionId: publicationCollectionAllowedTypes.collectionId,
-          membershipTypeId: membershipTypes.id,
-          permissionProfile: membershipTypes.permissionProfile,
+          collectionId: sql<string>`${publicationCollectionAllowedTypes.collectionId}`.as(
+            "allowed_col_id",
+          ),
+          membershipTypeId: sql<string>`${membershipTypes.id}`.as("allowed_mt_id"),
+          permissionProfile: sql<string>`${membershipTypes.permissionProfile}`.as(
+            "allowed_mt_permission_profile",
+          ),
         })
         .from(publicationCollectionAllowedTypes)
         .innerJoin(
           membershipTypes,
           eq(membershipTypes.id, publicationCollectionAllowedTypes.membershipTypeId),
         ),
-      resolveActorMembershipTypeId(env, actor),
+      buildMemberProfileTypeQuery(db, actor.id),
     ]);
-    actorMembershipTypeId = resolvedTypeId;
+    actorMembershipTypeId = memberRows[0]?.membershipTypeId ?? null;
     for (const row of allowRows) {
       const list = allowMap.get(row.collectionId) ?? [];
       list.push({ id: row.membershipTypeId, permissionProfile: row.permissionProfile });
@@ -204,56 +232,60 @@ export async function listVisiblePublicationCollections(
     .map((col) => projectPublicCollection(env, col));
 }
 
+function emptyCollectionDetail() {
+  return {
+    status: "not_found" as const,
+    collectionExists: false,
+    collection: null,
+    items: [] as PublicPublicationItem[],
+    passwordTitle: null,
+  };
+}
+
 export async function getPublicationCollectionDetail(
   env: PlatformEnv,
   collectionSlug: string,
   actor: AuthActor | null,
   sessionPasswordHash?: string | null,
 ) {
-  const association = getAssociationConfig(env);
-  if (!association.features.publications) {
-    return {
-      status: "not_found" as const,
-      collectionExists: false,
-      collection: null,
-      items: [] as PublicPublicationItem[],
-      passwordTitle: null,
-    };
+  if (!getAssociationConfig(env).features.publications) {
+    return emptyCollectionDetail();
   }
 
   const db = createDb(env.DB);
-  const collection = await db.query.publicationCollections.findFirst({
-    where: eq(publicationCollections.slug, collectionSlug),
-  });
-  if (!collection) {
-    return {
-      status: "not_found" as const,
-      collectionExists: false,
-      collection: null,
-      items: [] as PublicPublicationItem[],
-      passwordTitle: null,
-    };
-  }
+  const isAuthenticated = Boolean(actor?.isActive);
+  const now = new Date();
+  const collectionIdSubquery = buildCollectionIdSubquery(collectionSlug);
+  const collectionQuery = buildCollectionBySlugQuery(db, collectionSlug);
+  const itemsQuery = db
+    .select()
+    .from(publications)
+    .where(
+      and(
+        eq(publications.collectionId, collectionIdSubquery),
+        eq(publications.isPublic, true),
+        lte(publications.publishedAt, now),
+        isAuthenticated ? undefined : eq(publications.requiresLogin, false),
+      ),
+    )
+    .orderBy(desc(publications.publishedAt))
+    .limit(500);
+  const allowRowsQuery = buildCollectionAllowedTypesQuery(db, collectionIdSubquery);
+  const memberQuery = isAuthenticated && actor ? buildMemberProfileTypeQuery(db, actor.id) : null;
 
-  const needsMembershipLookup =
-    collection.isActive && collection.accessMode === "membership_types" && Boolean(actor?.isActive);
-
-  const [allowRows, actorMembershipTypeId] = needsMembershipLookup
-    ? await Promise.all([
-        db
-          .select({
-            id: membershipTypes.id,
-            permissionProfile: membershipTypes.permissionProfile,
-          })
-          .from(publicationCollectionAllowedTypes)
-          .innerJoin(
-            membershipTypes,
-            eq(membershipTypes.id, publicationCollectionAllowedTypes.membershipTypeId),
-          )
-          .where(eq(publicationCollectionAllowedTypes.collectionId, collection.id)),
-        resolveActorMembershipTypeId(env, actor),
-      ])
-    : [[] as Array<{ id: string; permissionProfile: string }>, null];
+  const batchResults = await db.batch([
+    collectionQuery,
+    itemsQuery,
+    allowRowsQuery,
+    ...(memberQuery ? [memberQuery] : []),
+  ]);
+  const collection = (batchResults[0] as Awaited<typeof collectionQuery>)[0];
+  if (!collection) return emptyCollectionDetail();
+  const rows = batchResults[1] as Awaited<typeof itemsQuery>;
+  const allowRows = batchResults[2] as Awaited<typeof allowRowsQuery>;
+  const actorMembershipTypeId = memberQuery
+    ? ((batchResults[3] as Array<{ membershipTypeId: string | null }>)[0]?.membershipTypeId ?? null)
+    : null;
 
   const decision = evaluatePublicationCollectionAccess({
     actor,
@@ -283,29 +315,11 @@ export async function getPublicationCollectionDetail(
     };
   }
 
-  const isAuthenticated = Boolean(actor?.isActive);
-  const now = new Date();
-  const rows = await db
-    .select()
-    .from(publications)
-    .where(
-      and(
-        eq(publications.collectionId, collection.id),
-        eq(publications.isPublic, true),
-        lte(publications.publishedAt, now),
-        isAuthenticated ? undefined : eq(publications.requiresLogin, false),
-      ),
-    )
-    .orderBy(desc(publications.publishedAt))
-    .limit(500);
-
-  const visibleItems = rows.map((item) => projectPublicPublicationItem(env, collection.slug, item));
-
   return {
     status: "ok" as const,
     collectionExists: true,
     collection: projectPublicCollection(env, collection),
-    items: visibleItems,
+    items: rows.map((item) => projectPublicPublicationItem(env, collection.slug, item)),
     passwordTitle: null,
   };
 }
@@ -368,13 +382,7 @@ export async function findLegacyIssueCollection(
   return row?.slug ?? null;
 }
 
-export async function resolvePublicationIssueFileAccess(
-  env: PlatformEnv,
-  collectionSlug: string,
-  issueSlug: string,
-  actor: AuthActor | null,
-  sessionPasswordHash?: string | null,
-): Promise<
+export type PublicationIssueFileAccessResult =
   | { status: "not_found" | "login_required" | "password_required" | "forbidden" }
   | {
       status: "ok";
@@ -382,41 +390,18 @@ export async function resolvePublicationIssueFileAccess(
       redirectUrl: string | null;
       issueSlug: string;
       isRestricted: boolean;
-    }
-> {
-  const association = getAssociationConfig(env);
-  if (!association.features.publications) {
-    return { status: "not_found" };
-  }
+    };
 
-  const db = createDb(env.DB);
-  const collection = await db.query.publicationCollections.findFirst({
-    where: eq(publicationCollections.slug, collectionSlug),
-  });
-  if (!collection) {
-    return { status: "not_found" };
-  }
-
-  const needsMembershipLookup =
-    collection.isActive && collection.accessMode === "membership_types" && Boolean(actor?.isActive);
-
-  const [allowRows, actorMembershipTypeId] = needsMembershipLookup
-    ? await Promise.all([
-        db
-          .select({
-            id: membershipTypes.id,
-            permissionProfile: membershipTypes.permissionProfile,
-          })
-          .from(publicationCollectionAllowedTypes)
-          .innerJoin(
-            membershipTypes,
-            eq(membershipTypes.id, publicationCollectionAllowedTypes.membershipTypeId),
-          )
-          .where(eq(publicationCollectionAllowedTypes.collectionId, collection.id)),
-        resolveActorMembershipTypeId(env, actor),
-      ])
-    : [[] as Array<{ id: string; permissionProfile: string }>, null];
-
+function finalizePublicationIssueFileAccess(params: {
+  collection: typeof publicationCollections.$inferSelect | undefined;
+  item: typeof publications.$inferSelect | undefined;
+  allowRows: Array<{ id: string; permissionProfile: string }>;
+  actor: AuthActor | null;
+  actorMembershipTypeId: string | null;
+  sessionPasswordHash?: string | null;
+}): PublicationIssueFileAccessResult {
+  const { collection, item, allowRows, actor, actorMembershipTypeId, sessionPasswordHash } = params;
+  if (!collection) return { status: "not_found" };
   const decision = evaluatePublicationCollectionAccess({
     actor,
     actorMembershipTypeId,
@@ -426,29 +411,11 @@ export async function resolvePublicationIssueFileAccess(
     sessionPasswordHash,
     allowedMembershipTypes: allowRows,
   });
-
-  if (!decision.allowed) {
-    return { status: decision.reason };
-  }
-
-  const now = new Date();
-  const item = await db.query.publications.findFirst({
-    where: and(
-      eq(publications.collectionId, collection.id),
-      eq(publications.slug, issueSlug),
-      lte(publications.publishedAt, now),
-    ),
-  });
-  if (!item?.isPublic) {
-    return { status: "not_found" };
-  }
-  if (item.requiresLogin && !actor?.isActive) {
-    return { status: "login_required" };
-  }
-
+  if (!decision.allowed) return { status: decision.reason };
+  if (!item?.isPublic) return { status: "not_found" };
+  if (item.requiresLogin && !actor?.isActive) return { status: "login_required" };
   const safeStorageKey =
     item.storageKey && isSafePublicationFileKey(item.storageKey) ? item.storageKey : null;
-
   return {
     status: "ok",
     storageKey: safeStorageKey,
@@ -456,6 +423,49 @@ export async function resolvePublicationIssueFileAccess(
     issueSlug: item.slug,
     isRestricted: collection.accessMode !== "public" || item.requiresLogin,
   };
+}
+
+export async function resolvePublicationIssueFileAccess(
+  env: PlatformEnv,
+  collectionSlug: string,
+  issueSlug: string,
+  actor: AuthActor | null,
+  sessionPasswordHash?: string | null,
+): Promise<PublicationIssueFileAccessResult> {
+  if (!getAssociationConfig(env).features.publications) return { status: "not_found" };
+  const db = createDb(env.DB);
+  const collectionIdSubquery = buildCollectionIdSubquery(collectionSlug);
+  const collectionQuery = buildCollectionBySlugQuery(db, collectionSlug);
+  const issueQuery = db
+    .select()
+    .from(publications)
+    .where(
+      and(
+        eq(publications.collectionId, collectionIdSubquery),
+        eq(publications.slug, issueSlug),
+        lte(publications.publishedAt, new Date()),
+      ),
+    )
+    .limit(1);
+  const allowRowsQuery = buildCollectionAllowedTypesQuery(db, collectionIdSubquery);
+  const memberQuery = actor?.isActive ? buildMemberProfileTypeQuery(db, actor.id) : null;
+  const batchResults = await db.batch([
+    collectionQuery,
+    issueQuery,
+    allowRowsQuery,
+    ...(memberQuery ? [memberQuery] : []),
+  ]);
+  return finalizePublicationIssueFileAccess({
+    collection: (batchResults[0] as Awaited<typeof collectionQuery>)[0],
+    item: (batchResults[1] as Awaited<typeof issueQuery>)[0],
+    allowRows: batchResults[2] as Awaited<typeof allowRowsQuery>,
+    actor,
+    actorMembershipTypeId: memberQuery
+      ? ((batchResults[3] as Array<{ membershipTypeId: string | null }>)[0]?.membershipTypeId ??
+        null)
+      : null,
+    sessionPasswordHash,
+  });
 }
 
 export async function verifyPublicationCollectionPassword(

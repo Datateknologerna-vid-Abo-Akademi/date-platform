@@ -6,13 +6,12 @@ import {
 } from "@/features/publications/range";
 import {
   publicationCookieNameForSlug,
-  resolvePublicationIssueFileAccess,
-} from "@/features/publications/service";
+  resolvePublicationIssueFileAccessForRequest,
+} from "@/features/publications/services/public";
 import {
   isSafePublicationFileKey,
   publicationFileExtensionForMime,
 } from "@/features/publications/validation";
-import { getCurrentActor } from "@/platform/auth/session";
 import { applyPublicCacheHeaders, PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { readCookieValue } from "@/platform/security/cookies";
@@ -193,7 +192,6 @@ export const publicationsApiRoutes = new Hono<{ Bindings: PlatformEnv }>().on(
     const collectionSlug = c.req.param("collectionSlug");
     const issueSlug = c.req.param("issueSlug");
 
-    const current = await getCurrentActor(c.env, c.req.raw.headers).catch(() => null);
     const cookieToken = readCookieValue(
       c.req.header("cookie") ?? null,
       publicationCookieNameForSlug(collectionSlug),
@@ -203,11 +201,11 @@ export const publicationsApiRoutes = new Hono<{ Bindings: PlatformEnv }>().on(
       resource: collectionSlug,
     });
 
-    const access = await resolvePublicationIssueFileAccess(
+    const access = await resolvePublicationIssueFileAccessForRequest(
       c.env,
+      c.req.raw.headers,
       collectionSlug,
       issueSlug,
-      current?.actor ?? null,
       sessionPasswordHash,
     );
 

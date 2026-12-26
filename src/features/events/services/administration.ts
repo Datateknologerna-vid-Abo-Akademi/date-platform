@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { eventInvoices } from "@/features/billing/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { assertFeatureFlag } from "@/platform/features-server";
 import { adminAuditLog } from "@/platform/permissions/schema";
@@ -81,52 +81,49 @@ export async function listAdminEventsPage(env: PlatformEnv, params: EventAdminLi
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  return runPaginatedQuery({
+  const selectEventRows = (limit: number, offset: number) =>
+    db
+      .select({
+        id: events.id,
+        slug: events.slug,
+        titleSv: events.titleSv,
+        titleEn: events.titleEn,
+        titleFi: events.titleFi,
+        eventDateStart: events.eventDateStart,
+        eventDateEnd: events.eventDateEnd,
+        publishedAt: events.publishedAt,
+        signUpEnabled: events.signUpEnabled,
+        signUpMaxParticipants: events.signUpMaxParticipants,
+        createdAt: events.createdAt,
+        attendeeCount: sql<number>`COUNT(${eventAttendees.id})`.as("attendee_count"),
+      })
+      .from(events)
+      .leftJoin(eventAttendees, eq(eventAttendees.eventId, events.id))
+      .where(whereClause)
+      .groupBy(events.id)
+      .orderBy(desc(events.eventDateStart), desc(events.createdAt), desc(events.id))
+      .limit(limit)
+      .offset(offset);
+
+  const normalizeRows = (rows: Awaited<ReturnType<typeof selectEventRows>>) =>
+    rows.map((row) => ({
+      ...row,
+      attendeeCount: Number(row.attendeeCount ?? 0),
+    }));
+
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(events).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, rows] = await db.batch([
+        db.select({ total: count() }).from(events).where(whereClause),
+        selectEventRows(limit, offset),
+      ]);
+      return {
+        totalCount: Number(countRows[0]?.total ?? 0),
+        items: normalizeRows(rows),
+      };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select({
-          id: events.id,
-          slug: events.slug,
-          titleSv: events.titleSv,
-          titleEn: events.titleEn,
-          titleFi: events.titleFi,
-          eventDateStart: events.eventDateStart,
-          eventDateEnd: events.eventDateEnd,
-          publishedAt: events.publishedAt,
-          signUpEnabled: events.signUpEnabled,
-          signUpMaxParticipants: events.signUpMaxParticipants,
-          createdAt: events.createdAt,
-        })
-        .from(events)
-        .where(whereClause)
-        .orderBy(desc(events.eventDateStart), desc(events.createdAt), desc(events.id))
-        .limit(limit)
-        .offset(offset);
-
-      const attendeeCounts = new Map<string, number>();
-      const eventIds = rows.map((row) => row.id);
-      for (let i = 0; i < eventIds.length; i += 50) {
-        const chunk = eventIds.slice(i, i + 50);
-        const counts = await db
-          .select({ eventId: eventAttendees.eventId, total: count() })
-          .from(eventAttendees)
-          .where(inArray(eventAttendees.eventId, chunk))
-          .groupBy(eventAttendees.eventId);
-        for (const row of counts) {
-          attendeeCounts.set(row.eventId, Number(row.total ?? 0));
-        }
-      }
-
-      return rows.map((row) => ({
-        ...row,
-        attendeeCount: attendeeCounts.get(row.id) ?? 0,
-      }));
-    },
+    fetchPage: async ({ limit, offset }) => normalizeRows(await selectEventRows(limit, offset)),
   });
 }
 
@@ -580,8 +577,15 @@ export async function reorderEventRegistrationFields(
     .where(eq(eventRegistrationFields.eventId, eventId))
     .orderBy(asc(eventRegistrationFields.choiceNumber));
   const existingIds = new Set(existing.map((row) => row.id));
-  const validOrdered = orderedFieldIds.filter((id) => existingIds.has(id));
-  const remaining = existing.map((row) => row.id).filter((id) => !validOrdered.includes(id));
+  const seenOrdered = new Set<string>();
+  const validOrdered: string[] = [];
+  for (const id of orderedFieldIds) {
+    if (existingIds.has(id) && !seenOrdered.has(id)) {
+      seenOrdered.add(id);
+      validOrdered.push(id);
+    }
+  }
+  const remaining = existing.map((row) => row.id).filter((id) => !seenOrdered.has(id));
   const finalOrder = [...validOrdered, ...remaining];
   if (finalOrder.length === 0) return { ok: true as const, count: 0 };
 
