@@ -79,7 +79,7 @@ const LEGACY_LINE_CEILINGS: Record<string, number> = {
   "src/features/events/room.do.ts": 820,
   "src/features/events/server-fns.ts": 900,
   "src/features/events/services/administration.ts": 750,
-  "src/features/events/services/attendees.ts": 910,
+  "src/features/events/services/attendees.ts": 880,
   "src/features/events/services/management.ts": 600,
   "src/features/events/services/publication.ts": 650,
   "src/features/events/services/registration.ts": 780,

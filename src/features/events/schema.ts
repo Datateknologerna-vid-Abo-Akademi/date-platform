@@ -58,6 +58,7 @@ export const events = sqliteTable(
   },
   (table) => [
     index("idx_events_published_start").on(table.publishedAt, table.eventDateStart),
+    index("idx_events_published_end").on(table.publishedAt, table.eventDateEnd),
     index("idx_events_start").on(table.eventDateStart),
     index("idx_events_parent").on(table.parentEventId),
     index("idx_events_author").on(table.authorId),

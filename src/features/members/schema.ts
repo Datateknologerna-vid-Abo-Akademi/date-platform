@@ -69,6 +69,7 @@ export const subscriptionPayments = sqliteTable(
   },
   (table) => [
     index("idx_subscription_payments_user_paid").on(table.userId, table.datePaid),
+    index("idx_subscription_payments_user_expires").on(table.userId, table.dateExpires),
     index("idx_subscription_payments_subscription").on(table.subscriptionId),
     index("idx_subscription_payments_date_paid").on(table.datePaid),
     index("idx_subscription_payments_expires").on(table.dateExpires),
