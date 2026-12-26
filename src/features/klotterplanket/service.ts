@@ -1,7 +1,7 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createDb } from "@/platform/database";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { klotterPosts } from "./schema";
 
@@ -73,20 +73,25 @@ export async function listKlotterPostsAdminPage(
     );
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(klotterPosts)
+      .where(whereClause)
+      .orderBy(desc(klotterPosts.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(klotterPosts).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(klotterPosts).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select()
-        .from(klotterPosts)
-        .where(whereClause)
-        .orderBy(desc(klotterPosts.createdAt))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

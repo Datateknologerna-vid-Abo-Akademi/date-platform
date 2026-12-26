@@ -22,24 +22,34 @@ export async function getAdminMemberAccessSummaries(
   const ids = Array.from(new Set(memberUserIds));
   if (ids.length === 0) return [];
   const db = createDb(env.DB);
-  const chunkResults = await Promise.all(
-    Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) =>
-      ids.slice(index * 50, index * 50 + 50),
-    ).map((chunk) =>
-      db
-        .select({
-          id: user.id,
-          membershipTypeName: membershipTypes.name,
-          isSuperuser: user.isSuperuser,
-          isActive: user.isActive,
-        })
-        .from(user)
-        .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
-        .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
-        .where(inArray(user.id, chunk)),
-    ),
+  const chunks = Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) =>
+    ids.slice(index * 50, index * 50 + 50),
   );
-  return chunkResults.flat();
+  const buildChunkQuery = (chunk: string[]) =>
+    db
+      .select({
+        id: sql<string>`${user.id}`.as("member_access_user_id"),
+        membershipTypeName: sql<string | null>`${membershipTypes.name}`.as(
+          "member_access_type_name",
+        ),
+        isSuperuser: user.isSuperuser,
+        isActive: user.isActive,
+      })
+      .from(user)
+      .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
+      .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
+      .where(inArray(user.id, chunk));
+
+  const [firstChunk, ...restChunks] = chunks;
+  if (!firstChunk) return [];
+  if (restChunks.length === 0) {
+    return buildChunkQuery(firstChunk);
+  }
+  const batchResults = await db.batch([
+    buildChunkQuery(firstChunk),
+    ...restChunks.map((chunk) => buildChunkQuery(chunk)),
+  ]);
+  return batchResults.flat();
 }
 
 export interface AdminMemberSearchParams {
@@ -182,20 +192,35 @@ export async function searchAdminMembers(env: PlatformEnv, params: AdminMemberSe
 
   const groupsByUser = new Map<string, string[]>();
   const userIds = rows.map((r) => r.id);
+  const idChunks: string[][] = [];
   for (let i = 0; i < userIds.length; i += 50) {
-    const chunk = userIds.slice(i, i + 50);
-    const links = await db
+    idChunks.push(userIds.slice(i, i + 50));
+  }
+  const buildGroupQuery = (chunk: string[]) =>
+    db
       .select({
         userId: staffGroupMembers.userId,
-        groupName: staffGroups.name,
+        groupName: sql<string>`${staffGroups.name}`.as("member_staff_group_name"),
       })
       .from(staffGroupMembers)
       .innerJoin(staffGroups, eq(staffGroups.id, staffGroupMembers.groupId))
       .where(inArray(staffGroupMembers.userId, chunk));
-    for (const link of links) {
-      const list = groupsByUser.get(link.userId) ?? [];
-      list.push(link.groupName);
-      groupsByUser.set(link.userId, list);
+
+  const [firstIdChunk, ...restIdChunks] = idChunks;
+  if (firstIdChunk) {
+    const linkBatches =
+      restIdChunks.length === 0
+        ? [await buildGroupQuery(firstIdChunk)]
+        : await db.batch([
+            buildGroupQuery(firstIdChunk),
+            ...restIdChunks.map((chunk) => buildGroupQuery(chunk)),
+          ]);
+    for (const links of linkBatches) {
+      for (const link of links) {
+        const list = groupsByUser.get(link.userId) ?? [];
+        list.push(link.groupName);
+        groupsByUser.set(link.userId, list);
+      }
     }
   }
 

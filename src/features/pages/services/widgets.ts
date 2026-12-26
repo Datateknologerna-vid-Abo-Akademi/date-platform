@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { adBanners, instagramEmbeds } from "../schema";
@@ -61,20 +61,25 @@ export async function listAdBannersAdminPage(
     conditions.push(eq(adBanners.isActive, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(adBanners)
+      .where(whereClause)
+      .orderBy(asc(adBanners.sortOrder), desc(adBanners.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(adBanners).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(adBanners).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select()
-        .from(adBanners)
-        .where(whereClause)
-        .orderBy(asc(adBanners.sortOrder), desc(adBanners.createdAt))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 
@@ -165,26 +170,33 @@ export async function listInstagramEmbedsAdminPage(
     );
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(instagramEmbeds)
+      .where(whereClause)
+      .orderBy(desc(instagramEmbeds.publishedAt))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(instagramEmbeds).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(instagramEmbeds).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const items = await db
-        .select()
-        .from(instagramEmbeds)
-        .where(whereClause)
-        .orderBy(desc(instagramEmbeds.publishedAt))
-        .limit(limit)
-        .offset(offset);
-      return items.map((row) => ({
-        ...row,
-        resolvedImageUrl: resolveInstagramImageUrl(env, row.imageUrl),
-      }));
-    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
+  return {
+    ...paged,
+    items: paged.items.map((row) => ({
+      ...row,
+      resolvedImageUrl: resolveInstagramImageUrl(env, row.imageUrl),
+    })),
+  };
 }
 
 export async function getInstagramEmbedAdmin(env: PlatformEnv, id: string) {

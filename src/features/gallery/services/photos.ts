@@ -1,7 +1,7 @@
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { hasB2Credentials } from "@/platform/storage";
 import { galleryAlbums, galleryPhotos } from "../schema";
@@ -19,8 +19,6 @@ export async function listGalleryPhotosAdminPage(
   params: GalleryPhotoAdminPageParams = {},
 ) {
   const db = createDb(env.DB);
-  const album = await db.query.galleryAlbums.findFirst({ where: eq(galleryAlbums.id, albumId) });
-  if (!album) return null;
   const conditions = [eq(galleryPhotos.albumId, albumId)];
   const needle = params.query?.trim().toLowerCase();
   if (needle) {
@@ -32,36 +30,47 @@ export async function listGalleryPhotosAdminPage(
   const whereClause = and(...conditions);
   const usePrivatePresigned = hasB2Credentials(env);
 
-  return runPaginatedQuery({
+  let album: typeof galleryAlbums.$inferSelect | undefined;
+  const buildPhotosQuery = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(galleryPhotos)
+      .where(whereClause)
+      .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt), asc(galleryPhotos.id))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
     ...params,
     defaultPageSize: 24,
     maxPageSize: 60,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(galleryPhotos).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [albumRows, countRows, items] = await db.batch([
+        db.select().from(galleryAlbums).where(eq(galleryAlbums.id, albumId)).limit(1),
+        db.select({ total: count() }).from(galleryPhotos).where(whereClause),
+        buildPhotosQuery(limit, offset),
+      ]);
+      album = albumRows[0];
+      return {
+        totalCount: album ? Number(countRows[0]?.total ?? 0) : 0,
+        items: album ? items : [],
+      };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const photos = await db
-        .select()
-        .from(galleryPhotos)
-        .where(whereClause)
-        .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt), asc(galleryPhotos.id))
-        .limit(limit)
-        .offset(offset);
-      return Promise.all(
-        photos.map(async (photo) => ({
-          ...photo,
-          url:
-            (await resolveMediaUrl(
-              env,
-              photo.thumbnailKey ?? photo.storageKey,
-              usePrivatePresigned,
-            )) ?? "",
-          isCover: Boolean(album.coverPhotoKey) && photo.storageKey === album.coverPhotoKey,
-        })),
-      );
-    },
+    fetchPage: ({ limit, offset }) => buildPhotosQuery(limit, offset),
   });
+
+  if (!album) return null;
+  const coverPhotoKey = album.coverPhotoKey;
+  const items = await Promise.all(
+    paged.items.map(async (photo) => ({
+      ...photo,
+      url:
+        (await resolveMediaUrl(env, photo.thumbnailKey ?? photo.storageKey, usePrivatePresigned)) ??
+        "",
+      isCover: Boolean(coverPhotoKey) && photo.storageKey === coverPhotoKey,
+    })),
+  );
+  return { ...paged, items };
 }
 
 export async function updateGalleryPhoto(

@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { deleteMediaObject, isSafeStorageKey } from "@/platform/storage";
 import { luciaCandidates } from "./schema";
@@ -136,25 +136,30 @@ export async function listLuciaCandidatesAdminPage(
     conditions.push(isNull(luciaCandidates.publishedAt));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(luciaCandidates)
+      .where(whereClause)
+      .orderBy(
+        desc(luciaCandidates.createdAt),
+        asc(luciaCandidates.title),
+        asc(luciaCandidates.legacyId),
+        asc(luciaCandidates.id),
+      )
+      .limit(limit)
+      .offset(offset);
+
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(luciaCandidates).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(luciaCandidates).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select()
-        .from(luciaCandidates)
-        .where(whereClause)
-        .orderBy(
-          desc(luciaCandidates.createdAt),
-          asc(luciaCandidates.title),
-          asc(luciaCandidates.legacyId),
-          asc(luciaCandidates.id),
-        )
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

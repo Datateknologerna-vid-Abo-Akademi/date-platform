@@ -17,14 +17,18 @@ export const staticPages = sqliteTable("static_pages", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-export const newsCategories = sqliteTable("news_categories", {
-  id: text("id").primaryKey(),
-  legacyId: integer("legacy_id").unique(),
-  slug: text("slug").notNull().unique(),
-  nameSv: text("name_sv").notNull(),
-  nameEn: text("name_en"),
-  nameFi: text("name_fi"),
-});
+export const newsCategories = sqliteTable(
+  "news_categories",
+  {
+    id: text("id").primaryKey(),
+    legacyId: integer("legacy_id").unique(),
+    slug: text("slug").notNull().unique(),
+    nameSv: text("name_sv").notNull(),
+    nameEn: text("name_en"),
+    nameFi: text("name_fi"),
+  },
+  (table) => [index("idx_news_categories_name_sv").on(table.nameSv)],
+);
 
 export const newsPosts = sqliteTable(
   "news_posts",
@@ -49,6 +53,7 @@ export const newsPosts = sqliteTable(
     index("idx_news_posts_published").on(table.publishedAt),
     index("idx_news_posts_updated_id").on(table.updatedAt, table.id),
     index("idx_news_posts_category").on(table.categoryId),
+    index("idx_news_posts_category_published").on(table.categoryId, table.publishedAt),
     index("idx_news_posts_author").on(table.authorId),
   ],
 );

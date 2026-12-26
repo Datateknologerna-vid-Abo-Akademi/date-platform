@@ -3,7 +3,7 @@ import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { getD1CacheText, setD1CacheText } from "@/platform/cache/d1-cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { resolvePaginationBounds, runPaginatedQuery } from "@/platform/database/pagination";
+import { resolvePaginationBounds, runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { renderMarkdownToHtml } from "@/platform/security/render-markdown";
@@ -100,24 +100,22 @@ export async function listStaticPagesAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
+  const selectCols = {
+    id: staticPages.id,
+    slug: staticPages.slug,
+    titleSv: staticPages.titleSv,
+    titleEn: staticPages.titleEn,
+    titleFi: staticPages.titleFi,
+    membersOnly: staticPages.membersOnly,
+    published: staticPages.published,
+    backgroundImageKey: staticPages.backgroundImageKey,
+    updatedAt: staticPages.updatedAt,
+  };
+
   if (params.menu === "in_menu" || params.menu === "standalone") {
-    const [navRows, allMatchingPages] = await Promise.all([
+    const [navRows, allMatchingPages] = await db.batch([
       db.select({ href: navigationItems.href }).from(navigationItems),
-      db
-        .select({
-          id: staticPages.id,
-          slug: staticPages.slug,
-          titleSv: staticPages.titleSv,
-          titleEn: staticPages.titleEn,
-          titleFi: staticPages.titleFi,
-          membersOnly: staticPages.membersOnly,
-          published: staticPages.published,
-          backgroundImageKey: staticPages.backgroundImageKey,
-          updatedAt: staticPages.updatedAt,
-        })
-        .from(staticPages)
-        .where(whereClause)
-        .orderBy(asc(staticPages.slug)),
+      db.select(selectCols).from(staticPages).where(whereClause).orderBy(asc(staticPages.slug)),
     ]);
     const linkedSlugs = new Set<string>();
     for (const row of navRows) {
@@ -140,30 +138,25 @@ export async function listStaticPagesAdminPage(
     };
   }
 
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select(selectCols)
+      .from(staticPages)
+      .where(whereClause)
+      .orderBy(asc(staticPages.slug))
+      .limit(limit)
+      .offset(offset);
+
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(staticPages).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(staticPages).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select({
-          id: staticPages.id,
-          slug: staticPages.slug,
-          titleSv: staticPages.titleSv,
-          titleEn: staticPages.titleEn,
-          titleFi: staticPages.titleFi,
-          membersOnly: staticPages.membersOnly,
-          published: staticPages.published,
-          backgroundImageKey: staticPages.backgroundImageKey,
-          updatedAt: staticPages.updatedAt,
-        })
-        .from(staticPages)
-        .where(whereClause)
-        .orderBy(asc(staticPages.slug))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

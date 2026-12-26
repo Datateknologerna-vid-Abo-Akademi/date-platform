@@ -2,7 +2,7 @@ import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { events } from "@/features/events/schema";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { eventBillingConfigurations, eventInvoices } from "../schema";
 
@@ -38,107 +38,136 @@ export async function listBillingConfigsAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const join = eq(eventBillingConfigurations.eventId, events.id);
-  return runPaginatedQuery({
-    ...params,
-    count: async () => {
-      const [row] = await db
-        .select({ total: count() })
-        .from(eventBillingConfigurations)
-        .innerJoin(events, join)
-        .where(whereClause);
-      return Number(row?.total ?? 0);
-    },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select({
-          id: eventBillingConfigurations.id,
-          eventId: eventBillingConfigurations.eventId,
-          integrationType: eventBillingConfigurations.integrationType,
-          dueDate: eventBillingConfigurations.dueDate,
-          basePriceCents: eventBillingConfigurations.basePriceCents,
-          priceSelector: eventBillingConfigurations.priceSelector,
-          selectionPricesJson: eventBillingConfigurations.selectionPricesJson,
-          currency: eventBillingConfigurations.currency,
-          createdAt: eventBillingConfigurations.createdAt,
-          eventTitleSv: events.titleSv,
-          eventSlug: events.slug,
-          eventDateStart: events.eventDateStart,
-        })
-        .from(eventBillingConfigurations)
-        .innerJoin(events, join)
-        .where(whereClause)
-        .orderBy(desc(eventBillingConfigurations.createdAt))
-        .limit(limit)
-        .offset(offset);
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select({
+        id: sql<string>`${eventBillingConfigurations.id}`.as("billing_config_id"),
+        eventId: eventBillingConfigurations.eventId,
+        integrationType: eventBillingConfigurations.integrationType,
+        dueDate: eventBillingConfigurations.dueDate,
+        basePriceCents: eventBillingConfigurations.basePriceCents,
+        priceSelector: eventBillingConfigurations.priceSelector,
+        selectionPricesJson: eventBillingConfigurations.selectionPricesJson,
+        currency: eventBillingConfigurations.currency,
+        createdAt: sql<Date>`${eventBillingConfigurations.createdAt}`.as("billing_config_created"),
+        eventTitleSv: events.titleSv,
+        eventSlug: events.slug,
+        eventDateStart: events.eventDateStart,
+      })
+      .from(eventBillingConfigurations)
+      .innerJoin(events, join)
+      .where(whereClause)
+      .orderBy(desc(eventBillingConfigurations.createdAt))
+      .limit(limit)
+      .offset(offset);
 
-      const pageEventIds = rows.map((row) => row.eventId);
-      const invoiceCountByEvent = new Map<string, number>();
-      for (let i = 0; i < pageEventIds.length; i += 40) {
-        const chunk = pageEventIds.slice(i, i + 40);
-        const chunkSet = new Set(chunk);
-        const invoiceCounts = await db
-          .select({
-            eventId: events.id,
-            parentEventId: events.parentEventId,
-            total: count(),
-          })
-          .from(eventInvoices)
-          .innerJoin(events, eq(events.id, eventInvoices.eventId))
-          .where(or(inArray(events.id, chunk), inArray(events.parentEventId, chunk)))
-          .groupBy(events.id, events.parentEventId);
-        for (const row of invoiceCounts) {
-          const total = Number(row.total);
-          if (chunkSet.has(row.eventId)) {
-            invoiceCountByEvent.set(
-              row.eventId,
-              (invoiceCountByEvent.get(row.eventId) ?? 0) + total,
-            );
-          }
-          if (row.parentEventId && chunkSet.has(row.parentEventId)) {
-            invoiceCountByEvent.set(
-              row.parentEventId,
-              (invoiceCountByEvent.get(row.parentEventId) ?? 0) + total,
-            );
-          }
+  const paged = await runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db
+          .select({ total: count() })
+          .from(eventBillingConfigurations)
+          .innerJoin(events, join)
+          .where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
+    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+  });
+
+  const rows = paged.items;
+  const pageEventIds = rows.map((row) => row.eventId);
+  const invoiceCountByEvent = new Map<string, number>();
+  const chunks: string[][] = [];
+  for (let i = 0; i < pageEventIds.length; i += 40) {
+    chunks.push(pageEventIds.slice(i, i + 40));
+  }
+  const buildInvoiceCountQuery = (chunk: string[]) =>
+    db
+      .select({
+        eventId: sql<string>`${events.id}`.as("inv_event_id"),
+        parentEventId: events.parentEventId,
+        total: count(),
+      })
+      .from(eventInvoices)
+      .innerJoin(events, eq(events.id, eventInvoices.eventId))
+      .where(or(inArray(events.id, chunk), inArray(events.parentEventId, chunk)))
+      .groupBy(events.id, events.parentEventId);
+
+  const [firstChunk, ...restChunks] = chunks;
+  if (firstChunk) {
+    const countBatches =
+      restChunks.length === 0
+        ? [await buildInvoiceCountQuery(firstChunk)]
+        : await db.batch([
+            buildInvoiceCountQuery(firstChunk),
+            ...restChunks.map((chunk) => buildInvoiceCountQuery(chunk)),
+          ]);
+    chunks.forEach((chunk, index) => {
+      const chunkSet = new Set(chunk);
+      for (const row of countBatches[index] ?? []) {
+        const total = Number(row.total);
+        if (chunkSet.has(row.eventId)) {
+          invoiceCountByEvent.set(row.eventId, (invoiceCountByEvent.get(row.eventId) ?? 0) + total);
+        }
+        if (row.parentEventId && chunkSet.has(row.parentEventId)) {
+          invoiceCountByEvent.set(
+            row.parentEventId,
+            (invoiceCountByEvent.get(row.parentEventId) ?? 0) + total,
+          );
         }
       }
-      return rows.map((row) => ({
-        ...row,
-        invoiceCount: invoiceCountByEvent.get(row.eventId) ?? 0,
-      }));
-    },
-  });
+    });
+  }
+
+  return {
+    ...paged,
+    items: rows.map((row) => ({
+      ...row,
+      createdAt: row.createdAt instanceof Date ? row.createdAt : new Date(Number(row.createdAt)),
+      invoiceCount: invoiceCountByEvent.get(row.eventId) ?? 0,
+    })),
+  };
 }
 
 export async function getBillingConfigAdmin(env: PlatformEnv, eventId: string) {
   const db = createDb(env.DB);
-  const rows = await db
-    .select({
-      id: eventBillingConfigurations.id,
-      eventId: eventBillingConfigurations.eventId,
-      integrationType: eventBillingConfigurations.integrationType,
-      dueDate: eventBillingConfigurations.dueDate,
-      basePriceCents: eventBillingConfigurations.basePriceCents,
-      priceSelector: eventBillingConfigurations.priceSelector,
-      selectionPricesJson: eventBillingConfigurations.selectionPricesJson,
-      currency: eventBillingConfigurations.currency,
-      createdAt: eventBillingConfigurations.createdAt,
-      eventTitleSv: events.titleSv,
-      eventSlug: events.slug,
-      eventDateStart: events.eventDateStart,
-    })
-    .from(eventBillingConfigurations)
-    .innerJoin(events, eq(eventBillingConfigurations.eventId, events.id))
-    .where(eq(eventBillingConfigurations.eventId, eventId))
-    .limit(1);
+  const [rows, countRows] = await db.batch([
+    db
+      .select({
+        id: sql<string>`${eventBillingConfigurations.id}`.as("billing_config_id"),
+        eventId: eventBillingConfigurations.eventId,
+        integrationType: eventBillingConfigurations.integrationType,
+        dueDate: eventBillingConfigurations.dueDate,
+        basePriceCents: eventBillingConfigurations.basePriceCents,
+        priceSelector: eventBillingConfigurations.priceSelector,
+        selectionPricesJson: eventBillingConfigurations.selectionPricesJson,
+        currency: eventBillingConfigurations.currency,
+        createdAt: sql<Date>`${eventBillingConfigurations.createdAt}`.as("billing_config_created"),
+        eventTitleSv: events.titleSv,
+        eventSlug: events.slug,
+        eventDateStart: events.eventDateStart,
+      })
+      .from(eventBillingConfigurations)
+      .innerJoin(events, eq(eventBillingConfigurations.eventId, events.id))
+      .where(eq(eventBillingConfigurations.eventId, eventId))
+      .limit(1),
+    db
+      .select({ total: count() })
+      .from(eventInvoices)
+      .innerJoin(events, eq(events.id, eventInvoices.eventId))
+      .where(or(eq(events.id, eventId), eq(events.parentEventId, eventId))),
+  ]);
   const config = rows[0];
   if (!config) return null;
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(eventInvoices)
-    .innerJoin(events, eq(events.id, eventInvoices.eventId))
-    .where(or(eq(events.id, eventId), eq(events.parentEventId, eventId)));
-  return { ...config, invoiceCount: Number(countRow?.total ?? 0) };
+  return {
+    ...config,
+    createdAt:
+      config.createdAt instanceof Date ? config.createdAt : new Date(Number(config.createdAt)),
+    invoiceCount: Number(countRows[0]?.total ?? 0),
+  };
 }
 
 export async function listBillingEventOptionsAdmin(
