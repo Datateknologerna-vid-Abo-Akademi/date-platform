@@ -377,6 +377,7 @@ export async function adminAddEventAttendee(
   const nowMs = now.getTime();
   const originalEventId = event.parentEventId ? event.id : null;
 
+  const monotonicCreatedAtExpr = `MAX(?, COALESCE((SELECT ${ATT.createdAt} FROM ${ATTENDEES_TABLE} WHERE ${ATT.eventId} = ? ORDER BY ${ATT.attendeeNr} DESC LIMIT 1), 0))`;
   const statements: D1PreparedStatement[] = [
     env.DB.prepare(
       `UPDATE ${EVENTS_TABLE}
@@ -392,7 +393,7 @@ export async function adminAddEventAttendee(
          ${ATT.attendeeNr}, ${ATT.avecForId}, ${ATT.idempotencyKeyHash},
          ${ATT.preferencesJson}, ${ATT.createdAt}, ${ATT.updatedAt}
        )
-       SELECT ?, ?, ?, NULL, ?, ?, ?, ?, e.${EV.attendeeNrCounter}, NULL, NULL, ?, ?, ?
+       SELECT ?, ?, ?, NULL, ?, ?, ?, ?, e.${EV.attendeeNrCounter}, NULL, NULL, ?, ${monotonicCreatedAtExpr}, ${monotonicCreatedAtExpr}
        FROM ${EVENTS_TABLE} e
        WHERE e.${EV.id} = ?
        RETURNING ${ATT.attendeeNr}`,
@@ -406,7 +407,9 @@ export async function adminAddEventAttendee(
       input.anonymous ? 1 : 0,
       JSON.stringify(dynamicCheck.cleaned),
       nowMs,
+      storageEventId,
       nowMs,
+      storageEventId,
       storageEventId,
     ),
   ];

@@ -15,7 +15,12 @@ import { getFeatureFlags } from "@/platform/features-server";
 import { readCookieValue } from "@/platform/security/cookies";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
 import { eventRegistrationFields, events } from "../schema";
-import { isEventPublished, resolveEventRegistrationRateLimits } from "../validation";
+import {
+  hasCommodoreGroup,
+  isEventPublished,
+  isRegistrationOpen,
+  resolveEventRegistrationRateLimits,
+} from "../validation";
 import type { PrefetchedEventRegistrationContext } from "./registration";
 import { eventPasscodeCookieName } from "./shared";
 
@@ -32,6 +37,7 @@ export interface ResolvedRegistrationRateLimits {
   alreadyRateLimited: boolean;
   isAuthenticated: boolean;
   isPublished: boolean;
+  arrivalRejectionCode: "event_not_found" | "registration_closed" | null;
 }
 
 /**
@@ -81,7 +87,22 @@ export function resolvePreloadedRegistrationRateLimits(
       bucket.count >= rule.limit
     );
   });
-  return { rules, alreadyRateLimited, isAuthenticated, isPublished };
+  const isMember = preloaded.actor?.hasActiveSubscription ?? false;
+  const isCommodore = isAuthenticated && hasCommodoreGroup(preloaded.actor?.staffGroups);
+  let arrivalRejectionCode: "event_not_found" | "registration_closed" | null = null;
+  if (!isPublished || !prefetchedEvent) {
+    arrivalRejectionCode = "event_not_found";
+  } else if (
+    (prefetchedEvent.signUpMembersOnly && !isAuthenticated) ||
+    !isRegistrationOpen(prefetchedEvent, {
+      isMember,
+      isCommodore,
+      now: new Date(preloaded.evaluatedAtMs),
+    })
+  ) {
+    arrivalRejectionCode = "registration_closed";
+  }
+  return { rules, alreadyRateLimited, isAuthenticated, isPublished, arrivalRejectionCode };
 }
 
 /**

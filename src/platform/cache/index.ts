@@ -236,6 +236,9 @@ export function applyPublicCacheHeaders(
 ): void {
   const values = buildPublicCacheHeaders(policy, tags);
   for (const [name, value] of Object.entries(values)) {
+    if (name.toLowerCase() === "cloudflare-cdn-cache-control" && headers.has(name)) {
+      continue;
+    }
     if (name.toLowerCase() === "vary") {
       const existing = headers.get("Vary");
       if (existing) {

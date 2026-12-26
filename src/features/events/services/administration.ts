@@ -10,7 +10,10 @@ import { adminAuditLog } from "@/platform/permissions/schema";
 import { buildPublicMediaUrl } from "@/platform/storage";
 import { normalizeHexColor } from "../dominant-color";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
-import { validateRegistrationFieldDefinition } from "../validation";
+import {
+  validateEventRegistrationTiming,
+  validateRegistrationFieldDefinition,
+} from "../validation";
 import {
   deleteEventBackgroundBestEffort,
   getEventSlugById,
@@ -184,11 +187,7 @@ export async function createAdminEvent(
   input: CreateAdminEventInput,
 ): Promise<CreateAdminEventResult> {
   assertFeatureFlag(env, "events");
-  if (
-    Number.isNaN(input.eventDateStart.getTime()) ||
-    Number.isNaN(input.eventDateEnd.getTime()) ||
-    input.eventDateEnd.getTime() <= input.eventDateStart.getTime()
-  ) {
+  if (!validateEventRegistrationTiming(input)) {
     return { ok: false, code: "invalid_dates", id: "", slug: "" };
   }
   const db = createDb(env.DB);
@@ -304,11 +303,7 @@ export async function updateAdminEvent(
     }
   }
 
-  if (
-    Number.isNaN(input.eventDateStart.getTime()) ||
-    Number.isNaN(input.eventDateEnd.getTime()) ||
-    input.eventDateEnd.getTime() <= input.eventDateStart.getTime()
-  ) {
+  if (!validateEventRegistrationTiming(input)) {
     return { ok: false, code: "invalid_dates", id: "", slug: "" };
   }
 

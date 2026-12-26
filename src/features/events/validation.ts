@@ -180,6 +180,8 @@ export interface RegistrationWindowState {
   managementOpen: boolean;
   showAttendeeList: boolean;
   nowMs: number;
+  /** Maximum edge cache age (ms) for this response; 0 when served uncached. */
+  cacheMaxAgeMs?: number;
 }
 
 /**
@@ -419,6 +421,126 @@ export function validateRegistrationFieldDefinition(
     return { ok: true, normalizedName, normalizedChoiceList: choices.join(",") };
   }
   return { ok: true, normalizedName, normalizedChoiceList: null };
+}
+
+export interface EventPublicCachePolicy {
+  ttlSeconds: number;
+  staleWhileRevalidateSeconds: number;
+}
+
+const DEFAULT_EVENT_PUBLIC_CACHE_POLICY: EventPublicCachePolicy = {
+  ttlSeconds: 30,
+  staleWhileRevalidateSeconds: 120,
+};
+
+const EVENT_CACHE_NO_STORE_BOUNDARY_MS = 5_000;
+
+/**
+ * Bounds edge caching for public event detail pages/feeds so Cloudflare never
+ * serves a stale pre-opening ("opens in 0 minutes") or post-deadline state across
+ * registration window transitions. Returns `null` inside the final 5 seconds
+ * before a transition to force `private, no-store`.
+ */
+export function resolveEventPublicCachePolicy(
+  event: Pick<
+    EventRow,
+    | "signUpEnabled"
+    | "signUpOpenMembers"
+    | "signUpOpenOthers"
+    | "signUpDeadline"
+    | "signUpCancelling"
+    | "signUpCancellingDeadline"
+    | "eventDateEnd"
+  >,
+  nowMs: number,
+  basePolicy: EventPublicCachePolicy = DEFAULT_EVENT_PUBLIC_CACHE_POLICY,
+): EventPublicCachePolicy | null {
+  const candidates: number[] = [event.eventDateEnd.getTime() + 24 * 60 * 60 * 1000];
+  if (event.signUpEnabled) {
+    if (event.signUpOpenMembers) candidates.push(event.signUpOpenMembers.getTime());
+    if (event.signUpOpenOthers) candidates.push(event.signUpOpenOthers.getTime());
+    // Deadlines are inclusive (`nowMs <= deadline`), so state flips at `deadline + 1`.
+    candidates.push(getRegistrationChangeDeadline(event).getTime() + 1);
+    const cancelDeadline = getRegistrationCancelDeadline(event);
+    if (cancelDeadline) candidates.push(cancelDeadline.getTime() + 1);
+  }
+
+  let nearestFutureMs: number | null = null;
+  for (const ts of candidates) {
+    if (Number.isFinite(ts) && ts > nowMs) {
+      if (nearestFutureMs === null || ts < nearestFutureMs) {
+        nearestFutureMs = ts;
+      }
+    }
+  }
+  if (nearestFutureMs === null) {
+    return basePolicy;
+  }
+
+  const remainingMs = nearestFutureMs - nowMs;
+  const maxCacheHorizonMs = (basePolicy.ttlSeconds + basePolicy.staleWhileRevalidateSeconds) * 1000;
+  if (remainingMs > maxCacheHorizonMs) {
+    return basePolicy;
+  }
+  if (remainingMs <= EVENT_CACHE_NO_STORE_BOUNDARY_MS) {
+    return null;
+  }
+  const safeTtlSeconds = Math.max(
+    1,
+    Math.min(basePolicy.ttlSeconds, Math.floor((remainingMs - 1_000) / 1_000)),
+  );
+  return {
+    ttlSeconds: safeTtlSeconds,
+    staleWhileRevalidateSeconds: 0,
+  };
+}
+
+/**
+ * Validates that an event's start/end dates and optional registration window
+ * timestamps form a coherent schedule (end after start; when signup is enabled,
+ * opening timestamps do not fall after the effective registration deadline).
+ */
+export function validateEventRegistrationTiming(input: {
+  eventDateStart: Date;
+  eventDateEnd: Date;
+  signUpEnabled: boolean;
+  signUpOpenMembers: Date | null;
+  signUpOpenOthers: Date | null;
+  signUpDeadline: Date | null;
+  signUpCancellingDeadline: Date | null;
+}): boolean {
+  if (
+    Number.isNaN(input.eventDateStart.getTime()) ||
+    Number.isNaN(input.eventDateEnd.getTime()) ||
+    input.eventDateEnd.getTime() <= input.eventDateStart.getTime()
+  ) {
+    return false;
+  }
+  const optionalDates = [
+    input.signUpOpenMembers,
+    input.signUpOpenOthers,
+    input.signUpDeadline,
+    input.signUpCancellingDeadline,
+  ];
+  for (const date of optionalDates) {
+    if (date !== null && Number.isNaN(date.getTime())) {
+      return false;
+    }
+  }
+  if (!input.signUpEnabled) {
+    return true;
+  }
+  const effectiveDeadlineMs = getRegistrationChangeDeadline({
+    signUpDeadline: input.signUpDeadline,
+    eventDateEnd: input.eventDateEnd,
+  }).getTime();
+  if (input.signUpOpenMembers && input.signUpOpenMembers.getTime() > effectiveDeadlineMs) {
+    return false;
+  }
+  if (input.signUpOpenOthers && input.signUpOpenOthers.getTime() > effectiveDeadlineMs) {
+    return false;
+  }
+  return true;
 }
 
 export { normalizeSafeEventRedirectLink } from "./redirect-link";

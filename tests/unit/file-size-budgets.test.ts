@@ -82,7 +82,7 @@ const LEGACY_LINE_CEILINGS: Record<string, number> = {
   "src/features/events/services/attendees.ts": 880,
   "src/features/events/services/management.ts": 600,
   "src/features/events/services/publication.ts": 650,
-  "src/features/events/services/registration.ts": 780,
+  "src/features/events/services/registration.ts": 750,
   "src/features/exambank/service.ts": 650,
   "src/features/expenses/pdf.ts": 930,
   "src/features/expenses/services/claims.ts": 600,
@@ -112,7 +112,7 @@ const LEGACY_LINE_CEILINGS: Record<string, number> = {
   "src/routes/admin/publications.$collectionId.tsx": 560,
   "src/routes/admin/settings.groups.$groupId.tsx": 700,
   "src/routes/attendance/$slug/overview.tsx": 710,
-  "src/routes/events/$slug/index.tsx": 1080,
+  "src/routes/events/$slug/index.tsx": 1050,
   "src/routes/gallery/$slug.tsx": 820,
   "src/routes/members/security.tsx": 580,
 };
