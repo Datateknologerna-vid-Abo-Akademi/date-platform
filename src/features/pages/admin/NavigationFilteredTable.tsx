@@ -16,6 +16,7 @@ export function NavigationFilteredTable({
   pagesBySlug,
   canAdd,
   canChange,
+  canAddPage = false,
   onClearFilters,
   onEditItem,
   onPageChange,
@@ -24,6 +25,7 @@ export function NavigationFilteredTable({
   pagesBySlug: Map<string, StaticPageSummary>;
   canAdd: boolean;
   canChange: boolean;
+  canAddPage?: boolean;
   onClearFilters: () => void;
   onEditItem: (itemId: string) => void;
   onPageChange: (page: number) => void;
@@ -99,7 +101,18 @@ export function NavigationFilteredTable({
                     <td className="hidden px-4 py-4 text-xs text-stone-600 md:table-cell">
                       {item.href ? (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono">{item.href}</span>
+                          {linkedPage ? (
+                            <Link
+                              to="/admin/pages/$pageId"
+                              params={{ pageId: linkedPage.id }}
+                              title={linkedPage.titleSv}
+                              className="font-mono text-stone-700 underline-offset-2 hover:text-stone-950 hover:underline"
+                            >
+                              {item.href}
+                            </Link>
+                          ) : (
+                            <span className="font-mono">{item.href}</span>
+                          )}
                           {linkedPage && !linkedPage.published ? (
                             <AdminStatusBadge tone="neutral">
                               {translateAdminPhrase("Draft")}
@@ -130,8 +143,19 @@ export function NavigationFilteredTable({
                             className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-stone-700 hover:bg-stone-200"
                           >
                             <FileText className="h-3.5 w-3.5" />
-                            <span className="hidden lg:inline">
+                            <span className="hidden sm:inline">
                               {translateAdminPhrase("Edit page")}
+                            </span>
+                          </Link>
+                        ) : linkedPageSlug && canAddPage ? (
+                          <Link
+                            to="/admin/pages/new"
+                            search={{ slug: linkedPageSlug, title: item.labelSv }}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-stone-700 hover:bg-stone-200"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">
+                              {translateAdminPhrase("Create page")}
                             </span>
                           </Link>
                         ) : null}

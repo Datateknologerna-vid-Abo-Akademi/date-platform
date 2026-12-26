@@ -24,6 +24,7 @@ export type AdminAppIconName =
   | "KeyRound"
   | "LayoutDashboard"
   | "Megaphone"
+  | "Menu"
   | "MessageSquare"
   | "Newspaper"
   | "Receipt"
@@ -36,32 +37,15 @@ export type AdminAppIconName =
   | "StickyNote"
   | "Users";
 
-export interface AdminAppSectionDefinition {
-  readonly to: string;
-  readonly label: AdminLocalizedLabel;
-  /** URL breadcrumb segment; defaults to the last path segment of `to`. */
-  readonly segment?: string;
-  readonly permissions: readonly PermissionKey[];
-  readonly feature?: FeatureKey;
-}
-
 export interface AdminAppDefinition {
   readonly to: string;
   readonly label: AdminLocalizedLabel;
   readonly icon: AdminAppIconName;
   readonly exact?: boolean;
-  /** Route prefixes that highlight this sidebar item. Defaults to `[to]`. */
-  readonly matchPrefixes?: readonly string[];
-  /** URL breadcrumb segment; defaults to the last path segment of `to` (omitted when `sections` supplies per-section segments). */
+  /** URL breadcrumb segment; defaults to the last path segment of `to`. */
   readonly segment?: string;
   /** Additional English lookup keys in `copy.nav` that resolve to this app's localized label. */
   readonly navAliases?: readonly string[];
-  /**
-   * Optional sub-sections combined under one sidebar item. When present, the item
-   * is visible if any section is enabled & permitted, and links to the first
-   * accessible section.
-   */
-  readonly sections?: readonly AdminAppSectionDefinition[];
   /**
    * At least one of these permissions must be granted for the app to appear.
    * When empty (Overview), any action permission makes the item visible.
@@ -130,24 +114,17 @@ export const ADMIN_APP_GROUPS: readonly AdminAppGroupDefinition[] = [
       },
       {
         to: "/admin/pages",
-        label: { en: "Pages & menu", sv: "Sidor & meny", fi: "Sivut & valikko" },
+        label: { en: "Pages", sv: "Sidor", fi: "Sivut" },
         icon: "FileText",
-        matchPrefixes: ["/admin/pages", "/admin/navigation"],
-        permissions: ["pages.page.view", "pages.navigation.view"],
-        sections: [
-          {
-            to: "/admin/pages",
-            label: { en: "Pages", sv: "Sidor", fi: "Sivut" },
-            permissions: ["pages.page.view"],
-            feature: "pages",
-          },
-          {
-            to: "/admin/navigation",
-            label: { en: "Navigation", sv: "Navigering", fi: "Navigaatio" },
-            permissions: ["pages.navigation.view"],
-            feature: "navigation",
-          },
-        ],
+        permissions: ["pages.page.view"],
+        feature: "pages",
+      },
+      {
+        to: "/admin/navigation",
+        label: { en: "Navigation", sv: "Navigering", fi: "Navigaatio" },
+        icon: "Menu",
+        permissions: ["pages.navigation.view"],
+        feature: "navigation",
       },
       {
         to: "/admin/ads",
@@ -363,11 +340,6 @@ export function deriveAdminNavLabels(locale: SupportedLocale): Record<string, st
   for (const group of ADMIN_APP_GROUPS) {
     for (const item of group.items) {
       out[item.label.en] = item.label[locale];
-      if (item.sections) {
-        for (const section of item.sections) {
-          out[section.label.en] = section.label[locale];
-        }
-      }
       if (item.navAliases) {
         for (const alias of item.navAliases) {
           out[alias] = item.label[locale];
@@ -382,15 +354,8 @@ export function deriveAdminAppSegmentLabels(locale: SupportedLocale): Record<str
   const out: Record<string, string> = {};
   for (const group of ADMIN_APP_GROUPS) {
     for (const item of group.items) {
-      if (item.sections && item.sections.length > 0) {
-        for (const section of item.sections) {
-          const segment = section.segment ?? defaultSegmentForPath(section.to);
-          out[segment] = section.label[locale];
-        }
-      } else {
-        const segment = item.segment ?? defaultSegmentForPath(item.to);
-        out[segment] = item.label[locale];
-      }
+      const segment = item.segment ?? defaultSegmentForPath(item.to);
+      out[segment] = item.label[locale];
     }
   }
   return out;

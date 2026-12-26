@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, FileText, Menu, Pencil, Plus } from "lucide-react";
 import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
-import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminClearFiltersButton,
   AdminEmptyState,
@@ -60,7 +59,6 @@ export const Route = createFileRoute("/admin/pages/")({
     return {
       directory,
       navigationItems,
-      canViewNavigation,
       canAddPage: permissions.has("pages.page.add"),
       canChangePage: permissions.has("pages.page.change"),
       canAddNavigation: permissions.has("pages.navigation.add"),
@@ -85,14 +83,7 @@ function AdminPagesListPage() {
     return <AdminAccessDenied variant="card" message="You do not have permission to view pages." />;
   }
 
-  const {
-    directory,
-    navigationItems,
-    canViewNavigation,
-    canAddPage,
-    canChangePage,
-    canAddNavigation,
-  } = data;
+  const { directory, navigationItems, canAddPage, canChangePage, canAddNavigation } = data;
 
   const activeFilters = [
     ...(search.q
@@ -160,8 +151,6 @@ function AdminPagesListPage() {
           ) : null
         }
       />
-
-      <PagesSectionNav active="pages" canViewPages canViewNavigation={canViewNavigation} />
 
       <AdminFilterBar
         search={

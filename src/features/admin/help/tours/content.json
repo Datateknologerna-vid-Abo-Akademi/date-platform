@@ -88,24 +88,6 @@
     ],
     "/admin/pages": [
       {
-        "id": "pages-section-tabs",
-        "selectors": ["[data-admin-tour=\"section-tabs\"]"],
-        "pageKinds": ["list", "create", "detail"],
-        "subpages": ["root"],
-        "optionalIfMissing": true,
-        "placement": "bottom",
-        "title": {
-          "en": "Pages and Header menu work together",
-          "sv": "Sidor och Huvudmeny hör ihop",
-          "fi": "Sivut ja Ylävalikko toimivat yhdessä"
-        },
-        "body": {
-          "en": "Static pages hold the content at /pages/<slug>. Switch to Header menu here whenever you want to add, reorder, or group pages in the site's top navigation bar.",
-          "sv": "Statiska sidor innehåller texten på /pages/<slug>. Växla till Huvudmeny här när du vill lägga in, ordna eller gruppera sidor i toppmenyn.",
-          "fi": "Staattiset sivut sisältävät sisällön osoitteessa /pages/<slug>. Vaihda Ylävalikkoon lisätäksesi tai järjestääksesi sivuja yläpalkissa."
-        }
-      },
-      {
         "id": "pages-list-filter",
         "selectors": ["[data-admin-tour=\"filter-bar\"]"],
         "pageKinds": ["list"],

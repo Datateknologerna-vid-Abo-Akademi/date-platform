@@ -7,7 +7,6 @@ import {
   createAdminNotFound,
 } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
-import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -377,8 +376,6 @@ function StaticPageDetailView({
           </>
         }
       />
-
-      <PagesSectionNav active="pages" canViewPages canViewNavigation={navigationItems !== null} />
 
       {notice ? (
         <AdminNotice tone={notice.tone} onDismiss={() => setNotice(null)}>

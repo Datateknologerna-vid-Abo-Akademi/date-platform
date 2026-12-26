@@ -46,17 +46,12 @@ const ALL_FEATURES_ON = {
 };
 
 describe("admin visual help catalog and tour engine", () => {
-  it("covers every ADMIN_NAV_GROUPS item and split sub-section with thorough trilingual content", () => {
+  it("covers every ADMIN_NAV_GROUPS item with thorough trilingual content", () => {
     for (const group of ADMIN_NAV_GROUPS) {
       for (const item of group.items) {
-        const targets = item.sections?.length
-          ? item.sections.map((section) => section.to)
-          : [item.to];
-        for (const target of targets) {
-          const entry = getAdminHelpEntry(target);
-          expect(entry, `missing help entry for ${target}`).not.toBeNull();
-          expect(entry?.prefix).toBe(target);
-        }
+        const entry = getAdminHelpEntry(item.to);
+        expect(entry, `missing help entry for ${item.to}`).not.toBeNull();
+        expect(entry?.prefix).toBe(item.to);
       }
     }
 

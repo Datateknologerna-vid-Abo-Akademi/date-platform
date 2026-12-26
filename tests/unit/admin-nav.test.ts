@@ -67,18 +67,23 @@ describe("admin navigation permissions", () => {
     expect(visible).not.toContain("/admin/gallery");
   });
 
-  it("combines Pages and Navigation into one sidebar item that adapts to permissions and feature flags", () => {
-    // Both granted -> single entry pointing to /admin/pages (not separate /admin/navigation)
+  it("lists Pages and Navigation as separate sidebar items gated by their own permissions and feature flags", () => {
+    // Both granted -> both sidebar entries are visible independently
     const both = visibleTo(["pages.page.view", "pages.navigation.view"], date);
     expect(both).toContain("/admin/pages");
-    expect(both).not.toContain("/admin/navigation");
+    expect(both).toContain("/admin/navigation");
 
-    // Navigation-only permission -> links directly to /admin/navigation
+    // Pages-only permission -> only /admin/pages
+    const pagesOnly = visibleTo(["pages.page.view"], date);
+    expect(pagesOnly).toContain("/admin/pages");
+    expect(pagesOnly).not.toContain("/admin/navigation");
+
+    // Navigation-only permission -> only /admin/navigation
     const navOnly = visibleTo(["pages.navigation.view"], date);
     expect(navOnly).toContain("/admin/navigation");
     expect(navOnly).not.toContain("/admin/pages");
 
-    // Pages feature disabled, Navigation enabled -> links directly to /admin/navigation
+    // Pages feature disabled, Navigation enabled -> only /admin/navigation
     const pagesDisabled = {
       ...date,
       features: { ...date.features, pages: false, navigation: true },
@@ -90,7 +95,16 @@ describe("admin navigation permissions", () => {
     expect(visibleWithPagesOff).toContain("/admin/navigation");
     expect(visibleWithPagesOff).not.toContain("/admin/pages");
 
-    // Both features disabled -> hidden
+    // Navigation feature disabled, Pages enabled -> only /admin/pages
+    const navDisabled = {
+      ...date,
+      features: { ...date.features, pages: true, navigation: false },
+    };
+    const visibleWithNavOff = visibleTo(["pages.page.view", "pages.navigation.view"], navDisabled);
+    expect(visibleWithNavOff).toContain("/admin/pages");
+    expect(visibleWithNavOff).not.toContain("/admin/navigation");
+
+    // Both features disabled -> both hidden
     const bothDisabled = {
       ...date,
       features: { ...date.features, pages: false, navigation: false },
@@ -104,11 +118,7 @@ describe("admin navigation permissions", () => {
   });
 
   it("derives nav labels and top-level breadcrumb segments from ADMIN_APP_GROUPS with no duplicate routes", () => {
-    const routes = ADMIN_APP_GROUPS.flatMap((group) =>
-      group.items.flatMap((item) =>
-        item.sections ? item.sections.map((section) => section.to) : [item.to],
-      ),
-    );
+    const routes = ADMIN_APP_GROUPS.flatMap((group) => group.items.map((item) => item.to));
     expect(new Set(routes).size).toBe(routes.length);
 
     for (const locale of ["en", "sv", "fi"] as const) {
@@ -117,11 +127,6 @@ describe("admin navigation permissions", () => {
         expect(copy.groups[group.label.en]).toBe(group.label[locale]);
         for (const item of group.items) {
           expect(copy.nav[item.label.en]).toBe(item.label[locale]);
-          if (item.sections) {
-            for (const section of item.sections) {
-              expect(copy.nav[section.label.en]).toBe(section.label[locale]);
-            }
-          }
         }
       }
       expect(copy.nav["Ad banners"]).toBe(copy.nav.Sponsors);

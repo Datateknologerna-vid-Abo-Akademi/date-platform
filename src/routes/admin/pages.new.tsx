@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FileText, Menu } from "lucide-react";
 import * as React from "react";
 import { AdminBackLink } from "@/components/admin/admin-chrome";
-import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
 import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
@@ -36,7 +35,6 @@ export const Route = createFileRoute("/admin/pages/new")({
   loader: async ({ context }) => {
     const permissions = new Set(context.adminAccess.permissions);
     const canAddPage = permissions.has("pages.page.add");
-    const canViewPages = permissions.has("pages.page.view");
     const canViewNavigation = permissions.has("pages.navigation.view");
     const canAddNavigation = permissions.has("pages.navigation.add");
     const navigationItems =
@@ -45,8 +43,6 @@ export const Route = createFileRoute("/admin/pages/new")({
         : null;
     return {
       canAddPage,
-      canViewPages,
-      canViewNavigation,
       canAddNavigation,
       navigationItems,
     };
@@ -55,8 +51,7 @@ export const Route = createFileRoute("/admin/pages/new")({
 });
 
 function AdminPageNewPage() {
-  const { canAddPage, canViewPages, canViewNavigation, canAddNavigation, navigationItems } =
-    Route.useLoaderData();
+  const { canAddPage, canAddNavigation, navigationItems } = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate();
   const [draft, setDraft] = React.useState<StaticPageDraft>(() => ({
@@ -162,11 +157,6 @@ function AdminPageNewPage() {
           title="New page"
           back={back}
         />
-        <PagesSectionNav
-          active="pages"
-          canViewPages={canViewPages}
-          canViewNavigation={canViewNavigation}
-        />
         <AdminNotice tone="error">
           {translateAdminPhrase("You do not have permission to create pages.")}
         </AdminNotice>
@@ -182,12 +172,6 @@ function AdminPageNewPage() {
         title="New page"
         description="Write the page in Swedish, English, and Finnish, then publish it when ready."
         back={back}
-      />
-
-      <PagesSectionNav
-        active="pages"
-        canViewPages={canViewPages}
-        canViewNavigation={canViewNavigation}
       />
 
       {error ? <AdminNotice tone="error">{error}</AdminNotice> : null}

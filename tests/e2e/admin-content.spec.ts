@@ -220,17 +220,20 @@ test.describe("admin pages workflow", () => {
     await expect(page.locator("#new-page-menu-label")).toBeVisible();
   });
 
-  test("combines Pages and Header menu under one sidebar workspace and links standalone/missing pages", async ({
+  test("lists Pages and Navigation as separate sidebar apps while keeping direct links between them", async ({
     page,
   }) => {
     await page.goto("/admin/pages", { waitUntil: "networkidle" });
 
-    // Single sidebar link "Pages & menu" instead of separate Pages and Navigation items
+    // Separate sidebar links for Pages and Navigation (no combined tab bar)
     const sidebar = page.locator("aside");
-    const combinedLink = sidebar.getByRole("link", { name: "Pages & menu", exact: true });
-    await expect(combinedLink).toBeVisible();
-    await expect(combinedLink).toHaveClass(/is-active/);
-    await expect(sidebar.getByRole("link", { name: "Navigation", exact: true })).toHaveCount(0);
+    const pagesLink = sidebar.getByRole("link", { name: "Pages", exact: true });
+    const navLink = sidebar.getByRole("link", { name: "Navigation", exact: true });
+    await expect(pagesLink).toBeVisible();
+    await expect(pagesLink).toHaveClass(/is-active/);
+    await expect(navLink).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Pages & menu", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Pages and menu sections" })).toHaveCount(0);
 
     // Filter standalone pages on /admin/pages
     await page.getByRole("button", { name: "Filters", exact: true }).click();
@@ -238,13 +241,16 @@ test.describe("admin pages workflow", () => {
     await expect(page).toHaveURL(/menu=standalone/);
     await expect(page.getByRole("link", { name: "E2E Published page", exact: true })).toBeVisible();
 
-    // Switch to Header menu tab via PagesSectionNav
-    const sectionNav = page.getByRole("navigation", { name: "Pages and menu sections" });
-    await sectionNav.getByRole("link", { name: "Header menu", exact: true }).click();
+    // Switch to Navigation via the sidebar
+    await navLink.click();
     await expect(page).toHaveURL(/\/admin\/navigation\/?$/);
-    await expect(combinedLink).toHaveClass(/is-active/);
+    await expect(navLink).toHaveClass(/is-active/);
+    await expect(pagesLink).not.toHaveClass(/is-active/);
 
-    // Navigation item pointing to /pages/about shows Linked page card with Create page prefill
+    // Navigation row pointing to missing /pages/about offers Create page directly in the list and detail view
+    const aboutRow = page.locator("tr", { hasText: "E2E About" }).first();
+    await expect(aboutRow.getByRole("link", { name: "Create page", exact: true })).toBeVisible();
+
     await page.goto("/admin/navigation/e2e_nav_about", { waitUntil: "networkidle" });
     await expect(page.getByText("No static page exists at /pages/about yet.")).toBeVisible();
     await page.getByRole("link", { name: "Create page", exact: true }).click();
