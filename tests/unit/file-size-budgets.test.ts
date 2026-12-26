@@ -86,7 +86,6 @@ const LEGACY_LINE_CEILINGS: Record<string, number> = {
   "src/features/exambank/service.ts": 650,
   "src/features/expenses/pdf.ts": 930,
   "src/features/expenses/services/claims.ts": 600,
-  "src/features/functionaries/service.ts": 670,
   "src/features/gallery/GalleryPhotosPanel.tsx": 490,
   "src/features/members/server-fns.ts": 730,
   "src/features/pages/NavigationHeaderPreview.tsx": 860,

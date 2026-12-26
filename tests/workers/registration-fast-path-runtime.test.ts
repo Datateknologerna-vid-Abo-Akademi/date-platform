@@ -263,6 +263,7 @@ describe("Registration single-batch preload fast path", () => {
     );
     expect(activeRes.actor).toEqual({
       id: userId,
+      email: `fp-active-${runId}@example.org`,
       hasActiveSubscription: true,
       staffGroups: [`Commodore-${runId}`],
     });
@@ -276,6 +277,7 @@ describe("Registration single-batch preload fast path", () => {
     );
     expect(lifeRes.actor).toEqual({
       id: lifetimeUserId,
+      email: `fp-life-${runId}@example.org`,
       hasActiveSubscription: true,
       staffGroups: [],
     });
@@ -912,6 +914,7 @@ describe("Registration single-batch preload fast path", () => {
     expect(fullCurrent).not.toBeNull();
     expect(preloaded.actor).toEqual({
       id: fullCurrent?.actor.id,
+      email: fullCurrent?.summary.email,
       hasActiveSubscription: fullCurrent?.actor.hasActiveSubscription,
       staffGroups: fullCurrent?.actor.staffGroups,
     });
@@ -1136,5 +1139,292 @@ describe("Registration single-batch preload fast path", () => {
       },
     );
     expect(schedResult).toEqual({ ok: false, code: "event_not_found" });
+  });
+
+  it("uses the signed-in user's configured email automatically and falls back to submitted email when placeholder or malformed", async () => {
+    const env = makeEnv();
+    const db = createDb(env.DB);
+    const now = new Date();
+    const runId = crypto.randomUUID().slice(0, 8);
+    const eventId = `fp_acct_ev_${runId}`;
+    const eventSlug = `fp-acct-ev-${runId}`;
+
+    const realUserId = `fp_acct_real_${runId}`;
+    const placeholderUserId = `fp_acct_ph_${runId}`;
+    const malformedUserId = `fp_acct_bad_${runId}`;
+
+    const realToken = `fp_tok_real_${runId}`;
+    const placeholderToken = `fp_tok_ph_${runId}`;
+    const malformedToken = `fp_tok_bad_${runId}`;
+
+    const realEmail = `Real.Member-${runId}@Abo.FI`;
+    const normalizedRealEmail = realEmail.toLowerCase();
+
+    await db.batch([
+      db.insert(events).values({
+        id: eventId,
+        slug: eventSlug,
+        titleSv: "Account Email Event",
+        eventDateStart: new Date(now.getTime() + 86_400_000),
+        eventDateEnd: new Date(now.getTime() + 90_000_000),
+        signUpEnabled: true,
+        avecAllowed: true,
+        signUpOpenMembers: new Date(now.getTime() - 60_000),
+        signUpOpenOthers: new Date(now.getTime() - 60_000),
+        signUpDeadline: new Date(now.getTime() + 80_000_000),
+        publishedAt: new Date(now.getTime() - 60_000),
+        createdAt: now,
+        updatedAt: now,
+      }),
+      db.insert(user).values([
+        {
+          id: realUserId,
+          name: "Real Email Member",
+          email: realEmail,
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: placeholderUserId,
+          name: "No Email Override Member",
+          email: `no-email-${runId}@no-email.invalid`,
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: malformedUserId,
+          name: "Malformed Email Member",
+          email: "broken-email-address",
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]),
+      db.insert(session).values([
+        {
+          id: `fp_as1_${runId}`,
+          token: realToken,
+          userId: realUserId,
+          expiresAt: new Date(now.getTime() + 60_000),
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: `fp_as2_${runId}`,
+          token: placeholderToken,
+          userId: placeholderUserId,
+          expiresAt: new Date(now.getTime() + 60_000),
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: `fp_as3_${runId}`,
+          token: malformedToken,
+          userId: malformedUserId,
+          expiresAt: new Date(now.getTime() + 60_000),
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]),
+    ]);
+
+    // 1. Signed-in user with a valid configured email: omitting email succeeds,
+    //    stores their configured email, and rejects avec with the same email.
+    const realPreloaded = await preloadEventRegistrationContext(
+      env,
+      await buildSignedCookieHeader(env, realToken),
+      eventSlug,
+      { now },
+    );
+    expect(realPreloaded.actor?.email).toBe(realEmail);
+
+    const sameAvec = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Real",
+        lastName: "Member",
+        anonymous: false,
+        preferences: {},
+        avec: {
+          firstName: "Same",
+          lastName: "Avec",
+          email: normalizedRealEmail,
+          anonymous: false,
+          preferences: {},
+        },
+      },
+      {
+        isMember: false,
+        isAuthenticated: true,
+        userId: realPreloaded.actor?.id,
+        actorEmail: realPreloaded.actor?.email,
+        prefetchedContext: realPreloaded.prefetched,
+        now,
+      },
+    );
+    expect(sameAvec).toEqual({ ok: false, code: "avec_same_email" });
+
+    // Even if a different email is sent in the payload, the valid configured email wins.
+    const realSignup = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Real",
+        lastName: "Member",
+        email: `spoofed-${runId}@example.org`,
+        anonymous: false,
+        preferences: {},
+      },
+      {
+        isMember: false,
+        isAuthenticated: true,
+        userId: realPreloaded.actor?.id,
+        actorEmail: realPreloaded.actor?.email,
+        prefetchedContext: realPreloaded.prefetched,
+        now,
+      },
+    );
+    expect(realSignup.ok).toBe(true);
+    if (realSignup.ok) {
+      const [stored] = await db
+        .select({ email: eventAttendees.email, userId: eventAttendees.userId })
+        .from(eventAttendees)
+        .where(eq(eventAttendees.id, realSignup.attendeeId));
+      expect(stored).toEqual({ email: normalizedRealEmail, userId: realUserId });
+    }
+
+    // 2. Signed-in user with @no-email.invalid override: omitting email returns email_required,
+    //    providing a fallback email succeeds.
+    const placeholderPreloaded = await preloadEventRegistrationContext(
+      env,
+      await buildSignedCookieHeader(env, placeholderToken),
+      eventSlug,
+      { now },
+    );
+    const placeholderMissing = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Override",
+        lastName: "Member",
+        anonymous: false,
+        preferences: {},
+      },
+      {
+        isMember: false,
+        isAuthenticated: true,
+        userId: placeholderPreloaded.actor?.id,
+        actorEmail: placeholderPreloaded.actor?.email,
+        prefetchedContext: placeholderPreloaded.prefetched,
+        now,
+      },
+    );
+    expect(placeholderMissing).toEqual({ ok: false, code: "email_required" });
+
+    const placeholderFallbackEmail = `fallback-override-${runId}@abo.fi`;
+    const placeholderSignup = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Override",
+        lastName: "Member",
+        email: placeholderFallbackEmail,
+        anonymous: false,
+        preferences: {},
+      },
+      {
+        isMember: false,
+        isAuthenticated: true,
+        userId: placeholderPreloaded.actor?.id,
+        actorEmail: placeholderPreloaded.actor?.email,
+        prefetchedContext: placeholderPreloaded.prefetched,
+        now,
+      },
+    );
+    expect(placeholderSignup.ok).toBe(true);
+    if (placeholderSignup.ok) {
+      const [stored] = await db
+        .select({ email: eventAttendees.email, userId: eventAttendees.userId })
+        .from(eventAttendees)
+        .where(eq(eventAttendees.id, placeholderSignup.attendeeId));
+      expect(stored).toEqual({ email: placeholderFallbackEmail, userId: placeholderUserId });
+    }
+
+    // 3. Signed-in user with a malformed account email: falls back to requiring an email.
+    const malformedPreloaded = await preloadEventRegistrationContext(
+      env,
+      await buildSignedCookieHeader(env, malformedToken),
+      eventSlug,
+      { now },
+    );
+    const malformedMissing = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Malformed",
+        lastName: "Member",
+        anonymous: false,
+        preferences: {},
+      },
+      {
+        isMember: false,
+        isAuthenticated: true,
+        userId: malformedPreloaded.actor?.id,
+        actorEmail: malformedPreloaded.actor?.email,
+        prefetchedContext: malformedPreloaded.prefetched,
+        now,
+      },
+    );
+    expect(malformedMissing).toEqual({ ok: false, code: "email_required" });
+
+    const malformedFallbackEmail = `fallback-malformed-${runId}@abo.fi`;
+    const malformedSignup = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Malformed",
+        lastName: "Member",
+        email: malformedFallbackEmail,
+        anonymous: false,
+        preferences: {},
+      },
+      {
+        isMember: false,
+        isAuthenticated: true,
+        userId: malformedPreloaded.actor?.id,
+        actorEmail: malformedPreloaded.actor?.email,
+        prefetchedContext: malformedPreloaded.prefetched,
+        now,
+      },
+    );
+    expect(malformedSignup.ok).toBe(true);
+    if (malformedSignup.ok) {
+      const [stored] = await db
+        .select({ email: eventAttendees.email, userId: eventAttendees.userId })
+        .from(eventAttendees)
+        .where(eq(eventAttendees.id, malformedSignup.attendeeId));
+      expect(stored).toEqual({ email: malformedFallbackEmail, userId: malformedUserId });
+    }
+
+    // 4. Anonymous visitor without an email is rejected with email_required.
+    const guestMissing = await registerEventSignup(
+      env,
+      {
+        eventSlug,
+        firstName: "Guest",
+        lastName: "Visitor",
+        anonymous: false,
+        preferences: {},
+      },
+      {
+        isMember: false,
+        isAuthenticated: false,
+        now,
+      },
+    );
+    expect(guestMissing).toEqual({ ok: false, code: "email_required" });
   });
 });

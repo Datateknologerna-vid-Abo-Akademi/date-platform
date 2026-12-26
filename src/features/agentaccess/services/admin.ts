@@ -5,7 +5,7 @@ import { isUniqueConstraintError } from "@/platform/database/errors";
 import { runBatchedPaginatedQuery, runPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { randomHex } from "@/platform/security/encoding";
-import { isSafeOauthRedirectUri, parseAgentScope } from "../policy";
+import { isDynamicOauthClientId, isSafeOauthRedirectUri, parseAgentScope } from "../policy";
 import { agentAccessTokens, agentAuditLogs, agentOauthClients, agentSettings } from "../schema";
 import { registerOauthClient } from "./oauth";
 import {
@@ -147,8 +147,20 @@ export async function createOauthClientAdmin(
   },
 ): Promise<
   | { ok: true; id: string; clientId: string; clientSecret?: string }
-  | { ok: false; code: "invalid_redirect_uri" | "no_valid_scopes" | "duplicate_client_id" }
+  | {
+      ok: false;
+      code:
+        | "invalid_redirect_uri"
+        | "no_valid_scopes"
+        | "duplicate_client_id"
+        | "reserved_client_id";
+    }
 > {
+  const requestedClientId = input.clientId?.trim();
+  if (requestedClientId && isDynamicOauthClientId(requestedClientId)) {
+    return { ok: false, code: "reserved_client_id" };
+  }
+
   const cleanedRedirects = Array.from(
     new Set(input.redirectUris.map((uri) => uri.trim()).filter(Boolean)),
   );
@@ -164,7 +176,7 @@ export async function createOauthClientAdmin(
     return { ok: false, code: "no_valid_scopes" };
   }
 
-  const clientId = input.clientId?.trim() || `client_${randomHex(10)}`;
+  const clientId = requestedClientId || `client_${randomHex(10)}`;
 
   const isPublic = input.isPublic ?? true;
   let clientSecretHash: string | null = null;

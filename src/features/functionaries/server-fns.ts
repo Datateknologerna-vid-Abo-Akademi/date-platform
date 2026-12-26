@@ -58,6 +58,7 @@ export const listPublicFunctionariesFn = createServerFn({ method: "GET" })
 
 const FunctionaryRoleAdminListSchema = AdminListPageSchema.extend({
   section: z.enum(["all", "board", "tutor", "other"]).optional(),
+  status: z.enum(["all", "active", "inactive"]).optional(),
 });
 
 export const listFunctionaryRolesAdminPageFn = createServerFn({ method: "GET" })
@@ -120,6 +121,7 @@ export const createFunctionaryRoleAdminFn = createServerFn({ method: "POST" })
         titleFi: z.string().trim().max(160).optional(),
         isBoard: z.boolean().default(false),
         isTutor: z.boolean().default(false),
+        isActive: z.boolean().default(true),
         sortOrder: z.number().int().min(0).max(10_000).default(0),
       })
       .parse(input),
@@ -140,6 +142,7 @@ export const updateFunctionaryRoleAdminFn = createServerFn({ method: "POST" })
         titleFi: z.string().trim().max(160).optional(),
         isBoard: z.boolean().optional(),
         isTutor: z.boolean().optional(),
+        isActive: z.boolean().optional(),
         sortOrder: z.number().int().min(0).max(10_000).optional(),
       })
       .parse(input),

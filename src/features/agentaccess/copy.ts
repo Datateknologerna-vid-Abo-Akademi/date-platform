@@ -55,6 +55,14 @@ export interface AgentAccessCopy {
   invalidRequest: string;
   authorizePrefix: string;
   authorizePrompt: string;
+  dynamicClientBadge: string;
+  adminConfiguredBadge: string;
+  dynamicClientWarningTitle: string;
+  dynamicClientWarningBody: string;
+  lookalikeWarningTitle: string;
+  lookalikeWarningBody: (association: string) => string;
+  redirectDestinationLabel: string;
+  clientIdLabel: string;
   scopesFieldset: string;
   approve: string;
   deny: string;
@@ -120,6 +128,15 @@ export function getAgentAccessCopy(locale: string): AgentAccessCopy {
     invalidRequest: m.agent_invalid_request({}, opts),
     authorizePrefix: m.agent_authorize_prefix({}, opts),
     authorizePrompt: m.agent_authorize_prompt({}, opts),
+    dynamicClientBadge: m.agent_authorize_dynamic_badge({}, opts),
+    adminConfiguredBadge: m.agent_authorize_admin_badge({}, opts),
+    dynamicClientWarningTitle: m.agent_authorize_dynamic_warning_title({}, opts),
+    dynamicClientWarningBody: m.agent_authorize_dynamic_warning_body({}, opts),
+    lookalikeWarningTitle: m.agent_authorize_lookalike_title({}, opts),
+    lookalikeWarningBody: (association: string) =>
+      m.agent_authorize_lookalike_body({ association }, opts),
+    redirectDestinationLabel: m.agent_authorize_redirect_destination({}, opts),
+    clientIdLabel: m.agent_authorize_client_id({}, opts),
     scopesFieldset: m.agent_scopes_fieldset({}, opts),
     approve: m.agent_approve({}, opts),
     deny: m.agent_deny({}, opts),

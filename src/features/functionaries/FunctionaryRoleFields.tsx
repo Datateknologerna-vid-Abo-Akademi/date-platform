@@ -4,6 +4,7 @@ import {
   TITLE_BY_LANGUAGE,
 } from "@/components/admin/language-tabs";
 import { Input } from "@/components/ui/input";
+import { translateAdminPhrase } from "@/features/admin/copy";
 
 export type FunctionaryRoleDraft = {
   titleSv: string;
@@ -12,6 +13,7 @@ export type FunctionaryRoleDraft = {
   sortOrder: string;
   isBoard: boolean;
   isTutor: boolean;
+  isActive: boolean;
 };
 
 export const EMPTY_FUNCTIONARY_ROLE_DRAFT: FunctionaryRoleDraft = {
@@ -21,6 +23,7 @@ export const EMPTY_FUNCTIONARY_ROLE_DRAFT: FunctionaryRoleDraft = {
   sortOrder: "10",
   isBoard: false,
   isTutor: false,
+  isActive: true,
 };
 
 const LANGUAGE_LABEL: Record<AdminLanguage, string> = { sv: "SV", en: "EN", fi: "FI" };
@@ -123,6 +126,28 @@ export function FunctionaryRoleFields({
             </span>
           </label>
         </div>
+      </fieldset>
+
+      <fieldset className="rounded-xl border border-[var(--border)] p-4">
+        <legend className="px-1 text-xs font-semibold text-stone-600">
+          {translateAdminPhrase("Self-service signup")}
+        </legend>
+        <label className="flex items-start gap-2 text-sm text-stone-700">
+          <input
+            id={`${idPrefix}-active`}
+            type="checkbox"
+            checked={value.isActive}
+            onChange={(event) => onChange({ isActive: event.target.checked })}
+          />
+          <span>
+            {translateAdminPhrase("Active for self-signup")}
+            <span className="admin-help block">
+              {translateAdminPhrase(
+                "Inactive roles are hidden from member self-service signup while preserving historical assignments.",
+              )}
+            </span>
+          </span>
+        </label>
       </fieldset>
     </div>
   );

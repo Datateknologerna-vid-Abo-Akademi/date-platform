@@ -28,6 +28,12 @@ export {
   revokeOauthToken,
 } from "./services/oauth";
 export {
+  buildOauthErrorRedirect,
+  type OauthAuthorizeRequestInput,
+  resolveCanonicalMcpResource,
+  resolveOauthAuthorizeContext,
+} from "./services/oauth-authorize";
+export {
   registerDynamicOauthClient,
   verifyDynamicRegistrationAccess,
 } from "./services/oauth-dcr";

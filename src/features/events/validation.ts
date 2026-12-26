@@ -16,7 +16,7 @@ export {
 
 export const EventRegistrationInputSchema = z.object({
   eventSlug: z.string().min(1),
-  email: z.string().trim().email().toLowerCase(),
+  email: z.string().trim().email().toLowerCase().optional(),
   firstName: z.string().trim().min(1).max(120),
   lastName: z.string().trim().min(1).max(120),
   anonymous: z.boolean().default(false),

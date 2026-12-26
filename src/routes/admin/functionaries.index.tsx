@@ -19,6 +19,7 @@ import { listFunctionaryRolesAdminPageFn } from "@/features/functionaries/server
 type RoleListSearch = {
   q?: string;
   section?: "board" | "tutor" | "other";
+  status?: "active" | "inactive";
   page?: number;
 };
 
@@ -31,6 +32,9 @@ export const Route = createFileRoute("/admin/functionaries/")({
     if (search.section === "board" || search.section === "tutor" || search.section === "other") {
       out.section = search.section;
     }
+    if (search.status === "active" || search.status === "inactive") {
+      out.status = search.status;
+    }
     const page = parseAdminPageParam(search.page);
     if (page) out.page = page;
     return out;
@@ -38,6 +42,7 @@ export const Route = createFileRoute("/admin/functionaries/")({
   loaderDeps: ({ search }) => ({
     query: search.q,
     section: search.section ?? "all",
+    status: search.status ?? "all",
     page: search.page ?? 1,
   }),
   loader: async ({ deps, context }) => {
@@ -107,6 +112,17 @@ function AdminFunctionaryRolesPage() {
           },
         ]
       : []),
+    ...(search.status
+      ? [
+          {
+            key: "status",
+            label: `${translateAdminPhrase("Status")}: ${translateAdminPhrase(
+              search.status === "active" ? "Active" : "Inactive",
+            )}`,
+            onRemove: () => updateSearch({ status: undefined }),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -138,29 +154,51 @@ function AdminFunctionaryRolesPage() {
         }
         resultSummary={`${directory.totalCount} ${directory.totalCount === 1 ? "role" : "roles"}`}
         filters={
-          <label className="admin-label" htmlFor="functionary-role-section">
-            {translateAdminPhrase("Section")}
-            <select
-              id="functionary-role-section"
-              className="admin-input h-9 py-0"
-              value={search.section ?? "all"}
-              onChange={(event) =>
-                updateSearch({
-                  section:
-                    event.target.value === "board" ||
-                    event.target.value === "tutor" ||
-                    event.target.value === "other"
-                      ? event.target.value
-                      : undefined,
-                })
-              }
-            >
-              <option value="all">All sections</option>
-              <option value="board">{translateAdminPhrase("Board")}</option>
-              <option value="tutor">{translateAdminPhrase("Tutor")}</option>
-              <option value="other">{translateAdminPhrase("Functionary")}</option>
-            </select>
-          </label>
+          <>
+            <label className="admin-label" htmlFor="functionary-role-section">
+              {translateAdminPhrase("Section")}
+              <select
+                id="functionary-role-section"
+                className="admin-input h-9 py-0"
+                value={search.section ?? "all"}
+                onChange={(event) =>
+                  updateSearch({
+                    section:
+                      event.target.value === "board" ||
+                      event.target.value === "tutor" ||
+                      event.target.value === "other"
+                        ? event.target.value
+                        : undefined,
+                  })
+                }
+              >
+                <option value="all">All sections</option>
+                <option value="board">{translateAdminPhrase("Board")}</option>
+                <option value="tutor">{translateAdminPhrase("Tutor")}</option>
+                <option value="other">{translateAdminPhrase("Functionary")}</option>
+              </select>
+            </label>
+            <label className="admin-label" htmlFor="functionary-role-status">
+              {translateAdminPhrase("Status")}
+              <select
+                id="functionary-role-status"
+                className="admin-input h-9 py-0"
+                value={search.status ?? "all"}
+                onChange={(event) =>
+                  updateSearch({
+                    status:
+                      event.target.value === "active" || event.target.value === "inactive"
+                        ? event.target.value
+                        : undefined,
+                  })
+                }
+              >
+                <option value="all">{translateAdminPhrase("All statuses")}</option>
+                <option value="active">{translateAdminPhrase("Active")}</option>
+                <option value="inactive">{translateAdminPhrase("Inactive")}</option>
+              </select>
+            </label>
+          </>
         }
         activeFilters={activeFilters}
         onClearFilters={clearFilters}
@@ -246,6 +284,11 @@ function AdminFunctionaryRolesPage() {
                         <AdminStatusBadge tone={role.isTutor ? "warning" : "neutral"}>
                           {role.isTutor ? "Tutor" : "Not tutor"}
                         </AdminStatusBadge>
+                        {!role.isActive ? (
+                          <AdminStatusBadge tone="neutral">
+                            {translateAdminPhrase("Inactive")}
+                          </AdminStatusBadge>
+                        ) : null}
                         {canViewAssignments ? (
                           <Link
                             to="/admin/functionaries/assignments"
@@ -295,6 +338,11 @@ function AdminFunctionaryRolesPage() {
                         {!role.isBoard && !role.isTutor ? (
                           <AdminStatusBadge tone="neutral">
                             {translateAdminPhrase("Functionary")}
+                          </AdminStatusBadge>
+                        ) : null}
+                        {!role.isActive ? (
+                          <AdminStatusBadge tone="neutral">
+                            {translateAdminPhrase("Inactive")}
                           </AdminStatusBadge>
                         ) : null}
                       </div>

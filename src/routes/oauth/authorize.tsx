@@ -1,6 +1,7 @@
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { AlertTriangle, KeyRound, ShieldAlert, ShieldCheck } from "lucide-react";
 import * as React from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAgentAccessCopy } from "@/features/agentaccess/copy";
@@ -127,12 +128,13 @@ function OAuthAuthorizePage() {
   }
 
   function deny() {
-    if (!isSafeOauthRedirectUri(search.redirect_uri)) {
+    const redirectTarget = context?.status === "ok" ? context.redirectUri : search.redirect_uri;
+    if (!isSafeOauthRedirectUri(redirectTarget)) {
       setError(copy.redirectError);
       return;
     }
     try {
-      const target = new URL(search.redirect_uri);
+      const target = new URL(redirectTarget);
       target.searchParams.set("error", "access_denied");
       if (search.state) target.searchParams.set("state", search.state);
       window.location.assign(target.toString());
@@ -190,22 +192,111 @@ function OAuthAuthorizePage() {
     );
   }
 
+  const isDarkSurface = association.palette.isDarkSurface;
+  const dynamicBadgeClass = isDarkSurface
+    ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
+    : "border-amber-400 bg-amber-100 text-amber-950";
+  const dynamicCalloutClass = isDarkSurface
+    ? "border-amber-400/50 bg-amber-950/50 text-amber-100"
+    : "border-amber-300 bg-amber-50 text-amber-950";
+  const dynamicIconClass = isDarkSurface ? "text-amber-300" : "text-amber-700";
+  const lookalikeCalloutClass = isDarkSurface
+    ? "border-red-400/60 bg-red-950/60 text-red-100"
+    : "border-red-300 bg-red-50 text-red-950";
+  const lookalikeIconClass = isDarkSurface ? "text-red-300" : "text-red-700";
+
   return (
     <Card className="mx-auto max-w-lg">
-      <CardHeader>
+      <CardHeader className="space-y-2">
         <CardTitle className="flex items-center gap-2 text-lg">
-          <KeyRound className="h-5 w-5" />
-          {copy.authorizePrefix} {context.clientName}
+          <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="break-words">
+            {copy.authorizePrefix} {context.clientName}
+          </span>
         </CardTitle>
+        <div>
+          {context.isDynamicClient ? (
+            <Badge variant="outline" className={`gap-1.5 ${dynamicBadgeClass}`}>
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {copy.dynamicClientBadge}
+            </Badge>
+          ) : (
+            <Badge
+              variant="secondary"
+              className="gap-1.5 font-medium text-[var(--muted-foreground)]"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {copy.adminConfiguredBadge}
+            </Badge>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm">
           {context.clientName} {copy.authorizePrompt} {context.associationName}.
         </p>
-        <div className="rounded-md border border-[var(--border)] bg-[var(--muted)]/40 px-3 py-2 text-xs">
-          <span className="font-medium">{copy.mcpEndpoint}</span>{" "}
-          <code className="break-all">{context.mcpResourceUrl}</code>
-        </div>
+
+        {context.isDynamicClient ? (
+          <div
+            role="note"
+            className={`flex items-start gap-2.5 rounded-md border px-3 py-2.5 text-xs ${dynamicCalloutClass}`}
+          >
+            <AlertTriangle
+              className={`mt-0.5 h-4 w-4 shrink-0 ${dynamicIconClass}`}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 space-y-1">
+              <p className="font-semibold">{copy.dynamicClientWarningTitle}</p>
+              <p className="leading-relaxed">{copy.dynamicClientWarningBody}</p>
+            </div>
+          </div>
+        ) : null}
+
+        {context.clientNameLooksLikeAssociation ? (
+          <div
+            role="alert"
+            className={`flex items-start gap-2.5 rounded-md border px-3 py-2.5 text-xs ${lookalikeCalloutClass}`}
+          >
+            <ShieldAlert
+              className={`mt-0.5 h-4 w-4 shrink-0 ${lookalikeIconClass}`}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 space-y-1">
+              <p className="font-semibold">{copy.lookalikeWarningTitle}</p>
+              <p className="leading-relaxed">
+                {copy.lookalikeWarningBody(context.associationName)}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        <dl className="space-y-2.5 rounded-md border border-[var(--border)] bg-[var(--muted)]/40 px-3 py-2.5 text-xs">
+          <div>
+            <dt className="font-medium text-[var(--muted-foreground)]">
+              {copy.redirectDestinationLabel}
+            </dt>
+            <dd className="mt-0.5 space-y-0.5">
+              <span className="block break-all font-mono text-sm font-semibold">
+                {context.redirectHost}
+              </span>
+              <code className="block break-all text-[var(--muted-foreground)]">
+                {context.redirectUri}
+              </code>
+            </dd>
+          </div>
+          <div className="border-t border-[var(--border)]/60 pt-2">
+            <dt className="font-medium text-[var(--muted-foreground)]">{copy.clientIdLabel}</dt>
+            <dd className="mt-0.5">
+              <code className="break-all">{context.clientId}</code>
+            </dd>
+          </div>
+          <div className="border-t border-[var(--border)]/60 pt-2">
+            <dt className="font-medium text-[var(--muted-foreground)]">{copy.mcpEndpoint}</dt>
+            <dd className="mt-0.5">
+              <code className="break-all">{context.mcpResourceUrl}</code>
+            </dd>
+          </div>
+        </dl>
         <fieldset className="space-y-3">
           <legend className="sr-only">{copy.scopesFieldset}</legend>
           {scopeGroups.map((group) => (

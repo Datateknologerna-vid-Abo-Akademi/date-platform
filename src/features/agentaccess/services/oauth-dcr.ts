@@ -3,7 +3,12 @@ import { verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { constantTimeEqualHashedStrings, randomHex, sha256Hex } from "@/platform/security/encoding";
-import { getAllScopeDescriptions, isSafeOauthRedirectUri, parseAgentScope } from "../policy";
+import {
+  DYNAMIC_OAUTH_CLIENT_ID_PREFIX,
+  getAllScopeDescriptions,
+  isSafeOauthRedirectUri,
+  parseAgentScope,
+} from "../policy";
 import { agentOauthClients } from "../schema";
 import { registerOauthClient } from "./oauth";
 import {
@@ -95,7 +100,7 @@ export async function registerDynamicOauthClient(
   const [dcrCountRow] = await db
     .select({ total: count() })
     .from(agentOauthClients)
-    .where(like(agentOauthClients.clientId, "dcr_%"));
+    .where(like(agentOauthClients.clientId, `${DYNAMIC_OAUTH_CLIENT_ID_PREFIX}%`));
   if (Number(dcrCountRow?.total ?? 0) >= DCR_MAX_ACTIVE_CLIENTS) {
     return {
       ok: false,
@@ -123,7 +128,7 @@ export async function registerDynamicOauthClient(
     };
   }
 
-  const clientId = `dcr_${randomHex(12)}`;
+  const clientId = `${DYNAMIC_OAUTH_CLIENT_ID_PREFIX}${randomHex(12)}`;
   const registrationAccessToken = `rat_${randomHex(24)}`;
   const tokenHash = await sha256Hex(registrationAccessToken);
   const now = new Date();

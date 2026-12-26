@@ -148,6 +148,7 @@ const ROLE_FIELDS: Record<string, FieldType> = {
   title_fi: "string",
   is_board: "boolean",
   is_tutor: "boolean",
+  is_active: "boolean",
   sort_order: "integer",
 };
 

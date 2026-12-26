@@ -16,6 +16,7 @@ import {
   PERMISSION_CATALOGUE,
   type PermissionKey,
 } from "@/platform/permissions";
+import { resolveAdminAuditLogVisibilityScope } from "@/platform/permissions/service";
 import {
   LEGACY_CODENAME_TO_PERMISSION,
   resolveLegacyCodename,
@@ -227,5 +228,94 @@ describe("Association permissions & eligibility parity", () => {
     expect(canActorAccessMemberByScope(inauta, LIFETIME_MEMBERSHIP_TYPE_NAME)).toBe(true);
     expect(canActorAccessMemberByScope(inauta, "Ordinarie medlem")).toBe(false);
     expect(canActorAccessMemberByScope(inauta, null)).toBe(false);
+  });
+
+  it("resolves admin audit log visibility scope fail-closed per actor permissions", () => {
+    expect(resolveAdminAuditLogVisibilityScope(undefined)).toEqual({ kind: "all" });
+    expect(resolveAdminAuditLogVisibilityScope(null)).toEqual({ kind: "none" });
+    expect(
+      resolveAdminAuditLogVisibilityScope({
+        ...baseActor,
+        isActive: false,
+        isSuperuser: true,
+      }),
+    ).toEqual({ kind: "none" });
+
+    // Superusers see everything unfiltered even if a narrowing scope key is present
+    expect(
+      resolveAdminAuditLogVisibilityScope({
+        ...baseActor,
+        isSuperuser: true,
+        permissions: new Set<PermissionKey>(["members.member.manage_lifetime"]),
+      }),
+    ).toEqual({ kind: "all" });
+
+    // Audit permission alone does not reveal any target types
+    expect(
+      resolveAdminAuditLogVisibilityScope({
+        ...baseActor,
+        permissions: new Set<PermissionKey>(["system.audit.view"]),
+      }),
+    ).toEqual({ kind: "none" });
+
+    // Unrestricted member viewer sees member, gdpr_email, and bulk group entries
+    expect(
+      resolveAdminAuditLogVisibilityScope({
+        ...baseActor,
+        permissions: new Set<PermissionKey>(["system.audit.view", "members.member.view"]),
+      }),
+    ).toEqual({
+      kind: "filtered",
+      unrestrictedTargetTypes: ["member", "gdpr_email", "group"],
+      includeLifetimeMembersOnly: false,
+    });
+
+    // Lifetime-scoped actor (SF Inauta) only sees lifetime member rows, never gdpr_email or group
+    expect(
+      resolveAdminAuditLogVisibilityScope({
+        ...baseActor,
+        permissions: new Set<PermissionKey>([
+          "system.audit.view",
+          "members.member.view",
+          "members.member.manage_lifetime",
+        ]),
+      }),
+    ).toEqual({
+      kind: "filtered",
+      unrestrictedTargetTypes: [],
+      includeLifetimeMembersOnly: true,
+    });
+
+    // Domain-specific permissions map strictly to their own target types
+    expect(
+      resolveAdminAuditLogVisibilityScope({
+        ...baseActor,
+        permissions: new Set<PermissionKey>([
+          "system.audit.view",
+          "system.group.view",
+          "events.event.view",
+          "expenses.claim.view",
+        ]),
+      }),
+    ).toEqual({
+      kind: "filtered",
+      unrestrictedTargetTypes: ["staff_group", "event", "expense_claim"],
+      includeLifetimeMembersOnly: false,
+    });
+
+    expect(
+      resolveAdminAuditLogVisibilityScope({
+        ...baseActor,
+        permissions: new Set<PermissionKey>([
+          "system.audit.view",
+          "events.registration.view",
+          "expenses.signature.view",
+        ]),
+      }),
+    ).toEqual({
+      kind: "filtered",
+      unrestrictedTargetTypes: ["event_attendee", "expense_signature"],
+      includeLifetimeMembersOnly: false,
+    });
   });
 });

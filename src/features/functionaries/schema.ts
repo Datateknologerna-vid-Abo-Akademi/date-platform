@@ -9,6 +9,7 @@ export const functionaryRoles = sqliteTable("functionary_roles", {
   titleFi: text("title_fi"),
   isBoard: integer("is_board", { mode: "boolean" }).notNull().default(false),
   isTutor: integer("is_tutor", { mode: "boolean" }).notNull().default(false),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
 });
 

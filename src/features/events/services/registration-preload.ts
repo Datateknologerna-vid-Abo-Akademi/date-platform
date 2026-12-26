@@ -215,6 +215,7 @@ export async function preloadEventRegistrationContext(
   if (actorIdx !== null) {
     const sessionUserRows = batchResults[actorIdx] as Array<{
       userId: string;
+      email: string;
       hasActiveSubscription: number | boolean;
     }>;
     const staffGroupRows = batchResults[actorIdx + 1] as Array<{ name: string }>;
