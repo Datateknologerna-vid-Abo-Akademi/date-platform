@@ -26,5 +26,18 @@ export {
   listVisiblePostMortems,
   upsertCtfPostMortem,
 } from "./services/post-mortem";
+export {
+  CTF_GUESS_RATE_LIMIT,
+  CTF_GUESS_RATE_WINDOW_SECONDS,
+  ctfGuessRateLimitKey,
+  getPublishedCtfBySlugForRequest,
+  getPublishedCtfFlagForRequest,
+  type PrefetchedCtfGuessContext,
+  type PreloadedCtfGuessRequest,
+  type PreloadedCtfGuessResult,
+  preloadCtfGuessContext,
+  type ResolvedCtfGuessRateLimit,
+  resolvePreloadedCtfGuessRateLimit,
+} from "./services/preload";
 export { CtfDuplicateSlugError } from "./services/shared";
 export { isCtfEnded, isCtfOpen, isCtfPublished, isPostMortemVisible } from "./validation";

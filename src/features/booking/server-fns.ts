@@ -3,10 +3,19 @@ import { getCookie, getRequestHeaders, setCookie } from "@tanstack/react-start/s
 import { z } from "zod";
 import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
-import { getCurrentActor, UnauthorizedError } from "@/platform/auth/session";
+import {
+  getCurrentActor,
+  UnauthorizedError,
+  verifyBetterAuthSessionCookieToken,
+} from "@/platform/auth/session";
 import { AdminListPageSchema } from "@/platform/database/pagination";
 import { getDisplayEmail } from "@/platform/email/placeholder";
-import { getAssociationConfig, getEnv, type PlatformEnv } from "@/platform/env";
+import {
+  getAssociationConfig,
+  getEnv,
+  getRequestWaitUntil,
+  type PlatformEnv,
+} from "@/platform/env";
 import { helsinkiDateKey } from "@/platform/i18n/helsinki-time";
 import { hasPermission } from "@/platform/permissions";
 import { verifyTurnstile } from "@/platform/security/turnstile";
@@ -20,17 +29,19 @@ import {
   deleteRoomClosure,
   editRoomBooking,
   getBookableRoomAdmin,
-  getBookableRoomById,
   getBookingByCancelCodePublic,
   getBookingSettingsAdmin,
   getRoomBookingAdmin,
-  hasRoomAccessById,
+  getRoomBookingPageForRequest,
   listBookableRooms,
   listBookableRoomsAdminPage,
   listBookingRoomOptionsAdmin,
   listRoomBookingsAdminPage,
   listUpcomingBookingsForAuthor,
   listUpcomingPublicBookings,
+  preloadCreateRoomBookingContext,
+  resolvePreloadedBookingRateLimit,
+  roomUnlockCookieName,
   rotateRoomBookingCodeAdmin,
   unlockRoom,
   updateBookableRoomChecked,
@@ -39,8 +50,6 @@ import {
 
 const CANCEL_CODE_RATE_LIMIT = 20;
 const CANCEL_CODE_RATE_WINDOW_SECONDS = 15 * 60;
-const AUTHENTICATED_BOOKING_RATE_LIMIT = 20;
-const AUTHENTICATED_BOOKING_RATE_WINDOW_SECONDS = 10 * 60;
 
 function getClientIp(): string {
   const headers = getRequestHeaders();
@@ -79,10 +88,6 @@ export const listBookableRoomsFn = createServerFn({ method: "GET" }).handler(asy
   };
 });
 
-function roomCookie(roomId: string) {
-  return `booking_unlock_${encodeURIComponent(roomId)}`;
-}
-
 export const unlockRoomFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z
@@ -103,7 +108,7 @@ export const unlockRoomFn = createServerFn({ method: "POST" })
     }
     const result = await unlockRoom(env, data.roomId, data.bookingCode, ip ?? "unknown");
     if (!result.ok) return result;
-    setCookie(roomCookie(data.roomId), result.token, {
+    setCookie(roomUnlockCookieName(data.roomId), result.token, {
       httpOnly: true,
       secure: true,
       sameSite: "lax",
@@ -118,7 +123,6 @@ export const getRoomBookingPageFn = createServerFn({ method: "GET" })
     const env = getEnv();
     const headers = getRequestHeaders();
     const today = helsinkiDateKey(new Date());
-    const current = await getCurrentActor(env, headers).catch(() => null);
     if (!getAssociationConfig(env).features.booking) {
       return {
         room: null,
@@ -126,26 +130,13 @@ export const getRoomBookingPageFn = createServerFn({ method: "GET" })
         bookings: [],
         codeInstructions: "",
         today,
-        unlocked: Boolean(current),
-        authenticated: Boolean(current),
-        currentEmail: current ? getDisplayEmail(current.summary.email) : "",
+        unlocked: false,
+        authenticated: false,
+        currentEmail: "",
         turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null,
       };
     }
-    const page = await getBookableRoomById(env, data.roomId);
-    return {
-      ...page,
-      today,
-      unlocked:
-        Boolean(current) ||
-        Boolean(
-          page &&
-            (await hasRoomAccessById(env, page.room.id, getCookie(roomCookie(page.room.id)) ?? "")),
-        ),
-      authenticated: Boolean(current),
-      currentEmail: current ? getDisplayEmail(current.summary.email) : "",
-      turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null,
-    };
+    return getRoomBookingPageForRequest(env, headers, data.roomId);
   });
 
 const CreateBookingInputSchema = z.object({
@@ -164,9 +155,33 @@ export const createRoomBookingFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const env = getEnv();
     const headers = getRequestHeaders();
-    const current = await getCurrentActor(env, headers).catch(() => null);
+    const sessionToken = await verifyBetterAuthSessionCookieToken(env, headers);
+    let anonymousChecked = false;
+    if (!sessionToken) {
+      const captcha = await verifyTurnstile(
+        env,
+        data.turnstileToken,
+        headers.get("cf-connecting-ip"),
+      );
+      if (!captcha.ok) return { ok: false as const, code: "captcha_failed" as const };
+      if (!data.bookerEmail) return { ok: false as const, code: "email_required" as const };
+      anonymousChecked = true;
+    }
+    if (!getAssociationConfig(env).features.booking) {
+      return { ok: false as const, code: "booking_disabled" as const };
+    }
 
-    if (!current) {
+    const startsAt = new Date(data.startsAt);
+    const endsAt = new Date(data.endsAt);
+    const preloaded = await preloadCreateRoomBookingContext(
+      env,
+      headers,
+      { roomId: data.roomId, startsAt, endsAt },
+      { sessionToken },
+    );
+    const actor = preloaded.actor;
+
+    if (!actor && !anonymousChecked) {
       const captcha = await verifyTurnstile(
         env,
         data.turnstileToken,
@@ -175,35 +190,31 @@ export const createRoomBookingFn = createServerFn({ method: "POST" })
       if (!captcha.ok) return { ok: false as const, code: "captcha_failed" as const };
       if (!data.bookerEmail) return { ok: false as const, code: "email_required" as const };
     }
-    if (!getAssociationConfig(env).features.booking) {
-      return { ok: false as const, code: "booking_disabled" as const };
-    }
 
-    if (current) {
-      const rate = await consumeD1RateLimit(env, {
-        key: `booking:create:user:${current.actor.id}`,
-        limit: AUTHENTICATED_BOOKING_RATE_LIMIT,
-        windowSeconds: AUTHENTICATED_BOOKING_RATE_WINDOW_SECONDS,
-      });
-      if (!rate.allowed) {
-        return {
-          ok: false as const,
-          code: "rate_limited" as const,
-          remainingSeconds: Math.max(1, rate.retryAfterSeconds),
-        };
-      }
+    const { rule, alreadyRateLimited } = resolvePreloadedBookingRateLimit(preloaded);
+    if (alreadyRateLimited) {
+      return {
+        ok: false as const,
+        code: "rate_limited" as const,
+        remainingSeconds: alreadyRateLimited.remainingSeconds,
+      };
     }
 
     return createRoomBooking(env, {
       roomId: data.roomId,
       title: data.title,
-      bookerName: data.bookerName || current?.summary.name || "",
-      bookerEmail: (current ? getDisplayEmail(current.summary.email) : data.bookerEmail) ?? "",
+      bookerName: data.bookerName || actor?.name || "",
+      bookerEmail: (actor ? getDisplayEmail(actor.email) : data.bookerEmail) ?? "",
       purpose: data.purpose,
-      startsAt: new Date(data.startsAt),
-      endsAt: new Date(data.endsAt),
-      authorId: current?.actor.id ?? null,
-      sessionToken: getCookie(roomCookie(data.roomId)) ?? "",
+      startsAt,
+      endsAt,
+      authorId: actor?.id ?? null,
+      sessionToken: getCookie(roomUnlockCookieName(data.roomId)) ?? "",
+      now: new Date(preloaded.evaluatedAtMs),
+      prefetchedContext: preloaded.prefetched,
+      atomicRateLimitRule: rule,
+      alreadyRateLimited,
+      waitUntil: getRequestWaitUntil(),
     });
   });
 
@@ -250,6 +261,7 @@ export const updateMyBookingFn = createServerFn({ method: "POST" })
       purpose: data.purpose,
       startsAt: new Date(data.startsAt),
       endsAt: new Date(data.endsAt),
+      waitUntil: getRequestWaitUntil(),
     });
   });
 
@@ -268,6 +280,7 @@ export const cancelMyBookingFn = createServerFn({ method: "POST" })
     return cancelRoomBooking(env, {
       bookingId: data.bookingId,
       authorId: current.actor.id,
+      waitUntil: getRequestWaitUntil(),
     });
   });
 
@@ -314,6 +327,7 @@ export const updateBookingByCancelCodeFn = createServerFn({ method: "POST" })
       purpose: data.purpose,
       startsAt: new Date(data.startsAt),
       endsAt: new Date(data.endsAt),
+      waitUntil: getRequestWaitUntil(),
     });
   });
 
@@ -334,7 +348,10 @@ export const cancelBookingByCancelCodeFn = createServerFn({ method: "POST" })
         remainingSeconds: Math.max(1, Math.ceil((rateLimit.resetAtMs - Date.now()) / 1000)),
       };
     }
-    return cancelRoomBooking(env, { cancelCode: data.cancelCode });
+    return cancelRoomBooking(env, {
+      cancelCode: data.cancelCode,
+      waitUntil: getRequestWaitUntil(),
+    });
   });
 
 const BookableRoomAdminListSchema = AdminListPageSchema.extend({

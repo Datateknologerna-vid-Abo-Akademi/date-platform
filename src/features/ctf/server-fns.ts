@@ -2,8 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
-import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
-import { getCurrentActor, UnauthorizedError } from "@/platform/auth/session";
+import { getCurrentActor } from "@/platform/auth/session";
 import { AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
@@ -16,13 +15,15 @@ import {
   deleteCtfFlag,
   deleteCtfPostMortem,
   getCtfEventAdmin,
-  getPublishedCtfBySlug,
-  getPublishedCtfFlag,
+  getPublishedCtfBySlugForRequest,
+  getPublishedCtfFlagForRequest,
   getVisiblePostMortem,
   listCtfEventsAdminPage,
   listCtfGuessesAdminPage,
   listPublishedCtfEvents,
   listVisiblePostMortems,
+  preloadCtfGuessContext,
+  resolvePreloadedCtfGuessRateLimit,
   submitCtfFlagGuess,
   updateCtfEvent,
   updateCtfFlag,
@@ -35,15 +36,6 @@ import {
   UpdateCtfFlagInputSchema,
   UpsertCtfPostMortemInputSchema,
 } from "./validation";
-
-async function requireActor() {
-  const env = getEnv();
-  const current = await getCurrentActor(env, getRequestHeaders());
-  if (!current) {
-    throw new UnauthorizedError();
-  }
-  return { env, actor: current.actor };
-}
 
 export const listCtfEventsFn = createServerFn({ method: "GET" }).handler(async () => {
   const env = getEnv();
@@ -60,15 +52,7 @@ export const getCtfFn = createServerFn({ method: "GET" })
   .handler(async ({ data: slug }) => {
     const env = getEnv();
     assertFeatureEnabled(getAssociationConfig(env), "ctf");
-    const current = await getCurrentActor(env, getRequestHeaders()).catch(() => null);
-    if (!current) {
-      return { status: "login_required" as const };
-    }
-    const detail = await getPublishedCtfBySlug(env, slug);
-    if (!detail) {
-      return { status: "not_found" as const };
-    }
-    return { status: "ok" as const, ...detail };
+    return getPublishedCtfBySlugForRequest(env, getRequestHeaders(), slug);
   });
 
 export const getCtfFlagFn = createServerFn({ method: "GET" })
@@ -78,15 +62,7 @@ export const getCtfFlagFn = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const env = getEnv();
     assertFeatureEnabled(getAssociationConfig(env), "ctf");
-    const current = await getCurrentActor(env, getRequestHeaders()).catch(() => null);
-    if (!current) {
-      return { status: "login_required" as const };
-    }
-    const detail = await getPublishedCtfFlag(env, data.ctfSlug, data.flagSlug);
-    if (!detail) {
-      return { status: "not_found" as const };
-    }
-    return { status: "ok" as const, ...detail };
+    return getPublishedCtfFlagForRequest(env, getRequestHeaders(), data.ctfSlug, data.flagSlug);
   });
 
 export const submitFlagGuessFn = createServerFn({ method: "POST" })
@@ -100,24 +76,33 @@ export const submitFlagGuessFn = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    const { env, actor } = await requireActor();
-    if (!getAssociationConfig(env).features.ctf) {
-      return { ok: false as const, code: "ctf_disabled" as const };
-    }
-    const rateLimit = await consumeD1RateLimit(env, {
-      key: `ctf-guess:${actor.id}:${data.ctfSlug}`,
-      limit: 20,
-      windowSeconds: 300,
-    });
-    if (!rateLimit.allowed) {
-      return { ok: false as const, code: "rate_limited" as const };
-    }
-    return submitCtfFlagGuess(env, {
+    const env = getEnv();
+    const preloaded = await preloadCtfGuessContext(env, getRequestHeaders(), {
       ctfSlug: data.ctfSlug,
       flagSlug: data.flagSlug,
-      userId: actor.id,
-      guess: data.guess,
     });
+    if (preloaded.disabled || !getAssociationConfig(env).features.ctf) {
+      return { ok: false as const, code: "ctf_disabled" as const };
+    }
+    const { rule, alreadyRateLimited } = resolvePreloadedCtfGuessRateLimit(preloaded, data.ctfSlug);
+    if (alreadyRateLimited) {
+      return { ok: false as const, code: "rate_limited" as const };
+    }
+    return submitCtfFlagGuess(
+      env,
+      {
+        ctfSlug: data.ctfSlug,
+        flagSlug: data.flagSlug,
+        userId: preloaded.userId,
+        guess: data.guess,
+        now: new Date(preloaded.evaluatedAtMs),
+      },
+      {
+        prefetchedContext: preloaded.prefetched,
+        atomicRateLimitRule: rule,
+        alreadyRateLimited,
+      },
+    );
   });
 
 export const listPostMortemsFn = createServerFn({ method: "GET" }).handler(async () => {

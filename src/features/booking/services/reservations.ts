@@ -1,81 +1,29 @@
 import { and, eq, gt, gte, isNull, lt, ne } from "drizzle-orm";
-import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
+import {
+  buildD1RateLimitUpsertStatement,
+  consumeD1RateLimit,
+  type D1RateLimitConsumeOptions,
+  parseD1RateLimitRow,
+} from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import { isPlaceholderEmail } from "@/platform/email";
-import { buildBookingConfirmationEmail } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import {
-  buildConditionalRawOutboxInsert,
-  dispatchOutboxEntriesFastPath,
-  prepareOutboxEntry,
-} from "@/platform/jobs/outbox";
+import { buildConditionalRawOutboxInsert, type PreparedOutboxEntry } from "@/platform/jobs/outbox";
 import { bookableRooms, roomBookings, roomClosures } from "../schema";
 import {
   BOOKING_PAST_GRACE_MS,
   deriveBookingCancelCode,
-  generateBookingIcs,
   hashBookingCancelCode,
   validateBookingWindow,
 } from "../validation";
 import { hasRoomAccess, verifyRoomCode } from "./access";
+import { type PrefetchedRoomBookingContext, runBookingPostCommit } from "./preload";
 import { findBookingByCancelCode } from "./queries";
-import { buildBookingCancelUrl, getBookingHost, getBookingSecret } from "./shared";
-
-function prepareBookingConfirmationOutboxEntry(
-  env: PlatformEnv,
-  association: ReturnType<typeof getAssociationConfig>,
-  params: {
-    bookingId: string;
-    roomName: string;
-    bookerEmail: string;
-    title: string;
-    purpose?: string;
-    startsAt: Date;
-    endsAt: Date;
-    cancelCode?: string;
-    isMemberBooking: boolean;
-    now: Date;
-  },
-) {
-  const normalizedEmail = params.bookerEmail.trim().toLowerCase();
-  if (!normalizedEmail || isPlaceholderEmail(normalizedEmail)) {
-    return null;
-  }
-  const icsContent = generateBookingIcs({
-    bookingId: params.bookingId,
-    roomName: params.roomName,
-    title: params.title,
-    description: params.purpose ?? "",
-    cancelUrl: buildBookingCancelUrl(env, params.cancelCode),
-    startsAt: params.startsAt,
-    endsAt: params.endsAt,
-    host: getBookingHost(env),
-    dtstamp: params.now,
-  });
-  const confirmationEmail = buildBookingConfirmationEmail({
-    association,
-    locale: association.defaultLocale,
-    roomName: params.roomName,
-    title: params.title,
-    purpose: params.purpose || undefined,
-    startsAt: params.startsAt,
-    endsAt: params.endsAt,
-    cancelCode: params.cancelCode,
-    isMemberBooking: params.isMemberBooking,
-  });
-  return prepareOutboxEntry(
-    {
-      type: "email.send",
-      to: normalizedEmail,
-      calendar: { bookingId: params.bookingId, content: icsContent },
-      subject: confirmationEmail.subject,
-      textBody: confirmationEmail.textBody,
-      htmlBody: confirmationEmail.htmlBody,
-      locale: confirmationEmail.locale,
-    },
-    { now: params.now },
-  );
-}
+import {
+  getBookingSecret,
+  loadCreateRoomBookingContext,
+  prepareBookingConfirmationOutboxEntry,
+} from "./shared";
 
 export async function createRoomBooking(
   env: PlatformEnv,
@@ -92,20 +40,51 @@ export async function createRoomBooking(
     sessionToken?: string;
     sessionKey?: string;
     now?: Date;
+    prefetchedContext?: PrefetchedRoomBookingContext;
+    atomicRateLimitRule?: D1RateLimitConsumeOptions | null;
+    alreadyRateLimited?: { remainingSeconds: number } | null;
+    waitUntil?: ((promise: Promise<unknown>) => void) | null;
   },
 ) {
   const association = getAssociationConfig(env);
   if (!association.features.booking) {
     return { ok: false as const, code: "booking_disabled" as const };
   }
+  if (input.alreadyRateLimited) {
+    return {
+      ok: false as const,
+      code: "rate_limited" as const,
+      remainingSeconds: Math.max(1, input.alreadyRateLimited.remainingSeconds),
+    };
+  }
 
   const now = input.now ?? new Date();
   const db = createDb(env.DB);
-  const room = await db.query.bookableRooms.findFirst({
-    where: eq(bookableRooms.id, input.roomId),
-  });
+  const rejectWithRateLimit = async <T extends { ok: false }>(result: T) => {
+    if (input.atomicRateLimitRule) {
+      const rate = await consumeD1RateLimit(env, input.atomicRateLimitRule);
+      if (!rate.allowed) {
+        return {
+          ok: false as const,
+          code: "rate_limited" as const,
+          remainingSeconds: Math.max(1, rate.retryAfterSeconds),
+        };
+      }
+    }
+    return result;
+  };
+
+  const { room, closures, overlapping } =
+    input.prefetchedContext !== undefined
+      ? input.prefetchedContext
+      : await loadCreateRoomBookingContext(db, {
+          roomId: input.roomId,
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+        });
+
   if (!room?.isActive) {
-    return { ok: false as const, code: "room_not_found" as const };
+    return rejectWithRateLimit({ ok: false as const, code: "room_not_found" as const });
   }
 
   const secret = getBookingSecret(env);
@@ -127,31 +106,6 @@ export async function createRoomBooking(
     }
   }
 
-  const [closures, overlapping] = await Promise.all([
-    db
-      .select({ startsAt: roomClosures.startsAt, endsAt: roomClosures.endsAt })
-      .from(roomClosures)
-      .where(
-        and(
-          eq(roomClosures.roomId, room.id),
-          lt(roomClosures.startsAt, input.endsAt),
-          gt(roomClosures.endsAt, input.startsAt),
-        ),
-      )
-      .limit(200),
-    db
-      .select({ startsAt: roomBookings.startsAt, endsAt: roomBookings.endsAt })
-      .from(roomBookings)
-      .where(
-        and(
-          eq(roomBookings.roomId, room.id),
-          ne(roomBookings.status, "cancelled"),
-          lt(roomBookings.startsAt, input.endsAt),
-          gt(roomBookings.endsAt, input.startsAt),
-        ),
-      ),
-  ]);
-
   const check = validateBookingWindow({
     isNew: true,
     title: input.title,
@@ -167,7 +121,7 @@ export async function createRoomBooking(
   });
 
   if (!check.ok) {
-    return check;
+    return rejectWithRateLimit(check);
   }
 
   const id = crypto.randomUUID();
@@ -193,6 +147,16 @@ export async function createRoomBooking(
     now,
   });
 
+  const preparedRateLimit = input.atomicRateLimitRule
+    ? buildD1RateLimitUpsertStatement(env, input.atomicRateLimitRule, nowMs)
+    : null;
+  const rateLimitPredicate = preparedRateLimit
+    ? "AND (SELECT count FROM auth_rate_limits WHERE key = ?) <= ?"
+    : "";
+  const rateLimitBindings: Array<string | number> = preparedRateLimit
+    ? [preparedRateLimit.rule.key, preparedRateLimit.rule.limit]
+    : [];
+
   const insertBookingStmt = env.DB.prepare(
     `INSERT INTO room_bookings (
        id, room_id, author_id, title, booker_name, booker_email, purpose, starts_at, ends_at, status, created_at, cancel_code_hash
@@ -209,7 +173,8 @@ export async function createRoomBooking(
      AND NOT EXISTS (
        SELECT 1 FROM room_closures
        WHERE room_id = ? AND starts_at < ? AND ends_at > ?
-     )`,
+     )
+     ${rateLimitPredicate}`,
   ).bind(
     id,
     room.id,
@@ -229,24 +194,48 @@ export async function createRoomBooking(
     room.id,
     endMs,
     startMs,
+    ...rateLimitBindings,
   );
 
-  const [insertResult] = await env.DB.batch(
-    confirmationOutboxEntry
-      ? [
-          insertBookingStmt,
-          buildConditionalRawOutboxInsert(
-            env,
-            confirmationOutboxEntry,
-            "SELECT 1 FROM room_bookings WHERE id = ?",
-            [id],
-          ),
-        ]
-      : [insertBookingStmt],
-  );
+  const statements: D1PreparedStatement[] = [];
+  if (preparedRateLimit) statements.push(preparedRateLimit.stmt);
+  const insertIdx = statements.length;
+  statements.push(insertBookingStmt);
+  if (confirmationOutboxEntry) {
+    statements.push(
+      buildConditionalRawOutboxInsert(
+        env,
+        confirmationOutboxEntry,
+        "SELECT 1 FROM room_bookings WHERE id = ?",
+        [id],
+      ),
+    );
+  }
 
+  const batchResults = await env.DB.batch(statements);
+  if (preparedRateLimit) {
+    const rlRow = (batchResults[0]?.results?.[0] ?? null) as {
+      count: number;
+      reset_at: number;
+    } | null;
+    const rate = parseD1RateLimitRow(
+      rlRow,
+      preparedRateLimit.rule,
+      preparedRateLimit.currentMs,
+      preparedRateLimit.resetAt,
+    );
+    if (!rate.allowed) {
+      return {
+        ok: false as const,
+        code: "rate_limited" as const,
+        remainingSeconds: Math.max(1, rate.retryAfterSeconds),
+      };
+    }
+  }
+
+  const insertResult = batchResults[insertIdx];
   if (!insertResult?.meta?.changes) {
-    const [currentRoom, concurrentClosures] = await Promise.all([
+    const [currentRoom, concurrentClosures] = await db.batch([
       db
         .select({ isActive: bookableRooms.isActive })
         .from(bookableRooms)
@@ -273,10 +262,13 @@ export async function createRoomBooking(
     return { ok: false as const, code: "overlaps_existing" as const };
   }
 
-  if (confirmationOutboxEntry) {
-    await dispatchOutboxEntriesFastPath(env, [confirmationOutboxEntry], { now });
-  }
-  await purgePublicCache([PUBLIC_CACHE_TAGS.bookingRooms]);
+  await runBookingPostCommit(env, {
+    action: "create",
+    bookingId: id,
+    now,
+    outboxEntry: confirmationOutboxEntry,
+    waitUntil: input.waitUntil,
+  });
 
   return { ok: true as const, id, cancelCode };
 }
@@ -300,6 +292,7 @@ export async function editRoomBooking(
     startsAt: Date;
     endsAt: Date;
     now?: Date;
+    waitUntil?: ((promise: Promise<unknown>) => void) | null;
   },
 ) {
   const association = getAssociationConfig(env);
@@ -411,7 +404,7 @@ export async function editRoomBooking(
     (titleChanged || timesChanged) &&
     Boolean(existing.bookerEmail) &&
     !isPlaceholderEmail(existing.bookerEmail);
-  let editOutboxEntry: ReturnType<typeof prepareOutboxEntry> | null = null;
+  let editOutboxEntry: PreparedOutboxEntry | null = null;
   if (shouldNotify) {
     const cancelCode = !existing.authorId
       ? await deriveBookingCancelCode(secret, existing.id)
@@ -486,10 +479,13 @@ export async function editRoomBooking(
     return { ok: false as const, code: "booking_conflict" as const };
   }
 
-  if (editOutboxEntry) {
-    await dispatchOutboxEntriesFastPath(env, [editOutboxEntry], { now });
-  }
-  await purgePublicCache([PUBLIC_CACHE_TAGS.bookingRooms]);
+  await runBookingPostCommit(env, {
+    action: "edit",
+    bookingId: existing.id,
+    now,
+    outboxEntry: editOutboxEntry,
+    waitUntil: input.waitUntil,
+  });
 
   return { ok: true as const, id: existing.id, notified: shouldNotify };
 }
@@ -505,6 +501,7 @@ export async function cancelRoomBooking(
     authorId?: string | null;
     cancelCode?: string;
     now?: Date;
+    waitUntil?: ((promise: Promise<unknown>) => void) | null;
   },
 ) {
   const association = getAssociationConfig(env);
@@ -550,7 +547,12 @@ export async function cancelRoomBooking(
   if (!deletedRow) {
     return { ok: false as const, code: "booking_not_found" as const };
   }
-  await purgePublicCache([PUBLIC_CACHE_TAGS.bookingRooms]);
+  await runBookingPostCommit(env, {
+    action: "cancel",
+    bookingId: deletedRow.id,
+    now,
+    waitUntil: input.waitUntil,
+  });
 
   return { ok: true as const, id: deletedRow.id };
 }
