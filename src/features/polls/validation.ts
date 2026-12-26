@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { type AuthActor, canVoteInPoll, type PollRestriction } from "@/platform/permissions";
+import {
+  canVoteInPoll,
+  type PollRestriction,
+  type PollVoteEligibilityActor,
+} from "@/platform/permissions";
 import { formatPollRestriction, isPollClosed } from "./display";
 
 export { formatPollRestriction, isPollClosed };
@@ -110,7 +114,7 @@ export function validatePollVote(params: {
   question: PollQuestionLike;
   validChoiceIds: ReadonlySet<string>;
   selectedChoiceIds: string[];
-  actor: AuthActor | null;
+  actor: PollVoteEligibilityActor | null;
   hasAlreadyVoted: boolean;
   requiresRoomPresence?: boolean;
   isPresentInRoom?: boolean;

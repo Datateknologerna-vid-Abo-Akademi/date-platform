@@ -13,6 +13,7 @@ import {
   newsCacheTag,
   PUBLIC_BROWSER_CACHE_CONTROL,
   PUBLIC_CACHE_TAGS,
+  pollCacheTag,
   purgePublicCache,
   resolvePublicDocumentCachePolicy,
   resolvePublicFeedCachePolicy,
@@ -121,9 +122,13 @@ describe("edge cache policy", () => {
       PUBLIC_CACHE_TAGS.navigation,
       PUBLIC_CACHE_TAGS.gallery,
     ]);
-    expect(getPublicDocumentCacheTags("/polls/1")).toEqual([
+    expect(getPublicDocumentCacheTags("/polls")).toEqual([
       PUBLIC_CACHE_TAGS.navigation,
       PUBLIC_CACHE_TAGS.polls,
+    ]);
+    expect(getPublicDocumentCacheTags("/polls/1")).toEqual([
+      PUBLIC_CACHE_TAGS.navigation,
+      pollCacheTag("1"),
     ]);
     expect(getPublicDocumentCacheTags("/publications/update")).toEqual([
       PUBLIC_CACHE_TAGS.navigation,
@@ -148,6 +153,7 @@ describe("edge cache policy", () => {
     expect(getPublicFeedCacheTags("/api/v1/news/feed.xml")).toEqual([PUBLIC_CACHE_TAGS.news]);
     expect(eventCacheTag("annual ball/1")).toBe("event:annual_ball_1");
     expect(newsCacheTag("hello.there")).toBe("news:hello_there");
+    expect(pollCacheTag("poll.1/a")).toBe("poll:poll_1_a");
   });
 
   it("sets edge and browser cache headers separately", () => {

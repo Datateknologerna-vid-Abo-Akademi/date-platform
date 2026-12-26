@@ -1,8 +1,25 @@
 import { eq } from "drizzle-orm";
 import { attendanceEvents, attendancePolls } from "@/features/attendance/schema";
+import { PUBLIC_CACHE_TAGS, pollCacheTag, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import type { pollChoices, pollQuestions } from "../schema";
+
+export async function purgePollPublicCache(
+  pollIds: ReadonlyArray<string | number | null | undefined>,
+  includeList = true,
+): Promise<void> {
+  const tags = new Set<string>();
+  if (includeList) tags.add(PUBLIC_CACHE_TAGS.polls);
+  for (const id of pollIds) {
+    if (id !== null && id !== undefined && String(id).trim().length > 0) {
+      tags.add(pollCacheTag(String(id)));
+    }
+  }
+  if (tags.size > 0) {
+    await purgePublicCache([...tags]);
+  }
+}
 
 export async function getPollAttendanceRequirement(
   env: PlatformEnv,

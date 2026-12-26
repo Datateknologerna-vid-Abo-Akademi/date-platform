@@ -62,6 +62,10 @@ export function newsCacheTag(slug: string): string {
   return `news:${sanitizeTagSegment(slug)}`;
 }
 
+export function pollCacheTag(pollId: string): string {
+  return `poll:${sanitizeTagSegment(pollId)}`;
+}
+
 const PUBLIC_FEED_CACHE_PATHS = new Set([
   "/api/v1/events",
   "/api/v1/events/feed.ics",
@@ -177,8 +181,12 @@ export function getPublicDocumentCacheTags(pathname: string): string[] {
   if (path === "/gallery" || /^\/gallery\/[^/]+$/.test(path)) {
     return [navigation, PUBLIC_CACHE_TAGS.gallery];
   }
-  if (path === "/polls" || /^\/polls\/[^/]+$/.test(path)) {
+  if (path === "/polls") {
     return [navigation, PUBLIC_CACHE_TAGS.polls];
+  }
+  const pollMatch = /^\/polls\/([^/]+)$/.exec(path);
+  if (pollMatch?.[1]) {
+    return [navigation, pollCacheTag(decodePathSlug(pollMatch[1]))];
   }
   if (path === "/publications" || /^\/publications\/[^/]+$/.test(path)) {
     return [navigation, PUBLIC_CACHE_TAGS.publications];

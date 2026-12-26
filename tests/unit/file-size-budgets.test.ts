@@ -96,7 +96,6 @@ const LEGACY_LINE_CEILINGS: Record<string, number> = {
   "src/features/publications/PublicationIssuesPanel.tsx": 760,
   "src/features/publications/services/administration.ts": 650,
   "src/features/publications/services/public.ts": 530,
-  "src/platform/auth/session.ts": 590,
   "src/platform/email/templates.ts": 690,
   "src/platform/permissions/services/groups.ts": 530,
   "src/platform/security/sanitize-html.ts": 660,

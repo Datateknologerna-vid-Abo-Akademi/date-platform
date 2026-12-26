@@ -1,5 +1,4 @@
 import { and, asc, count, eq } from "drizzle-orm";
-import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { pollChoices, pollQuestions, pollVotes } from "../schema";
@@ -9,20 +8,28 @@ import {
   planPollChoiceChanges,
   resolveRequiredMultipleChoices,
 } from "../validation";
+import { purgePollPublicCache } from "./shared";
 
 export async function deletePollVoteAdmin(
   env: PlatformEnv,
   input: { questionId: string; voteId: string },
 ): Promise<{ ok: true } | { ok: false; code: "vote_not_found" }> {
   const db = createDb(env.DB);
-  const deleted = await db
-    .delete(pollVotes)
-    .where(and(eq(pollVotes.id, input.voteId), eq(pollVotes.questionId, input.questionId)))
-    .returning({ id: pollVotes.id });
+  const [deleted, questionRows] = await db.batch([
+    db
+      .delete(pollVotes)
+      .where(and(eq(pollVotes.id, input.voteId), eq(pollVotes.questionId, input.questionId)))
+      .returning({ id: pollVotes.id }),
+    db
+      .select({ legacyId: pollQuestions.legacyId })
+      .from(pollQuestions)
+      .where(eq(pollQuestions.id, input.questionId))
+      .limit(1),
+  ]);
   if (deleted.length === 0) {
     return { ok: false, code: "vote_not_found" };
   }
-  await purgePublicCache([PUBLIC_CACHE_TAGS.polls]);
+  await purgePollPublicCache([input.questionId, questionRows[0]?.legacyId], true);
   return { ok: true };
 }
 
@@ -84,7 +91,7 @@ export async function createPollQuestion(env: PlatformEnv, rawInput: unknown) {
     ),
   ]);
 
-  await purgePublicCache([PUBLIC_CACHE_TAGS.polls]);
+  await purgePollPublicCache([questionId], true);
   return { ok: true as const, questionId };
 }
 
@@ -103,21 +110,19 @@ export async function updatePollQuestion(env: PlatformEnv, rawInput: unknown) {
   const input = PollQuestionUpdateSchema.parse(rawInput);
   const db = createDb(env.DB);
 
-  const question = await db.query.pollQuestions.findFirst({
-    where: eq(pollQuestions.id, input.questionId),
-  });
-  if (!question) {
-    return { ok: false as const, code: "poll_not_found" as const };
-  }
-
-  const [existingChoices, voterCountRows] = await Promise.all([
+  const [questionRows, existingChoices, voterCountRows] = await db.batch([
+    db.select().from(pollQuestions).where(eq(pollQuestions.id, input.questionId)).limit(1),
     db
       .select({ id: pollChoices.id, votes: pollChoices.votes })
       .from(pollChoices)
-      .where(eq(pollChoices.questionId, question.id))
+      .where(eq(pollChoices.questionId, input.questionId))
       .orderBy(asc(pollChoices.sortOrder)),
-    db.select({ total: count() }).from(pollVotes).where(eq(pollVotes.questionId, question.id)),
+    db.select({ total: count() }).from(pollVotes).where(eq(pollVotes.questionId, input.questionId)),
   ]);
+  const question = questionRows[0];
+  if (!question) {
+    return { ok: false as const, code: "poll_not_found" as const };
+  }
   const totalVotes = existingChoices.reduce((sum, choice) => sum + choice.votes, 0);
   const recordedVoters = Number(voterCountRows[0]?.total ?? 0);
 
@@ -281,7 +286,7 @@ export async function updatePollQuestion(env: PlatformEnv, rawInput: unknown) {
     await db.batch([questionStatement, ...choiceStatements]);
   }
 
-  await purgePublicCache([PUBLIC_CACHE_TAGS.polls]);
+  await purgePollPublicCache([question.id, question.legacyId], true);
   return { ok: true as const, totalVotes };
 }
 
@@ -303,9 +308,9 @@ export async function updatePollStatus(
     .update(pollQuestions)
     .set(updates)
     .where(eq(pollQuestions.id, questionId))
-    .returning({ id: pollQuestions.id });
-  if (updated.length > 0) {
-    await purgePublicCache([PUBLIC_CACHE_TAGS.polls]);
+    .returning({ id: pollQuestions.id, legacyId: pollQuestions.legacyId });
+  if (updated[0]) {
+    await purgePollPublicCache([updated[0].id, updated[0].legacyId], true);
   }
   return updated.length > 0;
 }
@@ -315,9 +320,9 @@ export async function deletePollQuestion(env: PlatformEnv, questionId: string) {
   const deleted = await db
     .delete(pollQuestions)
     .where(eq(pollQuestions.id, questionId))
-    .returning({ id: pollQuestions.id });
-  if (deleted.length > 0) {
-    await purgePublicCache([PUBLIC_CACHE_TAGS.polls]);
+    .returning({ id: pollQuestions.id, legacyId: pollQuestions.legacyId });
+  if (deleted[0]) {
+    await purgePollPublicCache([deleted[0].id, deleted[0].legacyId], true);
   }
   return deleted.length > 0;
 }
