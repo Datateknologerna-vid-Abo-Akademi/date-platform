@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
 import { eventAttendees, events } from "@/features/events/schema";
 import { createDb } from "@/platform/database";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { escapeCsvCell } from "@/platform/security/csv";
 import { eventInvoices } from "../schema";
@@ -120,21 +120,15 @@ export async function listBillingInvoicesAdminPage(
       .limit(limit)
       .offset(offset);
 
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db
-          .select({ total: count() })
-          .from(eventInvoices)
-          .innerJoin(events, eventJoin)
-          .innerJoin(eventAttendees, attendeeJoin)
-          .where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db
+      .select({ total: count() })
+      .from(eventInvoices)
+      .innerJoin(events, eventJoin)
+      .innerJoin(eventAttendees, attendeeJoin)
+      .where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

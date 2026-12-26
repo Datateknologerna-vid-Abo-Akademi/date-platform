@@ -94,3 +94,25 @@ export function applySecurityHeaders(
     headers,
   });
 }
+
+export interface HeaderLookup {
+  get(name: string): string | null;
+}
+
+/**
+ * Extracts the client IP address from Cloudflare's `cf-connecting-ip` header,
+ * falling back to the first address in `x-forwarded-for`, or `null` if absent.
+ */
+export function getClientIpOrNull(headers: HeaderLookup): string | null {
+  const direct = headers.get("cf-connecting-ip")?.trim();
+  if (direct) return direct;
+  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || null;
+}
+
+/**
+ * Extracts a normalized client IP key for rate limiting and audit logging.
+ */
+export function getClientIp(headers: HeaderLookup, fallback = "unknown"): string {
+  return getClientIpOrNull(headers) ?? fallback;
+}

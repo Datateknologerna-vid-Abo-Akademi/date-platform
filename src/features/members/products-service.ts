@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, ne, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage, runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { getRestrictedMembershipTypeName } from "@/platform/permissions";
 import { memberProfiles, membershipTypes, subscriptionPayments, subscriptions } from "./schema";
@@ -55,16 +55,10 @@ export async function listMembershipTypesAdminPage(
       .orderBy(asc(membershipTypes.name))
       .limit(limit)
       .offset(offset);
-  const result = await runBatchedPaginatedQuery({
+  const result = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(membershipTypes).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(membershipTypes).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
   return {
     ...result,
@@ -236,16 +230,10 @@ export async function listSubscriptionsAdminPage(
       .orderBy(asc(subscriptions.name))
       .limit(limit)
       .offset(offset);
-  const result = await runBatchedPaginatedQuery({
+  const result = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(subscriptions).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(subscriptions).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
   return {
     ...result,

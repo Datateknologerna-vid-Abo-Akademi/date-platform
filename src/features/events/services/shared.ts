@@ -5,7 +5,7 @@ import { eventCacheTag, PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/c
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { constantTimeEqualHashedStrings, sha256Hex } from "@/platform/security/encoding";
-import { deleteMediaObject, isSafeStorageKey } from "@/platform/storage";
+import { deleteMediaObject, hasB2Credentials, isSafeStorageKey } from "@/platform/storage";
 import {
   isEventPastIndexingGracePeriod,
   PAST_EVENTS_INDEXABLE_COUNT,
@@ -54,7 +54,7 @@ export async function deleteEventBackgroundBestEffort(
   env: PlatformEnv,
   key: string | null | undefined,
 ): Promise<void> {
-  if (!key || !env.B2_ACCESS_KEY_ID || !env.B2_SECRET_ACCESS_KEY) return;
+  if (!key || !hasB2Credentials(env)) return;
   if (!isSafeStorageKey(key, "editor/event-") && !isSafeStorageKey(key, "events/")) return;
   try {
     await deleteMediaObject(env, "public", key);

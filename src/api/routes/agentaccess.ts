@@ -18,6 +18,7 @@ import {
 } from "@/features/agentaccess/service";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
+import { getClientIp } from "@/platform/security/headers";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",
@@ -41,13 +42,6 @@ export const MCP_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 function isMcpDisabled(env: PlatformEnv): boolean {
   return env.MCP_ENABLED === "false";
-}
-
-function getClientIp(headers: Headers): string {
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "unknown";
 }
 
 async function readBoundedBody(

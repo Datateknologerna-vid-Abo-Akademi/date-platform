@@ -34,17 +34,7 @@ import {
   listCtfGuessesAdminPageFn,
   updateCtfEventFn,
 } from "@/features/ctf/server-fns";
-import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
-
-function parseHelsinkiDateTime(value: string): string | null {
-  try {
-    const iso = helsinkiLocalToIso(value);
-    if (!iso) return null;
-    return Number.isNaN(new Date(iso).getTime()) ? null : iso;
-  } catch {
-    return null;
-  }
-}
+import { parseHelsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 
 export const Route = createFileRoute("/admin/ctf/$ctfId")({
   remountDeps: ({ params }) => params,
@@ -183,15 +173,15 @@ function CtfDetailView({
   async function saveEvent(formEvent: React.FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
     setEventError(null);
-    const startIso = parseHelsinkiDateTime(eventDraft.startDate);
-    const endIso = parseHelsinkiDateTime(eventDraft.endDate);
+    const startIso = parseHelsinkiLocalToIso(eventDraft.startDate);
+    const endIso = parseHelsinkiLocalToIso(eventDraft.endDate);
     if (!startIso || !endIso || new Date(endIso).getTime() <= new Date(startIso).getTime()) {
       setEventError("Choose a valid start and end time. The end must be after the start.");
       return;
     }
     let publishedAtIso: string | null = null;
     if (eventDraft.publishedAt.trim()) {
-      const converted = parseHelsinkiDateTime(eventDraft.publishedAt);
+      const converted = parseHelsinkiLocalToIso(eventDraft.publishedAt);
       if (!converted) {
         setEventError("Choose a valid publish date and time, or clear it to save as a draft.");
         return;

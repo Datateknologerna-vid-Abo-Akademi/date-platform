@@ -1,4 +1,4 @@
-import { hashPassword, makeSignature } from "better-auth/crypto";
+import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,11 +9,7 @@ import {
 } from "@/features/members/schema";
 import { createAuth } from "@/platform/auth";
 import { account, session, user, verification } from "@/platform/auth/schema";
-import {
-  getCurrentActor,
-  loadActorByUserId,
-  resolveBetterAuthSessionCookieName,
-} from "@/platform/auth/session";
+import { getCurrentActor, loadActorByUserId } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
 import { type PlatformEnv, runWithRequestEnv } from "@/platform/env";
 import {
@@ -23,25 +19,20 @@ import {
   staffGroupPermissions,
   staffGroups,
 } from "@/platform/permissions/schema";
-import { testEnv } from "./setup";
+import { createSignedSessionHeaders, makeTestPlatformEnv } from "./test-helpers";
 
 const SECRET = "session-fast-actor-better-auth-secret-32b";
 
 function makeEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
-  return {
-    ...(testEnv as unknown as PlatformEnv),
+  return makeTestPlatformEnv({
     BETTER_AUTH_SECRET: SECRET,
-    BETTER_AUTH_URL: "https://date.example.org",
-    PUBLIC_SITE_URL: "https://date.example.org",
     SIGNING_SECRET: "session-fast-actor-signing-secret",
     ...overrides,
-  };
+  });
 }
 
-async function signCookie(env: PlatformEnv, token: string): Promise<Headers> {
-  const cookieName = resolveBetterAuthSessionCookieName(env);
-  const sig = await makeSignature(token, SECRET);
-  return new Headers({ cookie: `${cookieName}=${encodeURIComponent(`${token}.${sig}`)}` });
+function signCookie(env: PlatformEnv, token: string): Promise<Headers> {
+  return createSignedSessionHeaders(env, token, { secret: SECRET });
 }
 
 describe("getCurrentActor single-batch fast path", () => {

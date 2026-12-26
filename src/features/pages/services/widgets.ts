@@ -2,9 +2,10 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
+import { extractPublicMediaStorageKey } from "@/platform/storage";
 import { adBanners, instagramEmbeds } from "../schema";
 import { resolveInstagramImageUrl } from "../validation";
 import { deletePublicMediaBestEffort } from "./shared";
@@ -70,16 +71,10 @@ export async function listAdBannersAdminPage(
       .limit(limit)
       .offset(offset);
 
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(adBanners).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(adBanners).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 
@@ -179,16 +174,10 @@ export async function listInstagramEmbedsAdminPage(
       .limit(limit)
       .offset(offset);
 
-  const paged = await runBatchedPaginatedQuery({
+  const paged = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(instagramEmbeds).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(instagramEmbeds).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
   return {
     ...paged,
@@ -243,13 +232,10 @@ export async function saveInstagramEmbed(
         .returning({ id: instagramEmbeds.id });
       if (updated[0]) {
         await purgePublicCache([PUBLIC_CACHE_TAGS.instagram]);
-        if (existing.imageUrl && existing.imageUrl !== imageUrl) {
-          await deletePublicMediaBestEffort(
-            env,
-            existing.imageUrl,
-            "instagram embed",
-            "instagram/",
-          );
+        const previousKey = extractPublicMediaStorageKey(env, existing.imageUrl, "instagram/");
+        const nextKey = extractPublicMediaStorageKey(env, imageUrl, "instagram/");
+        if (previousKey && previousKey !== nextKey) {
+          await deletePublicMediaBestEffort(env, previousKey, "instagram embed", "instagram/");
         }
         return { ok: true, id: updated[0].id };
       }

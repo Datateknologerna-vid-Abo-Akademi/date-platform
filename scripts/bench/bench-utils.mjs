@@ -92,3 +92,58 @@ export async function benchRequest(
     clearTimeout(timer);
   }
 }
+
+export async function retryTransient(fn, label, maxAttempts = 5) {
+  let lastRes = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const res = await fn();
+    if (res.ok && res.data && (res.data.ok !== undefined || res.data.invariants)) {
+      if (res.data.ok !== false || label === "Verify") return res.data;
+    }
+    lastRes = res;
+    if (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503) {
+      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+      continue;
+    }
+    break;
+  }
+  throw new Error(`${label} failed (HTTP ${lastRes?.status}): ${JSON.stringify(lastRes?.data)}`);
+}
+
+export function isStressCell(cell) {
+  return cell.isStress === true || (typeof cell.concurrency === "number" && cell.concurrency > 100);
+}
+
+export function hasValidLatencySample(summary) {
+  return (
+    summary !== null &&
+    typeof summary === "object" &&
+    typeof summary.count === "number" &&
+    Number.isFinite(summary.count) &&
+    summary.count > 0 &&
+    typeof summary.p95 === "number" &&
+    Number.isFinite(summary.p95) &&
+    summary.p95 > 0
+  );
+}
+
+export async function runCellWithRetry(name, runner, { retryDelayMs = 2000 } = {}) {
+  let retried = false;
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const cell = await runner();
+      return { name, ...cell, retried, stopReason: "completed" };
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+      retried = attempt === 0;
+      if (attempt === 0) {
+        console.warn(`  [retry] ${name} threw transient error (${lastError}); retrying once...`);
+        if (retryDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+        }
+      }
+    }
+  }
+  return { name, retried, stopReason: "errored", error: lastError ?? "unknown error" };
+}

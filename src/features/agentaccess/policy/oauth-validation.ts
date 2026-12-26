@@ -6,6 +6,7 @@ import {
   sha256Base64Url,
   toBase64Url,
 } from "@/platform/security/encoding";
+import { hasControlChar } from "@/platform/security/safe-input";
 
 const PKCE_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
 
@@ -21,14 +22,6 @@ export type LookalikeAssociationIdentity = Pick<AssociationConfig, "name" | "sho
   fullName?: string;
   fullNameByLocale?: AssociationConfig["fullNameByLocale"];
 };
-
-function hasControlChars(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
 
 /**
  * Returns true when `clientId` uses the reserved RFC 7591 dynamic client
@@ -111,7 +104,7 @@ export function isValidMcpResourceIndicator(
 
 export function isSafeOauthRedirectUri(raw: string): boolean {
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.includes("#") || hasControlChars(trimmed)) return false;
+  if (!trimmed || trimmed.includes("#") || hasControlChar(trimmed)) return false;
   try {
     const parsed = new URL(trimmed);
     if (parsed.username || parsed.password) return false;

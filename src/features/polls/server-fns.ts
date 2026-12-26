@@ -7,6 +7,7 @@ import { PUBLIC_CACHE_TAGS, pollCacheTag } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
 import { AdminListPageSchema } from "@/platform/database/pagination";
 import { getEnv, getRequestWaitUntil } from "@/platform/env";
+import { getClientIp } from "@/platform/security/headers";
 import {
   castPollVote,
   createPollQuestion,
@@ -59,19 +60,12 @@ const CastVoteInputSchema = z.object({
   choiceIds: z.array(z.string().min(1)),
 });
 
-function getClientRateLimitKey(headers: { get(name: string): string | null }): string {
-  const direct = headers.get("cf-connecting-ip")?.trim();
-  if (direct) return direct;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "unknown";
-}
-
 export const castPollVoteFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => CastVoteInputSchema.parse(input))
   .handler(async ({ data }) => {
     const env = getEnv();
     const headers = getRequestHeaders();
-    const clientKey = getClientRateLimitKey(headers);
+    const clientKey = getClientIp(headers);
     const preloaded = await preloadPollVoteContext(env, headers, data.pollId, {
       clientKey,
     });

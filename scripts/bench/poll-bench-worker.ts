@@ -1,4 +1,3 @@
-import { makeSignature } from "better-auth/crypto";
 import { getTableName } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
@@ -20,11 +19,17 @@ import {
 import { authRateLimit, session, user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
+import {
+  authorizeBenchRequest,
+  type BaseBenchEnv,
+  benchErrorResponse,
+  buildSignedBenchSessionCookie,
+  createBaseBenchPlatformEnv,
+  jsonResponse,
+  resolveBenchClientKey,
+} from "./bench-worker-common";
 
-interface BenchEnv extends PlatformEnv {
-  BENCH_TOKEN?: string;
-}
+type BenchEnv = BaseBenchEnv;
 
 const BENCH_MODE = "pure-d1" as const;
 const MAX_AUTH_USERS_SEED = 500;
@@ -54,93 +59,12 @@ const PC = {
   votes: pollChoices.votes.name,
 } as const;
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
-function isOverloadError(message: string): boolean {
-  const lower = message.toLowerCase();
-  return (
-    lower.includes("overload") ||
-    lower.includes("too many requests") ||
-    lower.includes("sqlite_busy") ||
-    lower.includes("database is locked") ||
-    lower.includes("timeout") ||
-    lower.includes("timed out") ||
-    lower.includes("rate limit") ||
-    lower.includes("exceeded")
-  );
-}
-
 function errorResponse(error: unknown, startedAt: number): Response {
-  const serverMs = Number((performance.now() - startedAt).toFixed(2));
-  const message = error instanceof Error ? error.message : String(error);
-  const overloaded = isOverloadError(message);
-  return jsonResponse(
-    { ok: false, error: message, overloaded, serverMs, mode: BENCH_MODE },
-    overloaded ? 503 : 500,
-  );
+  return benchErrorResponse(error, startedAt, BENCH_MODE);
 }
 
 function createBenchPlatformEnv(env: BenchEnv): PlatformEnv {
-  const publicSiteUrl = env.PUBLIC_SITE_URL || "https://bench.example.invalid";
-  return {
-    ...env,
-    ASSOCIATION_ID: env.ASSOCIATION_ID || "default",
-    ENABLE_LANGUAGE_FEATURES: env.ENABLE_LANGUAGE_FEATURES || "true",
-    PUBLIC_SITE_URL: publicSiteUrl,
-    BETTER_AUTH_URL: env.BETTER_AUTH_URL || publicSiteUrl,
-    BETTER_AUTH_SECRET:
-      env.BETTER_AUTH_SECRET || "bench-ephemeral-better-auth-secret-do-not-use-in-prod",
-    SIGNING_SECRET: env.SIGNING_SECRET || "bench-ephemeral-signing-secret",
-  };
-}
-
-function resolveSessionCookieName(platformEnv: PlatformEnv): string {
-  const baseUrl = platformEnv.BETTER_AUTH_URL || platformEnv.PUBLIC_SITE_URL;
-  return baseUrl.startsWith("https://")
-    ? "__Secure-better-auth.session_token"
-    : "better-auth.session_token";
-}
-
-function getClientRateLimitKey(
-  headers: { get(name: string): string | null },
-  explicitClientKey?: string,
-): string {
-  const explicit = explicitClientKey?.trim();
-  if (explicit) return explicit;
-  const benchHeader = headers.get("x-bench-client-key")?.trim();
-  if (benchHeader) return benchHeader;
-  const direct = headers.get("cf-connecting-ip")?.trim();
-  if (direct) return direct;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "unknown";
-}
-
-async function authorizeBenchRequest(request: Request, env: BenchEnv): Promise<Response | null> {
-  const expectedToken = env.BENCH_TOKEN?.trim();
-  if (!expectedToken) {
-    return jsonResponse({ ok: false, error: "BENCH_TOKEN is not configured" }, 503);
-  }
-  const authHeader = request.headers.get("authorization") ?? "";
-  if (!authHeader.startsWith("Bearer ")) {
-    return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-  }
-  const candidateToken = authHeader.slice("Bearer ".length).trim();
-  if (!candidateToken) {
-    return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-  }
-  const valid = await constantTimeEqualHashedStrings(candidateToken, expectedToken);
-  if (!valid) {
-    return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-  }
-  return null;
+  return createBaseBenchPlatformEnv(env);
 }
 
 interface SeedBody {
@@ -192,8 +116,6 @@ async function seedSyntheticAuthUsers(
     }),
   ]);
 
-  const secret = platformEnv.BETTER_AUTH_SECRET ?? "";
-  const cookieName = resolveSessionCookieName(platformEnv);
   const seededUsers: SeededAuthUser[] = [];
   const usersPerBatch = 10;
 
@@ -279,14 +201,10 @@ async function seedSyntheticAuthUsers(
     }
 
     const signedChunk = await Promise.all(
-      chunkMeta.map(async (item) => {
-        const signature = await makeSignature(item.sessionToken, secret);
-        const signedValue = encodeURIComponent(`${item.sessionToken}.${signature}`);
-        return {
-          ...item,
-          sessionCookie: `${cookieName}=${signedValue}`,
-        };
-      }),
+      chunkMeta.map(async (item) => ({
+        ...item,
+        sessionCookie: await buildSignedBenchSessionCookie(platformEnv, item.sessionToken),
+      })),
     );
     seededUsers.push(...signedChunk);
   }
@@ -523,7 +441,7 @@ async function handleVoteProd(
       effectiveHeaders.set("cookie", body.sessionCookie);
     }
 
-    const clientKey = getClientRateLimitKey(effectiveHeaders, body.clientKey);
+    const clientKey = resolveBenchClientKey(effectiveHeaders, body.clientKey);
 
     const preloadStart = performance.now();
     const preloaded = await preloadPollVoteContext(platformEnv, effectiveHeaders, body.pollId, {

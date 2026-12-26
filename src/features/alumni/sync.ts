@@ -1,5 +1,6 @@
 import { and, asc, eq, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { createDb } from "@/platform/database";
+import { runChunkedBatch } from "@/platform/database/batch";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import {
@@ -349,13 +350,11 @@ async function enqueueAlumniNotifications(
     );
   }
 
-  for (let i = 0; i < entries.length; i += 40) {
-    const chunk = entries.slice(i, i + 40);
-    const stmts = chunk.map((entry) => buildOutboxInsertStmt(db, entry));
-    if (stmts[0]) {
-      await db.batch([stmts[0], ...stmts.slice(1)]);
-    }
-  }
+  await runChunkedBatch(
+    db,
+    entries.map((entry) => buildOutboxInsertStmt(db, entry)),
+    40,
+  );
 
   await dispatchOutboxEntriesFastPath(env, entries, { now });
 }

@@ -1,5 +1,6 @@
 import type { AssociationConfig } from "@associations/schema";
 import type { AuthActor } from "@/platform/permissions";
+import { isSafePathSlug, slugifyTitle } from "@/platform/security/safe-input";
 
 export const EXAM_BANK_PASSWORD_ATTEMPT_LIMIT = 5;
 export const EXAM_BANK_PASSWORD_LOCKOUT_SECONDS = 15 * 60;
@@ -7,26 +8,12 @@ export const EXAM_BANK_GRANT_COOKIE = "exambank_unlock";
 export const EXAM_BANK_GRANT_RESOURCE = "default";
 export const EXAM_BANK_GRANT_TTL_SECONDS = 60 * 60;
 
-const UNSAFE_SLUG_RE = /[\s/\\?#]|%(?:2e|2f|5c|00)/i;
-
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
-
 /**
  * Validates that an exam archive slug cannot contain path separators,
  * traversal sequences, query/fragment delimiters, or whitespace.
  */
 export function isSafeExamArchiveSlug(slug: string): boolean {
-  const trimmed = slug.trim();
-  if (!trimmed || trimmed.length > 100) return false;
-  if (trimmed === "." || trimmed === ".." || trimmed.includes("..")) return false;
-  if (hasControlChar(trimmed)) return false;
-  return !UNSAFE_SLUG_RE.test(trimmed);
+  return isSafePathSlug(slug);
 }
 
 function hasExamBankMemberProfile(actor: AuthActor): boolean {
@@ -44,15 +31,7 @@ function hasExamBankMemberProfile(actor: AuthActor): boolean {
  * archive creation derives a stable, readable slug from the submitted title.
  */
 export function slugifyExamArchiveTitle(title: string): string {
-  const normalized = title
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80)
-    .replace(/-+$/g, "");
-  return normalized || "exam";
+  return slugifyTitle(title, "exam");
 }
 
 export interface ExamBankPolicy {

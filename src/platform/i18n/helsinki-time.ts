@@ -183,3 +183,17 @@ export function helsinkiLocalToIso(local: string): string {
   const resolved = new Date(guess);
   return Number.isFinite(resolved.getTime()) ? resolved.toISOString() : "";
 }
+
+/**
+ * Parses a Helsinki wall-clock `datetime-local` value into a validated UTC ISO
+ * string, returning `null` for empty or malformed inputs.
+ */
+export function parseHelsinkiLocalToIso(value: string): string | null {
+  try {
+    const iso = helsinkiLocalToIso(value);
+    if (!iso) return null;
+    return Number.isNaN(new Date(iso).getTime()) ? null : iso;
+  } catch {
+    return null;
+  }
+}

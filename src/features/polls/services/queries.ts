@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { pollChoices, pollQuestions, pollVotes } from "../schema";
 import { assemblePollAdminEntries } from "./shared";
@@ -56,16 +56,10 @@ export async function listPollsAdminPage(env: PlatformEnv, params: PollAdminList
       .limit(limit)
       .offset(offset);
 
-  const paged = await runBatchedPaginatedQuery({
+  const paged = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(pollQuestions).where(whereClause),
-        buildQuestionsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildQuestionsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(pollQuestions).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildQuestionsQuery(limit, offset),
   });
 
   const questions = paged.items;

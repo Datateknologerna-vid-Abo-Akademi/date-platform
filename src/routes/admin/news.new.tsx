@@ -12,17 +12,7 @@ import {
   NewsPostFields,
 } from "@/features/pages/NewsPostFields";
 import { createNewsPostFn, listNewsCategoriesAdminFn } from "@/features/pages/server-fns";
-import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
-
-function parseHelsinkiDateTime(value: string): string | null {
-  try {
-    const iso = helsinkiLocalToIso(value);
-    if (!iso) return null;
-    return Number.isNaN(new Date(iso).getTime()) ? null : iso;
-  } catch {
-    return null;
-  }
-}
+import { parseHelsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 
 export const Route = createFileRoute("/admin/news/new")({
   loader: async ({ context }) => {
@@ -53,7 +43,7 @@ function AdminNewsNewPage() {
     setError(null);
     let publishedAtIso: string | null | undefined;
     if (canPublishPost && draft.publishedAt.trim()) {
-      const converted = parseHelsinkiDateTime(draft.publishedAt);
+      const converted = parseHelsinkiLocalToIso(draft.publishedAt);
       if (!converted) {
         setError("Choose a valid publish date and time, or leave it blank.");
         return;

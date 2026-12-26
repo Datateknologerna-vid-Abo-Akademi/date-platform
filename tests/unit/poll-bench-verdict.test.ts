@@ -273,6 +273,20 @@ describe("Polls benchmark verdict evaluation", () => {
     expect(slowAttendance.checks.attendanceServerP95At100WithinThreshold).toBe(false);
   });
 
+  it("rejects missing, non-numeric, or zero latency sample counts", () => {
+    for (const badLatency of [{ p95: 80 }, { p95: 80, count: "bad" }, { p95: 80, count: 0 }]) {
+      const verdict = evaluatePollSuiteVerdict({
+        suite: "prod",
+        controls: { allPassed: true, controls: [] },
+        cells: makeCleanProdPollCells({
+          prod: { serverLatencyMs: badLatency },
+        }),
+      });
+      expect(verdict.passed).toBe(false);
+      expect(verdict.checks.serverLatencyMeasuredOk).toBe(false);
+    }
+  });
+
   it("summarizes poll outcomes and stage latencies accurately", () => {
     const summary = summarizePollOutcomes(
       [

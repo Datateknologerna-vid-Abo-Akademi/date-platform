@@ -26,6 +26,7 @@ import {
   assertActorDominatesTargetMembers,
   PermissionGuardError,
 } from "@/platform/permissions/service";
+import { getClientIpOrNull } from "@/platform/security/headers";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import { confirmOwnEmailChange, requestOwnEmailChange } from "./email-change";
 import {
@@ -318,10 +319,7 @@ export const confirmOwnEmailChangeFn = createServerFn({ method: "POST" })
     const env = getEnv();
     const headers = getRequestHeaders();
     const current = await getCurrentActor(env, headers).catch(() => null);
-    const clientIp =
-      headers.get("cf-connecting-ip")?.trim() ||
-      headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      null;
+    const clientIp = getClientIpOrNull(headers);
     return confirmOwnEmailChange(env, {
       token: data.token,
       signedInUserId: current?.actor.id ?? null,

@@ -4,7 +4,7 @@ import {
   type PollRestriction,
   type PollVoteEligibilityActor,
 } from "@/platform/permissions";
-import { formatPollRestriction, isPollClosed } from "./display";
+import { formatPollRestriction, isPollClosed, toTimestampMs } from "./display";
 
 export { formatPollRestriction, isPollClosed };
 
@@ -77,12 +77,6 @@ export function getPollAdminStatusStyle(status: PollAdminStatus): {
   if (status === "Scheduled") return { tone: "info", dotClass: "bg-sky-500" };
   if (status === "Draft") return { tone: "neutral", dotClass: "bg-stone-400" };
   return { tone: "warning", dotClass: "bg-amber-500" };
-}
-
-function toTimestampMs(value: Date | string | null | undefined): number | null {
-  if (!value) return null;
-  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
-  return Number.isFinite(ms) ? ms : null;
 }
 
 export function getPollAdminStatus(

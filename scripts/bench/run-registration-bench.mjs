@@ -21,7 +21,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "../lib/parse-args.mjs";
-import { benchRequest, parseIntList, summarizeLatency } from "./bench-utils.mjs";
+import {
+  benchRequest,
+  hasValidLatencySample,
+  isStressCell,
+  parseIntList,
+  retryTransient,
+  summarizeLatency,
+} from "./bench-utils.mjs";
 import { provisionBenchWorker } from "./deploy-bench-worker.mjs";
 
 const DEFAULT_LEVELS = [10, 50, 100];
@@ -64,23 +71,6 @@ export function getInstrumentMetadata(suite) {
       "Client browser rendering latency, Turnstile verification latency, Queue consumer throughput, or WebSocket fan-out scaling.",
     thresholds: BENCH_THRESHOLDS,
   };
-}
-
-async function retryTransient(fn, label, maxAttempts = 5) {
-  let lastRes = null;
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const res = await fn();
-    if (res.ok && res.data && (res.data.ok !== undefined || res.data.invariants)) {
-      if (res.data.ok !== false || label === "Verify") return res.data;
-    }
-    lastRes = res;
-    if (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503) {
-      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
-      continue;
-    }
-    break;
-  }
-  throw new Error(`${label} failed (HTTP ${lastRes?.status}): ${JSON.stringify(lastRes?.data)}`);
 }
 
 async function seedCell(baseUrl, token, options) {
@@ -759,19 +749,6 @@ const UNCAPPED_REGISTRATION_KINDS = new Set([
   "prod_registration",
 ]);
 const HARD_CAPPED_CHILD_KINDS = new Set(["child_hard_cap", "prod_child_hard_cap"]);
-
-function isStressCell(cell) {
-  return cell.isStress === true || (typeof cell.concurrency === "number" && cell.concurrency > 100);
-}
-
-function hasValidLatencySample(latency) {
-  return (
-    typeof latency?.p95 === "number" &&
-    Number.isFinite(latency.p95) &&
-    latency.p95 > 0 &&
-    (typeof latency.count !== "number" || latency.count > 0)
-  );
-}
 
 function checkBillingOutbox(cell, invariants) {
   if (cell.billingEnabled !== true) return { ok: true, reason: null };

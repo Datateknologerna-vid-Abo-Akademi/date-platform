@@ -9,8 +9,8 @@ import {
   AdminListPageSchema,
   normalizePagination,
   resolvePaginationBounds,
+  runBatchedDbPage,
   runBatchedPaginatedQuery,
-  runPaginatedQuery,
 } from "@/platform/database/pagination";
 import {
   formatHelsinkiDateDot,
@@ -53,34 +53,44 @@ describe("database pagination helpers", () => {
     });
   });
 
-  it("skips fetchItems when runPaginatedQuery counts zero rows", async () => {
-    const fetchItems = vi.fn(async () => ["should-not-run"]);
-    const result = await runPaginatedQuery({
+  it("batches count and rows queries via runBatchedDbPage and clamps out-of-range pages", async () => {
+    const countQuery = { _: { result: [{ total: 25 }], dialect: "sqlite" as const } } as never;
+    const makeRowsQuery = (label: string) =>
+      Object.assign(Promise.resolve([label]), {
+        _: { result: [label], dialect: "sqlite" as const },
+      }) as never;
+
+    const batch = vi.fn(async () => [[{ total: 25 }], ["initial:10:10"]]);
+    const inRange = await runBatchedDbPage({ batch } as never, {
       page: 2,
       pageSize: 10,
-      count: async () => 0,
-      fetchItems,
+      countQuery,
+      buildRowsQuery: ({ limit, offset }) => makeRowsQuery(`rows:${limit}:${offset}`),
     });
-    expect(result).toEqual({ items: [], totalCount: 0, page: 1, pageSize: 10, totalPages: 1 });
-    expect(fetchItems).not.toHaveBeenCalled();
-  });
-
-  it("clamps requested page and forwards limit/offset in runPaginatedQuery", async () => {
-    const fetchItems = vi.fn(async ({ limit, offset }) => [`${limit}:${offset}`]);
-    const result = await runPaginatedQuery({
-      page: 10,
-      pageSize: 20,
-      count: async () => 45,
-      fetchItems,
-    });
-    expect(result).toEqual({
-      items: ["20:40"],
-      totalCount: 45,
-      page: 3,
-      pageSize: 20,
+    expect(inRange).toEqual({
+      items: ["initial:10:10"],
+      totalCount: 25,
+      page: 2,
+      pageSize: 10,
       totalPages: 3,
     });
-    expect(fetchItems).toHaveBeenCalledWith({ limit: 20, offset: 40, page: 3, totalCount: 45 });
+    expect(batch).toHaveBeenCalledTimes(1);
+
+    const outOfRangeBatch = vi.fn(async () => [[{ total: 25 }], []]);
+    const outOfRange = await runBatchedDbPage({ batch: outOfRangeBatch } as never, {
+      page: 7,
+      pageSize: 10,
+      countQuery,
+      buildRowsQuery: ({ limit, offset }) => makeRowsQuery(`clamped:${limit}:${offset}`),
+    });
+    expect(outOfRange).toEqual({
+      items: ["clamped:10:20"],
+      totalCount: 25,
+      page: 3,
+      pageSize: 10,
+      totalPages: 3,
+    });
+    expect(outOfRangeBatch).toHaveBeenCalledTimes(1);
   });
 
   it("avoids second read in runBatchedPaginatedQuery when page is within bounds", async () => {

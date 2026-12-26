@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { klotterPosts } from "@/features/klotterplanket/schema";
 import { getKlotterPostAdmin, listKlotterPostsAdminPage } from "@/features/klotterplanket/service";
 import { luciaCandidates } from "@/features/lucia/schema";
@@ -30,6 +30,7 @@ import {
   upsertStaticPage,
 } from "@/features/pages/service";
 import { createDb } from "@/platform/database";
+import type { PlatformEnv } from "@/platform/env";
 import { TEST_ASSOCIATIONS as ASSOCIATIONS } from "../fixtures/associations";
 import { testEnv } from "./setup";
 
@@ -269,6 +270,73 @@ describe("Instagram embeds admin list data", () => {
     const recent = await listRecentInstagramEmbeds(testEnv, 10);
     const match = recent.find((item) => item.id === saved.id);
     expect(match?.imageUrl).toContain("/public/instagram/conveyor-123.jpg");
+  });
+
+  it("does not delete the B2 object when updating an Instagram embed to an equivalent URL for the same key", async () => {
+    const b2Env: PlatformEnv = {
+      ...(testEnv as unknown as PlatformEnv),
+      B2_ENDPOINT_URL: "https://s3.eu-central-003.backblazeb2.com",
+      B2_REGION: "eu-central-003",
+      B2_PUBLIC_BUCKET: "date-public",
+      B2_PUBLIC_PREFIX: "date/public",
+      B2_PUBLIC_CUSTOM_DOMAIN: "https://media.date.example.org/",
+      B2_ACCESS_KEY_ID: "test-key-id",
+      B2_SECRET_ACCESS_KEY: "test-secret-key",
+    };
+
+    const deleteCalls: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (method === "DELETE") {
+        deleteCalls.push(url);
+      }
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+
+    try {
+      const created = await saveInstagramEmbed(b2Env, {
+        embedUrl: "https://www.instagram.com/p/equiv-key-test/",
+        imageUrl: "https://media.date.example.org/date/public/instagram/photo.jpg",
+        caption: "Initial",
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      // Equivalent URL with cache-busting query param maps to the exact same B2 object key.
+      const updatedQuery = await saveInstagramEmbed(b2Env, {
+        id: created.id,
+        embedUrl: "https://www.instagram.com/p/equiv-key-test/",
+        imageUrl: "https://media.date.example.org/date/public/instagram/photo.jpg?v=2",
+        caption: "Cache bust",
+      });
+      expect(updatedQuery).toEqual({ ok: true, id: created.id });
+      expect(deleteCalls).toEqual([]);
+
+      // Equivalent logical storage key also resolves to the exact same B2 object.
+      const updatedLogical = await saveInstagramEmbed(b2Env, {
+        id: created.id,
+        embedUrl: "https://www.instagram.com/p/equiv-key-test/",
+        imageUrl: "instagram/photo.jpg",
+        caption: "Logical key",
+      });
+      expect(updatedLogical).toEqual({ ok: true, id: created.id });
+      expect(deleteCalls).toEqual([]);
+
+      // Replacing with a genuinely different image deletes the previous B2 object.
+      const replaced = await saveInstagramEmbed(b2Env, {
+        id: created.id,
+        embedUrl: "https://www.instagram.com/p/equiv-key-test/",
+        imageUrl: "instagram/photo-new.jpg",
+        caption: "Replaced",
+      });
+      expect(replaced).toEqual({ ok: true, id: created.id });
+      expect(deleteCalls).toHaveLength(1);
+      expect(deleteCalls[0]).toContain("/date-public/date/public/instagram/photo.jpg");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 

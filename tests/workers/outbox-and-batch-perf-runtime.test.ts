@@ -16,53 +16,7 @@ import { drainJobOutbox, prepareOutboxEntry } from "@/platform/jobs/outbox";
 import { jobOutbox } from "@/platform/jobs/schema";
 import type { PlatformJob } from "@/platform/jobs/types";
 import { testEnv } from "./setup";
-
-function wrapCountingDb(db: D1Database): {
-  db: D1Database;
-  getCalls: () => number;
-  reset: () => void;
-} {
-  let calls = 0;
-  const wrapStmt = (stmt: D1PreparedStatement): D1PreparedStatement =>
-    new Proxy(stmt, {
-      get(target, prop, receiver) {
-        if (prop === "bind") {
-          return (...args: unknown[]) => wrapStmt(target.bind(...args));
-        }
-        if (prop === "all" || prop === "first" || prop === "run" || prop === "raw") {
-          return (...args: unknown[]) => {
-            calls++;
-            return (target[prop] as (...a: unknown[]) => unknown)(...args);
-          };
-        }
-        const value = Reflect.get(target, prop, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-
-  const wrapped = new Proxy(db, {
-    get(target, prop, receiver) {
-      if (prop === "prepare") {
-        return (query: string) => wrapStmt(target.prepare(query));
-      }
-      if (prop === "batch") {
-        return (stmts: D1PreparedStatement[]) => {
-          calls++;
-          return target.batch(stmts);
-        };
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-  return {
-    db: wrapped,
-    getCalls: () => calls,
-    reset: () => {
-      calls = 0;
-    },
-  };
-}
+import { wrapCountingDb } from "./test-helpers";
 
 describe("Batched outbox drainer, pagination, and composite indexes", () => {
   it("drains >100 outbox rows via JOBS.sendBatch in O(1) D1 round trips while isolating invalid payloads", async () => {

@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { getRestrictedMembershipTypeName } from "@/platform/permissions";
 import { staffGroupMembers, staffGroups } from "@/platform/permissions/schema";
@@ -164,22 +164,16 @@ export async function searchAdminMembers(env: PlatformEnv, params: AdminMemberSe
       .limit(limit)
       .offset(offset);
 
-  const result = await runBatchedPaginatedQuery({
+  const result = await runBatchedDbPage(db, {
     ...params,
     defaultPageSize: 50,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db
-          .select({ total: count() })
-          .from(user)
-          .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
-          .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
-          .where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db
+      .select({ total: count() })
+      .from(user)
+      .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
+      .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
+      .where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
   const rows = result.items;
 

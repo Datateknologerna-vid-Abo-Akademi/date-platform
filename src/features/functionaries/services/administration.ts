@@ -3,7 +3,7 @@ import { user } from "@/platform/auth/schema";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { functionaryAssignments, functionaryRoles } from "../schema";
 
@@ -118,16 +118,10 @@ export async function listFunctionaryRolesAdminPage(
       .orderBy(asc(functionaryRoles.sortOrder), asc(functionaryRoles.titleSv))
       .limit(limit)
       .offset(offset);
-  const result = await runBatchedPaginatedQuery({
+  const result = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(functionaryRoles).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(functionaryRoles).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
   return {
     ...result,
@@ -212,21 +206,15 @@ export async function listFunctionaryAssignmentsAdminPage(
         )
         .limit(limit)
         .offset(offset);
-    return runBatchedPaginatedQuery({
+    return runBatchedDbPage(db, {
       ...params,
-      fetchInitial: async ({ limit, offset }) => {
-        const [countRows, items] = await db.batch([
-          db
-            .select({ total: count() })
-            .from(functionaryAssignments)
-            .innerJoin(functionaryRoles, roleJoin)
-            .leftJoin(user, userJoin)
-            .where(whereClause),
-          buildItemsQuery(limit, offset),
-        ]);
-        return { totalCount: Number(countRows[0]?.total ?? 0), items };
-      },
-      fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+      countQuery: db
+        .select({ total: count() })
+        .from(functionaryAssignments)
+        .innerJoin(functionaryRoles, roleJoin)
+        .leftJoin(user, userJoin)
+        .where(whereClause),
+      buildRowsQuery: ({ limit, offset }) => buildItemsQuery(limit, offset),
     });
   }
   const buildItemsQuery = (limit: number, offset: number) =>
@@ -252,20 +240,14 @@ export async function listFunctionaryAssignmentsAdminPage(
       )
       .limit(limit)
       .offset(offset);
-  const result = await runBatchedPaginatedQuery({
+  const result = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db
-          .select({ total: count() })
-          .from(functionaryAssignments)
-          .innerJoin(functionaryRoles, roleJoin)
-          .where(whereClause),
-        buildItemsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+    countQuery: db
+      .select({ total: count() })
+      .from(functionaryAssignments)
+      .innerJoin(functionaryRoles, roleJoin)
+      .where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
   return {
     ...result,

@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, lt, or } from "drizzle-orm";
 import { verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
+import { runChunkedBatch } from "@/platform/database/batch";
 import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
 import { randomHex, sha256Hex } from "@/platform/security/encoding";
@@ -204,10 +205,7 @@ export async function recordAgentHandleMappings(
         set: { lastSeenAt: now },
       }),
   );
-  for (let i = 0; i < statements.length; i += 40) {
-    const chunk = statements.slice(i, i + 40);
-    if (chunk.length > 0) await db.batch(chunk as [(typeof chunk)[number], ...typeof chunk]);
-  }
+  await runChunkedBatch(db, statements, 40);
 }
 
 export async function resolveAgentHandleForToken(
