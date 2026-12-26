@@ -5,6 +5,7 @@ import { isUniqueConstraintError } from "@/platform/database/errors";
 import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
+import { extractPublicMediaStorageKey } from "@/platform/storage";
 import { adBanners, instagramEmbeds } from "../schema";
 import { resolveInstagramImageUrl } from "../validation";
 import { deletePublicMediaBestEffort } from "./shared";
@@ -231,13 +232,10 @@ export async function saveInstagramEmbed(
         .returning({ id: instagramEmbeds.id });
       if (updated[0]) {
         await purgePublicCache([PUBLIC_CACHE_TAGS.instagram]);
-        if (existing.imageUrl && existing.imageUrl !== imageUrl) {
-          await deletePublicMediaBestEffort(
-            env,
-            existing.imageUrl,
-            "instagram embed",
-            "instagram/",
-          );
+        const previousKey = extractPublicMediaStorageKey(env, existing.imageUrl, "instagram/");
+        const nextKey = extractPublicMediaStorageKey(env, imageUrl, "instagram/");
+        if (previousKey && previousKey !== nextKey) {
+          await deletePublicMediaBestEffort(env, previousKey, "instagram embed", "instagram/");
         }
         return { ok: true, id: updated[0].id };
       }

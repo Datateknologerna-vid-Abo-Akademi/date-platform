@@ -208,6 +208,20 @@ describe("Attendance benchmark verdict evaluation", () => {
     expect(slowCheckin.checks.serverP95At100WithinThreshold).toBe(false);
   });
 
+  it("rejects missing, non-numeric, or zero latency sample counts", () => {
+    for (const badLatency of [{ p95: 80 }, { p95: 80, count: "bad" }, { p95: 80, count: 0 }]) {
+      const verdict = evaluateAttendanceSuiteVerdict({
+        suite: "prod",
+        controls: { allPassed: true, controls: [] },
+        cells: makeCleanProdAttendanceCells({
+          prod: { serverLatencyMs: badLatency },
+        }),
+      });
+      expect(verdict.passed).toBe(false);
+      expect(verdict.checks.serverLatencyMeasuredOk).toBe(false);
+    }
+  });
+
   it("summarizes attendance outcomes and stage latencies and exposes instrument metadata", () => {
     const summary = summarizeAttendanceOutcomes(
       [

@@ -118,10 +118,12 @@ export function hasValidLatencySample(summary) {
   return (
     summary !== null &&
     typeof summary === "object" &&
+    typeof summary.count === "number" &&
+    Number.isFinite(summary.count) &&
+    summary.count > 0 &&
     typeof summary.p95 === "number" &&
     Number.isFinite(summary.p95) &&
-    summary.p95 > 0 &&
-    (typeof summary.count !== "number" || summary.count > 0)
+    summary.p95 > 0
   );
 }
 
