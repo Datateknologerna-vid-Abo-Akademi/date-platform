@@ -37,12 +37,11 @@ The repository itself ships only the schema, reusable homepage/hero presets, and
 Requirements: Node.js 22+ and pnpm 10+.
 
 ```bash
-cp .dev.vars.example .dev.vars
 pnpm install
-pnpm i18n:compile
-pnpm db:migrate:local
 pnpm dev
 ```
+
+`pnpm dev` automatically bootstraps a fresh checkout on first run: it creates `.dev.vars` from `.dev.vars.example` with fresh local secrets, generates Cloudflare Worker types, compiles Paraglide messages, and applies local D1 migrations (subsequent runs skip already-completed steps in a few milliseconds). It works out of the box with the built-in `default` demo association.
 
 Open:
 
@@ -50,13 +49,28 @@ Open:
 - `http://localhost:5173/admin` for the board dashboard
 - `http://localhost:5173/api/v1/health` for the Hono API health check
 
-To create a local superuser account for `/admin`:
+Optional local demo content and accounts (local D1 only, safe to re-run):
 
 ```bash
-pnpm createsuperuser
+pnpm dev:seed
 ```
 
-To run against an external association config locally, set `ASSOCIATION_CONFIG_PATH` (a single `config.json`) or `ASSOCIATIONS_DIR` (a directory of `<id>/config.json` + `<id>/assets/`) in `.dev.vars` or your shell before starting `pnpm dev`. When `ASSOCIATIONS_DIR` is set, you can preview any loaded association on localhost with `/?assoc=<id>`.
+`pnpm dev:seed` seeds sample navigation, news, upcoming events with open registration, static pages, a poll, a bookable room, and local dev logins (`admin` / `admin123456` and `member` / `member123456`). To create your own custom superuser instead, run `pnpm createsuperuser`. To run setup without starting the dev server (for example before `pnpm typecheck` or `pnpm test`), run `pnpm dev:setup` (or `pnpm dev:setup --seed`). To wipe local D1 state and `.local/media/` and start clean, run `pnpm dev:reset` (or `pnpm dev:reset --seed`).
+
+Local quality-of-life defaults during `pnpm dev`:
+
+- **Email previews**: outgoing emails (password resets, event management links, booking confirmations) print a compact summary with clickable links directly to the dev terminal.
+- **Media uploads without B2 keys**: when `B2_ACCESS_KEY_ID` and `B2_SECRET_ACCESS_KEY` are empty in `.dev.vars`, uploads and previews automatically store files locally under `.local/media/` (gitignored).
+
+### Previewing external association configs and assets locally
+
+You can plug in real association configs (`config.json` + `assets/`) in any of three ways without modifying tracked files:
+
+1. **Drag-and-drop folder (zero env vars)**: copy or symlink one association folder (for example `date/` from `infra/workers/date-platform/associations/`) into `.local/associations/` (auto-activates when a single folder is present), copy multiple association folders into `.local/associations/`, or place `config.json` + `assets/` directly in `.local/association/` (gitignored).
+2. **`.dev.vars` (or `.env.local`)**: uncomment `ASSOCIATION_CONFIG_PATH` (single `config.json`) or `ASSOCIATIONS_DIR` (directory of `<id>/config.json` + `<id>/assets/`) and optional `ASSOCIATION_ID`.
+3. **Shell override**: `ASSOCIATION_CONFIG_PATH=../infra/.../date/config.json pnpm dev` or `ASSOCIATIONS_DIR=../infra/.../associations ASSOCIATION_ID=date pnpm dev`.
+
+Edits to external `config.json` files, inline hero SVGs, or branding assets hot-reload automatically while `pnpm dev` is running. When one or more external associations are loaded, use the bottom-right dev switcher pill or visit `http://localhost:5173/?assoc=<id>` to switch (sticky across navigation, `/admin`, `/api/v1/*`, and `/branding/*` on localhost), and `http://localhost:5173/?assoc=default` or `/?assoc=reset` to switch back.
 
 ## Repository layout
 

@@ -1,10 +1,12 @@
-# Copy to .dev.vars for local development (never commit real secrets).
+# Auto-copied to `.dev.vars` with random local secrets on first `pnpm dev` / `pnpm dev:setup` (never commit real secrets).
 # In production, set these per association using `cf workers secrets put <NAME> --worker date-platform-<assoc>`.
 
-# Optional: load an external association config or directory of configs in `pnpm dev`
+# Optional: load an external association config or directory of configs in `pnpm dev`.
+# You can also drop or symlink configs into `.local/association/` or `.local/associations/` with no env vars.
 # ASSOCIATION_CONFIG_PATH="../infra/workers/date-platform/associations/date/config.json"
+# ASSOCIATION_ASSETS_DIR="../infra/workers/date-platform/associations/date/assets"
 # ASSOCIATIONS_DIR="../infra/workers/date-platform/associations"
-# ASSOCIATION_ID="default"
+# ASSOCIATION_ID="date"
 
 BETTER_AUTH_SECRET="dev-only-replace-with-32-plus-byte-random-secret"
 BETTER_AUTH_URL="http://localhost:5173"

@@ -12,6 +12,7 @@ import {
 import * as React from "react";
 import { LineAwesomeSprite } from "@/components/icons/line-awesome";
 import { CookieBanner } from "@/components/layout/CookieBanner";
+import { DevAssociationSwitcher } from "@/components/layout/DevAssociationSwitcher";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { buildAssociationCssVarStyle } from "@/components/layout/site-chrome-helpers";
@@ -321,6 +322,12 @@ function RootDocument() {
           />
         ) : null}
         {!isFullTakeover && !isAdmin ? <CookieBanner association={association} /> : null}
+        {import.meta.env.DEV ? (
+          <DevAssociationSwitcher
+            activeId={association.id}
+            activeName={association.shortName || association.name}
+          />
+        ) : null}
         <Scripts />
       </body>
     </html>

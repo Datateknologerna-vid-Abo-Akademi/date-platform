@@ -18,10 +18,11 @@ wrangler.local.jsonc
 deploy/*.json
 !deploy/target.example.json
 
-# Local environment files (Vite)
+# Local environment files (Vite) and drop-in dev association overrides
 .env
 .env.*
 !.env.example
+.local/
 
 # Generated files
 src/paraglide/

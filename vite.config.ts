@@ -5,62 +5,44 @@ import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
-import { loadAssociationConfigFile, loadAssociationsDirectory } from "./associations/loader.ts";
+import { defineConfig, type Plugin, type ViteDevServer } from "vite";
+import {
+  BRANDING_MIME_TYPES,
+  type ExternalDevAssociations,
+  loadExternalDevAssociations,
+  resolveDevBrandingAssetFile,
+} from "./associations/dev-loader.ts";
+import { handleDevMediaRequest } from "./scripts/lib/dev-media-store.mjs";
 
 const VIRTUAL_BUNDLE_ID = "virtual:association-bundle";
 const RESOLVED_VIRTUAL_BUNDLE_ID = "\0virtual:association-bundle";
 
-const STATIC_MIME_TYPES: Record<string, string> = {
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".ico": "image/x-icon",
-  ".gif": "image/gif",
-};
+function logDevAssociationSummary(data: ExternalDevAssociations, server?: ViteDevServer): void {
+  const logger = server?.config.logger;
+  const info = (msg: string) => (logger ? logger.info(msg) : console.info(msg));
+  const warn = (msg: string) => (logger ? logger.warn(msg) : console.warn(msg));
 
-function loadExternalDevAssociations(): {
-  primary: Record<string, unknown> | null;
-  extra: Record<string, Record<string, unknown>>;
-  assetsDirs: Record<string, string>;
-  primaryAssetsDir: string | null;
-} {
-  let primary: Record<string, unknown> | null = null;
-  let primaryAssetsDir: string | null = null;
-  const extra: Record<string, Record<string, unknown>> = {};
-  const assetsDirs: Record<string, string> = {};
-
-  const dirEnv = process.env.ASSOCIATIONS_DIR?.trim();
-  if (dirEnv) {
-    const loaded = loadAssociationsDirectory(dirEnv);
-    for (const [id, cfg] of Object.entries(loaded.configs)) {
-      extra[id] = cfg as unknown as Record<string, unknown>;
-    }
-    Object.assign(assetsDirs, loaded.assetsDirs);
+  for (const err of data.errors) {
+    warn(`[association] ${err}`);
   }
 
-  const singleEnv = process.env.ASSOCIATION_CONFIG_PATH?.trim();
-  if (singleEnv) {
-    const assetsOverride = process.env.ASSOCIATION_ASSETS_DIR?.trim() || undefined;
-    const { config, assetsDir } = loadAssociationConfigFile(singleEnv, assetsOverride);
-    primary = config as unknown as Record<string, unknown>;
-    extra[config.id] = primary;
-    if (assetsDir) {
-      assetsDirs[config.id] = assetsDir;
-      primaryAssetsDir = assetsDir;
-    }
-  } else if (process.env.ASSOCIATION_ID && extra[process.env.ASSOCIATION_ID]) {
-    primary = extra[process.env.ASSOCIATION_ID] ?? null;
-    primaryAssetsDir = assetsDirs[process.env.ASSOCIATION_ID] ?? null;
+  const loadedIds = Object.keys(data.extra).sort();
+  if (loadedIds.length === 0) {
+    info("[association] Using built-in default demo config (no external config loaded).");
+    return;
   }
 
-  return { primary, extra, assetsDirs, primaryAssetsDir };
+  const activeId = data.primaryId ?? "default";
+  const previewHints = loadedIds.map((id) => `/?assoc=${id}`).join(", ");
+  info(
+    `[association] Active: "${activeId}" | Loaded external: ${loadedIds.join(", ")} (switch via ${previewHints}, reset via /?assoc=default)`,
+  );
 }
 
 function associationBundlePlugin(command: "build" | "serve"): Plugin {
-  const devData = command === "serve" ? loadExternalDevAssociations() : null;
+  const rootDir = import.meta.dirname;
+  let devData: ExternalDevAssociations | null =
+    command === "serve" ? loadExternalDevAssociations({ rootDir }) : null;
 
   return {
     name: "date-platform-association-bundle",
@@ -76,7 +58,7 @@ function associationBundlePlugin(command: "build" | "serve"): Plugin {
     },
     load(id) {
       if (id !== RESOLVED_VIRTUAL_BUNDLE_ID) return null;
-      const data = devData ?? loadExternalDevAssociations();
+      const data = devData ?? loadExternalDevAssociations({ rootDir });
       return [
         `export const bundledAssociationConfig = ${JSON.stringify(data.primary)};`,
         `export const bundledAssociations = ${JSON.stringify(data.extra)};`,
@@ -101,52 +83,114 @@ function associationBundlePlugin(command: "build" | "serve"): Plugin {
     },
     configureServer(server) {
       if (!devData) return;
+
+      const watchedPaths = new Set<string>();
+      const syncWatches = (data: ExternalDevAssociations) => {
+        const candidates = [
+          ...data.watchPaths,
+          path.join(rootDir, ".local", "association"),
+          path.join(rootDir, ".local", "associations"),
+        ];
+        for (const watchPath of candidates) {
+          if (watchedPaths.has(watchPath)) continue;
+          if (!fs.existsSync(watchPath)) continue;
+          server.watcher.add(watchPath);
+          watchedPaths.add(watchPath);
+        }
+      };
+
+      syncWatches(devData);
+      logDevAssociationSummary(devData, server);
+
+      let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+      const isAssociationWatchPath = (changedFile: string): boolean => {
+        const resolved = path.resolve(changedFile);
+        for (const watchPath of watchedPaths) {
+          const base = path.resolve(watchPath);
+          if (resolved === base || resolved.startsWith(`${base}${path.sep}`)) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const scheduleAssociationReload = (changedFile: string) => {
+        if (!isAssociationWatchPath(changedFile)) return;
+        if (reloadTimer) clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          reloadTimer = null;
+          devData = loadExternalDevAssociations({ rootDir });
+          syncWatches(devData);
+          logDevAssociationSummary(devData, server);
+
+          // Invalidate virtual:association-bundle across every Vite environment (SSR worker + client).
+          for (const env of Object.values(server.environments)) {
+            const mod = env.moduleGraph.getModuleById(RESOLVED_VIRTUAL_BUNDLE_ID);
+            if (mod) {
+              env.moduleGraph.invalidateModule(mod);
+            }
+          }
+          server.ws.send({ type: "full-reload" });
+        }, 80);
+      };
+
+      server.watcher.on("change", scheduleAssociationReload);
+      server.watcher.on("add", scheduleAssociationReload);
+      server.watcher.on("unlink", scheduleAssociationReload);
+
       server.middlewares.use((req, res, next) => {
+        if (
+          handleDevMediaRequest({
+            req,
+            res,
+            mediaRoot: path.join(rootDir, ".local", "media"),
+          })
+        ) {
+          return;
+        }
         const reqUrl = req.url ?? "";
-        if (!reqUrl.startsWith("/branding/")) {
+        if (reqUrl === "/__dev/associations" || reqUrl.startsWith("/__dev/associations?")) {
+          const loaded = devData ? Object.values(devData.extra) : [];
+          const associations =
+            loaded.length > 0
+              ? [
+                  { id: "default", name: "Default Demo" },
+                  ...loaded
+                    .filter((cfg) => cfg.id !== "default")
+                    .map((cfg) => ({ id: cfg.id, name: cfg.shortName || cfg.name }))
+                    .sort((a, b) => a.id.localeCompare(b.id)),
+                ]
+              : [];
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(
+            JSON.stringify({
+              primaryId: devData?.primaryId ?? null,
+              associations,
+            }),
+          );
+          return;
+        }
+        if (!reqUrl.startsWith("/branding/") || !devData) {
           next();
           return;
         }
         const parsed = new URL(reqUrl, "http://localhost");
-        const rel = parsed.pathname.slice("/branding/".length);
-        if (!rel || rel.includes("..") || rel.includes("/") || rel.includes("\\")) {
-          next();
-          return;
-        }
-
-        // Determine active association assets dir (honoring ?assoc=<id> on referer).
-        let assocId = process.env.ASSOCIATION_ID?.trim();
-        const referer = req.headers.referer;
-        if (referer) {
-          try {
-            const refAssoc = new URL(referer).searchParams.get("assoc");
-            if (refAssoc && devData.assetsDirs[refAssoc]) {
-              assocId = refAssoc;
-            }
-          } catch {
-            // Ignore malformed referer
-          }
-        }
-
-        const assetsDir =
-          (assocId ? devData.assetsDirs[assocId] : undefined) ?? devData.primaryAssetsDir;
-        if (!assetsDir) {
-          next();
-          return;
-        }
-
-        const filePath = path.resolve(assetsDir, rel);
-        if (!filePath.startsWith(`${path.resolve(assetsDir)}${path.sep}`)) {
-          next();
-          return;
-        }
-        if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+        const relPath = parsed.pathname.slice("/branding/".length);
+        const filePath = resolveDevBrandingAssetFile({
+          relPath,
+          devData,
+          refererHeader: req.headers.referer,
+          cookieHeader: req.headers.cookie,
+        });
+        if (!filePath) {
           next();
           return;
         }
 
         const ext = path.extname(filePath).toLowerCase();
-        res.setHeader("Content-Type", STATIC_MIME_TYPES[ext] ?? "application/octet-stream");
+        res.setHeader("Content-Type", BRANDING_MIME_TYPES[ext] ?? "application/octet-stream");
         res.setHeader("Cache-Control", "no-cache");
         fs.createReadStream(filePath).pipe(res);
       });

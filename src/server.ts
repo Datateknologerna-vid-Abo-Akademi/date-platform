@@ -1,6 +1,7 @@
 import { bundledAssociationConfig, bundledAssociations } from "virtual:association-bundle";
 import {
   AssociationIdSchema,
+  getPrimaryBundledAssociation,
   isRegisteredAssociationId,
   registerBundledAssociations,
   resolveAssociationConfig,
@@ -22,6 +23,7 @@ import {
   resolvePublicFeedCachePolicy,
 } from "@/platform/cache";
 import {
+  DEV_ASSOC_COOKIE,
   getAssociationConfig,
   isLanguageFeaturesEnabled,
   type PlatformEnv,
@@ -84,14 +86,60 @@ function withOverriddenCookie(request: Request, name: string, value: string): Re
 
 function resolveRequestAssociation(request: Request, url: URL, env: PlatformEnv) {
   const hostname = hostnameFromHostHeader(request.headers.get("host") ?? url.host);
-  const preview = url.searchParams.get("assoc");
-  if (isLocalHostname(hostname) && preview) {
+  if (!isLocalHostname(hostname)) {
+    return {
+      association: getAssociationConfig(env),
+      setDevCookie: undefined as string | null | undefined,
+    };
+  }
+
+  const primaryBundled = getPrimaryBundledAssociation();
+  const defaultLocalAssociation = () =>
+    env.ASSOCIATION_ID === "default" && primaryBundled ? primaryBundled : getAssociationConfig(env);
+
+  if (url.searchParams.has("assoc")) {
+    const preview = url.searchParams.get("assoc")?.trim() ?? "";
+    if (!preview || preview === "reset") {
+      return { association: defaultLocalAssociation(), setDevCookie: null };
+    }
     const parsed = AssociationIdSchema.safeParse(preview);
     if (parsed.success && isRegisteredAssociationId(parsed.data)) {
-      return resolveAssociationConfig(parsed.data);
+      return { association: resolveAssociationConfig(parsed.data), setDevCookie: parsed.data };
     }
   }
-  return getAssociationConfig(env);
+
+  const cookieAssoc = readCookieValue(request.headers.get("cookie"), DEV_ASSOC_COOKIE)?.trim();
+  if (cookieAssoc) {
+    const parsed = AssociationIdSchema.safeParse(cookieAssoc);
+    if (parsed.success && isRegisteredAssociationId(parsed.data)) {
+      return { association: resolveAssociationConfig(parsed.data), setDevCookie: undefined };
+    }
+  }
+
+  return { association: defaultLocalAssociation(), setDevCookie: undefined };
+}
+
+function applyDevAssocCookie(
+  response: Response,
+  setDevCookie: string | null | undefined,
+): Response {
+  if (setDevCookie === undefined || response.status === 101) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  if (setDevCookie === null) {
+    headers.append("Set-Cookie", `${DEV_ASSOC_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`);
+  } else {
+    headers.append(
+      "Set-Cookie",
+      `${DEV_ASSOC_COOKIE}=${encodeURIComponent(setDevCookie)}; Path=/; SameSite=Lax`,
+    );
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function ensureNoStore(response: Response): Response {
@@ -163,7 +211,7 @@ async function handleRequest(
   }
 
   if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/robots.txt") {
-    const association = resolveRequestAssociation(request, url, env);
+    const { association } = resolveRequestAssociation(request, url, env);
     const origin = isLocalRequest ? url.origin : env.PUBLIC_SITE_URL || association.siteUrl;
     const body = buildRobotsTxt(origin);
     return new Response(request.method === "HEAD" ? null : body, {
@@ -176,7 +224,7 @@ async function handleRequest(
   }
 
   if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/sitemap.xml") {
-    const association = resolveRequestAssociation(request, url, env);
+    const { association } = resolveRequestAssociation(request, url, env);
     const origin = isLocalRequest ? url.origin : env.PUBLIC_SITE_URL || association.siteUrl;
     const xml = await buildAssociationSitemapXml(env, association, origin);
     return new Response(request.method === "HEAD" ? null : xml, {
@@ -208,13 +256,46 @@ async function handleRequest(
   const dbWithSession = env.DB as D1Database & {
     withSession?: D1Database["withSession"];
   };
-  const requestEnv: PlatformEnv =
+  const baseRequestEnv: PlatformEnv =
     useReadSession && typeof dbWithSession.withSession === "function"
       ? ({
           ...env,
           DB: dbWithSession.withSession("first-primary"),
         } as unknown as PlatformEnv)
       : env;
+
+  const { association: resolvedRequestAssociation, setDevCookie } = resolveRequestAssociation(
+    request,
+    url,
+    baseRequestEnv,
+  );
+  // On localhost HTTP, align BETTER_AUTH_URL with the active loopback origin (for example
+  // `pnpm dev --port 5174`, `127.0.0.1`, or a `.dev.vars` pointed at a LAN/Tailscale IP)
+  // so local sign-in and password reset work without editing `.dev.vars`.
+  const shouldAlignLocalAuthOrigin = (() => {
+    if (!isLocalRequest || url.protocol !== "http:") return false;
+    const configured = baseRequestEnv.BETTER_AUTH_URL?.trim();
+    if (configured === url.origin) return false;
+    if (import.meta.env?.DEV && import.meta.env?.MODE !== "test") {
+      return true;
+    }
+    if (!configured) return false;
+    try {
+      return isLocalHostname(new URL(configured).hostname);
+    } catch {
+      return false;
+    }
+  })();
+  const requestEnv: PlatformEnv =
+    resolvedRequestAssociation.id !== baseRequestEnv.ASSOCIATION_ID || shouldAlignLocalAuthOrigin
+      ? {
+          ...baseRequestEnv,
+          ...(resolvedRequestAssociation.id !== baseRequestEnv.ASSOCIATION_ID
+            ? { ASSOCIATION_ID: resolvedRequestAssociation.id }
+            : {}),
+          ...(shouldAlignLocalAuthOrigin ? { BETTER_AUTH_URL: url.origin } : {}),
+        }
+      : baseRequestEnv;
 
   // 1. External API & Better Auth routes handled by Hono.
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
@@ -232,7 +313,7 @@ async function handleRequest(
     if (feedPolicy && isCacheablePublicResponse(response)) {
       return withPublicCacheHeaders(response, feedPolicy, getPublicFeedCacheTags(url.pathname));
     }
-    return ensureNoStore(response);
+    return applyDevAssocCookie(ensureNoStore(response), setDevCookie);
   }
 
   // 2. Live attendee WebSocket upgrades routed directly to the event's Durable Object.
@@ -241,7 +322,7 @@ async function handleRequest(
     if (!isAllowedWsOrigin(request)) {
       return new Response("Forbidden origin", { status: 403 });
     }
-    const assoc = resolveRequestAssociation(request, url, env);
+    const assoc = resolvedRequestAssociation;
     if (!assoc.features.events) {
       return new Response("Not Found", { status: 404 });
     }
@@ -249,7 +330,11 @@ async function handleRequest(
     if (!eventKey) {
       return new Response("Bad Request", { status: 400 });
     }
-    const access = await resolveEventLiveSocketAccess(env, eventKey, request.headers.get("cookie"));
+    const access = await resolveEventLiveSocketAccess(
+      requestEnv,
+      eventKey,
+      request.headers.get("cookie"),
+    );
     if (!access.allowed) {
       return new Response("Forbidden", { status: 403 });
     }
@@ -275,11 +360,11 @@ async function handleRequest(
     if (!isAllowedWsOrigin(request)) {
       return new Response("Forbidden origin", { status: 403 });
     }
-    const assoc = resolveRequestAssociation(request, url, env);
+    const assoc = resolvedRequestAssociation;
     if (!assoc.features.attendance) {
       return new Response("Not Found", { status: 404 });
     }
-    const current = await getCurrentActor(env, request.headers).catch(() => null);
+    const current = await getCurrentActor(requestEnv, request.headers).catch(() => null);
     if (
       !current?.actor ||
       !canAccessAdmin(current.actor) ||
@@ -303,24 +388,27 @@ async function handleRequest(
   // 4. Legacy Django paths that have a stable platform equivalent.
   const legacyRedirect = buildLegacyRedirectResponse(request, url);
   if (legacyRedirect) {
-    return ensureNoStore(legacyRedirect);
+    return applyDevAssocCookie(ensureNoStore(legacyRedirect), setDevCookie);
   }
 
   // 5. Public pages, admin UI, and TanStack Start server functions wrapped with Paraglide i18n.
   // Respect the association's defaultLocale (e.g. Finnish for Pulterit) and clamp disallowed
   // locales when ENABLE_LANGUAGE_FEATURES is off or the association does not support them.
-  const association = resolveRequestAssociation(request, url, env);
+  const association = resolvedRequestAssociation;
   if (!isPublicFeaturePathEnabled(association, url.pathname)) {
-    return ensureNoStore(
-      new Response(request.method === "HEAD" ? null : "Not Found", {
-        status: 404,
-        headers: { "Content-Type": "text/plain; charset=utf-8" },
-      }),
+    return applyDevAssocCookie(
+      ensureNoStore(
+        new Response(request.method === "HEAD" ? null : "Not Found", {
+          status: 404,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        }),
+      ),
+      setDevCookie,
     );
   }
   const rootRedirect = buildRootRedirectResponse(request, url, association);
   if (rootRedirect) {
-    return ensureNoStore(rootRedirect);
+    return applyDevAssocCookie(ensureNoStore(rootRedirect), setDevCookie);
   }
   const isAdminRoute = isAdminPathname(url.pathname);
   const siteCookieLocale = readCookieValue(request.headers.get("cookie"), SITE_LOCALE_COOKIE);
@@ -383,7 +471,7 @@ async function handleRequest(
       getPublicDocumentCacheTags(url.pathname),
     );
   }
-  return ensureNoStore(response);
+  return applyDevAssocCookie(ensureNoStore(response), setDevCookie);
 }
 
 export default {

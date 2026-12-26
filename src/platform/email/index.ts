@@ -1,6 +1,9 @@
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { bytesToBase64 } from "@/platform/security/encoding";
+import { formatDevEmailPreview } from "./dev-preview";
 import { isPlaceholderEmail } from "./placeholder";
+
+export { formatDevEmailPreview } from "./dev-preview";
 
 export {
   generatePlaceholderEmail,
@@ -92,6 +95,21 @@ export async function sendEmail(
       content: att.content,
     })),
   ];
+  const isLocalDevPreview = Boolean(import.meta.env?.DEV) && import.meta.env?.MODE !== "test";
+  const logLocalPreview = () => {
+    if (!isLocalDevPreview) return;
+    console.info(
+      formatDevEmailPreview({
+        to,
+        from: rawFrom,
+        subject,
+        textBody: message.textBody,
+        htmlBody: message.htmlBody,
+        attachmentNames: cfAttachments.map((att) => att.filename),
+      }),
+    );
+  };
+
   if (binding) {
     try {
       const result = await binding.send({
@@ -102,6 +120,7 @@ export async function sendEmail(
         ...(cfAttachments.length > 0 ? { attachments: cfAttachments } : {}),
         ...(message.htmlBody ? { html: message.htmlBody } : {}),
       });
+      logLocalPreview();
       return {
         ok: true,
         providerMessageId: result.messageId ?? null,
@@ -113,6 +132,7 @@ export async function sendEmail(
   }
 
   if (!env.EMAIL_API_KEY) {
+    logLocalPreview();
     return { ok: false, reason: "not_configured" };
   }
 
