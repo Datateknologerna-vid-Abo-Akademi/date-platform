@@ -155,7 +155,14 @@ async function bundleBenchWorker({ worktreePath, bundleDir, workerEntry = BENCH_
   return bundledPath;
 }
 
-function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId, queueName = null }) {
+function writePrebuiltOutputConfig({
+  tempDir,
+  workerName,
+  dbName,
+  dbId,
+  queueName = null,
+  includeEventRoom = true,
+}) {
   const outputV1Dir = path.join(tempDir, ".cloudflare/output/v1");
   const defaultWorkerDir = path.join(outputV1Dir, "workers/default");
   fs.mkdirSync(defaultWorkerDir, { recursive: true });
@@ -175,11 +182,15 @@ function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId, queueNam
     ENABLE_LANGUAGE_FEATURES: { type: "text", value: "true" },
     PUBLIC_SITE_URL: { type: "text", value: "https://bench.example.invalid" },
     DB: { type: "d1", name: dbName, id: dbId },
-    EVENT_ROOM: {
-      type: "durable-object",
-      worker: workerName,
-      exportName: "EventRegistrationRoom",
-    },
+    ...(includeEventRoom
+      ? {
+          EVENT_ROOM: {
+            type: "durable-object",
+            worker: workerName,
+            exportName: "EventRegistrationRoom",
+          },
+        }
+      : {}),
     ...(queueName ? { JOBS: { type: "queue", name: queueName } } : {}),
   };
 
@@ -192,9 +203,13 @@ function writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId, queueNam
         compatibilityFlags: ["nodejs_compat"],
         placement: { mode: "smart" },
         env: workerEnv,
-        exports: {
-          EventRegistrationRoom: { type: "durable-object", storage: "sqlite" },
-        },
+        ...(includeEventRoom
+          ? {
+              exports: {
+                EventRegistrationRoom: { type: "durable-object", storage: "sqlite" },
+              },
+            }
+          : {}),
         manifest: {
           type: "partial",
           mainModule: "index.js",
@@ -265,6 +280,7 @@ export async function provisionBenchWorker({
   label = "arm",
   dryRun = false,
   withQueue = false,
+  includeEventRoom = true,
   profile,
   workerEntry = BENCH_WORKER_ENTRY,
   prefix = SAFE_BENCH_PREFIX,
@@ -369,6 +385,7 @@ export async function provisionBenchWorker({
         dbName,
         dbId: "00000000-0000-4000-8000-000000000099",
         queueName,
+        includeEventRoom,
       });
       const bundleSizeKb = (fs.statSync(bundlePath).size / 1024).toFixed(1);
       const queueNote = queueName ? `, JOBS queue binding=${queueName}` : "";
@@ -414,7 +431,7 @@ export async function provisionBenchWorker({
       console.log(`[bench] Created EU Queue ${queueName} (${queueId}).`);
     }
 
-    writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId, queueName });
+    writePrebuiltOutputConfig({ tempDir, workerName, dbName, dbId, queueName, includeEventRoom });
     const secretsPath = path.join(tempDir, "secrets.json");
     fs.writeFileSync(
       secretsPath,

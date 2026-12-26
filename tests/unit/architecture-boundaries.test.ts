@@ -32,6 +32,7 @@ function toPosixRelative(filePath: string): string {
 const ALLOWED_PLATFORM_FEATURE_SCHEMA_IMPORTS = new Set([
   "src/platform/database/schema.ts", // Drizzle schema composition root
   "src/platform/auth/session.ts", // Core member profile & subscription state on session
+  "src/platform/auth/session-preload.ts", // Single-batch fast-path actor & rate-limit preloads
   "src/platform/permissions/services/audit.ts", // Actor-scoped member audit log filtering
   "src/platform/permissions/services/groups.ts", // Core member group membership & lifetime scope
   "src/platform/permissions/services/guards.ts", // Core member scope checks

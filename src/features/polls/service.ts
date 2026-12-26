@@ -5,12 +5,19 @@ export {
   updatePollQuestion,
   updatePollStatus,
 } from "./services/administration";
-export { getPollDetail, listPublishedPolls } from "./services/public";
+export { getPollDetail, getPollDetailForRequest, listPublishedPolls } from "./services/public";
 export {
   getPollAdmin,
   listPollsAdminPage,
   type PollAdminListParams,
   type PollAdminVoter,
 } from "./services/queries";
-export { getPollAttendanceRequirement } from "./services/shared";
-export { castPollVote } from "./services/voting";
+export { getPollAttendanceRequirement, purgePollPublicCache } from "./services/shared";
+export { castPollVote, type PollVoteCallerActor } from "./services/voting";
+export {
+  type PrefetchedPollVoteContext,
+  type PreloadedPollVoteRequest,
+  preloadPollVoteContext,
+  type ResolvedPollVoteRateLimits,
+  resolvePreloadedPollRateLimits,
+} from "./services/voting-preload";

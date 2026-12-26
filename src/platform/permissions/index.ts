@@ -125,6 +125,11 @@ export function canActorAccessMemberByScope(
 
 export type PollRestriction = "anyone" | "members" | "ordinary_members" | "voting_members";
 
+export type PollVoteEligibilityActor = Pick<
+  AuthActor,
+  "isActive" | "permissionProfile" | "hasActiveSubscription"
+>;
+
 /**
  * Parity rule from `docs/security.md`:
  * - `anyone`: public, no login needed.
@@ -134,7 +139,10 @@ export type PollRestriction = "anyone" | "members" | "ordinary_members" | "votin
  * `freshman`, `supporting`, `senior`, and `non_voting` are excluded from `ordinary_members`
  * and `voting_members` polls.
  */
-export function canVoteInPoll(actor: AuthActor | null, restriction: PollRestriction): boolean {
+export function canVoteInPoll(
+  actor: PollVoteEligibilityActor | null,
+  restriction: PollRestriction,
+): boolean {
   if (restriction === "anyone") {
     return true;
   }

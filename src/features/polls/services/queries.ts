@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { runPaginatedQuery } from "@/platform/database/pagination";
@@ -66,31 +67,39 @@ export async function listPollsAdminPage(env: PlatformEnv, params: PollAdminList
       for (let i = 0; i < questionIds.length; i += 45) {
         questionIdChunks.push(questionIds.slice(i, i + 45));
       }
-      const [choiceBatches, voterStatBatches] = await Promise.all([
-        Promise.all(
-          questionIdChunks.map((chunk) =>
-            db
-              .select()
-              .from(pollChoices)
-              .where(inArray(pollChoices.questionId, chunk))
-              .orderBy(asc(pollChoices.sortOrder)),
-          ),
+      const batchQueries: Array<BatchItem<"sqlite">> = [
+        ...questionIdChunks.map((chunk) =>
+          db
+            .select()
+            .from(pollChoices)
+            .where(inArray(pollChoices.questionId, chunk))
+            .orderBy(asc(pollChoices.sortOrder)),
         ),
-        Promise.all(
-          questionIdChunks.map((chunk) =>
-            db
-              .select({
-                questionId: pollVotes.questionId,
-                recordedVoters: count(),
-                legacyVoterLocks: sql<number>`sum(case when ${pollVotes.choiceId} is null then 1 else 0 end)`,
-              })
-              .from(pollVotes)
-              .where(inArray(pollVotes.questionId, chunk))
-              .groupBy(pollVotes.questionId),
-          ),
+        ...questionIdChunks.map((chunk) =>
+          db
+            .select({
+              questionId: pollVotes.questionId,
+              recordedVoters: count(),
+              legacyVoterLocks: sql<number>`sum(case when ${pollVotes.choiceId} is null then 1 else 0 end)`,
+            })
+            .from(pollVotes)
+            .where(inArray(pollVotes.questionId, chunk))
+            .groupBy(pollVotes.questionId),
         ),
-      ]);
-      return assemblePollAdminEntries(questions, choiceBatches.flat(), voterStatBatches.flat());
+      ];
+      const [firstQuery, ...restQueries] = batchQueries;
+      if (!firstQuery) return [];
+      const results = await db.batch([firstQuery, ...restQueries]);
+      const chunkCount = questionIdChunks.length;
+      const choiceBatches = results.slice(0, chunkCount).flat() as Array<
+        typeof pollChoices.$inferSelect
+      >;
+      const voterStatBatches = results.slice(chunkCount).flat() as Array<{
+        questionId: string;
+        recordedVoters: unknown;
+        legacyVoterLocks: unknown;
+      }>;
+      return assemblePollAdminEntries(questions, choiceBatches, voterStatBatches);
     },
   });
 }
@@ -104,11 +113,8 @@ export interface PollAdminVoter {
 
 export async function getPollAdmin(env: PlatformEnv, questionId: string) {
   const db = createDb(env.DB);
-  const question = await db.query.pollQuestions.findFirst({
-    where: eq(pollQuestions.id, questionId),
-  });
-  if (!question) return null;
-  const [choices, voterStats, voterRows] = await Promise.all([
+  const [questionRows, choices, voterStats, voterRows] = await db.batch([
+    db.select().from(pollQuestions).where(eq(pollQuestions.id, questionId)).limit(1),
     db
       .select()
       .from(pollChoices)
@@ -124,12 +130,13 @@ export async function getPollAdmin(env: PlatformEnv, questionId: string) {
       .where(eq(pollVotes.questionId, questionId))
       .groupBy(pollVotes.questionId),
     // Ballot secrecy: never select or expose choiceId on the voter list.
+    // Explicit aliases prevent column-name collisions across LEFT JOIN in db.batch.
     db
       .select({
-        id: pollVotes.id,
-        userId: pollVotes.userId,
-        userName: authUsers.name,
-        username: authUsers.username,
+        id: sql<string>`${pollVotes.id}`.as("poll_vote_id"),
+        userId: sql<string>`${pollVotes.userId}`.as("poll_vote_user_id"),
+        userName: sql<string | null>`${authUsers.name}`.as("poll_voter_name"),
+        username: sql<string | null>`${authUsers.username}`.as("poll_voter_username"),
         votedAt: pollVotes.createdAt,
       })
       .from(pollVotes)
@@ -138,6 +145,8 @@ export async function getPollAdmin(env: PlatformEnv, questionId: string) {
       .orderBy(desc(pollVotes.createdAt), asc(pollVotes.id))
       .limit(1000),
   ]);
+  const question = questionRows[0];
+  if (!question) return null;
   const entry = assemblePollAdminEntries([question], choices, voterStats)[0];
   if (!entry) return null;
   const voters: PollAdminVoter[] = voterRows.map((row) => ({

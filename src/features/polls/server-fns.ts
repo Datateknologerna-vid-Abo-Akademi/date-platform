@@ -2,23 +2,24 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { adminHandler } from "@/platform/auth/admin-server-fn";
-import { ForbiddenError, getCurrentActor } from "@/platform/auth/session";
-import { PUBLIC_CACHE_TAGS } from "@/platform/cache";
+import { ForbiddenError } from "@/platform/auth/session";
+import { PUBLIC_CACHE_TAGS, pollCacheTag } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
 import { AdminListPageSchema } from "@/platform/database/pagination";
-import { getEnv } from "@/platform/env";
+import { getEnv, getRequestWaitUntil } from "@/platform/env";
 import {
   castPollVote,
   createPollQuestion,
   deletePollQuestion,
   deletePollVoteAdmin,
   getPollAdmin,
-  getPollDetail,
+  getPollDetailForRequest,
   listPollsAdminPage,
   listPublishedPolls,
   updatePollQuestion,
   updatePollStatus,
 } from "./service";
+import { preloadPollVoteContext, resolvePreloadedPollRateLimits } from "./services/voting-preload";
 import { PollQuestionUpdateSchema } from "./validation";
 
 export const listPublishedPollsFn = createServerFn({ method: "GET" }).handler(async () => {
@@ -37,12 +38,18 @@ export const getPollDetailFn = createServerFn({ method: "GET" })
   .handler(async ({ data: pollId }) => {
     const env = getEnv();
     const headers = getRequestHeaders();
-    const current = await getCurrentActor(env, headers).catch(() => null);
-    const poll = await getPollDetail(env, pollId, current?.actor ?? null);
+    const poll = await getPollDetailForRequest(env, headers, pollId);
+    const tags = new Set<string>([pollCacheTag(pollId)]);
+    if (poll?.question.id) {
+      tags.add(pollCacheTag(poll.question.id));
+    }
+    if (poll?.question.legacyId !== null && poll?.question.legacyId !== undefined) {
+      tags.add(pollCacheTag(String(poll.question.legacyId)));
+    }
     cachePublicServerFnResponse({
       ttlSeconds: 30,
       staleWhileRevalidateSeconds: 120,
-      tags: [PUBLIC_CACHE_TAGS.polls],
+      tags: [...tags],
     });
     return poll;
   });
@@ -64,9 +71,22 @@ export const castPollVoteFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const env = getEnv();
     const headers = getRequestHeaders();
-    const current = await getCurrentActor(env, headers).catch(() => null);
-    return castPollVote(env, data.pollId, data.choiceIds, current?.actor ?? null, {
-      clientKey: getClientRateLimitKey(headers),
+    const clientKey = getClientRateLimitKey(headers);
+    const preloaded = await preloadPollVoteContext(env, headers, data.pollId, {
+      clientKey,
+    });
+    const { rules, alreadyRateLimited } = resolvePreloadedPollRateLimits(
+      data.pollId,
+      preloaded,
+      clientKey,
+    );
+    return castPollVote(env, data.pollId, data.choiceIds, preloaded.actor, {
+      clientKey,
+      prefetchedContext: preloaded.prefetched,
+      atomicRateLimitRules: rules,
+      alreadyRateLimited,
+      now: new Date(preloaded.evaluatedAtMs),
+      waitUntil: getRequestWaitUntil(),
     });
   });
 
