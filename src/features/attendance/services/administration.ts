@@ -1,8 +1,9 @@
 import { and, asc, count, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { pollQuestions } from "@/features/polls/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import {
   attendanceChanges,
@@ -54,43 +55,56 @@ export async function listAttendanceEventsAdminPage(
     conditions.push(eq(attendanceEvents.allowNonMembers, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  return runPaginatedQuery({
-    ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(attendanceEvents).where(whereClause);
-      return Number(row?.total ?? 0);
-    },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select()
-        .from(attendanceEvents)
-        .where(whereClause)
-        .orderBy(desc(attendanceEvents.startAt), asc(attendanceEvents.id))
-        .limit(limit)
-        .offset(offset);
-
-      const participantCounts = new Map<string, number>();
-      const eventIds = rows.map((row) => row.id);
-      for (let i = 0; i < eventIds.length; i += 50) {
-        const chunk = eventIds.slice(i, i + 50);
-        const counts = await db
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(attendanceEvents)
+      .where(whereClause)
+      .orderBy(desc(attendanceEvents.startAt), asc(attendanceEvents.id))
+      .limit(limit)
+      .offset(offset);
+  const attachParticipantCounts = async (rows: Array<typeof attendanceEvents.$inferSelect>) => {
+    const participantCounts = new Map<string, number>();
+    const countQueries: Array<BatchItem<"sqlite">> = [];
+    for (let i = 0; i < rows.length; i += 50) {
+      const chunk = rows.slice(i, i + 50).map((row) => row.id);
+      countQueries.push(
+        db
           .select({
             eventId: attendanceChanges.eventId,
             total: sql<number>`COUNT(DISTINCT COALESCE('u:' || ${attendanceChanges.userId}, 'n:' || ${attendanceChanges.nonMemberId}))`,
           })
           .from(attendanceChanges)
           .where(inArray(attendanceChanges.eventId, chunk))
-          .groupBy(attendanceChanges.eventId);
+          .groupBy(attendanceChanges.eventId),
+      );
+    }
+    const [firstCountQuery, ...restCountQueries] = countQueries;
+    if (firstCountQuery) {
+      const batchCounts = await db.batch([firstCountQuery, ...restCountQueries]);
+      for (const counts of batchCounts as Array<Array<{ eventId: string; total: number }>>) {
         for (const row of counts) {
           participantCounts.set(row.eventId, Number(row.total ?? 0));
         }
       }
-
-      return rows.map((row) => ({
-        ...projectPublicAttendanceEvent(row),
-        participantCount: participantCounts.get(row.id) ?? 0,
-      }));
+    }
+    return rows.map((row) => ({
+      ...projectPublicAttendanceEvent(row),
+      participantCount: participantCounts.get(row.id) ?? 0,
+    }));
+  };
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, rows] = await db.batch([
+        db.select({ total: count() }).from(attendanceEvents).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      const totalCount = Number(countRows[0]?.total ?? 0);
+      return { totalCount, items: totalCount > 0 ? await attachParticipantCounts(rows) : [] };
     },
+    fetchPage: async ({ limit, offset }) =>
+      attachParticipantCounts(await buildRowsQuery(limit, offset)),
   });
 }
 
@@ -122,23 +136,24 @@ export async function listAttendanceNonMembersAdminPage(
     );
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  return runPaginatedQuery({
+  const buildItemsQuery = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(attendanceNonMembers)
+      .where(whereClause)
+      .orderBy(asc(attendanceNonMembers.name), asc(attendanceNonMembers.id))
+      .limit(limit)
+      .offset(offset);
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db
-        .select({ total: count() })
-        .from(attendanceNonMembers)
-        .where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(attendanceNonMembers).where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select()
-        .from(attendanceNonMembers)
-        .where(whereClause)
-        .orderBy(asc(attendanceNonMembers.name), asc(attendanceNonMembers.id))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
 }
 
@@ -344,36 +359,40 @@ export async function listAttendancePollLinksAdminPage(
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const eventJoin = eq(attendancePolls.eventId, attendanceEvents.id);
   const pollJoin = eq(attendancePolls.questionId, pollQuestions.id);
-  return runPaginatedQuery({
+  const buildItemsQuery = (limit: number, offset: number) =>
+    db
+      .select({
+        id: attendancePolls.id,
+        eventId: attendancePolls.eventId,
+        eventTitle: attendanceEvents.title,
+        eventSlug: attendanceEvents.slug,
+        questionId: attendancePolls.questionId,
+        questionText: pollQuestions.questionSv,
+        publishedAt: pollQuestions.publishedAt,
+        closedAt: pollQuestions.closesAt,
+      })
+      .from(attendancePolls)
+      .innerJoin(attendanceEvents, eventJoin)
+      .innerJoin(pollQuestions, pollJoin)
+      .where(whereClause)
+      .orderBy(desc(attendanceEvents.startAt), desc(pollQuestions.createdAt))
+      .limit(limit)
+      .offset(offset);
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db
-        .select({ total: count() })
-        .from(attendancePolls)
-        .innerJoin(attendanceEvents, eventJoin)
-        .innerJoin(pollQuestions, pollJoin)
-        .where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db
+          .select({ total: count() })
+          .from(attendancePolls)
+          .innerJoin(attendanceEvents, eventJoin)
+          .innerJoin(pollQuestions, pollJoin)
+          .where(whereClause),
+        buildItemsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select({
-          id: attendancePolls.id,
-          eventId: attendancePolls.eventId,
-          eventTitle: attendanceEvents.title,
-          eventSlug: attendanceEvents.slug,
-          questionId: attendancePolls.questionId,
-          questionText: pollQuestions.questionSv,
-          publishedAt: pollQuestions.publishedAt,
-          closedAt: pollQuestions.closesAt,
-        })
-        .from(attendancePolls)
-        .innerJoin(attendanceEvents, eventJoin)
-        .innerJoin(pollQuestions, pollJoin)
-        .where(whereClause)
-        .orderBy(desc(attendanceEvents.startAt), desc(pollQuestions.createdAt))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
 }
 

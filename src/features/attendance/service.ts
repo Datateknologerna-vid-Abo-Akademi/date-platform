@@ -21,14 +21,25 @@ export {
 export {
   correctAttendanceChange,
   deleteAttendanceChange,
-  getAttendanceCurrentCodeForStaff,
-  getAttendanceDetailForVisitor,
   getAttendanceEventBySlug,
-  getAttendanceOverviewForStaff,
   listAttendanceChangesForEvent,
   listListedAttendanceEvents,
   recordAttendanceChange,
 } from "./services/checkin";
+export {
+  type AttendanceLockoutBucket,
+  type PrefetchedAttendanceCheckinContext,
+  type PreloadedAttendanceCheckinActor,
+  type PreloadedAttendanceCheckinRequest,
+  preloadAttendanceCheckinContext,
+} from "./services/checkin-preload";
+export {
+  type AttendanceVisitorDetail,
+  getAttendanceCurrentCodeForStaff,
+  getAttendanceDetailForRequest,
+  getAttendanceDetailForVisitor,
+  getAttendanceOverviewForStaff,
+} from "./services/public-detail";
 export {
   type AttendanceMeetingReport,
   type AttendanceMeetingReportPoll,
