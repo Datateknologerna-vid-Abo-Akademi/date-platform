@@ -1,6 +1,6 @@
 import type { HomepageLayoutVariant } from "@associations/schema";
 import { resolveHeroAboutParagraphs } from "@associations/visibility";
-import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, redirect } from "@tanstack/react-router";
 import { BookOpen, MessageSquare, ShieldAlert, Sparkles, Users, Vote } from "lucide-react";
 import { type ComponentType, lazy, Suspense } from "react";
 import {
@@ -32,7 +32,13 @@ const HOMEPAGE_LAYOUTS: Record<HomepageLayoutVariant, ComponentType<HomepageLayo
 const rootRouteApi = getRouteApi("__root__");
 
 export const Route = createFileRoute("/")({
-  loader: async () => getHomepageDataFn(),
+  loader: async ({ location }) => {
+    const data = await getHomepageDataFn();
+    if (data.redirectTo) {
+      throw redirect({ href: `${data.redirectTo}${location.searchStr ?? ""}` });
+    }
+    return data;
+  },
   head: () => ({
     links: [
       { rel: "stylesheet", href: associationHomepageCss },

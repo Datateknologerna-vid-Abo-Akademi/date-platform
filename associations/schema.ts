@@ -279,6 +279,34 @@ export function resolveHeaderConfig(input: AssociationHeaderInput = {}): Associa
   };
 }
 
+export const FooterStyleSchema = z.enum(["full", "minimal", "none"]);
+export type FooterStyle = z.infer<typeof FooterStyleSchema>;
+
+export interface AssociationFooter {
+  /**
+   * Public footer chrome preset:
+   * - `"full"` (default): branded 3-column contact footer with logo, address, partner badge, credit, and copyright.
+   * - `"minimal"`: compact copyright + optional social links and DaTe credit (no office address / board contact block).
+   * - `"none"`: hides the footer completely for standalone single-app microsites.
+   */
+  style: FooterStyle;
+}
+
+const AssociationFooterInputSchema = z.object({
+  style: FooterStyleSchema.optional(),
+});
+export type AssociationFooterInput = z.input<typeof AssociationFooterInputSchema>;
+
+export function resolveFooterConfig(input: AssociationFooterInput = {}): AssociationFooter {
+  return {
+    style: input.style ?? "full",
+  };
+}
+
+export const AssociationFooterSchema = AssociationFooterInputSchema.transform(
+  (input): AssociationFooter => resolveFooterConfig(input),
+);
+
 export const AssociationHeaderSchema = AssociationHeaderInputSchema.transform(
   (input): AssociationHeader => resolveHeaderConfig(input),
 );
@@ -336,14 +364,16 @@ export const AssociationConfigSchema = z.object({
   shortName: z.string(),
   siteUrl: z.string().url(),
   email: z.string().email(),
-  address: z.object({
-    line1: z.string(),
-    /** Optional per-locale overrides for `address.line1` (e.g. "Geohuset" / "Geotalo" / "Geohouse"). */
-    line1ByLocale: LocalizedStringOverridesSchema.optional(),
-    line2: z.string().optional(),
-    postalCode: z.string(),
-    officeHours: z.string().optional(),
-  }),
+  address: z
+    .object({
+      line1: z.string(),
+      /** Optional per-locale overrides for `address.line1` (e.g. "Geohuset" / "Geotalo" / "Geohouse"). */
+      line1ByLocale: LocalizedStringOverridesSchema.optional(),
+      line2: z.string().optional(),
+      postalCode: z.string(),
+      officeHours: z.string().optional(),
+    })
+    .optional(),
   defaultLocale: SupportedLocaleSchema.default("sv"),
   locales: z.array(SupportedLocaleSchema).min(1),
   staffGroups: z.array(z.string()).min(1),
@@ -443,6 +473,8 @@ export const AssociationConfigSchema = z.object({
   homepage: AssociationHomepageSchema.default((): AssociationHomepage => resolveHomepageConfig()),
   /** Per-association opt-out controls for public navbar account and staff action buttons. */
   header: AssociationHeaderSchema.default((): AssociationHeader => resolveHeaderConfig()),
+  /** Per-association footer chrome preset (`full`, `minimal`, or `none`). */
+  footer: AssociationFooterSchema.default((): AssociationFooter => resolveFooterConfig()),
   /** Per-association public signup field/label customization. */
   memberSignup: MemberSignupConfigSchema.default({
     omitAddressFields: false,
@@ -465,10 +497,12 @@ export const AssociationConfigSchema = z.object({
 export type AssociationConfig = z.infer<typeof AssociationConfigSchema>;
 
 export {
+  hasAssociationHomepage,
   type ResolvedHeaderVisibility,
   type ResolvedHomepageVisibility,
   resolveAssociationAddressLine1,
   resolveAssociationFullName,
+  resolveAssociationHomePath,
   resolveHeaderVisibility,
   resolveHeroAboutParagraphs,
   resolveHomepageVisibility,

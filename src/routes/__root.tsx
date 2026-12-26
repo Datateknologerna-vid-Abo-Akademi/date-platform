@@ -1,3 +1,4 @@
+import type { AssociationConfig } from "@associations/schema";
 import {
   createRootRoute,
   HeadContent,
@@ -16,7 +17,7 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { buildAssociationCssVarStyle } from "@/components/layout/site-chrome-helpers";
 import { getPublicSiteContextFn } from "@/features/events/server-fns";
 import { m } from "@/paraglide/messages";
-import { isPublicFeaturePathEnabled } from "@/platform/features";
+import { isPublicFeaturePathEnabled, resolveRootRedirectPath } from "@/platform/features";
 import { getActiveLocale, getAdminLocale, setActiveLocaleSurface } from "@/platform/i18n";
 import { helsinkiParts } from "@/platform/i18n/helsinki-time";
 import appCss from "@/styles/app.css?url";
@@ -127,7 +128,17 @@ export const Route = createRootRoute({
   component: RootDocument,
 });
 
+function useResolvedHomePath(): string {
+  const association = useRouterState({
+    select: (state) =>
+      (state.matches[0]?.loaderData as { association?: AssociationConfig } | undefined)
+        ?.association,
+  });
+  return association ? (resolveRootRedirectPath(association) ?? "/") : "/";
+}
+
 function NotFoundPage() {
+  const homePath = useResolvedHomePath();
   return (
     <div className="mx-auto max-w-xl px-4 py-20 text-center">
       <p className="text-sm font-semibold tracking-[0.18em] text-[var(--assoc-canvas-muted,var(--muted-foreground))] uppercase">
@@ -138,7 +149,7 @@ function NotFoundPage() {
         {m.not_found_description()}
       </p>
       <Link
-        to="/"
+        to={homePath as string}
         className="mt-6 inline-flex items-center justify-center rounded-md border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-semibold text-[var(--card-foreground)] hover:opacity-90"
       >
         {m.root_back_home()}
@@ -149,6 +160,7 @@ function NotFoundPage() {
 
 function RouteErrorPage({ reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
+  const homePath = useResolvedHomePath();
 
   return (
     <div className="mx-auto max-w-xl px-4 py-20 text-center">
@@ -168,7 +180,7 @@ function RouteErrorPage({ reset }: { error: unknown; reset: () => void }) {
           {m.root_error_retry()}
         </button>
         <Link
-          to="/"
+          to={homePath as string}
           className="inline-flex items-center justify-center rounded-md border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-semibold text-[var(--card-foreground)] hover:opacity-90"
         >
           {m.root_back_home()}
@@ -300,7 +312,7 @@ function RootDocument() {
           </main>
         )}
 
-        {!isFullTakeover && !isAdmin ? (
+        {!isFullTakeover && !isAdmin && association.footer.style !== "none" ? (
           <SiteFooter
             association={association}
             locale={locale}

@@ -13,6 +13,8 @@ import {
   type HeaderControlVisibility,
   navigationLabels,
   resolveHeaderBrandAriaLabel,
+  resolveHeaderHomePath,
+  resolveLoginRedirectTarget,
 } from "./site-chrome-helpers";
 
 const drawerActionClass =
@@ -58,6 +60,7 @@ export function MobileDrawer({
   onSignOut: () => void;
 }) {
   const labels = navigationLabels[currentLocale];
+  const homePath = resolveHeaderHomePath(association);
 
   return (
     <>
@@ -82,7 +85,7 @@ export function MobileDrawer({
       >
         <div className="flex items-center justify-between border-b border-current/15 px-4 py-4">
           <Link
-            to="/"
+            to={homePath as string}
             onClick={onCloseAll}
             aria-label={resolveHeaderBrandAriaLabel(association)}
             className="flex min-w-0 items-center gap-2"
@@ -178,7 +181,7 @@ export function MobileDrawer({
             ) : controls.showLogin ? (
               <Link
                 to="/login"
-                search={{ redirect: currentHref.startsWith("/login") ? "/" : currentHref || "/" }}
+                search={{ redirect: resolveLoginRedirectTarget(currentHref, homePath) }}
                 onClick={onCloseAll}
                 className={drawerActionClass}
               >

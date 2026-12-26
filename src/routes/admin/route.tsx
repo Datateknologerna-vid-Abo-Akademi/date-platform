@@ -15,6 +15,7 @@ import { getAdminCopy } from "@/features/admin/copy";
 import { buildAdminNavGroups } from "@/features/admin/nav";
 import { authClient } from "@/platform/auth/client";
 import { getAdminAccessFn } from "@/platform/auth/server-fns";
+import { resolveRootRedirectPath } from "@/platform/features";
 import { ADMIN_LOCALES, getAdminLocale, LOCALE_LABELS, switchAdminLocale } from "@/platform/i18n";
 import adminCss from "@/styles/admin.css?url";
 import adminDarkCss from "@/styles/admin-dark.css?url";
@@ -81,6 +82,7 @@ function writeAdminThemeCookie(theme: "light" | "dark"): void {
 function AdminLayout() {
   const access = Route.useLoaderData();
   const { association, languageFeaturesEnabled } = rootRouteApi.useLoaderData();
+  const homePath = resolveRootRedirectPath(association) ?? "/";
   const locale = getAdminLocale(association, languageFeaturesEnabled);
   const copy = getAdminCopy(locale);
   const pathname = useRouterState({
@@ -277,7 +279,7 @@ function AdminLayout() {
           </div>
           <div className="mt-2 flex items-center gap-1">
             <Link
-              to="/"
+              to={homePath as string}
               className="admin-sidebar-action flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-medium"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -289,7 +291,7 @@ function AdminLayout() {
               onClick={async () => {
                 clearAdminAccessCache();
                 await authClient.signOut();
-                window.location.assign("/");
+                window.location.assign(homePath);
               }}
             >
               <LogOut className="h-3.5 w-3.5" />

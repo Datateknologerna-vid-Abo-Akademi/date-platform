@@ -1,6 +1,7 @@
 import type { AssociationConfig } from "@associations/schema";
 import { FEATURE_REGISTRY_ENTRIES, type FeatureKey } from "@/platform/feature-registry";
 import type { PermissionKey } from "@/platform/permissions";
+import { getLegacyRedirect, safeDecodeUriComponent } from "@/platform/routing/legacy-redirects";
 
 export type { FeatureKey } from "@/platform/feature-registry";
 export { FEATURE_REGISTRY, FEATURE_REGISTRY_ENTRIES } from "@/platform/feature-registry";
@@ -99,4 +100,62 @@ export function isPublicFeaturePathEnabled(
   }
   const feature = getPublicFeatureForPath(path);
   return feature === null || association.features[feature];
+}
+
+function isAdminOrRootPath(pathname: string): boolean {
+  const normalized = normalizePath(pathname).toLowerCase();
+  return normalized === "/" || normalized === "/admin" || normalized.startsWith("/admin/");
+}
+
+/**
+ * Resolves the effective root (`/`) redirect path when an association disables
+ * its editorial homepage via `homepage.redirectTo`. Fails safe to `null` if the
+ * configured target points at `/`, `/admin` (which redirects non-staff users
+ * back to `/`), a legacy redirect resolving back to `/` or `/admin` (such as
+ * `/lunch` or `/ads`), or a disabled public feature so `/` never loops or
+ * redirects into a 404.
+ */
+export function resolveRootRedirectPath(
+  association: Pick<AssociationConfig, "features" | "homepage">,
+): string | null {
+  const target = association.homepage.redirectTo;
+  if (!target) return null;
+  if (isAdminOrRootPath(target)) {
+    return null;
+  }
+  const decodedTarget = safeDecodeUriComponent(target);
+  if (!decodedTarget || isAdminOrRootPath(decodedTarget)) {
+    return null;
+  }
+  const legacyTarget = getLegacyRedirect(target);
+  if (legacyTarget) {
+    const legacyPath = legacyTarget.split(/[?#]/, 1)[0] || "/";
+    if (isAdminOrRootPath(legacyPath) || !isPublicFeaturePathEnabled(association, legacyPath)) {
+      return null;
+    }
+  }
+  if (!isPublicFeaturePathEnabled(association, target)) {
+    return null;
+  }
+  return target;
+}
+
+/**
+ * Builds a `302 Found` redirect response for `GET`/`HEAD` requests to `/` when
+ * the association disables its editorial homepage via `homepage.redirectTo`.
+ */
+export function buildRootRedirectResponse(
+  request: Request,
+  url: URL,
+  association: Pick<AssociationConfig, "features" | "homepage">,
+): Response | null {
+  if ((request.method !== "GET" && request.method !== "HEAD") || url.pathname !== "/") {
+    return null;
+  }
+  const target = resolveRootRedirectPath(association);
+  if (!target) return null;
+  return new Response(null, {
+    status: 302,
+    headers: { Location: `${target}${url.search}` },
+  });
 }

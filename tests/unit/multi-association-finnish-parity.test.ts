@@ -163,7 +163,7 @@ describe("Multi-association and Finnish localization parity (Issue #96)", () => 
         defaultAssociationConfig.fullName,
       );
       expect(resolveAssociationAddressLine1(defaultAssociationConfig.address, "fi")).toBe(
-        defaultAssociationConfig.address.line1,
+        defaultAssociationConfig.address?.line1,
       );
     });
   });
