@@ -117,87 +117,121 @@ export async function buildAssociationSitemapXml(
   if (features.lucia) entries.push({ path: "/lucia" });
   if (association.equalityPlan) entries.push({ path: "/equality-plan" });
 
-  const [pageRows, newsRows, eventRows, albumRows, pubRows, pollRows] = await Promise.all([
-    features.pages
-      ? db
-          .select({ slug: staticPages.slug, updatedAt: staticPages.updatedAt })
-          .from(staticPages)
-          .where(and(eq(staticPages.published, true), eq(staticPages.membersOnly, false)))
-          .limit(250)
-          .catch(() => [])
-      : Promise.resolve([]),
-    features.news
-      ? db
-          .select({ slug: newsPosts.slug, updatedAt: newsPosts.updatedAt })
-          .from(newsPosts)
-          .where(and(isNotNull(newsPosts.publishedAt), lte(newsPosts.publishedAt, now)))
-          .orderBy(desc(newsPosts.publishedAt))
-          .limit(250)
-          .catch(() => [])
-      : Promise.resolve([]),
-    features.events
-      ? db
-          .select({
-            id: events.id,
-            slug: events.slug,
-            updatedAt: events.updatedAt,
-            eventDateEnd: events.eventDateEnd,
-            signUpMembersOnly: events.signUpMembersOnly,
-            passcode: events.passcode,
-          })
-          .from(events)
-          .where(and(isNotNull(events.publishedAt), lte(events.publishedAt, now)))
-          .orderBy(desc(events.eventDateEnd), desc(events.id))
-          .limit(250)
-          .catch(() => [])
-      : Promise.resolve([]),
-    features.gallery
-      ? db
-          .select({ slug: galleryAlbums.slug, createdAt: galleryAlbums.createdAt })
-          .from(galleryAlbums)
-          .where(
-            and(
-              isNotNull(galleryAlbums.publishedAt),
-              lte(galleryAlbums.publishedAt, now),
-              eq(galleryAlbums.membersOnly, false),
-            ),
-          )
-          .orderBy(desc(galleryAlbums.createdAt))
-          .limit(200)
-          .catch(() => [])
-      : Promise.resolve([]),
-    features.publications
-      ? db
-          .select({
-            slug: publicationCollections.slug,
-            createdAt: publicationCollections.createdAt,
-          })
-          .from(publicationCollections)
-          .where(
-            and(
-              eq(publicationCollections.isActive, true),
-              eq(publicationCollections.accessMode, "public"),
-            ),
-          )
-          .limit(100)
-          .catch(() => [])
-      : Promise.resolve([]),
-    features.polls
-      ? db
-          .select({ id: pollQuestions.id, createdAt: pollQuestions.createdAt })
-          .from(pollQuestions)
-          .where(
-            and(
-              isNotNull(pollQuestions.publishedAt),
-              lte(pollQuestions.publishedAt, now),
-              eq(pollQuestions.restriction, "anyone"),
-            ),
-          )
-          .orderBy(desc(pollQuestions.createdAt))
-          .limit(100)
-          .catch(() => [])
-      : Promise.resolve([]),
-  ]);
+  const pageQuery = features.pages
+    ? db
+        .select({ slug: staticPages.slug, updatedAt: staticPages.updatedAt })
+        .from(staticPages)
+        .where(and(eq(staticPages.published, true), eq(staticPages.membersOnly, false)))
+        .limit(250)
+    : null;
+  const newsQuery = features.news
+    ? db
+        .select({ slug: newsPosts.slug, updatedAt: newsPosts.updatedAt })
+        .from(newsPosts)
+        .where(and(isNotNull(newsPosts.publishedAt), lte(newsPosts.publishedAt, now)))
+        .orderBy(desc(newsPosts.publishedAt))
+        .limit(250)
+    : null;
+  const eventQuery = features.events
+    ? db
+        .select({
+          id: events.id,
+          slug: events.slug,
+          updatedAt: events.updatedAt,
+          eventDateEnd: events.eventDateEnd,
+          signUpMembersOnly: events.signUpMembersOnly,
+          passcode: events.passcode,
+        })
+        .from(events)
+        .where(and(isNotNull(events.publishedAt), lte(events.publishedAt, now)))
+        .orderBy(desc(events.eventDateEnd), desc(events.id))
+        .limit(250)
+    : null;
+  const albumQuery = features.gallery
+    ? db
+        .select({ slug: galleryAlbums.slug, createdAt: galleryAlbums.createdAt })
+        .from(galleryAlbums)
+        .where(
+          and(
+            isNotNull(galleryAlbums.publishedAt),
+            lte(galleryAlbums.publishedAt, now),
+            eq(galleryAlbums.membersOnly, false),
+          ),
+        )
+        .orderBy(desc(galleryAlbums.createdAt))
+        .limit(200)
+    : null;
+  const pubQuery = features.publications
+    ? db
+        .select({
+          slug: publicationCollections.slug,
+          createdAt: publicationCollections.createdAt,
+        })
+        .from(publicationCollections)
+        .where(
+          and(
+            eq(publicationCollections.isActive, true),
+            eq(publicationCollections.accessMode, "public"),
+          ),
+        )
+        .limit(100)
+    : null;
+  const pollQuery = features.polls
+    ? db
+        .select({ id: pollQuestions.id, createdAt: pollQuestions.createdAt })
+        .from(pollQuestions)
+        .where(
+          and(
+            isNotNull(pollQuestions.publishedAt),
+            lte(pollQuestions.publishedAt, now),
+            eq(pollQuestions.restriction, "anyone"),
+          ),
+        )
+        .orderBy(desc(pollQuestions.createdAt))
+        .limit(100)
+    : null;
+
+  let pageRows: Array<{ slug: string; updatedAt: Date }> = [];
+  let newsRows: Array<{ slug: string; updatedAt: Date }> = [];
+  let eventRows: Array<{
+    id: string;
+    slug: string;
+    updatedAt: Date;
+    eventDateEnd: Date;
+    signUpMembersOnly: boolean;
+    passcode: string | null;
+  }> = [];
+  let albumRows: Array<{ slug: string; createdAt: Date }> = [];
+  let pubRows: Array<{ slug: string; createdAt: Date }> = [];
+  let pollRows: Array<{ id: string; createdAt: Date }> = [];
+
+  const batchQueries = [pageQuery, newsQuery, eventQuery, albumQuery, pubQuery, pollQuery].filter(
+    (query): query is NonNullable<typeof query> => query !== null,
+  );
+
+  const [firstQuery, ...restQueries] = batchQueries;
+  if (firstQuery) {
+    const assignResults = (results: unknown[]) => {
+      let idx = 0;
+      if (pageQuery) pageRows = (results[idx++] as typeof pageRows) ?? [];
+      if (newsQuery) newsRows = (results[idx++] as typeof newsRows) ?? [];
+      if (eventQuery) eventRows = (results[idx++] as typeof eventRows) ?? [];
+      if (albumQuery) albumRows = (results[idx++] as typeof albumRows) ?? [];
+      if (pubQuery) pubRows = (results[idx++] as typeof pubRows) ?? [];
+      if (pollQuery) pollRows = (results[idx++] as typeof pollRows) ?? [];
+    };
+    try {
+      const results = await db.batch([firstQuery, ...restQueries]);
+      assignResults(results);
+    } catch {
+      // Fall back to independent queries so a single failing or unmigrated
+      // feature table only omits its own entries rather than emptying the sitemap.
+      const fallbackResults = await Promise.all(
+        batchQueries.map((query) => Promise.resolve(query).catch(() => [])),
+      );
+      assignResults(fallbackResults);
+    }
+  }
 
   for (const row of pageRows) {
     entries.push({

@@ -20,6 +20,11 @@ import { readCookieValue } from "@/platform/security/cookies";
 import { resolveBackgroundImageUrlFromConfig } from "@/platform/security/css-url";
 import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
+import {
+  isEventPastIndexingGracePeriod,
+  PAST_EVENTS_INDEXABLE_COUNT,
+  shouldExcludeEventFromIndexing,
+} from "../display";
 import { normalizeHexColor } from "../dominant-color";
 import { type PublicAttendeePreferences, parsePublicPreferences } from "../public-preferences";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
@@ -109,10 +114,6 @@ export interface PasscodeLockedEventPreview {
   requiresPasscode: true;
 }
 
-function resolveEventImageUrl(env: PlatformEnv, key: string | null): string | null {
-  return resolveBackgroundImageUrlFromConfig(env, key);
-}
-
 function projectPublicEventDetail(
   env: PlatformEnv,
   row: typeof events.$inferSelect,
@@ -144,7 +145,7 @@ function projectPublicEventDetail(
     template: row.template ?? null,
     redirectLink: normalizeSafeEventRedirectLink(row.redirectLink),
     backgroundImageKey: row.backgroundImageKey,
-    backgroundImageUrl: resolveEventImageUrl(env, row.backgroundImageKey),
+    backgroundImageUrl: resolveBackgroundImageUrlFromConfig(env, row.backgroundImageKey),
     backgroundImageLayout: row.backgroundImageLayout,
     backgroundImageColor: normalizeHexColor(row.backgroundImageColor),
     parentEventId: row.parentEventId,
@@ -168,7 +169,7 @@ export async function listPublishedEventsForFeed(
     ? Math.trunc(limit)
     : PUBLISHED_EVENTS_FEED_DEFAULT_LIMIT;
   const safeLimit = Math.min(Math.max(requestedLimit, 1), PUBLISHED_EVENTS_FEED_MAX_LIMIT);
-  const rows = await db
+  return db
     .select({
       id: events.id,
       slug: events.slug,
@@ -190,17 +191,6 @@ export async function listPublishedEventsForFeed(
     )
     .orderBy(desc(events.eventDateStart))
     .limit(safeLimit);
-
-  return rows.map((row) => ({
-    id: row.id,
-    slug: row.slug,
-    titleSv: row.titleSv,
-    contentSv: row.contentSv,
-    eventDateStart: row.eventDateStart,
-    eventDateEnd: row.eventDateEnd,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  }));
 }
 
 export async function listPublishedEvents(
@@ -232,70 +222,65 @@ export async function listPublishedEvents(
   };
   const publishedFilter = and(isNotNull(events.publishedAt), lte(events.publishedAt, now));
 
-  const upcomingRows = await db
-    .select(baseSelect)
-    .from(events)
-    .where(and(publishedFilter, gte(events.eventDateEnd, now)))
-    .orderBy(asc(events.eventDateStart))
-    .limit(limit);
+  const [upcomingRows, recentPastRows] = await db.batch([
+    db
+      .select(baseSelect)
+      .from(events)
+      .where(and(publishedFilter, gte(events.eventDateEnd, now)))
+      .orderBy(asc(events.eventDateStart))
+      .limit(limit),
+    db
+      .select(baseSelect)
+      .from(events)
+      .where(and(publishedFilter, lt(events.eventDateEnd, now)))
+      .orderBy(desc(events.eventDateStart))
+      .limit(Math.min(24, limit)),
+  ]);
 
-  const remaining = limit - upcomingRows.length;
-  const recentPastRows =
-    remaining > 0
-      ? await db
-          .select(baseSelect)
-          .from(events)
-          .where(and(publishedFilter, lt(events.eventDateEnd, now)))
-          .orderBy(desc(events.eventDateStart))
-          .limit(Math.min(24, remaining))
-      : [];
-
-  const rows = [...upcomingRows, ...recentPastRows].slice(0, limit);
+  const remaining = Math.max(0, limit - upcomingRows.length);
+  const rows = [...upcomingRows, ...recentPastRows.slice(0, remaining)].slice(0, limit);
   if (rows.length === 0) {
     return [];
   }
 
-  const standaloneIds = rows.filter((row) => !row.parentEventId).map((row) => row.id);
-  const childIds = rows.filter((row) => Boolean(row.parentEventId)).map((row) => row.id);
-  const standaloneChunks: string[][] = [];
-  for (let i = 0; i < standaloneIds.length; i += EVENT_IN_CHUNK_SIZE) {
-    standaloneChunks.push(standaloneIds.slice(i, i + EVENT_IN_CHUNK_SIZE));
-  }
-  const childChunks: string[][] = [];
-  for (let i = 0; i < childIds.length; i += EVENT_IN_CHUNK_SIZE) {
-    childChunks.push(childIds.slice(i, i + EVENT_IN_CHUNK_SIZE));
-  }
-  const [standaloneBatches, childBatches] = await Promise.all([
-    Promise.all(
-      standaloneChunks.map((chunk) =>
-        db
-          .select({ eventId: eventAttendees.eventId, total: count() })
-          .from(eventAttendees)
-          .where(inArray(eventAttendees.eventId, chunk))
-          .groupBy(eventAttendees.eventId),
-      ),
+  const chunkIds = (ids: string[]) => {
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += EVENT_IN_CHUNK_SIZE) {
+      chunks.push(ids.slice(i, i + EVENT_IN_CHUNK_SIZE));
+    }
+    return chunks;
+  };
+  const standaloneChunks = chunkIds(rows.filter((row) => !row.parentEventId).map((row) => row.id));
+  const childChunks = chunkIds(
+    rows.filter((row) => Boolean(row.parentEventId)).map((row) => row.id),
+  );
+
+  const countQueries = [
+    ...standaloneChunks.map((chunk) =>
+      db
+        .select({ eventId: eventAttendees.eventId, total: count() })
+        .from(eventAttendees)
+        .where(inArray(eventAttendees.eventId, chunk))
+        .groupBy(eventAttendees.eventId),
     ),
-    Promise.all(
-      childChunks.map((chunk) =>
-        db
-          .select({ eventId: eventAttendees.originalEventId, total: count() })
-          .from(eventAttendees)
-          .where(inArray(eventAttendees.originalEventId, chunk))
-          .groupBy(eventAttendees.originalEventId),
-      ),
+    ...childChunks.map((chunk) =>
+      db
+        .select({ eventId: eventAttendees.originalEventId, total: count() })
+        .from(eventAttendees)
+        .where(inArray(eventAttendees.originalEventId, chunk))
+        .groupBy(eventAttendees.originalEventId),
     ),
-  ]);
+  ];
 
   const countMap = new Map<string, number>();
-  for (const batch of standaloneBatches) {
-    for (const row of batch) {
-      countMap.set(row.eventId, Number(row.total));
-    }
-  }
-  for (const batch of childBatches) {
-    for (const row of batch) {
-      if (row.eventId) {
-        countMap.set(row.eventId, Number(row.total));
+  const [firstCountQuery, ...restCountQueries] = countQueries;
+  if (firstCountQuery) {
+    const countBatches = await db.batch([firstCountQuery, ...restCountQueries]);
+    for (const batch of countBatches) {
+      for (const row of batch) {
+        if (row.eventId) {
+          countMap.set(row.eventId, Number(row.total));
+        }
       }
     }
   }
@@ -416,36 +401,59 @@ export async function getPublishedEventBySlug(
   const attendeeWhere = event.parentEventId
     ? and(eq(eventAttendees.eventId, storageEventId), eq(eventAttendees.originalEventId, event.id))
     : and(eq(eventAttendees.eventId, storageEventId), parentChildVisibilityGuard);
-  const [fields, attendees, hiddenAttendeeCount, excludeIndexing] = await Promise.all([
-    db
-      .select()
-      .from(eventRegistrationFields)
-      .where(eq(eventRegistrationFields.eventId, event.id))
-      .orderBy(asc(eventRegistrationFields.choiceNumber)),
-    registrationState.showAttendeeList
-      ? db
-          .select({
-            id: eventAttendees.id,
-            firstName: eventAttendees.firstName,
-            lastName: eventAttendees.lastName,
-            anonymous: eventAttendees.anonymous,
-            attendeeNr: eventAttendees.attendeeNr,
-            preferencesJson: eventAttendees.preferencesJson,
-            createdAt: eventAttendees.createdAt,
-          })
-          .from(eventAttendees)
-          .where(attendeeWhere)
-          .orderBy(asc(eventAttendees.attendeeNr))
-      : Promise.resolve([]),
-    registrationState.showAttendeeList
-      ? Promise.resolve(0)
-      : db
-          .select({ total: count() })
-          .from(eventAttendees)
-          .where(attendeeWhere)
-          .then((rows) => Number(rows[0]?.total ?? 0)),
-    resolveEventExcludeIndexing(db, event, now),
+  const fieldsQuery = db
+    .select()
+    .from(eventRegistrationFields)
+    .where(eq(eventRegistrationFields.eventId, event.id))
+    .orderBy(asc(eventRegistrationFields.choiceNumber));
+  const recentPastQuery = isEventPastIndexingGracePeriod(event.eventDateEnd, now)
+    ? db
+        .select({ id: events.id })
+        .from(events)
+        .where(
+          and(
+            isNotNull(events.publishedAt),
+            lte(events.publishedAt, now),
+            lte(events.eventDateEnd, now),
+          ),
+        )
+        .orderBy(desc(events.eventDateEnd), desc(events.id))
+        .limit(PAST_EVENTS_INDEXABLE_COUNT)
+    : null;
+  const attendeesQuery = db
+    .select({
+      id: eventAttendees.id,
+      firstName: eventAttendees.firstName,
+      lastName: eventAttendees.lastName,
+      anonymous: eventAttendees.anonymous,
+      attendeeNr: eventAttendees.attendeeNr,
+      preferencesJson: eventAttendees.preferencesJson,
+      createdAt: eventAttendees.createdAt,
+    })
+    .from(eventAttendees)
+    .where(attendeeWhere)
+    .orderBy(asc(eventAttendees.attendeeNr));
+  const countQuery = db.select({ total: count() }).from(eventAttendees).where(attendeeWhere);
+
+  const batchResults = await db.batch([
+    fieldsQuery,
+    ...(registrationState.showAttendeeList ? [attendeesQuery] : [countQuery]),
+    ...(recentPastQuery ? [recentPastQuery] : []),
   ]);
+  const fields = batchResults[0] as Awaited<typeof fieldsQuery>;
+  const attendees = registrationState.showAttendeeList
+    ? (batchResults[1] as Awaited<typeof attendeesQuery>)
+    : [];
+  const hiddenAttendeeCount = registrationState.showAttendeeList
+    ? 0
+    : Number((batchResults[1] as Awaited<typeof countQuery>)[0]?.total ?? 0);
+  const recentPast = recentPastQuery ? (batchResults[2] as Array<{ id: string }>) : null;
+  const excludeIndexing = recentPast
+    ? shouldExcludeEventFromIndexing(event.eventDateEnd, {
+        inPastEventList: recentPast.some((row) => row.id === event.id),
+        now,
+      })
+    : false;
   const publicNames = new Set(
     fields.filter((field) => field.publicInfo).map((field) => field.name),
   );

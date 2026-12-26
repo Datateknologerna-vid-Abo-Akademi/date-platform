@@ -7,7 +7,7 @@ import { ForbiddenError, getCurrentActor, UnauthorizedError } from "@/platform/a
 import { PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
 import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
-import { getAssociationConfig, getEnv } from "@/platform/env";
+import { getAssociationConfig, getEnv, getRequestWaitUntil } from "@/platform/env";
 import { hasPermission } from "@/platform/permissions";
 import {
   addFunctionaryAssignmentAdmin,
@@ -241,11 +241,11 @@ export const addOwnFunctionaryFn = createServerFn({ method: "POST" })
     if (!rateLimit.allowed) {
       return { ok: false as const, code: "rate_limited" as const };
     }
-    return addOwnFunctionary(env, userId, data);
+    return addOwnFunctionary(env, userId, data, { waitUntil: getRequestWaitUntil() });
   });
 export const deleteOwnFunctionaryFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.string().min(1).parse(input))
   .handler(async ({ data }) => {
     const { env, userId } = await functionaryMember();
-    return deleteOwnFunctionary(env, userId, data);
+    return deleteOwnFunctionary(env, userId, data, { waitUntil: getRequestWaitUntil() });
   });

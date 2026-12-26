@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, lte, or, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { type AuthActor, canAccessArchive } from "@/platform/permissions";
 import {
@@ -29,17 +29,12 @@ async function deleteArchiveObjectsBestEffort(
 }
 
 export async function listArchiveCollections(env: PlatformEnv, actor: AuthActor | null) {
-  const association = getAssociationConfig(env);
-  if (!canAccessArchive(actor, association)) {
-    return [];
-  }
-
+  if (!canAccessArchive(actor, getAssociationConfig(env))) return [];
   const db = createDb(env.DB);
-  const now = new Date();
   return db
     .select()
     .from(archiveCollections)
-    .where(visibleCollections(actor, now))
+    .where(visibleCollections(actor, new Date()))
     .orderBy(desc(archiveCollections.publishedAt), asc(archiveCollections.id))
     .limit(500);
 }
@@ -80,43 +75,56 @@ export async function listArchiveDocuments(
     title ? sql`instr(lower(${archiveDocuments.title}),lower(${title})) > 0` : undefined,
   );
   const join = eq(archiveDocuments.collectionId, archiveCollections.id);
-  const [total] = await db
-    .select({ n: count() })
-    .from(archiveDocuments)
-    .innerJoin(archiveCollections, join)
-    .where(where);
-  const pages = Math.max(1, Math.ceil((total?.n ?? 0) / PAGE_SIZE));
-  const page = Math.min(search.page ?? 1, pages);
   const direction = sort.startsWith("-") ? desc : asc;
   const column = sort.endsWith("title")
     ? archiveDocuments.title
     : sort.endsWith("collection")
       ? archiveCollections.titleSv
       : archiveDocuments.createdAt;
-  const rows = await db
-    .select({
-      id: archiveDocuments.id,
-      title: archiveDocuments.title,
-      storageKey: archiveDocuments.storageKey,
-      createdAt: archiveDocuments.createdAt,
-      slug: archiveCollections.slug,
-      sv: archiveCollections.titleSv,
-      en: archiveCollections.titleEn,
-      fi: archiveCollections.titleFi,
-    })
-    .from(archiveDocuments)
-    .innerJoin(archiveCollections, join)
-    .where(where)
-    .orderBy(direction(column), asc(archiveDocuments.id))
-    .limit(PAGE_SIZE)
-    .offset((page - 1) * PAGE_SIZE);
+  const selectDocRows = (limit: number, offset: number) =>
+    db
+      .select({
+        id: archiveDocuments.id,
+        title: archiveDocuments.title,
+        storageKey: archiveDocuments.storageKey,
+        createdAt: archiveDocuments.createdAt,
+        slug: archiveCollections.slug,
+        sv: archiveCollections.titleSv,
+        en: archiveCollections.titleEn,
+        fi: archiveCollections.titleFi,
+      })
+      .from(archiveDocuments)
+      .innerJoin(archiveCollections, join)
+      .where(where)
+      .orderBy(direction(column), asc(archiveDocuments.id))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
+    page: search.page ?? 1,
+    pageSize: PAGE_SIZE,
+    defaultPageSize: PAGE_SIZE,
+    maxPageSize: PAGE_SIZE,
+    fetchInitial: async ({ limit, offset }) => {
+      const [totalRows, rows] = await db.batch([
+        db
+          .select({ n: count() })
+          .from(archiveDocuments)
+          .innerJoin(archiveCollections, join)
+          .where(where),
+        selectDocRows(limit, offset),
+      ]);
+      return { totalCount: Number(totalRows[0]?.n ?? 0), items: rows };
+    },
+    fetchPage: ({ limit, offset }) => selectDocRows(limit, offset),
+  });
   const documents = await Promise.all(
-    rows.map(async ({ storageKey, ...document }) => ({
+    paged.items.map(async ({ storageKey, ...document }) => ({
       ...document,
       url: await documentUrl(env, storageKey),
     })),
   );
-  return { page, pages, documents };
+  return { page: paged.page, pages: paged.totalPages, documents };
 }
 
 async function documentUrl(env: PlatformEnv, key: string) {
@@ -135,24 +143,26 @@ export async function getArchiveCollectionBySlug(
 
   const db = createDb(env.DB);
   const now = new Date();
-  const collection = await db.query.archiveCollections.findFirst({
-    where: and(eq(archiveCollections.slug, slug), visibleCollections(actor, now)),
-  });
+  const collectionWhere = and(eq(archiveCollections.slug, slug), visibleCollections(actor, now));
+  const collectionIdSubquery = sql`(SELECT ${archiveCollections.id} FROM ${archiveCollections} WHERE ${collectionWhere} LIMIT 1)`;
+  const [collectionRows, documents] = await db.batch([
+    db.select().from(archiveCollections).where(collectionWhere).limit(1),
+    db
+      .select()
+      .from(archiveDocuments)
+      .where(
+        and(
+          eq(archiveDocuments.collectionId, collectionIdSubquery),
+          eq(archiveDocuments.isPublicFile, false),
+        ),
+      )
+      .orderBy(desc(archiveDocuments.createdAt))
+      .limit(500),
+  ]);
+  const collection = collectionRows[0];
   if (!collection) {
     return null;
   }
-
-  const documents = await db
-    .select()
-    .from(archiveDocuments)
-    .where(
-      and(
-        eq(archiveDocuments.collectionId, collection.id),
-        eq(archiveDocuments.isPublicFile, false),
-      ),
-    )
-    .orderBy(desc(archiveDocuments.createdAt))
-    .limit(500);
 
   const resolvedDocs = await Promise.all(
     documents.map(async (doc) => ({
@@ -166,7 +176,7 @@ export async function getArchiveCollectionBySlug(
 
 export async function listArchiveCollectionsAdmin(env: PlatformEnv) {
   const db = createDb(env.DB);
-  const [collections, counts] = await Promise.all([
+  const [collections, counts] = await db.batch([
     db.select().from(archiveCollections).orderBy(desc(archiveCollections.publishedAt)),
     db
       .select({ collectionId: archiveDocuments.collectionId, documents: count() })
@@ -211,49 +221,57 @@ export async function listArchiveCollectionsAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  return runPaginatedQuery({
+  const selectCollections = (limit: number, offset: number) =>
+    db
+      .select({
+        id: archiveCollections.id,
+        slug: archiveCollections.slug,
+        titleSv: archiveCollections.titleSv,
+        titleEn: archiveCollections.titleEn,
+        titleFi: archiveCollections.titleFi,
+        collectionType: archiveCollections.collectionType,
+        hideForGulis: archiveCollections.hideForGulis,
+        publishedAt: archiveCollections.publishedAt,
+        createdAt: archiveCollections.createdAt,
+        documentCount: sql<number>`COUNT(${archiveDocuments.id})`.as("document_count"),
+      })
+      .from(archiveCollections)
+      .leftJoin(archiveDocuments, eq(archiveDocuments.collectionId, archiveCollections.id))
+      .where(whereClause)
+      .groupBy(archiveCollections.id)
+      .orderBy(desc(archiveCollections.publishedAt), asc(archiveCollections.slug))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(archiveCollections).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, rows] = await db.batch([
+        db.select({ total: count() }).from(archiveCollections).where(whereClause),
+        selectCollections(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items: rows };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select({
-          id: archiveCollections.id,
-          slug: archiveCollections.slug,
-          titleSv: archiveCollections.titleSv,
-          titleEn: archiveCollections.titleEn,
-          titleFi: archiveCollections.titleFi,
-          collectionType: archiveCollections.collectionType,
-          hideForGulis: archiveCollections.hideForGulis,
-          publishedAt: archiveCollections.publishedAt,
-          createdAt: archiveCollections.createdAt,
-          documentCount: count(archiveDocuments.id),
-        })
-        .from(archiveCollections)
-        .leftJoin(archiveDocuments, eq(archiveDocuments.collectionId, archiveCollections.id))
-        .where(whereClause)
-        .groupBy(archiveCollections.id)
-        .orderBy(desc(archiveCollections.publishedAt), asc(archiveCollections.slug))
-        .limit(limit)
-        .offset(offset);
-      return rows.map((row) => ({ ...row, documentCount: Number(row.documentCount) }));
-    },
+    fetchPage: ({ limit, offset }) => selectCollections(limit, offset),
   });
+  return {
+    ...paged,
+    items: paged.items.map((row) => ({ ...row, documentCount: Number(row.documentCount) })),
+  };
 }
 
 export async function getArchiveCollectionAdmin(env: PlatformEnv, id: string) {
   const db = createDb(env.DB);
-  const collection = await db.query.archiveCollections.findFirst({
-    where: eq(archiveCollections.id, id),
-  });
-  if (!collection) return null;
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(archiveDocuments)
-    .where(eq(archiveDocuments.collectionId, id));
-  return { ...collection, documentCount: Number(countRow?.total ?? 0) };
+  const [collectionRows, countRows] = await db.batch([
+    db.select().from(archiveCollections).where(eq(archiveCollections.id, id)).limit(1),
+    db
+      .select({ total: count() })
+      .from(archiveDocuments)
+      .where(eq(archiveDocuments.collectionId, id)),
+  ]);
+  return collectionRows[0]
+    ? { ...collectionRows[0], documentCount: Number(countRows[0]?.total ?? 0) }
+    : null;
 }
 
 export type ArchiveDocumentAdminListParams = {
@@ -267,13 +285,9 @@ async function resolveAdminArchiveDocumentUrl(
   doc: { storageKey: string; isPublicFile: boolean },
   isPublicCollection: boolean,
 ): Promise<string | null> {
-  if (!isSafeStorageKey(doc.storageKey, "archive/")) {
-    return null;
-  }
-  if (isPublicCollection || doc.isPublicFile) {
-    return buildPublicMediaUrl(env, doc.storageKey);
-  }
-  return hasB2Credentials(env) ? createPresignedDownloadUrl(env, doc.storageKey, 300) : null;
+  if (!isSafeStorageKey(doc.storageKey, "archive/")) return null;
+  if (isPublicCollection || doc.isPublicFile) return buildPublicMediaUrl(env, doc.storageKey);
+  return documentUrl(env, doc.storageKey);
 }
 
 export async function listArchiveDocumentsAdminPage(
@@ -292,33 +306,39 @@ export async function listArchiveDocumentsAdminPage(
   }
   const whereClause = and(...conditions);
 
-  const [[countRow], collection] = await Promise.all([
-    db.select({ total: count() }).from(archiveDocuments).where(whereClause),
-    db.query.archiveCollections.findFirst({
-      where: eq(archiveCollections.id, collectionId),
-      columns: { collectionType: true },
-    }),
-  ]);
-  const isPublicCollection = collection?.collectionType === "public_files";
-  return runPaginatedQuery({
+  let isPublicCollection = false;
+  const selectDocs = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(archiveDocuments)
+      .where(whereClause)
+      .orderBy(desc(archiveDocuments.createdAt), asc(archiveDocuments.id))
+      .limit(limit)
+      .offset(offset);
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => Number(countRow?.total ?? 0),
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select()
-        .from(archiveDocuments)
-        .where(whereClause)
-        .orderBy(desc(archiveDocuments.createdAt), asc(archiveDocuments.id))
-        .limit(limit)
-        .offset(offset);
-      return Promise.all(
-        rows.map(async (row) => ({
-          ...row,
-          fileUrl: await resolveAdminArchiveDocumentUrl(env, row, isPublicCollection),
-        })),
-      );
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, collectionRows, rows] = await db.batch([
+        db.select({ total: count() }).from(archiveDocuments).where(whereClause),
+        db
+          .select({ collectionType: archiveCollections.collectionType })
+          .from(archiveCollections)
+          .where(eq(archiveCollections.id, collectionId))
+          .limit(1),
+        selectDocs(limit, offset),
+      ]);
+      isPublicCollection = collectionRows[0]?.collectionType === "public_files";
+      return { totalCount: Number(countRows[0]?.total ?? 0), items: rows };
     },
+    fetchPage: ({ limit, offset }) => selectDocs(limit, offset),
   });
+  const items = await Promise.all(
+    paged.items.map(async (row) => ({
+      ...row,
+      fileUrl: await resolveAdminArchiveDocumentUrl(env, row, isPublicCollection),
+    })),
+  );
+  return { ...paged, items };
 }
 
 export async function createArchiveCollection(
@@ -480,11 +500,8 @@ export async function updateArchiveDocumentAdmin(
   input: { title: string },
 ): Promise<{ ok: true } | { ok: false; code: "not_found" | "title_required" }> {
   const cleanTitle = input.title.trim();
-  if (!cleanTitle) {
-    return { ok: false, code: "title_required" };
-  }
-  const db = createDb(env.DB);
-  const updated = await db
+  if (!cleanTitle) return { ok: false, code: "title_required" };
+  const updated = await createDb(env.DB)
     .update(archiveDocuments)
     .set({ title: cleanTitle })
     .where(eq(archiveDocuments.id, documentId))

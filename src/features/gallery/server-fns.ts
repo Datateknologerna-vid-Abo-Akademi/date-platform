@@ -6,7 +6,7 @@ import { getCurrentActor } from "@/platform/auth/session";
 import { PUBLIC_CACHE_TAGS } from "@/platform/cache";
 import { cachePublicServerFnResponse } from "@/platform/cache/server-fn";
 import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
-import { getAssociationConfig, getEnv } from "@/platform/env";
+import { getAssociationConfig, getEnv, getRequestWaitUntil } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { isSafeStorageKey } from "@/platform/storage";
 import { canUploadGalleryAlbums, isSafeGallerySlug } from "./policy";
@@ -154,7 +154,7 @@ export const uploadPublicGalleryAlbumFn = createServerFn({ method: "POST" })
     if (!canUploadGalleryAlbums(current.actor, association)) {
       return { ok: false as const, code: "forbidden" as const };
     }
-    return createPublicGalleryAlbum(env, data);
+    return createPublicGalleryAlbum(env, data, { waitUntil: getRequestWaitUntil() });
   });
 
 const SafeRedirectUrlSchema = z

@@ -1,10 +1,10 @@
-import { and, asc, count, desc, eq, isNotNull, lte, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, lte, type SQL, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import {
   normalizePagination,
   resolvePaginationBounds,
-  runPaginatedQuery,
+  runBatchedPaginatedQuery,
 } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
@@ -37,9 +37,26 @@ export async function getGalleryAlbumAccessBySlug(
     return { status: "disabled" };
   }
   const db = createDb(env.DB);
-  const album = await db.query.galleryAlbums.findFirst({
-    where: eq(galleryAlbums.slug, slug),
-  });
+  const { requestedPage: safeRequestedPage, pageSize } = normalizePagination(
+    { page: requestedPage, pageSize: 12 },
+    { defaultPageSize: 12, maxPageSize: 12 },
+  );
+  const albumIdSubquery = sql`(SELECT ${galleryAlbums.id} FROM ${galleryAlbums} WHERE ${galleryAlbums.slug} = ${slug} LIMIT 1)`;
+  const [albumRows, countRows, initialPhotos] = await db.batch([
+    db.select().from(galleryAlbums).where(eq(galleryAlbums.slug, slug)).limit(1),
+    db
+      .select({ total: count() })
+      .from(galleryPhotos)
+      .where(eq(galleryPhotos.albumId, albumIdSubquery)),
+    db
+      .select()
+      .from(galleryPhotos)
+      .where(eq(galleryPhotos.albumId, albumIdSubquery))
+      .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt))
+      .limit(pageSize)
+      .offset((safeRequestedPage - 1) * pageSize),
+  ]);
+  const album = albumRows[0];
   const now = new Date();
   if (
     !album ||
@@ -59,47 +76,43 @@ export async function getGalleryAlbumAccessBySlug(
   }
 
   const usePrivatePresigned = hasB2Credentials(env);
-  const paged = await runPaginatedQuery({
-    page: requestedPage,
-    pageSize: 12,
+  const paged = await runBatchedPaginatedQuery({
+    page: safeRequestedPage,
+    pageSize,
     defaultPageSize: 12,
     maxPageSize: 12,
-    count: async () => {
-      const [row] = await db
-        .select({ total: count() })
-        .from(galleryPhotos)
-        .where(eq(galleryPhotos.albumId, album.id));
-      return Number(row?.total ?? 0);
-    },
-    fetchItems: async ({ limit, offset }) => {
-      const photos = await db
+    fetchInitial: async () => ({
+      totalCount: Number(countRows[0]?.total ?? 0),
+      items: initialPhotos,
+    }),
+    fetchPage: ({ limit, offset }) =>
+      db
         .select()
         .from(galleryPhotos)
         .where(eq(galleryPhotos.albumId, album.id))
         .orderBy(asc(galleryPhotos.sortOrder), asc(galleryPhotos.createdAt))
         .limit(limit)
-        .offset(offset);
-      return Promise.all(
-        photos.map(async (photo) => {
-          const url = (await resolveMediaUrl(env, photo.storageKey, usePrivatePresigned)) ?? "";
-          const thumbnailUrl =
-            photo.thumbnailKey && photo.thumbnailKey !== photo.storageKey
-              ? ((await resolveMediaUrl(env, photo.thumbnailKey, usePrivatePresigned)) ?? url)
-              : url;
-          return {
-            ...photo,
-            url,
-            thumbnailUrl,
-          };
-        }),
-      );
-    },
+        .offset(offset),
   });
+  const photos = await Promise.all(
+    paged.items.map(async (photo) => {
+      const url = (await resolveMediaUrl(env, photo.storageKey, usePrivatePresigned)) ?? "";
+      const thumbnailUrl =
+        photo.thumbnailKey && photo.thumbnailKey !== photo.storageKey
+          ? ((await resolveMediaUrl(env, photo.thumbnailKey, usePrivatePresigned)) ?? url)
+          : url;
+      return {
+        ...photo,
+        url,
+        thumbnailUrl,
+      };
+    }),
+  );
 
   return {
     status: "ok",
     album,
-    photos: paged.items,
+    photos,
     totalCount: paged.totalCount,
     page: paged.page,
     pageSize: paged.pageSize,
@@ -352,6 +365,7 @@ export async function createPublicGalleryAlbum(
     storageKeys?: string[];
     photos?: PublicGalleryPhotoInput[];
   },
+  options?: { waitUntil?: ((promise: Promise<unknown>) => void) | null },
 ): Promise<
   { ok: true; id: string; slug: string } | { ok: false; code: "slug_conflict" | "invalid_photos" }
 > {
@@ -410,7 +424,12 @@ export async function createPublicGalleryAlbum(
         if (first) await db.batch([first, ...rest]);
       }
     }
-    await purgePublicCache([PUBLIC_CACHE_TAGS.gallery]);
+    const purgeWork = purgePublicCache([PUBLIC_CACHE_TAGS.gallery]);
+    if (options?.waitUntil) {
+      options.waitUntil(purgeWork);
+    } else {
+      await purgeWork;
+    }
     return { ok: true, id, slug };
   }
   return { ok: false, code: "slug_conflict" };
