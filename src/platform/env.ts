@@ -13,6 +13,14 @@ import { hostnameFromHostHeader, isLocalHostname } from "@/platform/routing/loca
 export { resolveTrustedSiteOrigin } from "@/platform/security/origin";
 
 /**
+ * Localhost-only cookie set when previewing an association via `/?assoc=<id>`
+ * so switching associations persists across navigation, server functions, API
+ * routes, and `/branding/*` assets during local development. Never read or set
+ * on non-loopback hosts.
+ */
+export const DEV_ASSOC_COOKIE = "dp_dev_assoc";
+
+/**
  * Per-deployment runtime vars injected by `scripts/build-deploy-config.mjs` (or
  * set to local defaults in `cloudflare.config.ts`). Widening these here keeps all
  * Cloudflare resource bindings (`DB`, `JOBS`, `EMAIL`, `EVENT_ROOM`)

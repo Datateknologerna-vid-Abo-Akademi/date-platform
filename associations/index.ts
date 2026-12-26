@@ -2,6 +2,7 @@ import { defaultAssociationConfig } from "./default";
 import { type AssociationConfig, AssociationConfigSchema, AssociationIdSchema } from "./schema";
 
 let primaryBundledConfig: AssociationConfig | null = null;
+const bundledAssociationIds = new Set<string>();
 const registeredAssociations = new Map<string, AssociationConfig>([
   [defaultAssociationConfig.id, defaultAssociationConfig],
 ]);
@@ -9,23 +10,47 @@ const registeredAssociations = new Map<string, AssociationConfig>([
 /**
  * Registers association configuration(s) supplied at Worker startup (from
  * `.cloudflare/output/v1/workers/default/bundle/association-bundle.mjs`) or
- * during local development (from `ASSOCIATION_CONFIG_PATH` / `ASSOCIATIONS_DIR`).
+ * during local development (from `ASSOCIATION_CONFIG_PATH`, `ASSOCIATIONS_DIR`,
+ * or `.local/association(s)`). Replaces previously bundled entries cleanly on
+ * Vite HMR reloads without removing test-registered configs or `default`.
  */
 export function registerBundledAssociations(
   primary: AssociationConfig | null | undefined,
   extra?: Record<string, AssociationConfig> | null,
 ): void {
-  if (primary) {
-    const parsed = AssociationConfigSchema.parse(primary);
-    primaryBundledConfig = parsed;
-    registeredAssociations.set(parsed.id, parsed);
+  const nextIds = new Set<string>();
+  const nextPrimary = primary ? AssociationConfigSchema.parse(primary) : null;
+  primaryBundledConfig = nextPrimary;
+
+  if (nextPrimary) {
+    registeredAssociations.set(nextPrimary.id, nextPrimary);
+    nextIds.add(nextPrimary.id);
   }
   if (extra) {
     for (const config of Object.values(extra)) {
       const parsed = AssociationConfigSchema.parse(config);
       registeredAssociations.set(parsed.id, parsed);
+      nextIds.add(parsed.id);
     }
   }
+
+  for (const prevId of bundledAssociationIds) {
+    if (!nextIds.has(prevId)) {
+      if (prevId === defaultAssociationConfig.id) {
+        registeredAssociations.set(defaultAssociationConfig.id, defaultAssociationConfig);
+      } else {
+        registeredAssociations.delete(prevId);
+      }
+    }
+  }
+  bundledAssociationIds.clear();
+  for (const id of nextIds) {
+    bundledAssociationIds.add(id);
+  }
+}
+
+export function getPrimaryBundledAssociation(): AssociationConfig | null {
+  return primaryBundledConfig;
 }
 
 /**

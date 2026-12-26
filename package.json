@@ -14,7 +14,10 @@
     "pnpm": ">=10"
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:setup": "node scripts/dev-setup.mjs",
+    "dev:seed": "tsx scripts/dev-seed.ts",
+    "dev:reset": "node scripts/dev-reset.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "deploy": "pnpm build && cf deploy --prebuilt",

@@ -1,5 +1,14 @@
 import { AwsClient } from "aws4fetch";
 import { hasControlChar } from "@/platform/security/safe-input";
+import {
+  buildLocalDevMediaPath,
+  DEV_MEDIA_PREFIX,
+  deleteLocalDevMediaObject,
+  getLocalDevMediaObject,
+  headLocalDevMediaObject,
+  isLocalDevMediaFallback,
+  putLocalDevMediaObject,
+} from "./dev-local";
 
 export type StorageVisibility = "public" | "private";
 
@@ -157,6 +166,23 @@ export function extractPublicMediaStorageKey(
   if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith("/")) {
     return isSafeStorageKey(trimmed, requiredPrefix) ? trimmed : null;
   }
+  if (trimmed.startsWith(`${DEV_MEDIA_PREFIX}public/`) && isLocalDevMediaFallback(env)) {
+    try {
+      const publicPrefix = trimSlashes(env.B2_PUBLIC_PREFIX);
+      const rawKey = trimmed.slice(`${DEV_MEDIA_PREFIX}public/`.length);
+      const decoded = rawKey
+        .split("/")
+        .map((segment) => decodeURIComponent(segment))
+        .join("/");
+      const stripped =
+        publicPrefix && decoded.startsWith(`${publicPrefix}/`)
+          ? decoded.slice(publicPrefix.length + 1)
+          : decoded;
+      return isSafeStorageKey(stripped, requiredPrefix) ? stripped : null;
+    } catch {
+      return null;
+    }
+  }
   if (!/^https?:\/\//i.test(trimmed)) return null;
   try {
     const parsed = new URL(trimmed);
@@ -209,6 +235,9 @@ function createB2Client(env: B2StorageConfig): AwsClient {
 export function buildPublicMediaUrl(env: B2StorageConfig, relativeKey: string): string {
   const { bucket, customDomain } = getBucketAndPrefix(env, "public");
   const objectKey = resolveB2ObjectKey(env, "public", relativeKey);
+  if (isLocalDevMediaFallback(env)) {
+    return buildLocalDevMediaPath("public", objectKey);
+  }
   const encodedKey = objectKey
     .split("/")
     .map((segment) => encodeURIComponent(segment))
@@ -230,10 +259,19 @@ export async function createPresignedUploadUrl(
   relativeKey: string,
   options: { contentType: string; contentLength?: number; expiresSeconds?: number },
 ): Promise<{ url: string; key: string; bucket: string; expiresSeconds: number }> {
+  const expiresSeconds = options.expiresSeconds ?? 900;
+  if (isLocalDevMediaFallback(env)) {
+    const key = resolveB2ObjectKey(env, visibility, relativeKey);
+    return {
+      url: buildLocalDevMediaPath(visibility, key),
+      key,
+      bucket: `local-dev-${visibility}`,
+      expiresSeconds,
+    };
+  }
   const client = createB2Client(env);
   const { bucket } = getBucketAndPrefix(env, visibility);
   const key = resolveB2ObjectKey(env, visibility, relativeKey);
-  const expiresSeconds = options.expiresSeconds ?? 900;
 
   const targetUrl = buildPathStyleS3Url(env, bucket, key);
   targetUrl.searchParams.set("X-Amz-Expires", String(expiresSeconds));
@@ -279,6 +317,9 @@ export async function createPresignedDownloadUrl(
   relativeKey: string,
   expiresSeconds = 300,
 ): Promise<string> {
+  if (isLocalDevMediaFallback(env)) {
+    return buildLocalDevMediaPath("private", resolveB2ObjectKey(env, "private", relativeKey));
+  }
   const client = createB2Client(env);
   const { bucket, customDomain } = getBucketAndPrefix(env, "private");
   const key = resolveB2ObjectKey(env, "private", relativeKey);
@@ -309,6 +350,15 @@ export async function putMediaObject(
   body: BodyInit,
   contentType: string,
 ): Promise<StoredObjectMeta> {
+  if (isLocalDevMediaFallback(env)) {
+    return putLocalDevMediaObject(
+      env,
+      visibility,
+      resolveB2ObjectKey(env, visibility, relativeKey),
+      body,
+      contentType,
+    );
+  }
   const client = createB2Client(env);
   const { bucket } = getBucketAndPrefix(env, visibility);
   const key = resolveB2ObjectKey(env, visibility, relativeKey);
@@ -345,6 +395,13 @@ export async function headMediaObject(
   visibility: StorageVisibility,
   relativeKey: string,
 ): Promise<HeadObjectMeta | null> {
+  if (isLocalDevMediaFallback(env)) {
+    return headLocalDevMediaObject(
+      env,
+      visibility,
+      resolveB2ObjectKey(env, visibility, relativeKey),
+    );
+  }
   const client = createB2Client(env);
   const { bucket } = getBucketAndPrefix(env, visibility);
   const key = resolveB2ObjectKey(env, visibility, relativeKey);
@@ -381,6 +438,13 @@ export async function getMediaObject(
   visibility: StorageVisibility,
   relativeKey: string,
 ): Promise<Response | null> {
+  if (isLocalDevMediaFallback(env)) {
+    return getLocalDevMediaObject(
+      env,
+      visibility,
+      resolveB2ObjectKey(env, visibility, relativeKey),
+    );
+  }
   const client = createB2Client(env);
   const { bucket } = getBucketAndPrefix(env, visibility);
   const key = resolveB2ObjectKey(env, visibility, relativeKey);
@@ -404,6 +468,13 @@ export async function deleteMediaObject(
   visibility: StorageVisibility,
   relativeKey: string,
 ): Promise<void> {
+  if (isLocalDevMediaFallback(env)) {
+    return deleteLocalDevMediaObject(
+      env,
+      visibility,
+      resolveB2ObjectKey(env, visibility, relativeKey),
+    );
+  }
   const client = createB2Client(env);
   const { bucket } = getBucketAndPrefix(env, visibility);
   const key = resolveB2ObjectKey(env, visibility, relativeKey);
@@ -415,61 +486,4 @@ export async function deleteMediaObject(
   }
 }
 
-/**
- * Deletes a batch of Backblaze B2 objects on a best-effort basis with bounded
- * concurrency so container deletions never exceed Workers subrequest limits.
- * Skips silently when B2 credentials are absent or keys fail safety validation.
- */
-export async function deleteMediaObjectsBestEffort(
-  env: B2StorageConfig,
-  objects: ReadonlyArray<{ visibility: StorageVisibility; key: string | null | undefined }>,
-  options?: { concurrency?: number; requiredPrefix?: string },
-): Promise<void> {
-  if (!hasB2Credentials(env) || objects.length === 0) {
-    return;
-  }
-
-  const seen = new Set<string>();
-  const uniqueObjects: Array<{ visibility: StorageVisibility; key: string }> = [];
-  for (const item of objects) {
-    if (typeof item.key !== "string") continue;
-    const trimmed = item.key.trim();
-    if (!isSafeStorageKey(trimmed, options?.requiredPrefix)) continue;
-    const dedupeKey = `${item.visibility}:${trimmed}`;
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
-    uniqueObjects.push({ visibility: item.visibility, key: trimmed });
-  }
-
-  if (uniqueObjects.length === 0) {
-    return;
-  }
-
-  const concurrency = Math.max(1, Math.trunc(options?.concurrency ?? 5));
-  for (let i = 0; i < uniqueObjects.length; i += concurrency) {
-    const batch = uniqueObjects.slice(i, i + concurrency);
-    await Promise.allSettled(batch.map((obj) => deleteMediaObject(env, obj.visibility, obj.key)));
-  }
-}
-
-/**
- * Deletes a single public media object (referenced by logical key or public URL)
- * on a best-effort basis, validating the required prefix before calling B2.
- */
-export async function deletePublicMediaBestEffort(
-  env: B2StorageConfig,
-  value: string | null | undefined,
-  label: string,
-  requiredPrefix: string,
-): Promise<void> {
-  if (!hasB2Credentials(env)) return;
-  const key = extractPublicMediaStorageKey(env, value, requiredPrefix);
-  if (!key || !isSafeStorageKey(key, requiredPrefix)) return;
-  try {
-    await deleteMediaObject(env, "public", key);
-  } catch (error) {
-    console.error(`Failed to delete ${label} storage object`, {
-      message: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
+export { deleteMediaObjectsBestEffort, deletePublicMediaBestEffort } from "./delete";
