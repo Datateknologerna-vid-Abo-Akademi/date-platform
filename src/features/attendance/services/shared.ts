@@ -54,7 +54,7 @@ export interface AttendanceSnapshotEntry {
   changeId: string;
 }
 
-function attendanceLockoutKey(eventId: string, sessionKey: string): string {
+export function attendanceLockoutKey(eventId: string, sessionKey: string): string {
   return `attendance:lockout:${eventId}:${sessionKey}`;
 }
 
@@ -156,7 +156,7 @@ export interface AttendanceTimelineRow {
   nonMemberName: string | null;
 }
 
-interface RawAttendanceSnapshotRow {
+export interface RawAttendanceSnapshotRow {
   id: string;
   change_type: number;
   timestamp: number;
@@ -166,7 +166,17 @@ interface RawAttendanceSnapshotRow {
   non_member_name: string | null;
 }
 
-function mapRawSnapshotRow(row: RawAttendanceSnapshotRow): AttendanceSnapshotEntry {
+export interface RawAttendanceTimelineRow {
+  id: string;
+  change_type: number;
+  timestamp: number;
+  user_id: string | null;
+  user_name: string | null;
+  non_member_id: string | null;
+  non_member_name: string | null;
+}
+
+export function mapRawSnapshotRow(row: RawAttendanceSnapshotRow): AttendanceSnapshotEntry {
   const isEnter = Number(row.change_type) === ATTENDANCE_ENTER;
   const key = row.user_id
     ? attendeeKey({ kind: "user", id: row.user_id })
@@ -182,15 +192,33 @@ function mapRawSnapshotRow(row: RawAttendanceSnapshotRow): AttendanceSnapshotEnt
   };
 }
 
-async function queryLatestAttendanceSnapshot(
+export function mapRawTimelineRow(row: RawAttendanceTimelineRow): AttendanceTimelineRow {
+  return {
+    id: row.id,
+    changeType: Number(row.change_type),
+    timestamp: new Date(Number(row.timestamp)),
+    userId: row.user_id ?? null,
+    userName: row.user_name ?? null,
+    nonMemberId: row.non_member_id ?? null,
+    nonMemberName: row.non_member_name ?? null,
+  };
+}
+
+export function buildLatestAttendanceSnapshotStatement(
   env: PlatformEnv,
-  eventId: string,
+  eventFilter: { eventId: string } | { eventSlug: string },
   options: { asOf?: Date; presentOnly?: boolean } = {},
-): Promise<AttendanceSnapshotEntry[]> {
+): D1PreparedStatement {
   const cutoffMs = options.asOf ? options.asOf.getTime() : null;
   const timeFilter = cutoffMs !== null ? "AND ac.timestamp <= ?" : "";
   const presentFilter = options.presentOnly ? "AND r.change_type = ?" : "";
-  const bindings: Array<string | number> = [eventId];
+  const eventPredicate =
+    "eventId" in eventFilter
+      ? "ac.event_id = ?"
+      : "ac.event_id = (SELECT id FROM attendance_events WHERE slug = ? LIMIT 1)";
+  const bindings: Array<string | number> = [
+    "eventId" in eventFilter ? eventFilter.eventId : eventFilter.eventSlug,
+  ];
   if (cutoffMs !== null) {
     bindings.push(cutoffMs);
   }
@@ -198,7 +226,7 @@ async function queryLatestAttendanceSnapshot(
     bindings.push(ATTENDANCE_ENTER);
   }
 
-  const result = await env.DB.prepare(
+  return env.DB.prepare(
     `WITH ranked AS (
        SELECT
          ac.id,
@@ -214,7 +242,7 @@ async function queryLatestAttendanceSnapshot(
            ORDER BY ac.timestamp DESC, ac.id DESC
          ) AS rn
        FROM attendance_changes AS ac
-       WHERE ac.event_id = ? ${timeFilter}
+       WHERE ${eventPredicate} ${timeFilter}
      )
      SELECT
        r.id,
@@ -229,10 +257,48 @@ async function queryLatestAttendanceSnapshot(
      LEFT JOIN attendance_non_members AS nm ON r.non_member_id = nm.id
      WHERE r.rn = 1 ${presentFilter}
      ORDER BY r.timestamp DESC, r.id DESC`,
-  )
-    .bind(...bindings)
-    .all<RawAttendanceSnapshotRow>();
+  ).bind(...bindings);
+}
 
+export function buildRecentAttendanceChangesStatement(
+  env: PlatformEnv,
+  eventFilter: { eventId: string } | { eventSlug: string },
+  limit = 100,
+): D1PreparedStatement {
+  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 2000);
+  const eventPredicate =
+    "eventId" in eventFilter
+      ? "ac.event_id = ?"
+      : "ac.event_id = (SELECT id FROM attendance_events WHERE slug = ? LIMIT 1)";
+  const eventValue = "eventId" in eventFilter ? eventFilter.eventId : eventFilter.eventSlug;
+  return env.DB.prepare(
+    `SELECT
+       ac.id,
+       ac.change_type,
+       ac.timestamp,
+       ac.user_id,
+       u.name AS user_name,
+       ac.non_member_id,
+       nm.name AS non_member_name
+     FROM attendance_changes AS ac
+     LEFT JOIN user AS u ON ac.user_id = u.id
+     LEFT JOIN attendance_non_members AS nm ON ac.non_member_id = nm.id
+     WHERE ${eventPredicate}
+     ORDER BY ac.timestamp DESC, ac.id DESC
+     LIMIT ?`,
+  ).bind(eventValue, safeLimit);
+}
+
+async function queryLatestAttendanceSnapshot(
+  env: PlatformEnv,
+  eventId: string,
+  options: { asOf?: Date; presentOnly?: boolean } = {},
+): Promise<AttendanceSnapshotEntry[]> {
+  const result = await buildLatestAttendanceSnapshotStatement(
+    env,
+    { eventId },
+    options,
+  ).all<RawAttendanceSnapshotRow>();
   return (result.results ?? []).map(mapRawSnapshotRow);
 }
 

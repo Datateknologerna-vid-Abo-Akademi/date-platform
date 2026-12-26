@@ -2,9 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { adminAnyHandler, adminHandler } from "@/platform/auth/admin-server-fn";
-import { ForbiddenError, getCurrentActor, requirePermission } from "@/platform/auth/session";
+import { ForbiddenError, requirePermission } from "@/platform/auth/session";
 import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
-import { getAssociationConfig, getEnv } from "@/platform/env";
+import { getAssociationConfig, getEnv, getRequestWaitUntil } from "@/platform/env";
 import { hasPermission } from "@/platform/permissions";
 import {
   addManualAttendanceChangeAdmin,
@@ -16,7 +16,7 @@ import {
   generateAttendancePollsReportCsv,
   generateAttendanceReportCsv,
   getAttendanceCurrentCodeForStaff,
-  getAttendanceDetailForVisitor,
+  getAttendanceDetailForRequest,
   getAttendanceEventAdmin,
   getAttendanceEventBySlug,
   getAttendanceMeetingReportAdmin,
@@ -29,6 +29,7 @@ import {
   listAttendancePollLinksAdminPage,
   listAvailableAttendancePollsAdmin,
   listListedAttendanceEvents,
+  preloadAttendanceCheckinContext,
   recordAttendanceChange,
   rotateAttendanceCodeSecretAdmin,
   unlinkAttendancePollAdmin,
@@ -46,8 +47,7 @@ export const getAttendanceEventFn = createServerFn({ method: "GET" })
   .handler(async ({ data: slug }) => {
     const env = getEnv();
     const headers = getRequestHeaders();
-    const current = await getCurrentActor(env, headers).catch(() => null);
-    return getAttendanceDetailForVisitor(env, slug, current?.actor ?? null);
+    return getAttendanceDetailForRequest(env, headers, slug);
   });
 
 export const recordAttendanceChangeFn = createServerFn({ method: "POST" })
@@ -64,19 +64,25 @@ export const recordAttendanceChangeFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const env = getEnv();
     const headers = getRequestHeaders();
-    const current = await getCurrentActor(env, headers).catch(() => null);
     const clientIp =
       headers.get("cf-connecting-ip")?.trim() ||
       headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       "unknown";
-    const sessionKey = current?.actor.id ? `user:${current.actor.id}` : `ip:${clientIp}`;
+    const preloaded = await preloadAttendanceCheckinContext(env, headers, data.eventSlug, {
+      clientIp,
+      nonMemberName: data.nonMemberName,
+    });
+    const sessionKey = preloaded.actor?.id ? `user:${preloaded.actor.id}` : `ip:${clientIp}`;
     return recordAttendanceChange(env, {
       eventSlug: data.eventSlug,
       code: data.code,
       type: data.type,
-      userId: current?.actor.id ?? null,
+      userId: preloaded.actor?.id ?? null,
       nonMemberName: data.nonMemberName,
       sessionKey,
+      now: new Date(preloaded.evaluatedAtMs),
+      prefetchedContext: preloaded.prefetched,
+      waitUntil: getRequestWaitUntil(),
     });
   });
 

@@ -1,4 +1,5 @@
 import { asc, count, eq, inArray, or } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { pollChoices, pollQuestions, pollVotes } from "@/features/polls/schema";
 import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
@@ -23,6 +24,67 @@ import {
 const ATTENDANCE_CSV_BOM = "\ufeff";
 const ATTENDANCE_CSV_DELIMITER = ";";
 const ATTENDANCE_REPORT_TIMELINE_LIMIT = 1000;
+
+interface LinkedPollChoiceRow {
+  id?: string;
+  questionId: string;
+  labelSv: string;
+  labelEn: string | null;
+  votes: number;
+}
+
+interface LinkedPollVoterRow {
+  questionId: string;
+  voters: number;
+}
+
+async function loadLinkedPollBreakdowns(
+  db: ReturnType<typeof createDb>,
+  questionIds: string[],
+): Promise<{
+  choicesByQuestion: Map<string, Array<{ id: string; label: string; votes: number }>>;
+  votersByQuestion: Map<string, number>;
+}> {
+  const choicesByQuestion = new Map<string, Array<{ id: string; label: string; votes: number }>>();
+  const votersByQuestion = new Map<string, number>();
+  const chunkQueries: Array<BatchItem<"sqlite">> = [];
+  for (let i = 0; i < questionIds.length; i += 50) {
+    const chunk = questionIds.slice(i, i + 50);
+    chunkQueries.push(
+      db
+        .select({
+          id: pollChoices.id,
+          questionId: pollChoices.questionId,
+          labelSv: pollChoices.labelSv,
+          labelEn: pollChoices.labelEn,
+          votes: pollChoices.votes,
+        })
+        .from(pollChoices)
+        .where(inArray(pollChoices.questionId, chunk))
+        .orderBy(asc(pollChoices.sortOrder), asc(pollChoices.id)),
+      db
+        .select({ questionId: pollVotes.questionId, voters: count() })
+        .from(pollVotes)
+        .where(inArray(pollVotes.questionId, chunk))
+        .groupBy(pollVotes.questionId),
+    );
+  }
+  const [firstQuery, ...restQueries] = chunkQueries;
+  if (firstQuery) {
+    const batchResults = await db.batch([firstQuery, ...restQueries]);
+    for (let i = 0; i < batchResults.length; i += 2) {
+      for (const c of batchResults[i] as LinkedPollChoiceRow[]) {
+        const list = choicesByQuestion.get(c.questionId) ?? [];
+        list.push({ id: c.id ?? "", label: c.labelSv || c.labelEn || "", votes: c.votes });
+        choicesByQuestion.set(c.questionId, list);
+      }
+      for (const v of batchResults[i + 1] as LinkedPollVoterRow[]) {
+        votersByQuestion.set(v.questionId, Number(v.voters ?? 0));
+      }
+    }
+  }
+  return { choicesByQuestion, votersByQuestion };
+}
 
 function formatHelsinkiCsvTimestamp(value: Date): string {
   return formatHelsinkiIsoDateTime(value);
@@ -304,44 +366,7 @@ export async function getAttendanceMeetingReportAdmin(
       ended: boolean;
     }>;
     const questionIds = fullLinkedPolls.map((row) => row.questionId);
-    const choicesByQuestion = new Map<
-      string,
-      Array<{ id: string; label: string; votes: number }>
-    >();
-    const votersByQuestion = new Map<string, number>();
-
-    for (let i = 0; i < questionIds.length; i += 50) {
-      const chunk = questionIds.slice(i, i + 50);
-      const [choiceRows, voterRows] = await db.batch([
-        db
-          .select({
-            id: pollChoices.id,
-            questionId: pollChoices.questionId,
-            labelSv: pollChoices.labelSv,
-            labelEn: pollChoices.labelEn,
-            votes: pollChoices.votes,
-          })
-          .from(pollChoices)
-          .where(inArray(pollChoices.questionId, chunk))
-          .orderBy(asc(pollChoices.sortOrder), asc(pollChoices.id)),
-        db
-          .select({
-            questionId: pollVotes.questionId,
-            voters: count(),
-          })
-          .from(pollVotes)
-          .where(inArray(pollVotes.questionId, chunk))
-          .groupBy(pollVotes.questionId),
-      ]);
-      for (const c of choiceRows) {
-        const list = choicesByQuestion.get(c.questionId) ?? [];
-        list.push({ id: c.id, label: c.labelSv || c.labelEn || "", votes: c.votes });
-        choicesByQuestion.set(c.questionId, list);
-      }
-      for (const v of voterRows) {
-        votersByQuestion.set(v.questionId, Number(v.voters ?? 0));
-      }
-    }
+    const { choicesByQuestion, votersByQuestion } = await loadLinkedPollBreakdowns(db, questionIds);
 
     for (const poll of fullLinkedPolls) {
       const rawChoices = choicesByQuestion.get(poll.questionId) ?? [];
@@ -450,40 +475,7 @@ export async function generateAttendancePollsReportCsv(
 
   const headcount = presentAtEnd.length;
   const questionIds = linkedPolls.map((row) => row.questionId);
-  const choicesByQuestion = new Map<string, Array<{ label: string; votes: number }>>();
-  const votersByQuestion = new Map<string, number>();
-
-  for (let i = 0; i < questionIds.length; i += 50) {
-    const chunk = questionIds.slice(i, i + 50);
-    const [choiceRows, voterRows] = await db.batch([
-      db
-        .select({
-          questionId: pollChoices.questionId,
-          labelSv: pollChoices.labelSv,
-          labelEn: pollChoices.labelEn,
-          votes: pollChoices.votes,
-        })
-        .from(pollChoices)
-        .where(inArray(pollChoices.questionId, chunk))
-        .orderBy(asc(pollChoices.sortOrder), asc(pollChoices.id)),
-      db
-        .select({
-          questionId: pollVotes.questionId,
-          voters: count(),
-        })
-        .from(pollVotes)
-        .where(inArray(pollVotes.questionId, chunk))
-        .groupBy(pollVotes.questionId),
-    ]);
-    for (const c of choiceRows) {
-      const list = choicesByQuestion.get(c.questionId) ?? [];
-      list.push({ label: c.labelSv || c.labelEn || "", votes: c.votes });
-      choicesByQuestion.set(c.questionId, list);
-    }
-    for (const v of voterRows) {
-      votersByQuestion.set(v.questionId, Number(v.voters ?? 0));
-    }
-  }
+  const { choicesByQuestion, votersByQuestion } = await loadLinkedPollBreakdowns(db, questionIds);
 
   const lines = ["Fråga;Val;Röster;Andel (%);Röstsedlar;Röstande;Närvarande vid slutet"];
   for (const poll of linkedPolls) {
