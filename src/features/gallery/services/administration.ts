@@ -2,7 +2,7 @@ import { and, count, desc, eq, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { hasB2Credentials, isSafeStorageKey } from "@/platform/storage";
 import { galleryAlbums, galleryPhotos } from "../schema";
@@ -40,51 +40,62 @@ export async function listGalleryAlbumsAdminPage(
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select({
+        id: sql<string>`${galleryAlbums.id}`.as("gallery_album_id"),
+        slug: galleryAlbums.slug,
+        titleSv: galleryAlbums.titleSv,
+        titleEn: galleryAlbums.titleEn,
+        titleFi: galleryAlbums.titleFi,
+        year: galleryAlbums.year,
+        coverPhotoKey: galleryAlbums.coverPhotoKey,
+        redirectUrl: galleryAlbums.redirectUrl,
+        membersOnly: galleryAlbums.membersOnly,
+        hideForGulis: galleryAlbums.hideForGulis,
+        publishedAt: galleryAlbums.publishedAt,
+        createdAt: sql<Date>`${galleryAlbums.createdAt}`.as("gallery_album_created"),
+        photoCount: sql<number>`COUNT(${galleryPhotos.id})`.as("gallery_photo_count"),
+      })
+      .from(galleryAlbums)
+      .leftJoin(galleryPhotos, eq(galleryPhotos.albumId, galleryAlbums.id))
+      .where(whereClause)
+      .groupBy(galleryAlbums.id)
+      .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.createdAt), desc(galleryAlbums.id))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(galleryAlbums).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(galleryAlbums).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select({
-          id: galleryAlbums.id,
-          slug: galleryAlbums.slug,
-          titleSv: galleryAlbums.titleSv,
-          titleEn: galleryAlbums.titleEn,
-          titleFi: galleryAlbums.titleFi,
-          year: galleryAlbums.year,
-          coverPhotoKey: galleryAlbums.coverPhotoKey,
-          redirectUrl: galleryAlbums.redirectUrl,
-          membersOnly: galleryAlbums.membersOnly,
-          hideForGulis: galleryAlbums.hideForGulis,
-          publishedAt: galleryAlbums.publishedAt,
-          createdAt: galleryAlbums.createdAt,
-          photoCount: count(galleryPhotos.id),
-        })
-        .from(galleryAlbums)
-        .leftJoin(galleryPhotos, eq(galleryPhotos.albumId, galleryAlbums.id))
-        .where(whereClause)
-        .groupBy(galleryAlbums.id)
-        .orderBy(desc(galleryAlbums.year), desc(galleryAlbums.createdAt), desc(galleryAlbums.id))
-        .limit(limit)
-        .offset(offset);
-      return rows.map((row) => ({ ...row, photoCount: Number(row.photoCount) }));
-    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
+  return {
+    ...paged,
+    items: paged.items.map((row) => ({
+      ...row,
+      createdAt: row.createdAt instanceof Date ? row.createdAt : new Date(Number(row.createdAt)),
+      photoCount: Number(row.photoCount),
+    })),
+  };
 }
 
 export async function getGalleryAlbumAdmin(env: PlatformEnv, id: string) {
   const db = createDb(env.DB);
-  const [album] = await db.select().from(galleryAlbums).where(eq(galleryAlbums.id, id)).limit(1);
+  const [albumRows, countRows] = await db.batch([
+    db.select().from(galleryAlbums).where(eq(galleryAlbums.id, id)).limit(1),
+    db.select({ total: count() }).from(galleryPhotos).where(eq(galleryPhotos.albumId, id)),
+  ]);
+  const album = albumRows[0];
   if (!album) return null;
-  const [countRow] = await db
-    .select({ total: count() })
-    .from(galleryPhotos)
-    .where(eq(galleryPhotos.albumId, id));
   const coverUrl = await resolveMediaUrl(env, album.coverPhotoKey, hasB2Credentials(env));
-  return { ...album, photoCount: Number(countRow?.total ?? 0), coverUrl };
+  return { ...album, photoCount: Number(countRows[0]?.total ?? 0), coverUrl };
 }
 
 export async function listGalleryYearsAdmin(env: PlatformEnv) {

@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq, getTableName, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableName, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { eventInvoices } from "@/features/billing/schema";
 import { createDb } from "@/platform/database";
 import { isForeignKeyConstraintError, isUniqueConstraintError } from "@/platform/database/errors";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { assertFeatureFlag } from "@/platform/features-server";
 import { adminAuditLog } from "@/platform/permissions/schema";
@@ -80,19 +80,7 @@ export async function listAdminEventAttendeesPage(
     return { items: [], totalCount: 0, page: 1, pageSize: 25, totalPages: 1 };
   }
   const storageEventId = event[0].parentEventId ?? event[0].id;
-  const conditions = [eq(eventAttendees.eventId, storageEventId)];
-  if (event[0].parentEventId) {
-    conditions.push(eq(eventAttendees.originalEventId, event[0].id));
-  }
   const needle = params.query?.trim().toLowerCase();
-  if (needle) {
-    const pattern = `%${needle}%`;
-    conditions.push(
-      sql`(LOWER(${eventAttendees.firstName}) LIKE ${pattern} OR LOWER(${eventAttendees.lastName}) LIKE ${pattern} OR LOWER(${eventAttendees.email}) LIKE ${pattern} OR CAST(${eventAttendees.attendeeNr} AS TEXT) LIKE ${pattern})`,
-    );
-  }
-  const whereClause = and(...conditions);
-
   const scopeWhere = event[0].parentEventId
     ? "event_id = ? AND original_event_id = ?"
     : "event_id = ?";
@@ -102,126 +90,99 @@ export async function listAdminEventAttendeesPage(
   const filterWhere = needle
     ? "WHERE (LOWER(first_name) LIKE ? OR LOWER(last_name) LIKE ? OR LOWER(email) LIKE ? OR CAST(attendee_nr AS TEXT) LIKE ?)"
     : "";
+  const countFilterSql = needle
+    ? " AND (LOWER(first_name) LIKE ? OR LOWER(last_name) LIKE ? OR LOWER(email) LIKE ? OR CAST(attendee_nr AS TEXT) LIKE ?)"
+    : "";
   const filterBindings: string[] = needle
     ? [`%${needle}%`, `%${needle}%`, `%${needle}%`, `%${needle}%`]
     : [];
 
-  return runPaginatedQuery({
-    ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(eventAttendees).where(whereClause);
-      return Number(row?.total ?? 0);
-    },
-    fetchItems: async ({ limit, offset }) => {
-      const rowsResult = await env.DB.prepare(
-        `WITH ranked AS (
-           SELECT
-             id,
-             event_id,
-             original_event_id,
-             user_id,
-             email,
-             first_name,
-             last_name,
-             anonymous,
-             attendee_nr,
-             avec_for_id,
-             preferences_json,
-             created_at,
-             updated_at,
-             (ROW_NUMBER() OVER (ORDER BY attendee_nr ASC, created_at ASC) - 1) AS position
+  type RawAttendeePageRow = {
+    id: string;
+    event_id: string;
+    original_event_id: string | null;
+    user_id: string | null;
+    email: string;
+    first_name: string;
+    last_name: string;
+    anonymous: number;
+    attendee_nr: number;
+    avec_for_id: string | null;
+    avec_for_name: string | null;
+    preferences_json: string;
+    created_at: number;
+    updated_at: number;
+    position: number;
+    has_invoice: number;
+  };
+
+  const buildPageStmt = (limit: number, offset: number) =>
+    env.DB.prepare(
+      `WITH ranked AS (
+           SELECT id, event_id, original_event_id, user_id, email, first_name, last_name,
+                  anonymous, attendee_nr, avec_for_id, preferences_json, created_at, updated_at,
+                  (ROW_NUMBER() OVER (ORDER BY attendee_nr ASC, created_at ASC) - 1) AS position
            FROM event_attendees
            WHERE ${scopeWhere}
          ),
          page AS (
-           SELECT
-             id,
-             event_id,
-             original_event_id,
-             user_id,
-             email,
-             first_name,
-             last_name,
-             anonymous,
-             attendee_nr,
-             avec_for_id,
-             preferences_json,
-             created_at,
-             updated_at,
-             position
-           FROM ranked
-           ${filterWhere}
+           SELECT * FROM ranked ${filterWhere}
            ORDER BY attendee_nr ASC, created_at ASC
            LIMIT ? OFFSET ?
          )
-         SELECT
-           page.id,
-           page.event_id,
-           page.original_event_id,
-           page.user_id,
-           page.email,
-           page.first_name,
-           page.last_name,
-           page.anonymous,
-           page.attendee_nr,
-           page.avec_for_id,
-           CASE
-             WHEN primary_att.id IS NOT NULL THEN TRIM(primary_att.first_name || ' ' || primary_att.last_name)
-             ELSE NULL
-           END AS avec_for_name,
-           page.preferences_json,
-           page.created_at,
-           page.updated_at,
-           page.position,
-           EXISTS (
-             SELECT 1 FROM event_invoices ei
-             WHERE ei.attendee_id = page.id
-                OR ei.attendee_id IN (
-                  SELECT a.id FROM event_attendees a WHERE a.avec_for_id = page.id
-                )
-           ) AS has_invoice
+         SELECT page.id, page.event_id, page.original_event_id, page.user_id, page.email,
+                page.first_name, page.last_name, page.anonymous, page.attendee_nr, page.avec_for_id,
+                CASE
+                  WHEN primary_att.id IS NOT NULL THEN TRIM(primary_att.first_name || ' ' || primary_att.last_name)
+                  ELSE NULL
+                END AS avec_for_name,
+                page.preferences_json, page.created_at, page.updated_at, page.position,
+                EXISTS (
+                  SELECT 1 FROM event_invoices ei
+                  WHERE ei.attendee_id = page.id
+                     OR ei.attendee_id IN (SELECT a.id FROM event_attendees a WHERE a.avec_for_id = page.id)
+                ) AS has_invoice
          FROM page
          LEFT JOIN event_attendees primary_att ON primary_att.id = page.avec_for_id
          ORDER BY page.attendee_nr ASC, page.created_at ASC`,
-      )
-        .bind(...scopeBindings, ...filterBindings, limit, offset)
-        .all<{
-          id: string;
-          event_id: string;
-          original_event_id: string | null;
-          user_id: string | null;
-          email: string;
-          first_name: string;
-          last_name: string;
-          anonymous: number;
-          attendee_nr: number;
-          avec_for_id: string | null;
-          avec_for_name: string | null;
-          preferences_json: string;
-          created_at: number;
-          updated_at: number;
-          position: number;
-          has_invoice: number;
-        }>();
+    ).bind(...scopeBindings, ...filterBindings, limit, offset);
 
-      return (rowsResult.results ?? []).map((row) => ({
-        id: row.id,
-        eventId: row.event_id,
-        originalEventId: row.original_event_id,
-        userId: row.user_id,
-        email: row.email,
-        firstName: row.first_name,
-        lastName: row.last_name,
-        anonymous: Boolean(row.anonymous),
-        attendeeNr: Number(row.attendee_nr),
-        avecForId: row.avec_for_id,
-        avecForName: row.avec_for_name,
-        preferencesJson: row.preferences_json,
-        createdAt: new Date(Number(row.created_at)),
-        updatedAt: new Date(Number(row.updated_at)),
-        position: Number(row.position),
-        hasInvoice: Boolean(row.has_invoice),
-      }));
+  const mapPageRows = (rows: RawAttendeePageRow[]) =>
+    rows.map((row) => ({
+      id: row.id,
+      eventId: row.event_id,
+      originalEventId: row.original_event_id,
+      userId: row.user_id,
+      email: row.email,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      anonymous: Boolean(row.anonymous),
+      attendeeNr: Number(row.attendee_nr),
+      avecForId: row.avec_for_id,
+      avecForName: row.avec_for_name,
+      preferencesJson: row.preferences_json,
+      createdAt: new Date(Number(row.created_at)),
+      updatedAt: new Date(Number(row.updated_at)),
+      position: Number(row.position),
+      hasInvoice: Boolean(row.has_invoice),
+    }));
+
+  return runBatchedPaginatedQuery({
+    ...params,
+    fetchInitial: async ({ limit, offset }) => {
+      const countStmt = env.DB.prepare(
+        `SELECT COUNT(*) AS total FROM event_attendees WHERE ${scopeWhere}${countFilterSql}`,
+      ).bind(...scopeBindings, ...filterBindings);
+      const [countRes, pageRes] = await env.DB.batch([countStmt, buildPageStmt(limit, offset)]);
+      const total = Number(
+        (countRes?.results as Array<{ total: number }> | undefined)?.[0]?.total ?? 0,
+      );
+      const items = mapPageRows((pageRes?.results as RawAttendeePageRow[] | undefined) ?? []);
+      return { totalCount: total, items };
+    },
+    fetchPage: async ({ limit, offset }) => {
+      const pageRes = await buildPageStmt(limit, offset).all<RawAttendeePageRow>();
+      return mapPageRows(pageRes.results ?? []);
     },
   });
 }

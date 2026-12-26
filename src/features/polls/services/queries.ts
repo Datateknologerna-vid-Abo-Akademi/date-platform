@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { pollChoices, pollQuestions, pollVotes } from "../schema";
 import { assemblePollAdminEntries } from "./shared";
@@ -47,61 +47,73 @@ export async function listPollsAdminPage(env: PlatformEnv, params: PollAdminList
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  return runPaginatedQuery({
+  const buildQuestionsQuery = (limit: number, offset: number) =>
+    db
+      .select()
+      .from(pollQuestions)
+      .where(whereClause)
+      .orderBy(desc(pollQuestions.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(pollQuestions).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(pollQuestions).where(whereClause),
+        buildQuestionsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const questions = await db
-        .select()
-        .from(pollQuestions)
-        .where(whereClause)
-        .orderBy(desc(pollQuestions.createdAt))
-        .limit(limit)
-        .offset(offset);
-      if (questions.length === 0) return [];
-      const questionIds = questions.map((question) => question.id);
-      const questionIdChunks: string[][] = [];
-      for (let i = 0; i < questionIds.length; i += 45) {
-        questionIdChunks.push(questionIds.slice(i, i + 45));
-      }
-      const batchQueries: Array<BatchItem<"sqlite">> = [
-        ...questionIdChunks.map((chunk) =>
-          db
-            .select()
-            .from(pollChoices)
-            .where(inArray(pollChoices.questionId, chunk))
-            .orderBy(asc(pollChoices.sortOrder)),
-        ),
-        ...questionIdChunks.map((chunk) =>
-          db
-            .select({
-              questionId: pollVotes.questionId,
-              recordedVoters: count(),
-              legacyVoterLocks: sql<number>`sum(case when ${pollVotes.choiceId} is null then 1 else 0 end)`,
-            })
-            .from(pollVotes)
-            .where(inArray(pollVotes.questionId, chunk))
-            .groupBy(pollVotes.questionId),
-        ),
-      ];
-      const [firstQuery, ...restQueries] = batchQueries;
-      if (!firstQuery) return [];
-      const results = await db.batch([firstQuery, ...restQueries]);
-      const chunkCount = questionIdChunks.length;
-      const choiceBatches = results.slice(0, chunkCount).flat() as Array<
-        typeof pollChoices.$inferSelect
-      >;
-      const voterStatBatches = results.slice(chunkCount).flat() as Array<{
-        questionId: string;
-        recordedVoters: unknown;
-        legacyVoterLocks: unknown;
-      }>;
-      return assemblePollAdminEntries(questions, choiceBatches, voterStatBatches);
-    },
+    fetchPage: ({ limit, offset }) => buildQuestionsQuery(limit, offset),
   });
+
+  const questions = paged.items;
+  if (questions.length === 0) {
+    return { ...paged, items: [] };
+  }
+
+  const questionIds = questions.map((question) => question.id);
+  const questionIdChunks: string[][] = [];
+  for (let i = 0; i < questionIds.length; i += 45) {
+    questionIdChunks.push(questionIds.slice(i, i + 45));
+  }
+  const batchQueries: Array<BatchItem<"sqlite">> = [
+    ...questionIdChunks.map((chunk) =>
+      db
+        .select()
+        .from(pollChoices)
+        .where(inArray(pollChoices.questionId, chunk))
+        .orderBy(asc(pollChoices.sortOrder)),
+    ),
+    ...questionIdChunks.map((chunk) =>
+      db
+        .select({
+          questionId: pollVotes.questionId,
+          recordedVoters: count(),
+          legacyVoterLocks: sql<number>`sum(case when ${pollVotes.choiceId} is null then 1 else 0 end)`,
+        })
+        .from(pollVotes)
+        .where(inArray(pollVotes.questionId, chunk))
+        .groupBy(pollVotes.questionId),
+    ),
+  ];
+  const [firstQuery, ...restQueries] = batchQueries;
+  if (!firstQuery) return { ...paged, items: [] };
+  const results = await db.batch([firstQuery, ...restQueries]);
+  const chunkCount = questionIdChunks.length;
+  const choiceBatches = results.slice(0, chunkCount).flat() as Array<
+    typeof pollChoices.$inferSelect
+  >;
+  const voterStatBatches = results.slice(chunkCount).flat() as Array<{
+    questionId: string;
+    recordedVoters: unknown;
+    legacyVoterLocks: unknown;
+  }>;
+  return {
+    ...paged,
+    items: assemblePollAdminEntries(questions, choiceBatches, voterStatBatches),
+  };
 }
 
 export interface PollAdminVoter {

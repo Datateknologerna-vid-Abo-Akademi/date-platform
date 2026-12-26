@@ -46,6 +46,11 @@ export const attendanceChanges = sqliteTable(
   (table) => [
     index("idx_attendance_changes_event_time").on(table.eventId, table.timestamp),
     index("idx_attendance_changes_user").on(table.eventId, table.userId),
+    index("idx_attendance_changes_event_user_time").on(
+      table.eventId,
+      table.userId,
+      table.timestamp,
+    ),
     index("idx_attendance_changes_user_id").on(table.userId),
     index("idx_attendance_changes_non_member").on(table.eventId, table.nonMemberId),
     index("idx_attendance_changes_non_member_id").on(table.nonMemberId),

@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, or, sql } from "
 import { user as authUsers, verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery, runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { randomHex } from "@/platform/security/encoding";
 import { isDynamicOauthClientId, isSafeOauthRedirectUri, parseAgentScope } from "../policy";
@@ -49,6 +49,39 @@ export type OauthClientAdminListParams = {
   pageSize?: number;
 };
 
+const OAUTH_CLIENT_ADMIN_SELECT = {
+  id: agentOauthClients.id,
+  clientId: agentOauthClients.clientId,
+  name: agentOauthClients.name,
+  redirectUrisJson: agentOauthClients.redirectUrisJson,
+  allowedScopesJson: agentOauthClients.allowedScopesJson,
+  isPublic: agentOauthClients.isPublic,
+  clientSecretHash: agentOauthClients.clientSecretHash,
+  createdAt: agentOauthClients.createdAt,
+};
+
+function mapOauthClientAdminRow(row: {
+  id: string;
+  clientId: string;
+  name: string;
+  redirectUrisJson: string;
+  allowedScopesJson: string;
+  isPublic: boolean;
+  clientSecretHash: string | null;
+  createdAt: Date;
+}) {
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    name: row.name,
+    redirectUris: parseJsonStringArray(row.redirectUrisJson),
+    allowedScopes: parseJsonStringArray(row.allowedScopesJson),
+    isPublic: row.isPublic,
+    hasClientSecret: Boolean(row.clientSecretHash),
+    createdAt: row.createdAt,
+  };
+}
+
 export async function listOauthClientsAdminPage(
   env: PlatformEnv,
   params: OauthClientAdminListParams = {},
@@ -68,71 +101,37 @@ export async function listOauthClientsAdminPage(
     conditions.push(eq(agentOauthClients.isPublic, false));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select(OAUTH_CLIENT_ADMIN_SELECT)
+      .from(agentOauthClients)
+      .where(whereClause)
+      .orderBy(desc(agentOauthClients.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(agentOauthClients).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(agentOauthClients).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select({
-          id: agentOauthClients.id,
-          clientId: agentOauthClients.clientId,
-          name: agentOauthClients.name,
-          redirectUrisJson: agentOauthClients.redirectUrisJson,
-          allowedScopesJson: agentOauthClients.allowedScopesJson,
-          isPublic: agentOauthClients.isPublic,
-          clientSecretHash: agentOauthClients.clientSecretHash,
-          createdAt: agentOauthClients.createdAt,
-        })
-        .from(agentOauthClients)
-        .where(whereClause)
-        .orderBy(desc(agentOauthClients.createdAt))
-        .limit(limit)
-        .offset(offset);
-      return rows.map((row) => ({
-        id: row.id,
-        clientId: row.clientId,
-        name: row.name,
-        redirectUris: parseJsonStringArray(row.redirectUrisJson),
-        allowedScopes: parseJsonStringArray(row.allowedScopesJson),
-        isPublic: row.isPublic,
-        hasClientSecret: Boolean(row.clientSecretHash),
-        createdAt: row.createdAt,
-      }));
-    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
+  return { ...paged, items: paged.items.map(mapOauthClientAdminRow) };
 }
 
 export async function getOauthClientAdmin(env: PlatformEnv, id: string) {
   const db = createDb(env.DB);
-  const rows = await db
-    .select({
-      id: agentOauthClients.id,
-      clientId: agentOauthClients.clientId,
-      name: agentOauthClients.name,
-      redirectUrisJson: agentOauthClients.redirectUrisJson,
-      allowedScopesJson: agentOauthClients.allowedScopesJson,
-      isPublic: agentOauthClients.isPublic,
-      clientSecretHash: agentOauthClients.clientSecretHash,
-      createdAt: agentOauthClients.createdAt,
-    })
+  const [row] = await db
+    .select(OAUTH_CLIENT_ADMIN_SELECT)
     .from(agentOauthClients)
     .where(eq(agentOauthClients.id, id))
     .limit(1);
-  const row = rows[0];
-  if (!row) return null;
-  return {
-    id: row.id,
-    clientId: row.clientId,
-    name: row.name,
-    redirectUris: parseJsonStringArray(row.redirectUrisJson),
-    allowedScopes: parseJsonStringArray(row.allowedScopesJson),
-    isPublic: row.isPublic,
-    hasClientSecret: Boolean(row.clientSecretHash),
-    createdAt: row.createdAt,
-  };
+  return row ? mapOauthClientAdminRow(row) : null;
 }
 
 export async function createOauthClientAdmin(

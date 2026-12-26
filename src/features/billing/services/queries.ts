@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
 import { eventAttendees, events } from "@/features/events/schema";
 import { createDb } from "@/platform/database";
-import { runPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { escapeCsvCell } from "@/platform/security/csv";
 import { eventInvoices } from "../schema";
@@ -96,40 +96,45 @@ export async function listBillingInvoicesAdminPage(
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const eventJoin = eq(eventInvoices.eventId, events.id);
   const attendeeJoin = eq(eventInvoices.attendeeId, eventAttendees.id);
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select({
+        id: sql<string>`${eventInvoices.id}`.as("billing_invoice_id"),
+        eventId: eventInvoices.eventId,
+        eventTitleSv: events.titleSv,
+        invoiceNumber: eventInvoices.invoiceNumber,
+        referenceNumber: eventInvoices.referenceNumber,
+        amountCents: eventInvoices.amountCents,
+        currency: eventInvoices.currency,
+        invoiceDate: eventInvoices.invoiceDate,
+        dueDate: eventInvoices.dueDate,
+        attendeeName: eventAttendees.firstName,
+        attendeeLastName: eventAttendees.lastName,
+        attendeeEmail: eventAttendees.email,
+      })
+      .from(eventInvoices)
+      .innerJoin(events, eventJoin)
+      .innerJoin(eventAttendees, attendeeJoin)
+      .where(whereClause)
+      .orderBy(desc(eventInvoices.createdAt), asc(eventInvoices.id))
+      .limit(limit)
+      .offset(offset);
+
+  return runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db
-        .select({ total: count() })
-        .from(eventInvoices)
-        .innerJoin(events, eventJoin)
-        .innerJoin(eventAttendees, attendeeJoin)
-        .where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db
+          .select({ total: count() })
+          .from(eventInvoices)
+          .innerJoin(events, eventJoin)
+          .innerJoin(eventAttendees, attendeeJoin)
+          .where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select({
-          id: eventInvoices.id,
-          eventId: eventInvoices.eventId,
-          eventTitleSv: events.titleSv,
-          invoiceNumber: eventInvoices.invoiceNumber,
-          referenceNumber: eventInvoices.referenceNumber,
-          amountCents: eventInvoices.amountCents,
-          currency: eventInvoices.currency,
-          invoiceDate: eventInvoices.invoiceDate,
-          dueDate: eventInvoices.dueDate,
-          attendeeName: eventAttendees.firstName,
-          attendeeLastName: eventAttendees.lastName,
-          attendeeEmail: eventAttendees.email,
-        })
-        .from(eventInvoices)
-        .innerJoin(events, eventJoin)
-        .innerJoin(eventAttendees, attendeeJoin)
-        .where(whereClause)
-        .orderBy(desc(eventInvoices.createdAt), asc(eventInvoices.id))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

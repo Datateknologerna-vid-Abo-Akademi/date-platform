@@ -64,6 +64,13 @@
       "when": 1798231348971,
       "tag": "0008_functionary_roles_is_active",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798275147366,
+      "tag": "0009_composite_perf_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,7 @@ import { user } from "@/platform/auth/schema";
 import { newsCacheTag, PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { normalizePagination, runPaginatedQuery } from "@/platform/database/pagination";
+import { normalizePagination, runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { newsCategories, newsPosts } from "../schema";
@@ -85,8 +85,8 @@ export async function getAlbinsAngelsNewsHref(env: PlatformEnv): Promise<string>
 }
 
 const PUBLIC_NEWS_LIST_SELECT = {
-  id: newsPosts.id,
-  slug: newsPosts.slug,
+  id: sql<string>`${newsPosts.id}`.as("news_post_id"),
+  slug: sql<string>`${newsPosts.slug}`.as("news_post_slug"),
   categoryId: newsPosts.categoryId,
   titleSv: newsPosts.titleSv,
   titleEn: newsPosts.titleEn,
@@ -96,103 +96,121 @@ const PUBLIC_NEWS_LIST_SELECT = {
   bodyFi: newsPosts.bodyFi,
   titleShine: newsPosts.titleShine,
   publishedAt: newsPosts.publishedAt,
-  createdAt: newsPosts.createdAt,
-  authorName: user.name,
-  authorUsername: user.username,
-  categorySlug: newsCategories.slug,
-  categoryNameSv: newsCategories.nameSv,
-  categoryNameEn: newsCategories.nameEn,
-  categoryNameFi: newsCategories.nameFi,
+  createdAt: sql<Date>`${newsPosts.createdAt}`.as("news_post_created_at"),
+  authorName: sql<string | null>`${user.name}`.as("news_author_name"),
+  authorUsername: sql<string | null>`${user.username}`.as("news_author_username"),
+  categorySlug: sql<string | null>`${newsCategories.slug}`.as("news_category_slug"),
+  categoryNameSv: sql<string | null>`${newsCategories.nameSv}`.as("news_category_name_sv"),
+  categoryNameEn: sql<string | null>`${newsCategories.nameEn}`.as("news_category_name_en"),
+  categoryNameFi: sql<string | null>`${newsCategories.nameFi}`.as("news_category_name_fi"),
 };
+
+function normalizeNewsDate<T extends { createdAt: Date | number }>(
+  row: T,
+): T & { createdAt: Date } {
+  return {
+    ...row,
+    createdAt: row.createdAt instanceof Date ? row.createdAt : new Date(Number(row.createdAt)),
+  };
+}
+
+function buildPublicNewsListQuery(
+  db: ReturnType<typeof createDb>,
+  whereClause: ReturnType<typeof and>,
+  limit: number,
+  offset: number,
+) {
+  return db
+    .select(PUBLIC_NEWS_LIST_SELECT)
+    .from(newsPosts)
+    .leftJoin(user, eq(user.id, newsPosts.authorId))
+    .leftJoin(newsCategories, eq(newsCategories.id, newsPosts.categoryId))
+    .where(whereClause)
+    .orderBy(desc(newsPosts.publishedAt), desc(newsPosts.id))
+    .limit(limit)
+    .offset(offset);
+}
 
 export async function listPublishedNewsDirectory(
   env: PlatformEnv,
-  options?: {
-    categorySlug?: string;
-    page?: number;
-    pageSize?: number;
-  },
+  options?: { categorySlug?: string; page?: number; pageSize?: number },
 ) {
   const { pageSize } = normalizePagination(options, { defaultPageSize: 10, maxPageSize: 50 });
-  if (!getAssociationConfig(env).features.news) {
-    return {
-      posts: [],
-      categories: [],
-      activeCategory: null,
-      page: 1,
-      pageSize,
-      totalCount: 0,
-      totalPages: 1,
-    };
-  }
+  const emptyResult = {
+    posts: [],
+    categories: [] as Array<{
+      id: string;
+      slug: string;
+      nameSv: string;
+      nameEn: string | null;
+      nameFi: string | null;
+    }>,
+    activeCategory: null as {
+      id: string;
+      slug: string;
+      nameSv: string;
+      nameEn: string | null;
+      nameFi: string | null;
+    } | null,
+    page: 1,
+    pageSize,
+    totalCount: 0,
+    totalPages: 1,
+  };
+  if (!getAssociationConfig(env).features.news) return emptyResult;
   const db = createDb(env.DB);
   const now = new Date();
-
-  let categories: Array<{
-    id: string;
-    slug: string;
-    nameSv: string;
-    nameEn: string | null;
-    nameFi: string | null;
-  }> = [];
-  let activeCategory: (typeof categories)[number] | null = null;
-
-  if (options?.categorySlug) {
-    const matched = await db
-      .select({
-        id: newsCategories.id,
-        slug: newsCategories.slug,
-        nameSv: newsCategories.nameSv,
-        nameEn: newsCategories.nameEn,
-        nameFi: newsCategories.nameFi,
-      })
-      .from(newsCategories)
-      .where(eq(newsCategories.slug, options.categorySlug))
-      .limit(1);
-    activeCategory = matched[0] ?? null;
-    categories = activeCategory ? [activeCategory] : [];
-  }
-
-  if (options?.categorySlug && !activeCategory) {
-    return {
-      posts: [],
-      categories,
-      activeCategory: null,
-      page: 1,
-      pageSize,
-      totalCount: 0,
-      totalPages: 1,
-    };
-  }
-
   const baseCondition = and(isNotNull(newsPosts.publishedAt), lte(newsPosts.publishedAt, now));
-  const whereClause = activeCategory
-    ? and(baseCondition, eq(newsPosts.categoryId, activeCategory.id))
+  const categorySlug = options?.categorySlug;
+  const whereClause = categorySlug
+    ? and(
+        baseCondition,
+        sql`${newsPosts.categoryId} = (SELECT ${newsCategories.id} FROM ${newsCategories} WHERE ${newsCategories.slug} = ${categorySlug} LIMIT 1)`,
+      )
     : and(baseCondition, isNull(newsPosts.categoryId));
 
-  const paged = await runPaginatedQuery({
+  let categories = emptyResult.categories;
+  let activeCategory = emptyResult.activeCategory;
+  const paged = await runBatchedPaginatedQuery({
     page: options?.page,
     pageSize: options?.pageSize,
     defaultPageSize: 10,
     maxPageSize: 50,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(newsPosts).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      if (categorySlug) {
+        const [matched, countRows, items] = await db.batch([
+          db
+            .select({
+              id: newsCategories.id,
+              slug: newsCategories.slug,
+              nameSv: newsCategories.nameSv,
+              nameEn: newsCategories.nameEn,
+              nameFi: newsCategories.nameFi,
+            })
+            .from(newsCategories)
+            .where(eq(newsCategories.slug, categorySlug))
+            .limit(1),
+          db.select({ total: count() }).from(newsPosts).where(whereClause),
+          buildPublicNewsListQuery(db, whereClause, limit, offset),
+        ]);
+        activeCategory = matched[0] ?? null;
+        categories = activeCategory ? [activeCategory] : [];
+        return {
+          totalCount: activeCategory ? Number(countRows[0]?.total ?? 0) : 0,
+          items: activeCategory ? items : [],
+        };
+      }
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(newsPosts).where(whereClause),
+        buildPublicNewsListQuery(db, whereClause, limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select(PUBLIC_NEWS_LIST_SELECT)
-        .from(newsPosts)
-        .leftJoin(user, eq(user.id, newsPosts.authorId))
-        .leftJoin(newsCategories, eq(newsCategories.id, newsPosts.categoryId))
-        .where(whereClause)
-        .orderBy(desc(newsPosts.publishedAt), desc(newsPosts.id))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildPublicNewsListQuery(db, whereClause, limit, offset),
   });
-
+  if (categorySlug && !activeCategory) return emptyResult;
   return {
-    posts: paged.items,
+    posts: paged.items.map(normalizeNewsDate),
     categories,
     activeCategory,
     page: paged.page,
@@ -205,10 +223,7 @@ export async function listPublishedNewsDirectory(
 export async function listPublishedNewsByAuthor(
   env: PlatformEnv,
   authorUsername: string,
-  options?: {
-    page?: number;
-    pageSize?: number;
-  },
+  options?: { page?: number; pageSize?: number },
 ) {
   const { pageSize } = normalizePagination(options, { defaultPageSize: 12, maxPageSize: 50 });
   const trimmedAuthor = authorUsername.trim();
@@ -220,63 +235,46 @@ export async function listPublishedNewsByAuthor(
     totalCount: 0,
     totalPages: 1,
   };
-  if (!getAssociationConfig(env).features.news) {
-    return emptyAuthorResult;
-  }
+  if (!getAssociationConfig(env).features.news) return emptyAuthorResult;
   const db = createDb(env.DB);
   const now = new Date();
-
-  const [authorRow] = await db
-    .select({
-      id: user.id,
-      username: user.username,
-      name: user.name,
-    })
-    .from(user)
-    .where(eq(user.username, trimmedAuthor))
-    .limit(1);
-
-  if (!authorRow) {
-    return emptyAuthorResult;
-  }
-
   const whereClause = and(
-    eq(newsPosts.authorId, authorRow.id),
+    sql`${newsPosts.authorId} = (SELECT ${user.id} FROM ${user} WHERE ${user.username} = ${trimmedAuthor} LIMIT 1)`,
     isNotNull(newsPosts.publishedAt),
     lte(newsPosts.publishedAt, now),
   );
 
-  const paged = await runPaginatedQuery({
+  let authorRow: { id: string; username: string | null; name: string } | undefined;
+  const paged = await runBatchedPaginatedQuery({
     page: options?.page,
     pageSize: options?.pageSize,
     defaultPageSize: 12,
     maxPageSize: 50,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(newsPosts).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [authorRows, countRows, items] = await db.batch([
+        db
+          .select({ id: user.id, username: user.username, name: user.name })
+          .from(user)
+          .where(eq(user.username, trimmedAuthor))
+          .limit(1),
+        db.select({ total: count() }).from(newsPosts).where(whereClause),
+        buildPublicNewsListQuery(db, whereClause, limit, offset),
+      ]);
+      authorRow = authorRows[0];
+      return {
+        totalCount: authorRow ? Number(countRows[0]?.total ?? 0) : 0,
+        items: authorRow ? items : [],
+      };
     },
-    fetchItems: ({ limit, offset }) =>
-      db
-        .select(PUBLIC_NEWS_LIST_SELECT)
-        .from(newsPosts)
-        .leftJoin(user, eq(user.id, newsPosts.authorId))
-        .leftJoin(newsCategories, eq(newsCategories.id, newsPosts.categoryId))
-        .where(whereClause)
-        .orderBy(desc(newsPosts.publishedAt), desc(newsPosts.id))
-        .limit(limit)
-        .offset(offset),
+    fetchPage: ({ limit, offset }) => buildPublicNewsListQuery(db, whereClause, limit, offset),
   });
-
-  if (paged.totalCount === 0) {
-    return emptyAuthorResult;
-  }
-
+  if (!authorRow || paged.totalCount === 0) return emptyAuthorResult;
   return {
     author: {
       username: authorRow.username ?? trimmedAuthor,
       name: authorRow.name || authorRow.username || trimmedAuthor,
     },
-    posts: paged.items,
+    posts: paged.items.map(normalizeNewsDate),
     page: paged.page,
     pageSize: paged.pageSize,
     totalCount: paged.totalCount,
@@ -428,36 +426,43 @@ export async function listNewsAdminPage(env: PlatformEnv, params: NewsAdminListP
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  return runPaginatedQuery({
+  const buildRowsQuery = (limit: number, offset: number) =>
+    db
+      .select({
+        id: sql<string>`${newsPosts.id}`.as("admin_news_id"),
+        slug: sql<string>`${newsPosts.slug}`.as("admin_news_slug"),
+        categoryId: newsPosts.categoryId,
+        categoryName: sql<string | null>`${newsCategories.nameSv}`.as("admin_news_category_name"),
+        titleSv: newsPosts.titleSv,
+        titleEn: newsPosts.titleEn,
+        titleFi: newsPosts.titleFi,
+        titleShine: newsPosts.titleShine,
+        publishedAt: newsPosts.publishedAt,
+        createdAt: newsPosts.createdAt,
+        updatedAt: newsPosts.updatedAt,
+      })
+      .from(newsPosts)
+      .leftJoin(newsCategories, eq(newsCategories.id, newsPosts.categoryId))
+      .where(whereClause)
+      .orderBy(desc(newsPosts.updatedAt), desc(newsPosts.id))
+      .limit(limit)
+      .offset(offset);
+
+  const paged = await runBatchedPaginatedQuery({
     ...params,
-    count: async () => {
-      const [row] = await db.select({ total: count() }).from(newsPosts).where(whereClause);
-      return Number(row?.total ?? 0);
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        db.select({ total: count() }).from(newsPosts).where(whereClause),
+        buildRowsQuery(limit, offset),
+      ]);
+      return { totalCount: Number(countRows[0]?.total ?? 0), items };
     },
-    fetchItems: async ({ limit, offset }) => {
-      const rows = await db
-        .select({
-          id: newsPosts.id,
-          slug: newsPosts.slug,
-          categoryId: newsPosts.categoryId,
-          categoryName: newsCategories.nameSv,
-          titleSv: newsPosts.titleSv,
-          titleEn: newsPosts.titleEn,
-          titleFi: newsPosts.titleFi,
-          titleShine: newsPosts.titleShine,
-          publishedAt: newsPosts.publishedAt,
-          createdAt: newsPosts.createdAt,
-          updatedAt: newsPosts.updatedAt,
-        })
-        .from(newsPosts)
-        .leftJoin(newsCategories, eq(newsCategories.id, newsPosts.categoryId))
-        .where(whereClause)
-        .orderBy(desc(newsPosts.updatedAt), desc(newsPosts.id))
-        .limit(limit)
-        .offset(offset);
-      return rows.map((row) => ({ ...row, categoryName: row.categoryName ?? null }));
-    },
+    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
+  return {
+    ...paged,
+    items: paged.items.map((row) => ({ ...row, categoryName: row.categoryName ?? null })),
+  };
 }
 
 export async function getNewsPostAdmin(env: PlatformEnv, id: string) {
