@@ -1,8 +1,4 @@
-import { getRouteApi } from "@tanstack/react-router";
-import { FileText, Menu } from "lucide-react";
 import { AdminSubNav } from "@/components/admin/admin-chrome";
-
-const rootRouteApi = getRouteApi("__root__");
 
 export function AlumniSectionNav({
   active,
@@ -177,42 +173,6 @@ export function HarassmentSectionNav({
           to: "/admin/harassment/recipients",
           label: "Recipients",
           show: canManageRecipients,
-        },
-      ]}
-    />
-  );
-}
-
-export type PagesWorkspaceSection = "pages" | "navigation";
-
-export function PagesSectionNav({
-  active,
-  canViewPages,
-  canViewNavigation,
-}: {
-  active: PagesWorkspaceSection;
-  canViewPages: boolean;
-  canViewNavigation: boolean;
-}) {
-  const { association } = rootRouteApi.useLoaderData();
-  return (
-    <AdminSubNav
-      label="Pages and menu sections"
-      active={active}
-      items={[
-        {
-          key: "pages",
-          to: "/admin/pages",
-          label: "Pages",
-          icon: FileText,
-          show: canViewPages && association.features.pages,
-        },
-        {
-          key: "navigation",
-          to: "/admin/navigation",
-          label: "Header menu",
-          icon: Menu,
-          show: canViewNavigation && association.features.navigation,
         },
       ]}
     />

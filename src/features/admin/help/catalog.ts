@@ -234,26 +234,14 @@ export function buildAdminTourSteps(params: {
 
 export function getAccessibleHelpEntries(
   navGroups: readonly VisibleAdminNavGroup[],
-  permissions?: readonly PermissionKey[],
-  association?: Pick<AssociationConfig, "features">,
+  _permissions?: readonly PermissionKey[],
+  _association?: Pick<AssociationConfig, "features">,
 ): AdminHelpEntry[] {
-  const granted = permissions ? new Set(permissions) : null;
   const visiblePrefixes = new Set<string>();
   for (const group of navGroups) {
     for (const item of group.items) {
       if (!item.visible) continue;
-      if (item.sections && item.sections.length > 0 && granted && association) {
-        for (const section of item.sections) {
-          const featureOk = section.feature === undefined || association.features[section.feature];
-          const permOk = section.permissions.some((key) => granted.has(key));
-          if (featureOk && permOk) visiblePrefixes.add(section.to);
-        }
-      } else {
-        visiblePrefixes.add(item.to);
-        for (const prefix of item.matchPrefixes ?? []) {
-          visiblePrefixes.add(prefix);
-        }
-      }
+      visiblePrefixes.add(item.to);
     }
   }
   return ADMIN_HELP_CATALOG.filter((entry) => visiblePrefixes.has(entry.prefix));

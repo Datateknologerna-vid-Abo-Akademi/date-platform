@@ -95,20 +95,6 @@ describe("feature registry invariants", () => {
     const navRoutes = new Set<string>();
 
     for (const item of ADMIN_NAV_GROUPS.flatMap((group) => group.items)) {
-      if (item.sections && item.sections.length > 0) {
-        for (const section of item.sections) {
-          navRoutes.add(section.to);
-          const mappedFeature = getAdminFeatureForPath(section.to);
-          expect(mappedFeature, `nav section ${section.to}`).toBe(section.feature ?? null);
-          for (const permission of section.permissions) {
-            expect(getFeatureForPermissionKey(permission), `${section.to} -> ${permission}`).toBe(
-              section.feature ?? null,
-            );
-          }
-        }
-        continue;
-      }
-
       navRoutes.add(item.to);
       const mappedFeature = getAdminFeatureForPath(item.to);
       expect(mappedFeature, `nav item ${item.to}`).toBe(item.feature ?? null);

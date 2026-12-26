@@ -2,7 +2,6 @@ import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tan
 import { ChevronsDownUp, ChevronsUpDown, Menu, Plus } from "lucide-react";
 import * as React from "react";
 import { AdminAccessDenied, AdminSearchForm } from "@/components/admin/admin-chrome";
-import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminFilterBar, AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { parseAdminPageParam, useAdminListSearch } from "@/components/admin/list-search";
 import { translateAdminPhrase } from "@/features/admin/copy";
@@ -65,9 +64,9 @@ export const Route = createFileRoute("/admin/navigation/")({
       directory,
       allItems,
       pageSummaries,
-      canViewPages,
       canAdd: permissions.has("pages.navigation.add"),
       canChange: permissions.has("pages.navigation.change"),
+      canAddPage: permissions.has("pages.page.add"),
     };
   },
   component: AdminNavigationListPage,
@@ -104,8 +103,12 @@ function AdminNavigationListPage() {
     );
   }
 
-  const { directory, allItems: serverItems, pageSummaries, canViewPages, canAdd, canChange } = data;
-  const pagesBySlug = new Map((pageSummaries ?? []).map((page) => [page.slug, page]));
+  const { directory, allItems: serverItems, pageSummaries, canAdd, canChange, canAddPage } = data;
+  const pagesEnabled = association.features.pages;
+  const pagesBySlug = new Map(
+    (pagesEnabled ? (pageSummaries ?? []) : []).map((page) => [page.slug, page]),
+  );
+  const canCreateLinkedPage = pagesEnabled && pageSummaries !== null && canAddPage;
   serverItemsRef.current = serverItems;
   const allItems =
     optimisticState && (pendingSaves > 0 || optimisticState.baseServerItems === serverItems)
@@ -272,8 +275,6 @@ function AdminNavigationListPage() {
         }
       />
 
-      <PagesSectionNav active="navigation" canViewPages={canViewPages} canViewNavigation />
-
       <AdminFilterBar
         search={
           <AdminSearchForm
@@ -376,6 +377,7 @@ function AdminNavigationListPage() {
             pagesBySlug={pagesBySlug}
             canAdd={canAdd}
             canChange={canChange}
+            canAddPage={canCreateLinkedPage}
             onToggleGroupExpanded={toggleGroupExpanded}
             onMoveRow={moveTreeRow}
             onMoveItem={movePreviewItem}
@@ -387,6 +389,7 @@ function AdminNavigationListPage() {
             pagesBySlug={pagesBySlug}
             canAdd={canAdd}
             canChange={canChange}
+            canAddPage={canCreateLinkedPage}
             onClearFilters={clearFilters}
             onEditItem={editItem}
             onPageChange={(page) => updateSearch({ page }, false)}

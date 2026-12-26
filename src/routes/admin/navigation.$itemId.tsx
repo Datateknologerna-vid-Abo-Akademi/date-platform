@@ -1,4 +1,11 @@
-import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  getRouteApi,
+  Link,
+  notFound,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, FileText, Menu, Plus } from "lucide-react";
 import * as React from "react";
 import {
@@ -6,7 +13,6 @@ import {
   AdminBackLink,
   createAdminNotFound,
 } from "@/components/admin/admin-chrome";
-import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import {
   AdminDangerZone,
   AdminDeleteAction,
@@ -48,7 +54,6 @@ type NavigationDetailData = {
     canAdd: boolean;
     canChange: boolean;
     canDelete: boolean;
-    canViewPages: boolean;
     canAddPage: boolean;
   };
 };
@@ -83,7 +88,6 @@ export const Route = createFileRoute("/admin/navigation/$itemId")({
         canAdd: permissions.has("pages.navigation.add"),
         canChange: permissions.has("pages.navigation.change"),
         canDelete: permissions.has("pages.navigation.delete"),
-        canViewPages,
         canAddPage: permissions.has("pages.page.add"),
       },
     };
@@ -105,8 +109,11 @@ function AdminNavigationItemPage() {
   return <NavigationItemDetailView data={data} />;
 }
 
+const rootRouteApi = getRouteApi("__root__");
+
 function NavigationItemDetailView({ data }: { data: NavigationDetailData }) {
   const { item, items, suggestions, pageSummaries, permissions } = data;
+  const { association } = rootRouteApi.useLoaderData();
   const linkedPageSlug = extractStaticPageSlugFromHref(item.href);
   const linkedPage =
     linkedPageSlug && pageSummaries
@@ -314,13 +321,7 @@ function NavigationItemDetailView({ data }: { data: NavigationDetailData }) {
         }
       />
 
-      <PagesSectionNav
-        active="navigation"
-        canViewPages={permissions.canViewPages}
-        canViewNavigation
-      />
-
-      {linkedPageSlug && pageSummaries !== null ? (
+      {association.features.pages && linkedPageSlug && pageSummaries !== null ? (
         <div className="admin-section flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
           <div className="flex min-w-0 items-start gap-3">
             <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-600">

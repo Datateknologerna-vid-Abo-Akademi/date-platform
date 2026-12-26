@@ -238,13 +238,9 @@ function AdminLayout() {
                   {group.items
                     .filter((item) => item.visible)
                     .map((item) => {
-                      const prefixes = item.matchPrefixes ?? [item.to];
                       const active = item.exact
                         ? activePathname === item.to
-                        : prefixes.some(
-                            (prefix) =>
-                              activePathname === prefix || activePathname.startsWith(`${prefix}/`),
-                          );
+                        : activePathname === item.to || activePathname.startsWith(`${item.to}/`);
                       const Icon = item.icon;
                       return (
                         <Link

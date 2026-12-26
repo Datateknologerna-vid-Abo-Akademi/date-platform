@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-r
 import { Menu } from "lucide-react";
 import * as React from "react";
 import { AdminAccessDenied, AdminBackLink } from "@/components/admin/admin-chrome";
-import { PagesSectionNav } from "@/components/admin/admin-section-navs";
 import { AdminNotice, AdminPageHeader, AdminSection } from "@/components/admin/admin-ui";
 import type { AdminLanguage } from "@/components/admin/language-tabs";
 import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
@@ -50,11 +49,10 @@ export const Route = createFileRoute("/admin/navigation/new")({
     const permissions = new Set(context.adminAccess.permissions);
     if (!permissions.has("pages.navigation.view")) return null;
     const canAdd = permissions.has("pages.navigation.add");
-    const canViewPages = permissions.has("pages.page.view");
     const [items, suggestions] = canAdd
       ? await Promise.all([listNavigationAdminFn(), listNavigationTargetSuggestionsFn()])
       : [[], []];
-    return { canAdd, canViewPages, items, suggestions };
+    return { canAdd, items, suggestions };
   },
   component: AdminNavigationNewPage,
 });
@@ -87,7 +85,6 @@ function AdminNavigationNewPage() {
       key={formKey}
       items={data.items}
       suggestions={data.suggestions}
-      canViewPages={data.canViewPages}
       search={search}
       back={back}
     />
@@ -97,13 +94,11 @@ function AdminNavigationNewPage() {
 function AdminNavigationNewForm({
   items,
   suggestions,
-  canViewPages,
   search,
   back,
 }: {
   items: NavigationAdminList;
   suggestions: readonly NavigationTargetSuggestion[];
-  canViewPages: boolean;
   search: NavigationNewSearch;
   back: React.ReactNode;
 }) {
@@ -198,8 +193,6 @@ function AdminNavigationNewForm({
         }
         back={back}
       />
-
-      <PagesSectionNav active="navigation" canViewPages={canViewPages} canViewNavigation />
 
       {error ? <AdminNotice tone="error">{error}</AdminNotice> : null}
 
