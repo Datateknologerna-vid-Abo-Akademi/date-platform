@@ -908,5 +908,82 @@ describe("Attendance two-round-trip check-in and single-batch detail fast path",
       .bind(eventId, memberId)
       .first<{ total: number }>();
     expect(Number(memberChangesCount?.total ?? 0)).toBe(1);
+
+    // 3. New guest ENTER under concurrent IP lockout must return 429 and leave
+    //    ZERO orphan rows in attendance_non_members.
+    const guestIp = `198.51.100.${Math.floor(Math.random() * 200) + 10}`;
+    const orphanGuestName = `Locked New Guest ${runId}`;
+    const staleGuestPreload = await preloadAttendanceCheckinContext(env, new Headers(), slug, {
+      clientIp: guestIp,
+      nonMemberName: orphanGuestName,
+      now,
+    });
+    expect(staleGuestPreload.prefetched.lockoutBucket).toBeNull();
+
+    // Establish concurrent IP lockout via 5 invalid codes.
+    for (let i = 0; i < 5; i++) {
+      await recordAttendanceChange(env, {
+        eventSlug: slug,
+        code: wrongCode,
+        type: "ENTER",
+        nonMemberName: orphanGuestName,
+        sessionKey: `ip:${guestIp}`,
+        now,
+      });
+    }
+
+    const racedNewGuestEnter = await recordAttendanceChange(env, {
+      eventSlug: slug,
+      code: validCode,
+      type: "ENTER",
+      nonMemberName: orphanGuestName,
+      sessionKey: `ip:${guestIp}`,
+      prefetchedContext: staleGuestPreload.prefetched,
+      now,
+    });
+    expect(racedNewGuestEnter.ok).toBe(false);
+    if (!racedNewGuestEnter.ok) {
+      expect(racedNewGuestEnter.status).toBe(429);
+      expect(racedNewGuestEnter.code).toBe("rate_limited");
+    }
+    const orphanGuestRow = await env.DB.prepare(
+      "SELECT id FROM attendance_non_members WHERE normalized_name = ?",
+    )
+      .bind(orphanGuestName.toLowerCase())
+      .first<{ id: string }>();
+    expect(orphanGuestRow).toBeNull();
+
+    // 4. Unknown guest LEAVE with a stale non-locked counter while a concurrent
+    //    lockout is active must return 429 and MUST NOT clear the lockout row.
+    const staleNonLockedContext = {
+      ...staleGuestPreload.prefetched,
+      lockoutBucket: {
+        key: `attendance:lockout:${eventId}:ip:${guestIp}`,
+        count: 2,
+        resetAtMs: now.getTime() + 60_000,
+      },
+      lockoutChecked: true,
+    };
+    const racedUnknownGuestLeave = await recordAttendanceChange(env, {
+      eventSlug: slug,
+      code: validCode,
+      type: "LEAVE",
+      nonMemberName: `Unknown Guest ${runId}`,
+      sessionKey: `ip:${guestIp}`,
+      prefetchedContext: staleNonLockedContext,
+      now,
+    });
+    expect(racedUnknownGuestLeave.ok).toBe(false);
+    if (!racedUnknownGuestLeave.ok) {
+      expect(racedUnknownGuestLeave.status).toBe(429);
+      expect(racedUnknownGuestLeave.code).toBe("rate_limited");
+    }
+    const ipLockoutRow = await env.DB.prepare(
+      "SELECT count, reset_at FROM auth_rate_limits WHERE key = ?",
+    )
+      .bind(`attendance:lockout:${eventId}:ip:${guestIp}`)
+      .first<{ count: number; reset_at: number }>();
+    expect(Number(ipLockoutRow?.count ?? 0)).toBeGreaterThanOrEqual(5);
+    expect(Number(ipLockoutRow?.reset_at ?? 0)).toBeGreaterThan(now.getTime());
   });
 });

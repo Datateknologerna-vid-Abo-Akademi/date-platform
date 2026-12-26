@@ -11,7 +11,6 @@ import {
   ATTENDANCE_ENTER,
   ATTENDANCE_LEAVE,
   attendanceLockoutKey,
-  clearAttendanceLockout,
   consumeAttendanceCodeAttempt,
   lockAttendanceCodeIfThresholdReached,
   notifyAttendanceRoomChange,
@@ -161,11 +160,30 @@ export async function recordAttendanceChange(
 
   if (!input.userId && !existingGuest && input.type === "LEAVE") {
     if (effectiveLockoutKey) {
-      const liveBucket = await env.DB.prepare(
-        "SELECT count, reset_at FROM auth_rate_limits WHERE key = ? LIMIT 1",
-      )
-        .bind(effectiveLockoutKey)
-        .first<{ count: number; reset_at: number }>();
+      // Atomically clear only a non-locked counter and read the live lockout
+      // row in one batch so a concurrent lockout cannot be erased.
+      const stmts: D1PreparedStatement[] = [];
+      if (needsLockoutClear) {
+        stmts.push(
+          env.DB.prepare(
+            "DELETE FROM auth_rate_limits WHERE key = ? AND (count < ? OR reset_at <= ?)",
+          ).bind(effectiveLockoutKey, ATTENDANCE_ATTEMPT_LIMIT, nowMs),
+        );
+      }
+      const selectIdx = stmts.length;
+      stmts.push(
+        env.DB.prepare("SELECT count, reset_at FROM auth_rate_limits WHERE key = ? LIMIT 1").bind(
+          effectiveLockoutKey,
+        ),
+      );
+      const results =
+        stmts.length === 1 && stmts[0]
+          ? [await stmts[0].all<{ count: number; reset_at: number }>()]
+          : await env.DB.batch(stmts);
+      const liveBucket = (results[selectIdx]?.results?.[0] ?? null) as {
+        count: number;
+        reset_at: number;
+      } | null;
       if (
         liveBucket &&
         Number(liveBucket.count) >= ATTENDANCE_ATTEMPT_LIMIT &&
@@ -177,9 +195,6 @@ export async function recordAttendanceChange(
           code: "rate_limited",
           remainingSeconds: Math.max(1, Math.ceil((Number(liveBucket.reset_at) - nowMs) / 1000)),
         };
-      }
-      if (needsLockoutClear && effectiveSessionKey) {
-        await clearAttendanceLockout(env, event.id, effectiveSessionKey);
       }
     }
     return { ok: false, status: 409, code: "not_present" };
@@ -205,15 +220,17 @@ export async function recordAttendanceChange(
     : [];
 
   if (!input.userId && !existingGuest) {
-    // New non-member ENTER: upsert guest and conditionally insert attendance change atomically in Batch 2.
+    // New non-member ENTER: gate guest creation with the same atomic lockout
+    // predicate so a rejected HTTP 429 never leaves an orphan guest record.
     const candidateId = crypto.randomUUID();
     const normalized = cleanName.toLowerCase();
     batchStmts.push(
       env.DB.prepare(
         `INSERT INTO attendance_non_members (id, name, normalized_name)
-         VALUES (?, ?, ?)
+         SELECT ?, ?, ?
+         WHERE 1 = 1${lockoutGuardSql}
          ON CONFLICT(normalized_name) DO NOTHING`,
-      ).bind(candidateId, cleanName, normalized),
+      ).bind(candidateId, cleanName, normalized, ...lockoutGuardBindings),
     );
     insertIdx = batchStmts.length;
     batchStmts.push(
