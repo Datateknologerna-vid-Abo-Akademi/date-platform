@@ -1,7 +1,12 @@
-import { and, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { memberProfiles, membershipTypes, subscriptionPayments } from "@/features/members/schema";
 import { createDb } from "@/platform/database";
-import { getAssociationConfig, getRequestMemo, type PlatformEnv } from "@/platform/env";
+import {
+  getAssociationConfig,
+  getRequestMemo,
+  getRequestWaitUntil,
+  type PlatformEnv,
+} from "@/platform/env";
 import { FeatureDisabledError, getFeatureForPermissionKey } from "@/platform/features";
 import {
   type AuthActor,
@@ -19,9 +24,12 @@ import {
   staffGroupPermissions,
   staffGroups,
 } from "@/platform/permissions/schema";
-import { getCookieNames } from "@/platform/security/cookies";
-import { passkey, twoFactor, user, verification } from "./schema";
-import { normalizePermissionProfile } from "./session-preload";
+import { passkey, session, twoFactor, user, verification } from "./schema";
+import {
+  buildActiveSessionUserIdSubquery,
+  normalizePermissionProfile,
+  verifyBetterAuthSessionCookieToken,
+} from "./session-preload";
 
 export {
   buildActiveSessionUserIdSubquery,
@@ -66,67 +74,16 @@ export interface SessionActorSummary {
   adminHelpSeen: boolean;
 }
 
-function hasBetterAuthSessionCookie(headers: Headers): boolean {
-  const cookieHeader = headers.get("cookie");
-  if (!cookieHeader) return false;
-  for (const rawName of getCookieNames(cookieHeader)) {
-    const name = rawName.startsWith("__Secure-") ? rawName.slice("__Secure-".length) : rawName;
-    if (name === "better-auth.session_token" || name === "better-auth-session_token") {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Resolves the authenticated Better Auth session from request headers into a full
- * domain `AuthActor` enriched with member profile, staff groups, and subscription status.
- */
-export async function getCurrentActor(
-  env: PlatformEnv,
-  headers: Headers,
-): Promise<{ actor: AuthActor; summary: SessionActorSummary; sessionId?: string | null } | null> {
-  if (!env.BETTER_AUTH_SECRET || !hasBetterAuthSessionCookie(headers)) {
-    return null;
-  }
-
-  const memo = getRequestMemo();
-  const cookieKey = headers.get("cookie") ?? "";
-  const cacheKey = `actor:${env.ASSOCIATION_ID}:${cookieKey}`;
-  if (memo?.has(cacheKey)) {
-    return memo.get(cacheKey) as Promise<{
-      actor: AuthActor;
-      summary: SessionActorSummary;
-      sessionId?: string | null;
-    } | null>;
-  }
-
-  const loader = (async () => {
-    const { createAuth } = await import("./index");
-    const auth = createAuth(env);
-    const session = await auth.api.getSession({ headers });
-    if (!session?.user?.id) return null;
-
-    const sessionId = session.session?.id ?? null;
-    const loaded = await loadActorByUserId(env, session.user.id, { sessionId });
-    return loaded ? { ...loaded, sessionId } : null;
-  })();
-
-  if (memo) {
-    memo.set(cacheKey, loader);
-    loader.catch(() => {
-      memo.delete(cacheKey);
-    });
-  }
-  return loader;
-}
+const BETTER_AUTH_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const BETTER_AUTH_SESSION_UPDATE_AGE_MS = 24 * 60 * 60 * 1000;
+const SESSION_REFRESH_THRESHOLD_MS = BETTER_AUTH_SESSION_TTL_MS - BETTER_AUTH_SESSION_UPDATE_AGE_MS;
 
 interface StoredSessionAmr {
   authMethod?: string;
   mfaVerified?: boolean;
 }
 
-function parseSessionAmr(raw: string | undefined): StoredSessionAmr | null {
+function parseSessionAmr(raw: string | null | undefined): StoredSessionAmr | null {
   if (!raw) return null;
   try {
     return JSON.parse(raw) as StoredSessionAmr;
@@ -135,121 +92,39 @@ function parseSessionAmr(raw: string | undefined): StoredSessionAmr | null {
   }
 }
 
-/**
- * Loads the full actor state for a user id from D1, including current group and
- * direct permissions, subscription status, and staff-group membership.
- */
-export async function loadActorByUserId(
-  env: PlatformEnv,
-  userId: string,
-  options?: { sessionId?: string | null },
-): Promise<{ actor: AuthActor; summary: SessionActorSummary } | null> {
-  const db = createDb(env.DB);
-  const now = new Date();
-  const association = getAssociationConfig(env);
-  const sessionId = options?.sessionId ?? null;
+interface RawActorRecord {
+  id: string;
+  name: string;
+  email: string;
+  username: string | null;
+  isActive: boolean | number;
+  isSuperuser: boolean | number;
+  twoFactorEnabled: boolean | number;
+  adminHelpSeenAt: Date | number | null;
+  archiveAccessEligible: boolean | number | null;
+  membershipTypeName: string | null;
+  permissionProfile: string | null;
+  hasActiveSubscription: boolean | number;
+  hasSecondaryMfaFactor?: boolean | number;
+  sessionAmrValue?: string | null;
+}
 
-  const userQuery = db
-    .select({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      username: user.username,
-      isActive: user.isActive,
-      isSuperuser: user.isSuperuser,
-      twoFactorEnabled: user.twoFactorEnabled,
-      adminHelpSeenAt: user.adminHelpSeenAt,
-      archiveAccessEligible: memberProfiles.archiveAccessEligible,
-      membershipTypeName: sql<string | null>`${membershipTypes.name}`.as("membership_type_name"),
-      permissionProfile: membershipTypes.permissionProfile,
-    })
-    .from(user)
-    .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
-    .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
-    .where(eq(user.id, userId))
-    .limit(1);
-
-  const paymentQuery = db
-    .select({ id: subscriptionPayments.id })
-    .from(subscriptionPayments)
-    .where(
-      and(
-        eq(subscriptionPayments.userId, userId),
-        or(isNull(subscriptionPayments.dateExpires), gte(subscriptionPayments.dateExpires, now)),
-      ),
-    )
-    .orderBy(desc(subscriptionPayments.datePaid))
-    .limit(1);
-
-  const groupNameQuery = db
-    .select({ name: staffGroups.name })
-    .from(staffGroupMembers)
-    .innerJoin(staffGroups, eq(staffGroups.id, staffGroupMembers.groupId))
-    .where(eq(staffGroupMembers.userId, userId));
-
-  const groupPermQuery = db
-    .select({ permissionKey: staffGroupPermissions.permissionKey })
-    .from(staffGroupMembers)
-    .innerJoin(staffGroupPermissions, eq(staffGroupPermissions.groupId, staffGroupMembers.groupId))
-    .where(eq(staffGroupMembers.userId, userId));
-
-  const directPermQuery = db
-    .select({ permissionKey: memberPermissions.permissionKey })
-    .from(memberPermissions)
-    .where(eq(memberPermissions.userId, userId));
-
-  const mfaQueries = association.requireStaffMfa
-    ? ([
-        db
-          .select({ id: twoFactor.id })
-          .from(twoFactor)
-          .where(and(eq(twoFactor.userId, userId), eq(twoFactor.verified, true)))
-          .limit(1),
-        db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, userId)).limit(1),
-      ] as const)
-    : ([] as const);
-
-  const amrQueries = sessionId
-    ? ([
-        db
-          .select({ value: verification.value })
-          .from(verification)
-          .where(eq(verification.id, `session_amr:${sessionId}`))
-          .limit(1),
-      ] as const)
-    : ([] as const);
-
-  const batchResults = await db.batch([
-    userQuery,
-    paymentQuery,
-    groupNameQuery,
-    groupPermQuery,
-    directPermQuery,
-    ...mfaQueries,
-    ...amrQueries,
-  ]);
-
-  const rows = batchResults[0] as Awaited<typeof userQuery>;
-  const activePayments = batchResults[1] as Awaited<typeof paymentQuery>;
-  const groupNameRows = batchResults[2] as Awaited<typeof groupNameQuery>;
-  const groupPermRows = batchResults[3] as Awaited<typeof groupPermQuery>;
-  const directPermRows = batchResults[4] as Awaited<typeof directPermQuery>;
-
-  let nextIdx = 5;
-  let hasSecondaryMfaFactor = false;
-  if (association.requireStaffMfa) {
-    const totpRows = batchResults[nextIdx++] as Array<{ id: string }>;
-    const passkeyRows = batchResults[nextIdx++] as Array<{ id: string }>;
-    hasSecondaryMfaFactor = totpRows.length > 0 || passkeyRows.length > 0;
-  }
-  const sessionAmr = sessionId
-    ? parseSessionAmr((batchResults[nextIdx] as Array<{ value: string }>)[0]?.value)
-    : null;
-
-  const record = rows[0];
+function assembleLoadedActor(
+  record: RawActorRecord | undefined,
+  groupNameRows: ReadonlyArray<{ name: string }>,
+  groupPermRows: ReadonlyArray<{ permissionKey: string }>,
+  directPermRows: ReadonlyArray<{ permissionKey: string }>,
+  association: ReturnType<typeof getAssociationConfig>,
+  sessionId: string | null,
+): { actor: AuthActor; summary: SessionActorSummary } | null {
   if (!record?.isActive) return null;
 
-  const hasActiveSubscription = activePayments.length > 0;
+  const isSuperuser = Boolean(record.isSuperuser);
+  const twoFactorEnabled = Boolean(record.twoFactorEnabled);
+  const hasActiveSubscription = Boolean(record.hasActiveSubscription);
+  const hasSecondaryMfaFactor = Boolean(record.hasSecondaryMfaFactor);
+  const sessionAmr = sessionId ? parseSessionAmr(record.sessionAmrValue) : null;
+
   const staffGroupNames = groupNameRows.map((row) => row.name).sort();
   const effectivePermissions = new Set<PermissionKey>();
   for (const row of [...groupPermRows, ...directPermRows]) {
@@ -258,20 +133,17 @@ export async function loadActorByUserId(
     }
   }
 
-  const hasEnrolledMfa = record.twoFactorEnabled || hasSecondaryMfaFactor;
+  const hasEnrolledMfa = twoFactorEnabled || hasSecondaryMfaFactor;
   // When session AMR metadata is recorded, reflect whether this specific session verified
   // a second factor. Legacy sessions without AMR metadata fall back to account enrollment state.
   const sessionMfaVerified = sessionAmr ? sessionAmr.mfaVerified === true : hasEnrolledMfa;
   const twoFactorVerified = sessionAmr
     ? sessionAmr.mfaVerified === true &&
-      (record.twoFactorEnabled ||
-        sessionAmr.authMethod === "totp" ||
-        sessionAmr.authMethod === "passkey")
-    : record.twoFactorEnabled;
+      (twoFactorEnabled || sessionAmr.authMethod === "totp" || sessionAmr.authMethod === "passkey")
+    : twoFactorEnabled;
 
   const needsStaffMfaCheck =
-    association.requireStaffMfa &&
-    (record.isSuperuser || hasAnyActionPermission(effectivePermissions));
+    association.requireStaffMfa && (isSuperuser || hasAnyActionPermission(effectivePermissions));
   const staffMfaSatisfied =
     !needsStaffMfaCheck ||
     (hasEnrolledMfa &&
@@ -279,15 +151,15 @@ export async function loadActorByUserId(
 
   const actor: AuthActor = {
     id: record.id,
-    isActive: record.isActive,
-    isSuperuser: record.isSuperuser,
+    isActive: true,
+    isSuperuser,
     staffGroups: staffGroupNames,
     permissions: effectivePermissions,
     membershipTypeName: record.membershipTypeName ?? null,
     permissionProfile: normalizePermissionProfile(record.permissionProfile),
     hasActiveSubscription,
-    archiveAccessEligible: record.archiveAccessEligible ?? false,
-    twoFactorEnabled: record.twoFactorEnabled,
+    archiveAccessEligible: Boolean(record.archiveAccessEligible),
+    twoFactorEnabled,
     twoFactorVerified,
     staffMfaSatisfied,
   };
@@ -303,10 +175,257 @@ export async function loadActorByUserId(
       staffGroups: staffGroupNames,
       membershipTypeName: record.membershipTypeName ?? null,
       hasActiveSubscription,
-      twoFactorEnabled: record.twoFactorEnabled,
+      twoFactorEnabled,
       adminHelpSeen: Boolean(record.adminHelpSeenAt),
     },
   };
+}
+
+function buildActorUserSelectColumns(
+  nowMs: number,
+  requireStaffMfa: boolean,
+  sessionAmrExpr: ReturnType<typeof sql<string | null>>,
+) {
+  return {
+    id: sql<string>`${user.id}`.as("actor_user_id"),
+    name: sql<string>`${user.name}`.as("actor_user_name"),
+    email: sql<string>`${user.email}`.as("actor_user_email"),
+    username: sql<string | null>`${user.username}`.as("actor_user_username"),
+    isActive: sql<number>`${user.isActive}`.as("actor_user_is_active"),
+    isSuperuser: sql<number>`${user.isSuperuser}`.as("actor_user_is_superuser"),
+    twoFactorEnabled: sql<number>`${user.twoFactorEnabled}`.as("actor_user_two_factor"),
+    adminHelpSeenAt: sql<number | null>`${user.adminHelpSeenAt}`.as("actor_admin_help_seen_at"),
+    archiveAccessEligible: sql<number | null>`${memberProfiles.archiveAccessEligible}`.as(
+      "actor_archive_access",
+    ),
+    membershipTypeName: sql<string | null>`${membershipTypes.name}`.as(
+      "actor_membership_type_name",
+    ),
+    permissionProfile: sql<string | null>`${membershipTypes.permissionProfile}`.as(
+      "actor_permission_profile",
+    ),
+    hasActiveSubscription: sql<number>`EXISTS (
+      SELECT 1
+      FROM ${subscriptionPayments}
+      WHERE ${subscriptionPayments.userId} = ${user.id}
+        AND (${subscriptionPayments.dateExpires} IS NULL OR ${subscriptionPayments.dateExpires} >= ${nowMs})
+    )`.as("actor_has_active_subscription"),
+    hasSecondaryMfaFactor: requireStaffMfa
+      ? sql<number>`(
+          EXISTS (SELECT 1 FROM ${twoFactor} WHERE ${twoFactor.userId} = ${user.id} AND ${twoFactor.verified} = 1)
+          OR EXISTS (SELECT 1 FROM ${passkey} WHERE ${passkey.userId} = ${user.id})
+        )`.as("actor_has_secondary_mfa")
+      : sql<number>`0`.as("actor_has_secondary_mfa"),
+    sessionAmrValue: sessionAmrExpr.as("actor_session_amr_value"),
+  };
+}
+
+function buildActorPermissionQueries(
+  db: ReturnType<typeof createDb>,
+  userIdRef: string | ReturnType<typeof sql>,
+) {
+  const groupNameQuery = db
+    .select({ name: sql<string>`${staffGroups.name}`.as("actor_group_name") })
+    .from(staffGroupMembers)
+    .innerJoin(staffGroups, eq(staffGroups.id, staffGroupMembers.groupId))
+    .where(eq(staffGroupMembers.userId, userIdRef));
+
+  const groupPermQuery = db
+    .select({
+      permissionKey: sql<string>`${staffGroupPermissions.permissionKey}`.as("actor_group_perm"),
+    })
+    .from(staffGroupMembers)
+    .innerJoin(staffGroupPermissions, eq(staffGroupPermissions.groupId, staffGroupMembers.groupId))
+    .where(eq(staffGroupMembers.userId, userIdRef));
+
+  const directPermQuery = db
+    .select({ permissionKey: memberPermissions.permissionKey })
+    .from(memberPermissions)
+    .where(eq(memberPermissions.userId, userIdRef));
+
+  return [groupNameQuery, groupPermQuery, directPermQuery] as const;
+}
+
+/**
+ * Loads the full actor state for a verified Better Auth session token in one
+ * D1 `db.batch([...])` round trip without importing or instantiating Better Auth.
+ * Enforces live `session.expires_at >= now` and `user.is_active = 1`.
+ */
+async function loadActorBySessionToken(
+  env: PlatformEnv,
+  sessionToken: string,
+  now = new Date(),
+): Promise<{ actor: AuthActor; summary: SessionActorSummary; sessionId: string } | null> {
+  const db = createDb(env.DB);
+  const nowMs = now.getTime();
+  const association = getAssociationConfig(env);
+  const activeUserSubquery = buildActiveSessionUserIdSubquery(sessionToken, now);
+
+  const sessionUserQuery = db
+    .select({
+      sessionId: sql<string>`${session.id}`.as("actor_session_id"),
+      sessionExpiresAt: sql<number>`${session.expiresAt}`.as("actor_session_expires_at"),
+      ...buildActorUserSelectColumns(
+        nowMs,
+        association.requireStaffMfa,
+        sql<string | null>`(
+          SELECT ${verification.value}
+          FROM ${verification}
+          WHERE ${verification.id} = ('session_amr:' || ${session.id})
+          LIMIT 1
+        )`,
+      ),
+    })
+    .from(session)
+    .innerJoin(user, eq(user.id, session.userId))
+    .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
+    .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
+    .where(
+      and(eq(session.token, sessionToken), gte(session.expiresAt, now), eq(user.isActive, true)),
+    )
+    .limit(1);
+
+  const [groupNameQuery, groupPermQuery, directPermQuery] = buildActorPermissionQueries(
+    db,
+    sql`${activeUserSubquery}`,
+  );
+
+  const [rows, groupNameRows, groupPermRows, directPermRows] = await db.batch([
+    sessionUserQuery,
+    groupNameQuery,
+    groupPermQuery,
+    directPermQuery,
+  ]);
+
+  const record = rows[0];
+  if (!record?.sessionId) return null;
+
+  const loaded = assembleLoadedActor(
+    record,
+    groupNameRows,
+    groupPermRows,
+    directPermRows,
+    association,
+    record.sessionId,
+  );
+  if (!loaded) return null;
+
+  // Preserve Better Auth's 24h sliding session extension off the critical path
+  // when running inside a request with an ExecutionContext `waitUntil`.
+  const expiresAtMs = Number(record.sessionExpiresAt);
+  const waitUntil = getRequestWaitUntil();
+  if (
+    waitUntil &&
+    Number.isFinite(expiresAtMs) &&
+    expiresAtMs < nowMs + SESSION_REFRESH_THRESHOLD_MS
+  ) {
+    const nextExpiresAt = new Date(nowMs + BETTER_AUTH_SESSION_TTL_MS);
+    waitUntil(
+      db
+        .update(session)
+        .set({ expiresAt: nextExpiresAt, updatedAt: now })
+        .where(and(eq(session.id, record.sessionId), gte(session.expiresAt, now)))
+        .catch(() => undefined),
+    );
+  }
+
+  return { ...loaded, sessionId: record.sessionId };
+}
+
+/**
+ * Resolves the authenticated Better Auth session from request headers into a full
+ * domain `AuthActor` enriched with member profile, staff groups, and subscription status.
+ *
+ * Verifies Better Auth's HMAC-SHA256 cookie locally via Web Crypto and resolves
+ * the live session, active user, profile, subscription, MFA/AMR, and permissions
+ * in a single D1 `db.batch([...])` round trip.
+ */
+export async function getCurrentActor(
+  env: PlatformEnv,
+  headers: Headers,
+): Promise<{ actor: AuthActor; summary: SessionActorSummary; sessionId?: string | null } | null> {
+  if (!env.BETTER_AUTH_SECRET || !headers.get("cookie")) {
+    return null;
+  }
+
+  const memo = getRequestMemo();
+  const cookieKey = headers.get("cookie") ?? "";
+  const cacheKey = `actor:${env.ASSOCIATION_ID}:${cookieKey}`;
+  if (memo?.has(cacheKey)) {
+    return memo.get(cacheKey) as Promise<{
+      actor: AuthActor;
+      summary: SessionActorSummary;
+      sessionId?: string | null;
+    } | null>;
+  }
+
+  const loader = (async () => {
+    const sessionToken = await verifyBetterAuthSessionCookieToken(env, headers);
+    if (!sessionToken) return null;
+    return loadActorBySessionToken(env, sessionToken);
+  })();
+
+  if (memo) {
+    memo.set(cacheKey, loader);
+    loader.catch(() => {
+      memo.delete(cacheKey);
+    });
+  }
+  return loader;
+}
+
+/**
+ * Loads the full actor state for a user id from D1, including current group and
+ * direct permissions, subscription status, and staff-group membership.
+ */
+export async function loadActorByUserId(
+  env: PlatformEnv,
+  userId: string,
+  options?: { sessionId?: string | null },
+): Promise<{ actor: AuthActor; summary: SessionActorSummary } | null> {
+  const db = createDb(env.DB);
+  const nowMs = Date.now();
+  const association = getAssociationConfig(env);
+  const sessionId = options?.sessionId ?? null;
+
+  const userQuery = db
+    .select(
+      buildActorUserSelectColumns(
+        nowMs,
+        association.requireStaffMfa,
+        sessionId
+          ? sql<string | null>`(
+              SELECT ${verification.value}
+              FROM ${verification}
+              WHERE ${verification.id} = ${`session_amr:${sessionId}`}
+              LIMIT 1
+            )`
+          : sql<string | null>`NULL`,
+      ),
+    )
+    .from(user)
+    .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
+    .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
+    .where(eq(user.id, userId))
+    .limit(1);
+
+  const [groupNameQuery, groupPermQuery, directPermQuery] = buildActorPermissionQueries(db, userId);
+
+  const [rows, groupNameRows, groupPermRows, directPermRows] = await db.batch([
+    userQuery,
+    groupNameQuery,
+    groupPermQuery,
+    directPermQuery,
+  ]);
+
+  return assembleLoadedActor(
+    rows[0],
+    groupNameRows,
+    groupPermRows,
+    directPermRows,
+    association,
+    sessionId,
+  );
 }
 
 async function requireAdminActor(
