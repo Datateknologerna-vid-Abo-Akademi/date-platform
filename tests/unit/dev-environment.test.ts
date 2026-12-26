@@ -564,7 +564,9 @@ describe("Local dev email preview and media store", () => {
     expect(help.stdout).toContain("--associations-repo");
     expect(help.stdout).toContain("--associations-dir");
     expect(help.stdout).toContain("--assoc");
+    expect(help.stdout).toContain("default: current directory");
     expect(help.stdout).not.toContain("infra");
+    expect(help.stdout).not.toContain("~/code");
 
     const invalidAssoc = spawnSync("bash", [scriptPath, "--assoc", "INVALID_UPPER"], {
       encoding: "utf8",
