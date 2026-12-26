@@ -212,7 +212,8 @@ describe("getCurrentActor single-batch fast path", () => {
     const inactiveToken = `sfa_tok_inact_${runId}`;
     const activeSessionId = `sfa_sess_act_${runId}`;
 
-    // Expires in 5 days (< 6-day threshold -> triggers sliding refresh via waitUntil)
+    // Remembered 7-day session created 2 days ago (5 days remaining < 6-day threshold -> triggers waitUntil sliding refresh)
+    const twoDaysAgo = new Date(now.getTime() - 2 * 86_400_000);
     const fiveDaysFromNow = new Date(now.getTime() + 5 * 86_400_000);
 
     await db.batch([
@@ -244,8 +245,8 @@ describe("getCurrentActor single-batch fast path", () => {
           token: activeToken,
           userId,
           expiresAt: fiveDaysFromNow,
-          createdAt: now,
-          updatedAt: now,
+          createdAt: twoDaysAgo,
+          updatedAt: twoDaysAgo,
         },
         {
           id: `sfa_sess_exp_${runId}`,
@@ -307,5 +308,106 @@ describe("getCurrentActor single-batch fast path", () => {
     expect((refreshed[0]?.expiresAt.getTime() ?? 0) > fiveDaysFromNow.getTime() + 86_400_000).toBe(
       true,
     );
+  });
+
+  it("preserves Better Auth rememberMe: false 1-day session lifetime without extending to 7 days", async () => {
+    const env = makeEnv();
+    const db = createDb(env.DB);
+    const now = new Date();
+    const runId = crypto.randomUUID().slice(0, 8);
+    const userId = `sfa_norem_${runId}`;
+    const email = `sfa-norem-${runId}@example.org`;
+    const password = "NoRememberPassword123!";
+    const passwordHash = await hashPassword(password);
+
+    await db.batch([
+      db.insert(user).values({
+        id: userId,
+        name: "Short Session Member",
+        email,
+        emailVerified: true,
+        username: `sfa_norem_${runId}`,
+        isActive: true,
+        isSuperuser: false,
+        twoFactorEnabled: false,
+        createdAt: now,
+        updatedAt: now,
+      }),
+      db.insert(account).values({
+        id: `sfa_norem_acc_${runId}`,
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: passwordHash,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ]);
+
+    const auth = createAuth(env);
+    const signInRes = await auth.api.signInEmail({
+      body: { email, password, rememberMe: false },
+      asResponse: true,
+    });
+    expect(signInRes.ok).toBe(true);
+
+    // Collect every Set-Cookie emitted by Better Auth (both session_token and dont_remember).
+    const setCookies =
+      typeof signInRes.headers.getSetCookie === "function"
+        ? signInRes.headers.getSetCookie()
+        : (signInRes.headers.get("set-cookie") ?? "").split(/,(?=\s*[^;=]+=)/);
+    const cookiePairs = setCookies
+      .map((header) => header.split(";")[0]?.trim())
+      .filter((pair): pair is string => Boolean(pair));
+    expect(cookiePairs.some((pair) => pair.includes("dont_remember="))).toBe(true);
+
+    const [createdSession] = await db
+      .select({ id: session.id, createdAt: session.createdAt, expiresAt: session.expiresAt })
+      .from(session)
+      .where(eq(session.userId, userId))
+      .limit(1);
+    expect(createdSession).toBeDefined();
+    if (!createdSession) return;
+    const initialExpiresAtMs = createdSession.expiresAt.getTime();
+    // Better Auth sets a 1-day TTL for rememberMe: false.
+    expect(initialExpiresAtMs - createdSession.createdAt.getTime()).toBeLessThanOrEqual(
+      86_400_000 + 5_000,
+    );
+
+    // 1. With full cookies (including dont_remember): must NOT extend session.
+    const fullHeaders = new Headers({ cookie: cookiePairs.join("; ") });
+    const pendingWithDontRemember: Promise<unknown>[] = [];
+    const actorFull = await runWithRequestEnv(env, () => getCurrentActor(env, fullHeaders), {
+      waitUntil: (promise: Promise<unknown>) => {
+        pendingWithDontRemember.push(promise);
+      },
+    });
+    await Promise.allSettled(pendingWithDontRemember);
+    expect(actorFull?.actor.id).toBe(userId);
+    expect(pendingWithDontRemember).toHaveLength(0);
+
+    // 2. Even if client omits dont_remember cookie: lifetime check still prevents 7-day extension.
+    const sessionOnlyCookie = cookiePairs.find((pair) => pair.includes("session_token=")) ?? "";
+    const strippedHeaders = new Headers({ cookie: sessionOnlyCookie });
+    const pendingStripped: Promise<unknown>[] = [];
+    const actorStripped = await runWithRequestEnv(
+      env,
+      () => getCurrentActor(env, strippedHeaders),
+      {
+        waitUntil: (promise: Promise<unknown>) => {
+          pendingStripped.push(promise);
+        },
+      },
+    );
+    await Promise.allSettled(pendingStripped);
+    expect(actorStripped?.actor.id).toBe(userId);
+    expect(pendingStripped).toHaveLength(0);
+
+    const [afterSession] = await db
+      .select({ expiresAt: session.expiresAt })
+      .from(session)
+      .where(eq(session.id, createdSession.id))
+      .limit(1);
+    expect(afterSession?.expiresAt.getTime()).toBe(initialExpiresAtMs);
   });
 });

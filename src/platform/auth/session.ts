@@ -1,5 +1,5 @@
 import { and, eq, gte, sql } from "drizzle-orm";
-import { memberProfiles, membershipTypes, subscriptionPayments } from "@/features/members/schema";
+import { memberProfiles, membershipTypes } from "@/features/members/schema";
 import { createDb } from "@/platform/database";
 import {
   getAssociationConfig,
@@ -27,23 +27,14 @@ import {
 import { passkey, session, twoFactor, user, verification } from "./schema";
 import {
   buildActiveSessionUserIdSubquery,
+  buildActiveSessionUserWhere,
+  buildActiveSubscriptionExistsExpr,
+  hasBetterAuthDontRememberCookie,
   normalizePermissionProfile,
   verifyBetterAuthSessionCookieToken,
 } from "./session-preload";
 
-export {
-  buildActiveSessionUserIdSubquery,
-  buildPollActorBatchQuery,
-  buildPollRateLimitReadQuery,
-  buildRegistrationActorBatchQueries,
-  buildRegistrationRateLimitReadQuery,
-  type PollVoteActor,
-  parsePollActorBatchResult,
-  parseRegistrationActorBatchResults,
-  type RegistrationActor,
-  resolveBetterAuthSessionCookieName,
-  verifyBetterAuthSessionCookieToken,
-} from "./session-preload";
+export * from "./session-preload";
 
 export class UnauthorizedError extends Error {
   readonly status = 401;
@@ -204,12 +195,9 @@ function buildActorUserSelectColumns(
     permissionProfile: sql<string | null>`${membershipTypes.permissionProfile}`.as(
       "actor_permission_profile",
     ),
-    hasActiveSubscription: sql<number>`EXISTS (
-      SELECT 1
-      FROM ${subscriptionPayments}
-      WHERE ${subscriptionPayments.userId} = ${user.id}
-        AND (${subscriptionPayments.dateExpires} IS NULL OR ${subscriptionPayments.dateExpires} >= ${nowMs})
-    )`.as("actor_has_active_subscription"),
+    hasActiveSubscription: buildActiveSubscriptionExistsExpr(nowMs).as(
+      "actor_has_active_subscription",
+    ),
     hasSecondaryMfaFactor: requireStaffMfa
       ? sql<number>`(
           EXISTS (SELECT 1 FROM ${twoFactor} WHERE ${twoFactor.userId} = ${user.id} AND ${twoFactor.verified} = 1)
@@ -254,9 +242,10 @@ function buildActorPermissionQueries(
 async function loadActorBySessionToken(
   env: PlatformEnv,
   sessionToken: string,
-  now = new Date(),
+  options?: { now?: Date; dontRememberMe?: boolean },
 ): Promise<{ actor: AuthActor; summary: SessionActorSummary; sessionId: string } | null> {
   const db = createDb(env.DB);
+  const now = options?.now ?? new Date();
   const nowMs = now.getTime();
   const association = getAssociationConfig(env);
   const activeUserSubquery = buildActiveSessionUserIdSubquery(sessionToken, now);
@@ -264,6 +253,7 @@ async function loadActorBySessionToken(
   const sessionUserQuery = db
     .select({
       sessionId: sql<string>`${session.id}`.as("actor_session_id"),
+      sessionCreatedAt: sql<number>`${session.createdAt}`.as("actor_session_created_at"),
       sessionExpiresAt: sql<number>`${session.expiresAt}`.as("actor_session_expires_at"),
       ...buildActorUserSelectColumns(
         nowMs,
@@ -280,9 +270,7 @@ async function loadActorBySessionToken(
     .innerJoin(user, eq(user.id, session.userId))
     .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
     .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
-    .where(
-      and(eq(session.token, sessionToken), gte(session.expiresAt, now), eq(user.isActive, true)),
-    )
+    .where(buildActiveSessionUserWhere(sessionToken, now))
     .limit(1);
 
   const [groupNameQuery, groupPermQuery, directPermQuery] = buildActorPermissionQueries(
@@ -311,12 +299,21 @@ async function loadActorBySessionToken(
   if (!loaded) return null;
 
   // Preserve Better Auth's 24h sliding session extension off the critical path
-  // when running inside a request with an ExecutionContext `waitUntil`.
+  // for remembered (7-day) sessions only. Better Auth skips refresh whenever
+  // `dont_remember` is set (`rememberMe: false`, 1-day TTL); checking the
+  // session's lifetime (`expiresAt - createdAt >= 7d - 60s`) provides
+  // defense-in-depth even if a client omits the `dont_remember` cookie.
+  const createdAtMs = Number(record.sessionCreatedAt);
   const expiresAtMs = Number(record.sessionExpiresAt);
   const waitUntil = getRequestWaitUntil();
-  if (
-    waitUntil &&
+  const isRememberedLifetime =
+    Number.isFinite(createdAtMs) &&
     Number.isFinite(expiresAtMs) &&
+    expiresAtMs - createdAtMs >= BETTER_AUTH_SESSION_TTL_MS - 60_000;
+  if (
+    !options?.dontRememberMe &&
+    waitUntil &&
+    isRememberedLifetime &&
     expiresAtMs < nowMs + SESSION_REFRESH_THRESHOLD_MS
   ) {
     const nextExpiresAt = new Date(nowMs + BETTER_AUTH_SESSION_TTL_MS);
@@ -360,9 +357,12 @@ export async function getCurrentActor(
   }
 
   const loader = (async () => {
-    const sessionToken = await verifyBetterAuthSessionCookieToken(env, headers);
+    const [sessionToken, dontRememberMe] = await Promise.all([
+      verifyBetterAuthSessionCookieToken(env, headers),
+      hasBetterAuthDontRememberCookie(env, headers),
+    ]);
     if (!sessionToken) return null;
-    return loadActorBySessionToken(env, sessionToken);
+    return loadActorBySessionToken(env, sessionToken, { dontRememberMe });
   })();
 
   if (memo) {
