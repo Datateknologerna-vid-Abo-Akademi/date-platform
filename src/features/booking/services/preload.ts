@@ -1,9 +1,11 @@
 import { and, asc, eq, gt, gte, lt, ne, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { D1RateLimitConsumeOptions } from "@/platform/auth/rate-limit";
-import { authRateLimit, session, user } from "@/platform/auth/schema";
+import { authRateLimit } from "@/platform/auth/schema";
 import {
   buildActiveSessionUserIdSubquery,
+  buildSessionUserBatchQuery,
+  type SessionUserActorRow,
   verifyBetterAuthSessionCookieToken,
 } from "@/platform/auth/session";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
@@ -50,25 +52,6 @@ export interface PreloadedRoomBookingRequest {
 export interface ResolvedBookingRateLimit {
   rule: D1RateLimitConsumeOptions | null;
   alreadyRateLimited: { remainingSeconds: number } | null;
-}
-
-function buildBookingSessionUserQuery(
-  db: ReturnType<typeof createDb>,
-  sessionToken: string,
-  now: Date,
-) {
-  return db
-    .select({
-      userId: sql<string>`${user.id}`.as("booking_actor_id"),
-      name: sql<string>`${user.name}`.as("booking_actor_name"),
-      email: sql<string>`${user.email}`.as("booking_actor_email"),
-    })
-    .from(session)
-    .innerJoin(user, eq(user.id, session.userId))
-    .where(
-      and(eq(session.token, sessionToken), gte(session.expiresAt, now), eq(user.isActive, true)),
-    )
-    .limit(1);
 }
 
 /**
@@ -171,7 +154,7 @@ export async function preloadCreateRoomBookingContext(
   let rateLimitIdx: number | null = null;
   if (sessionToken) {
     actorIdx = batchItems.length;
-    batchItems.push(buildBookingSessionUserQuery(db, sessionToken, now));
+    batchItems.push(buildSessionUserBatchQuery(db, sessionToken, now));
     rateLimitIdx = batchItems.length;
     const activeUserSubquery = buildActiveSessionUserIdSubquery(sessionToken, now);
     batchItems.push(
@@ -193,9 +176,7 @@ export async function preloadCreateRoomBookingContext(
 
   let actor: BookingSessionActor | null = null;
   if (actorIdx !== null) {
-    const row = (
-      batchResults[actorIdx] as Array<{ userId: string; name: string; email: string }>
-    )[0];
+    const row = (batchResults[actorIdx] as SessionUserActorRow[])[0];
     if (row?.userId) {
       actor = { id: row.userId, name: row.name, email: row.email };
     }
@@ -314,7 +295,7 @@ export async function getRoomBookingPageForRequest(
   let actorIdx: number | null = null;
   if (sessionToken) {
     actorIdx = batchItems.length;
-    batchItems.push(buildBookingSessionUserQuery(db, sessionToken, now));
+    batchItems.push(buildSessionUserBatchQuery(db, sessionToken, now));
   }
 
   const batchResults = await db.batch(batchItems);
@@ -325,9 +306,7 @@ export async function getRoomBookingPageForRequest(
 
   let actor: BookingSessionActor | null = null;
   if (actorIdx !== null) {
-    const row = (
-      batchResults[actorIdx] as Array<{ userId: string; name: string; email: string }>
-    )[0];
+    const row = (batchResults[actorIdx] as SessionUserActorRow[])[0];
     if (row?.userId) {
       actor = { id: row.userId, name: row.name, email: row.email };
     }

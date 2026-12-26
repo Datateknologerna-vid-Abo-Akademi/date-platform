@@ -1,8 +1,9 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { D1RateLimitConsumeOptions } from "@/platform/auth/rate-limit";
-import { authRateLimit, session, user } from "@/platform/auth/schema";
+import { authRateLimit, user } from "@/platform/auth/schema";
 import {
   buildActiveSessionUserIdSubquery,
+  buildSessionUserBatchQuery,
   UnauthorizedError,
   verifyBetterAuthSessionCookieToken,
 } from "@/platform/auth/session";
@@ -37,23 +38,6 @@ export type PreloadedCtfGuessResult =
 export interface ResolvedCtfGuessRateLimit {
   rule: D1RateLimitConsumeOptions;
   alreadyRateLimited: boolean;
-}
-
-function buildActiveCtfSessionUserQuery(
-  db: ReturnType<typeof createDb>,
-  sessionToken: string,
-  now: Date,
-) {
-  return db
-    .select({
-      userId: sql<string>`${user.id}`.as("ctf_actor_id"),
-    })
-    .from(session)
-    .innerJoin(user, eq(user.id, session.userId))
-    .where(
-      and(eq(session.token, sessionToken), gte(session.expiresAt, now), eq(user.isActive, true)),
-    )
-    .limit(1);
 }
 
 export function buildCtfIdBySlugSubquery(slug: string) {
@@ -98,7 +82,7 @@ export async function preloadCtfGuessContext(
 
   const db = createDb(env.DB);
   if (!getAssociationConfig(env).features.ctf) {
-    const actorRows = await buildActiveCtfSessionUserQuery(db, sessionToken, now);
+    const actorRows = await buildSessionUserBatchQuery(db, sessionToken, now);
     if (!actorRows[0]?.userId) {
       throw new UnauthorizedError();
     }
@@ -110,7 +94,7 @@ export async function preloadCtfGuessContext(
   const rateLimitKeyExpr = sql`${"ctf-guess:"} || ${activeUserSubquery} || ${`:${input.ctfSlug}`}`;
 
   const [actorRows, ctfRows, flagRows, rlRows] = await db.batch([
-    buildActiveCtfSessionUserQuery(db, sessionToken, now),
+    buildSessionUserBatchQuery(db, sessionToken, now),
     db.select().from(ctfEvents).where(eq(ctfEvents.slug, input.ctfSlug)).limit(1),
     db
       .select()
@@ -199,7 +183,7 @@ export async function getPublishedCtfBySlugForRequest(
   const db = createDb(env.DB);
   const ctfIdSubquery = buildCtfIdBySlugSubquery(slug);
   const [actorRows, ctfRows, flags, pmRows] = await db.batch([
-    buildActiveCtfSessionUserQuery(db, sessionToken, now),
+    buildSessionUserBatchQuery(db, sessionToken, now),
     db.select().from(ctfEvents).where(eq(ctfEvents.slug, slug)).limit(1),
     db
       .select({
@@ -290,7 +274,7 @@ export async function getPublishedCtfFlagForRequest(
   const db = createDb(env.DB);
   const ctfIdSubquery = buildCtfIdBySlugSubquery(ctfSlug);
   const [actorRows, ctfRows, flagRows] = await db.batch([
-    buildActiveCtfSessionUserQuery(db, sessionToken, now),
+    buildSessionUserBatchQuery(db, sessionToken, now),
     db.select().from(ctfEvents).where(eq(ctfEvents.slug, ctfSlug)).limit(1),
     db
       .select({
