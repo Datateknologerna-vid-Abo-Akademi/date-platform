@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import {
   buildOutboxInsertStmt,
@@ -267,16 +267,10 @@ export async function listAlumniRecipientsAdminPage(
       .orderBy(asc(alumniEmailRecipients.email))
       .limit(limit)
       .offset(offset);
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(alumniEmailRecipients).where(whereClause),
-        buildItemsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(alumniEmailRecipients).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
 }
 
@@ -325,16 +319,10 @@ export async function listAlumniSubmissionsAdminPage(
       .orderBy(desc(alumniSubmissions.createdAt), asc(alumniSubmissions.id))
       .limit(limit)
       .offset(offset);
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(alumniSubmissions).where(whereClause),
-        buildItemsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(alumniSubmissions).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
 }
 

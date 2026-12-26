@@ -2,6 +2,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { memberProfiles, membershipTypes } from "@/features/members/schema";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
+import { chunkArray } from "@/platform/database/batch";
 import type { PlatformEnv } from "@/platform/env";
 import { isPermissionKey, type PermissionKey } from "../catalogue";
 import { type AuthActor, isLifetimeScopedActor } from "../index";
@@ -31,13 +32,7 @@ export class PermissionGuardError extends Error {
   }
 }
 
-export function chunkArray<T>(items: readonly T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) {
-    chunks.push(items.slice(i, i + size));
-  }
-  return chunks;
-}
+export { chunkArray };
 
 export function buildAuditLogInsert(
   db: ReturnType<typeof createDb>,

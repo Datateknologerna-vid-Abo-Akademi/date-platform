@@ -1,73 +1,13 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import { deleteMediaObject, isSafeStorageKey } from "@/platform/storage";
+import { deletePublicMediaBestEffort } from "@/platform/storage";
 import { luciaCandidates } from "./schema";
 import { isReservedLuciaSlug } from "./validation";
 
-function hasB2Credentials(env: PlatformEnv): boolean {
-  return Boolean(env.B2_ACCESS_KEY_ID && env.B2_SECRET_ACCESS_KEY);
-}
-
 const LUCIA_PUBLIC_IMAGE_PREFIX = "editor/lucia-";
-
-function extractLuciaPublicStorageKey(
-  env: PlatformEnv,
-  value: string | null | undefined,
-): string | null {
-  if (!value) return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith("/")) {
-    return isSafeStorageKey(trimmed, LUCIA_PUBLIC_IMAGE_PREFIX) ? trimmed : null;
-  }
-  if (!/^https?:\/\//i.test(trimmed)) return null;
-  try {
-    const parsed = new URL(trimmed);
-    const publicPrefix = env.B2_PUBLIC_PREFIX.replace(/^\/+|\/+$/g, "");
-    const customDomain = (env.B2_PUBLIC_CUSTOM_DOMAIN ?? "").replace(/^\/+|\/+$/g, "");
-    let candidatePath: string | null = null;
-    if (customDomain && parsed.protocol === "https:" && parsed.host === customDomain) {
-      candidatePath = parsed.pathname.replace(/^\/+/, "");
-    } else if (env.B2_ENDPOINT_URL && env.B2_PUBLIC_BUCKET) {
-      const endpoint = new URL(env.B2_ENDPOINT_URL);
-      const bucketPrefix = `/${encodeURIComponent(env.B2_PUBLIC_BUCKET)}/`;
-      if (parsed.origin === endpoint.origin && parsed.pathname.startsWith(bucketPrefix)) {
-        candidatePath = parsed.pathname.slice(bucketPrefix.length);
-      }
-    }
-    if (!candidatePath) return null;
-    const decoded = candidatePath
-      .split("/")
-      .map((segment) => decodeURIComponent(segment))
-      .join("/");
-    const stripped =
-      publicPrefix && decoded.startsWith(`${publicPrefix}/`)
-        ? decoded.slice(publicPrefix.length + 1)
-        : decoded;
-    return isSafeStorageKey(stripped, LUCIA_PUBLIC_IMAGE_PREFIX) ? stripped : null;
-  } catch {
-    return null;
-  }
-}
-
-async function deleteLuciaImageBestEffort(
-  env: PlatformEnv,
-  imgUrl: string | null | undefined,
-): Promise<void> {
-  if (!hasB2Credentials(env)) return;
-  const key = extractLuciaPublicStorageKey(env, imgUrl);
-  if (!key || !isSafeStorageKey(key, LUCIA_PUBLIC_IMAGE_PREFIX)) return;
-  try {
-    await deleteMediaObject(env, "public", key);
-  } catch (error) {
-    console.error("Failed to delete Lucia candidate storage object", {
-      message: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
 
 export async function listPublishedLuciaCandidates(env: PlatformEnv, now = new Date()) {
   const association = getAssociationConfig(env);
@@ -150,16 +90,10 @@ export async function listLuciaCandidatesAdminPage(
       .limit(limit)
       .offset(offset);
 
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(luciaCandidates).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(luciaCandidates).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 
@@ -274,7 +208,12 @@ export async function deleteLuciaCandidate(env: PlatformEnv, id: string): Promis
     .where(eq(luciaCandidates.id, id))
     .returning({ id: luciaCandidates.id, imgUrl: luciaCandidates.imgUrl });
   if (deleted.length > 0) {
-    await deleteLuciaImageBestEffort(env, deleted[0]?.imgUrl);
+    await deletePublicMediaBestEffort(
+      env,
+      deleted[0]?.imgUrl,
+      "Lucia candidate",
+      LUCIA_PUBLIC_IMAGE_PREFIX,
+    );
   }
   return deleted.length > 0;
 }

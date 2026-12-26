@@ -1,4 +1,4 @@
-import { hashPassword, makeSignature } from "better-auth/crypto";
+import { hashPassword } from "better-auth/crypto";
 import { describe, expect, it } from "vitest";
 import { attendanceChanges, attendanceEvents, attendancePolls } from "@/features/attendance/schema";
 import { ATTENDANCE_ENTER, ATTENDANCE_LEAVE } from "@/features/attendance/services/shared";
@@ -18,28 +18,23 @@ import {
 import { createAuth } from "@/platform/auth";
 import { readD1RateLimit } from "@/platform/auth/rate-limit";
 import { account, session, user } from "@/platform/auth/schema";
-import { getCurrentActor, resolveBetterAuthSessionCookieName } from "@/platform/auth/session";
+import { getCurrentActor } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { testEnv } from "./setup";
+import { createSignedSessionHeaders, makeTestPlatformEnv } from "./test-helpers";
 
 const SECRET = "poll-fast-path-better-auth-secret-32-bytes";
 
 function makeEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
-  return {
-    ...(testEnv as unknown as PlatformEnv),
+  return makeTestPlatformEnv({
     BETTER_AUTH_SECRET: SECRET,
-    BETTER_AUTH_URL: "https://date.example.org",
-    PUBLIC_SITE_URL: "https://date.example.org",
     SIGNING_SECRET: "poll-fast-path-signing-secret",
     ...overrides,
-  };
+  });
 }
 
-async function buildSignedCookieHeader(env: PlatformEnv, token: string): Promise<Headers> {
-  const cookieName = resolveBetterAuthSessionCookieName(env);
-  const sig = await makeSignature(token, SECRET);
-  return new Headers({ cookie: `${cookieName}=${encodeURIComponent(`${token}.${sig}`)}` });
+function buildSignedCookieHeader(env: PlatformEnv, token: string): Promise<Headers> {
+  return createSignedSessionHeaders(env, token, { secret: SECRET });
 }
 
 describe("Polls two-round-trip voting and single-batch detail fast path", () => {

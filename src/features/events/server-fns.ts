@@ -40,6 +40,7 @@ import {
 import { readCookieValue } from "@/platform/security/cookies";
 import { isValidBackgroundImageKey } from "@/platform/security/css-url";
 import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
+import { getClientIp } from "@/platform/security/headers";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import {
   addEventRegistrationField,
@@ -80,13 +81,6 @@ import {
   resolvePreloadedRegistrationRateLimits,
 } from "./services/registration-preload";
 import { EventRegistrationInputSchema, RequestManagementLinkInputSchema } from "./validation";
-
-function getClientRateLimitKey(headers: { get(name: string): string | null }): string {
-  const direct = headers.get("cf-connecting-ip")?.trim();
-  if (direct) return direct;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "unknown";
-}
 
 async function isRequestAuthenticated(
   env: ReturnType<typeof getEnv>,
@@ -286,7 +280,7 @@ export const unlockEventPasscodeFn = createServerFn({ method: "POST" })
     const env = getEnv();
     assertFeatureEnabled(getAssociationConfig(env), "events");
     const headers = getRequestHeaders();
-    const clientKey = getClientRateLimitKey(headers);
+    const clientKey = getClientIp(headers);
     const current = await getCurrentActor(env, headers).catch(() => null);
     const result = await verifyEventPasscode(env, data.slug, data.passcode, clientKey, new Date(), {
       isAuthenticated: Boolean(current),
@@ -317,7 +311,7 @@ export const registerForEventFn = createServerFn({ method: "POST" })
     const env = getEnv();
     assertFeatureEnabled(getAssociationConfig(env), "events");
     const headers = getRequestHeaders();
-    const clientKey = getClientRateLimitKey(headers);
+    const clientKey = getClientIp(headers);
     const preloaded = await preloadEventRegistrationContext(env, headers, data.eventSlug, {
       clientKey,
     });
@@ -382,7 +376,7 @@ export const requestManagementLinkFn = createServerFn({ method: "POST" })
       env,
       { eventSlug: data.eventSlug, email: data.email },
       {
-        clientIp: getClientRateLimitKey(headers),
+        clientIp: getClientIp(headers),
         isAuthenticated,
         association: getAssociationConfig(env),
       },

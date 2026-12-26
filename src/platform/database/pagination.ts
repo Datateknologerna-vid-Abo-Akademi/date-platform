@@ -1,4 +1,6 @@
+import type { RunnableQuery } from "drizzle-orm/runnable-query";
 import { z } from "zod";
+import type { Database } from "./index";
 
 export const AdminIdSchema = z.object({ id: z.string().min(1) });
 
@@ -72,36 +74,6 @@ export function resolvePaginationBounds(
   };
 }
 
-export interface RunPaginatedQueryOptions<T> extends PaginationInput, PaginationBoundsOptions {
-  count: () => Promise<number>;
-  fetchItems: (bounds: {
-    limit: number;
-    offset: number;
-    page: number;
-    totalCount: number;
-  }) => Promise<T[]>;
-}
-
-/**
- * Runs a two-step count + page query with clamped page/pageSize bounds.
- * Skips `fetchItems` when `totalCount` is 0.
- */
-export async function runPaginatedQuery<T>(
-  options: RunPaginatedQueryOptions<T>,
-): Promise<PaginatedResult<T>> {
-  const rawCount = await options.count();
-  const { totalCount, page, pageSize, totalPages, offset } = resolvePaginationBounds(
-    rawCount,
-    options,
-    options,
-  );
-  if (totalCount === 0) {
-    return { items: [], totalCount: 0, page, pageSize, totalPages };
-  }
-  const items = await options.fetchItems({ limit: pageSize, offset, page, totalCount });
-  return { items, totalCount, page, pageSize, totalPages };
-}
-
 export interface RunBatchedPaginatedQueryOptions<T>
   extends PaginationInput,
     PaginationBoundsOptions {
@@ -134,4 +106,44 @@ export async function runBatchedPaginatedQuery<T>(
       ? initial.items
       : await options.fetchPage({ limit: pageSize, offset });
   return { items, totalCount, page, pageSize, totalPages };
+}
+
+export type BatchedCountQuery = RunnableQuery<
+  ReadonlyArray<{ total?: unknown; n?: unknown }>,
+  "sqlite"
+>;
+
+export type BatchedRowsQuery<T> = RunnableQuery<T[], "sqlite"> & PromiseLike<T[]>;
+
+export interface RunBatchedDbPageOptions<T> extends PaginationInput, PaginationBoundsOptions {
+  countQuery: BatchedCountQuery;
+  buildRowsQuery: (bounds: { limit: number; offset: number }) => BatchedRowsQuery<T>;
+}
+
+/**
+ * Convenience wrapper over `runBatchedPaginatedQuery` for the common Drizzle D1
+ * pattern of batching `[countQuery, buildRowsQuery({ limit, offset })]`.
+ */
+export function runBatchedDbPage<T>(
+  db: Pick<Database, "batch">,
+  options: RunBatchedDbPageOptions<T>,
+): Promise<PaginatedResult<T>> {
+  return runBatchedPaginatedQuery({
+    page: options.page,
+    pageSize: options.pageSize,
+    defaultPageSize: options.defaultPageSize,
+    maxPageSize: options.maxPageSize,
+    fetchInitial: async ({ limit, offset }) => {
+      const [countRows, items] = await db.batch([
+        options.countQuery,
+        options.buildRowsQuery({ limit, offset }),
+      ]);
+      const firstCount = countRows[0];
+      return {
+        totalCount: Number(firstCount?.total ?? firstCount?.n ?? 0),
+        items,
+      };
+    },
+    fetchPage: ({ limit, offset }) => Promise.resolve(options.buildRowsQuery({ limit, offset })),
+  });
 }

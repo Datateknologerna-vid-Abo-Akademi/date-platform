@@ -46,12 +46,11 @@ const ALWAYS_REMOUNT_DYNAMIC_ROUTES = new Set([
 const SAFE_DECODE_URI_COMPONENT_FILES = new Set([
   "src/api/routes/agentaccess.ts",
   "src/features/events/room.do.ts",
-  "src/features/lucia/service.ts",
-  "src/features/pages/validation.ts",
   "src/platform/cache/index.ts",
   "src/platform/routing/legacy-redirects.ts",
   "src/platform/routing/probes.ts",
   "src/platform/security/cookies.ts",
+  "src/platform/storage/index.ts",
   "src/routes/admin/route.tsx",
   "src/server.ts",
 ]);

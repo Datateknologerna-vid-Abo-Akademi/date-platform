@@ -2,7 +2,8 @@ import { and, asc, count, eq, isNull, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runChunkedBatch } from "@/platform/database/batch";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled, isPublicFeaturePathEnabled } from "@/platform/features";
 import { navigationItems, newsCategories } from "../schema";
@@ -69,16 +70,10 @@ export async function listNavigationAdminPage(
       .limit(limit)
       .offset(offset);
 
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(navigationItems).where(whereClause),
-        selectItems(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => selectItems(limit, offset),
+    countQuery: db.select({ total: count() }).from(navigationItems).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => selectItems(limit, offset),
   });
 }
 
@@ -163,20 +158,13 @@ export async function reorderNavigationItems(
   const finalOrder = [...validOrdered, ...remaining];
   if (finalOrder.length === 0) return { ok: true as const, count: 0 };
 
-  const chunkSize = 40;
-  for (let offset = 0; offset < finalOrder.length; offset += chunkSize) {
-    const chunk = finalOrder.slice(offset, offset + chunkSize);
-    const statements = chunk.map((itemId, idx) =>
-      db
-        .update(navigationItems)
-        .set({ sortOrder: (offset + idx + 1) * 10 })
-        .where(eq(navigationItems.id, itemId)),
-    );
-    const [first, ...rest] = statements;
-    if (first) {
-      await db.batch([first, ...rest]);
-    }
-  }
+  const statements = finalOrder.map((itemId, idx) =>
+    db
+      .update(navigationItems)
+      .set({ sortOrder: (idx + 1) * 10 })
+      .where(eq(navigationItems.id, itemId)),
+  );
+  await runChunkedBatch(db, statements, 40);
   await invalidateNavigationCache(env);
   return { ok: true as const, count: finalOrder.length };
 }
@@ -223,25 +211,18 @@ export async function moveNavigationItem(
   const finalOrder = [...validOrdered, ...remaining];
 
   const db = createDb(env.DB);
-  const chunkSize = 40;
-  for (let offset = 0; offset < finalOrder.length; offset += chunkSize) {
-    const chunk = finalOrder.slice(offset, offset + chunkSize);
-    const statements = chunk.map((id, idx) =>
-      id === input.itemId
-        ? db
-            .update(navigationItems)
-            .set({ parentKey: input.targetParentKey, sortOrder: (offset + idx + 1) * 10 })
-            .where(eq(navigationItems.id, id))
-        : db
-            .update(navigationItems)
-            .set({ sortOrder: (offset + idx + 1) * 10 })
-            .where(eq(navigationItems.id, id)),
-    );
-    const [first, ...rest] = statements;
-    if (first) {
-      await db.batch([first, ...rest]);
-    }
-  }
+  const statements = finalOrder.map((id, idx) =>
+    id === input.itemId
+      ? db
+          .update(navigationItems)
+          .set({ parentKey: input.targetParentKey, sortOrder: (idx + 1) * 10 })
+          .where(eq(navigationItems.id, id))
+      : db
+          .update(navigationItems)
+          .set({ sortOrder: (idx + 1) * 10 })
+          .where(eq(navigationItems.id, id)),
+  );
+  await runChunkedBatch(db, statements, 40);
 
   await invalidateNavigationCache(env);
   return { ok: true as const, count: finalOrder.length };

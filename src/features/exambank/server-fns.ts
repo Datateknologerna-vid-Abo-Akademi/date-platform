@@ -10,6 +10,7 @@ import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/paginati
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
+import { getClientIp } from "@/platform/security/headers";
 import { hasB2Credentials, isSafeStorageKey } from "@/platform/storage";
 import { consumeVerifiedUpload } from "@/platform/storage/uploads";
 import { verifyExamBankPassword } from "./password";
@@ -43,13 +44,6 @@ import {
   evaluateExamBankAccess,
   isSafeExamArchiveSlug,
 } from "./validation";
-
-function getExamClientKey(headers: { get(name: string): string | null }): string {
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "unknown";
-}
 
 const nativeFetchReference = globalThis.fetch;
 
@@ -149,8 +143,7 @@ export const unlockExamBankFn = createServerFn({ method: "POST" })
       return { ok: false as const, code: "login_required" as const };
     }
 
-    const clientKey =
-      headers.get("cf-connecting-ip") ?? headers.get("x-forwarded-for") ?? "unknown";
+    const clientKey = getClientIp(headers);
     const attempt = await consumeExamBankPasswordAttempt(env, clientKey);
     if (!attempt.allowed) {
       return { ok: false as const, code: "rate_limited" as const };
@@ -210,7 +203,7 @@ export const createPublicExamArchiveFn = createServerFn({ method: "POST" })
       return { ok: false as const, code: "access_denied" as const, reason: access.reason };
     }
     const rate = await consumeD1RateLimit(env, {
-      key: `exambank:create-archive:${current?.actor.id ?? getExamClientKey(headers)}`,
+      key: `exambank:create-archive:${current?.actor.id ?? getClientIp(headers)}`,
       limit: 20,
       windowSeconds: 10 * 60,
     });
@@ -255,7 +248,7 @@ export const addPublicExamFileFn = createServerFn({ method: "POST" })
       return { ok: false as const, code: "access_denied" as const, reason: access.reason };
     }
     const rate = await consumeD1RateLimit(env, {
-      key: `exambank:add-file:${current?.actor.id ?? getExamClientKey(headers)}`,
+      key: `exambank:add-file:${current?.actor.id ?? getClientIp(headers)}`,
       limit: 30,
       windowSeconds: 10 * 60,
     });

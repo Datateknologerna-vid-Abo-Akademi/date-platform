@@ -6,6 +6,7 @@ import { ForbiddenError, requirePermission } from "@/platform/auth/session";
 import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv, getRequestWaitUntil } from "@/platform/env";
 import { hasPermission } from "@/platform/permissions";
+import { getClientIp } from "@/platform/security/headers";
 import {
   addManualAttendanceChangeAdmin,
   correctAttendanceChange,
@@ -64,10 +65,7 @@ export const recordAttendanceChangeFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const env = getEnv();
     const headers = getRequestHeaders();
-    const clientIp =
-      headers.get("cf-connecting-ip")?.trim() ||
-      headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown";
+    const clientIp = getClientIp(headers);
     const preloaded = await preloadAttendanceCheckinContext(env, headers, data.eventSlug, {
       clientIp,
       nonMemberName: data.nonMemberName,

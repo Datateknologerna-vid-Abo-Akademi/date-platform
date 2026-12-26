@@ -1,7 +1,7 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createDb } from "@/platform/database";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { klotterPosts } from "./schema";
 
@@ -82,16 +82,10 @@ export async function listKlotterPostsAdminPage(
       .limit(limit)
       .offset(offset);
 
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(klotterPosts).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(klotterPosts).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

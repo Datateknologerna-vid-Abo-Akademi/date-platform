@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { eventInvoices } from "@/features/billing/schema";
 import { createDb } from "@/platform/database";
+import { runChunkedBatch } from "@/platform/database/batch";
 import { isUniqueConstraintError } from "@/platform/database/errors";
 import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
@@ -595,25 +596,15 @@ export async function reorderEventRegistrationFields(
   const finalOrder = [...validOrdered, ...remaining];
   if (finalOrder.length === 0) return { ok: true as const, count: 0 };
 
-  const chunkSize = 40;
-  for (let offset = 0; offset < finalOrder.length; offset += chunkSize) {
-    const chunk = finalOrder.slice(offset, offset + chunkSize);
-    const statements = chunk.map((fieldId, idx) =>
-      db
-        .update(eventRegistrationFields)
-        .set({ choiceNumber: (offset + idx + 1) * 10 })
-        .where(
-          and(
-            eq(eventRegistrationFields.id, fieldId),
-            eq(eventRegistrationFields.eventId, eventId),
-          ),
-        ),
-    );
-    const [first, ...rest] = statements;
-    if (first) {
-      await db.batch([first, ...rest]);
-    }
-  }
+  const statements = finalOrder.map((fieldId, idx) =>
+    db
+      .update(eventRegistrationFields)
+      .set({ choiceNumber: (idx + 1) * 10 })
+      .where(
+        and(eq(eventRegistrationFields.id, fieldId), eq(eventRegistrationFields.eventId, eventId)),
+      ),
+  );
+  await runChunkedBatch(db, statements, 40);
   await purgeEventPublicCache(env, [await getEventSlugById(env, eventId)], false);
   return { ok: true as const, count: finalOrder.length };
 }

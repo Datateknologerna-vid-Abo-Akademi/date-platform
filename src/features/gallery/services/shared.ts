@@ -1,4 +1,5 @@
 import type { PlatformEnv } from "@/platform/env";
+import { slugifyTitle } from "@/platform/security/safe-input";
 import {
   buildPublicMediaUrl,
   createPresignedDownloadUrl,
@@ -39,13 +40,5 @@ export function resolveMediaUrl(
 }
 
 export function slugifyGalleryTitle(title: string): string {
-  const normalized = title
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80)
-    .replace(/-+$/g, "");
-  return normalized || "album";
+  return slugifyTitle(title, "album");
 }

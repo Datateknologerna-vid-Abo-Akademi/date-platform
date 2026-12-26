@@ -1,7 +1,11 @@
 import { and, count, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import { normalizePagination, runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import {
+  normalizePagination,
+  runBatchedDbPage,
+  runBatchedPaginatedQuery,
+} from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { expenseClaims, expenseReceipts, expenseSignatures } from "../schema";
 import { type ExpenseStage, getExpenseStage } from "../validation";
@@ -24,22 +28,16 @@ export async function listExpenseClaimsForMemberPage(
       .orderBy(desc(expenseClaims.createdAt))
       .limit(limit)
       .offset(offset);
-  const result = await runBatchedPaginatedQuery({
+  const result = await runBatchedDbPage(db, {
     page: requestedPage,
     pageSize,
     defaultPageSize: 50,
     maxPageSize: Math.max(pageSize, 100),
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db
-          .select({ total: count() })
-          .from(expenseClaims)
-          .where(eq(expenseClaims.submittedById, userId)),
-        buildClaimsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildClaimsQuery(limit, offset),
+    countQuery: db
+      .select({ total: count() })
+      .from(expenseClaims)
+      .where(eq(expenseClaims.submittedById, userId)),
+    buildRowsQuery: ({ limit, offset }) => buildClaimsQuery(limit, offset),
   });
   return {
     claims: result.items,

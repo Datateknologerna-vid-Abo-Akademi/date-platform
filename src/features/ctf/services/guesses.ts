@@ -7,7 +7,7 @@ import {
 } from "@/platform/auth/rate-limit";
 import { user } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { constantTimeEqualHashedStrings } from "@/platform/security/encoding";
 import { ctfEvents, ctfFlags, ctfGuesses } from "../schema";
@@ -261,20 +261,14 @@ export async function listCtfGuessesAdminPage(
       .limit(limit)
       .offset(offset);
 
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db
-          .select({ total: count() })
-          .from(ctfGuesses)
-          .innerJoin(ctfFlags, eq(ctfGuesses.flagId, ctfFlags.id))
-          .leftJoin(user, eq(ctfGuesses.userId, user.id))
-          .where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db
+      .select({ total: count() })
+      .from(ctfGuesses)
+      .innerJoin(ctfFlags, eq(ctfGuesses.flagId, ctfFlags.id))
+      .leftJoin(user, eq(ctfGuesses.userId, user.id))
+      .where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }

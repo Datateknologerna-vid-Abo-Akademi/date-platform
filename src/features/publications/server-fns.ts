@@ -9,6 +9,7 @@ import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/paginati
 import { getAssociationConfig, getEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { signAccessGrantToken, verifyAccessGrantToken } from "@/platform/security/grants";
+import { getClientIp } from "@/platform/security/headers";
 import {
   addPublicationAdmin,
   createPublicationCollectionAdmin,
@@ -137,8 +138,7 @@ export const unlockPublicationCollectionFn = createServerFn({ method: "POST" })
       return { ok: false as const, code: "not_found" as const };
     }
     const headers = getRequestHeaders();
-    const clientKey =
-      headers.get("cf-connecting-ip") ?? headers.get("x-forwarded-for") ?? "unknown";
+    const clientKey = getClientIp(headers);
     const result = await verifyPublicationCollectionPassword(
       env,
       data.slug,

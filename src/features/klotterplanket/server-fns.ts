@@ -5,6 +5,7 @@ import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimit } from "@/platform/auth/rate-limit";
 import { AdminIdSchema, AdminListPageSchema } from "@/platform/database/pagination";
 import { getAssociationConfig, getEnv } from "@/platform/env";
+import { getClientIp } from "@/platform/security/headers";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import {
   createKlotterPostValidated,
@@ -15,13 +16,6 @@ import {
   listKlotterPostsAdminPage,
   updateKlotterPost,
 } from "./service";
-
-function getClientIp(headers: { get(name: string): string | null }): string {
-  const direct = headers.get("cf-connecting-ip")?.trim();
-  if (direct) return direct;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "unknown";
-}
 
 export const listKlotterPostsFn = createServerFn({ method: "GET" }).handler(async () => {
   const env = getEnv();

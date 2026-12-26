@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, lte, or, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage, runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { type AuthActor, canAccessArchive } from "@/platform/permissions";
 import {
@@ -100,23 +100,17 @@ export async function listArchiveDocuments(
       .limit(limit)
       .offset(offset);
 
-  const paged = await runBatchedPaginatedQuery({
+  const paged = await runBatchedDbPage(db, {
     page: search.page ?? 1,
     pageSize: PAGE_SIZE,
     defaultPageSize: PAGE_SIZE,
     maxPageSize: PAGE_SIZE,
-    fetchInitial: async ({ limit, offset }) => {
-      const [totalRows, rows] = await db.batch([
-        db
-          .select({ n: count() })
-          .from(archiveDocuments)
-          .innerJoin(archiveCollections, join)
-          .where(where),
-        selectDocRows(limit, offset),
-      ]);
-      return { totalCount: Number(totalRows[0]?.n ?? 0), items: rows };
-    },
-    fetchPage: ({ limit, offset }) => selectDocRows(limit, offset),
+    countQuery: db
+      .select({ n: count() })
+      .from(archiveDocuments)
+      .innerJoin(archiveCollections, join)
+      .where(where),
+    buildRowsQuery: ({ limit, offset }) => selectDocRows(limit, offset),
   });
   const documents = await Promise.all(
     paged.items.map(async ({ storageKey, ...document }) => ({
@@ -243,16 +237,10 @@ export async function listArchiveCollectionsAdminPage(
       .limit(limit)
       .offset(offset);
 
-  const paged = await runBatchedPaginatedQuery({
+  const paged = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, rows] = await db.batch([
-        db.select({ total: count() }).from(archiveCollections).where(whereClause),
-        selectCollections(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items: rows };
-    },
-    fetchPage: ({ limit, offset }) => selectCollections(limit, offset),
+    countQuery: db.select({ total: count() }).from(archiveCollections).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => selectCollections(limit, offset),
   });
   return {
     ...paged,

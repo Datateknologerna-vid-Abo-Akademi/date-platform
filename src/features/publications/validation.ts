@@ -1,6 +1,7 @@
 import type { PermissionProfile } from "@associations/schema";
 import { sanitizeUploadExtension } from "@/lib/uploads";
 import type { AuthActor } from "@/platform/permissions";
+import { isSafePathSlug } from "@/platform/security/safe-input";
 import { isSafeStorageKey } from "@/platform/storage";
 
 export type PublicationAccessMode = "public" | "login" | "membership_types" | "password" | "hidden";
@@ -12,26 +13,12 @@ export const PUBLICATION_COVER_KEY_PREFIXES = [
   "publication-collections/",
 ] as const;
 
-const UNSAFE_SLUG_RE = /[\s/\\?#]|%(?:2e|2f|5c|00)/i;
-
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
-
 /**
  * Validates that a publication collection or issue slug cannot contain path
  * separators, traversal sequences, query/fragment delimiters, or whitespace.
  */
 export function isSafePublicationSlug(slug: string): boolean {
-  const trimmed = slug.trim();
-  if (!trimmed || trimmed.length > 100) return false;
-  if (trimmed === "." || trimmed === ".." || trimmed.includes("..")) return false;
-  if (hasControlChar(trimmed)) return false;
-  return !UNSAFE_SLUG_RE.test(trimmed);
+  return isSafePathSlug(slug);
 }
 
 /**

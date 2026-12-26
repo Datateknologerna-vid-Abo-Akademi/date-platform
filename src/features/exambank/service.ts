@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { clearD1RateLimit, consumeD1RateLimit, readD1RateLimit } from "@/platform/auth/rate-limit";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
 import { verifyAccessGrantToken } from "@/platform/security/grants";
@@ -346,16 +346,10 @@ export async function listExamArchivesAdminPage(
       .limit(limit)
       .offset(offset);
 
-  const paged = await runBatchedPaginatedQuery({
+  const paged = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, rows] = await db.batch([
-        db.select({ total: count() }).from(examArchives).where(whereClause),
-        selectArchives(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items: rows };
-    },
-    fetchPage: ({ limit, offset }) => selectArchives(limit, offset),
+    countQuery: db.select({ total: count() }).from(examArchives).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => selectArchives(limit, offset),
   });
   return {
     ...paged,
@@ -402,16 +396,10 @@ export async function listExamFilesAdminPage(
       .orderBy(desc(examFiles.createdAt), asc(examFiles.id))
       .limit(limit)
       .offset(offset);
-  const paged = await runBatchedPaginatedQuery({
+  const paged = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, rows] = await db.batch([
-        db.select({ total: count() }).from(examFiles).where(whereClause),
-        selectFiles(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items: rows };
-    },
-    fetchPage: ({ limit, offset }) => selectFiles(limit, offset),
+    countQuery: db.select({ total: count() }).from(examFiles).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => selectFiles(limit, offset),
   });
   const items = await Promise.all(
     paged.items.map(async (file) => ({

@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import { bookableRooms, bookingSettings, roomBookings, roomClosures } from "../schema";
 import { validateRoomBookableHours } from "../validation";
@@ -106,16 +106,10 @@ export async function listBookableRoomsAdminPage(
       .limit(limit)
       .offset(offset);
 
-  const page = await runBatchedPaginatedQuery({
+  const page = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(bookableRooms).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(bookableRooms).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
   return {
     ...page,
@@ -211,20 +205,14 @@ export async function listRoomBookingsAdminPage(
       .limit(limit)
       .offset(offset);
 
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db
-          .select({ total: count() })
-          .from(roomBookings)
-          .innerJoin(bookableRooms, join)
-          .where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db
+      .select({ total: count() })
+      .from(roomBookings)
+      .innerJoin(bookableRooms, join)
+      .where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

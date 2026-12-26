@@ -25,31 +25,28 @@ import {
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { staffGroupMembers, staffGroups } from "@/platform/permissions/schema";
-import { testEnv } from "./setup";
+import { createSignedSessionHeaders, makeTestPlatformEnv } from "./test-helpers";
 
 const SECRET = "fast-path-test-better-auth-secret-32-bytes";
 
 function makeEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
-  return {
-    ...(testEnv as unknown as PlatformEnv),
+  return makeTestPlatformEnv({
     BETTER_AUTH_SECRET: SECRET,
-    BETTER_AUTH_URL: "https://date.example.org",
-    PUBLIC_SITE_URL: "https://date.example.org",
     SIGNING_SECRET: "fast-path-signing-secret",
     JOBS: { send: async () => undefined } as unknown as PlatformEnv["JOBS"],
     ...overrides,
-  };
+  });
 }
 
-async function buildSignedCookieHeader(
+function buildSignedCookieHeader(
   env: PlatformEnv,
   token: string,
   options?: { cookieName?: string; secret?: string },
 ): Promise<Headers> {
-  const cookieName = options?.cookieName ?? resolveBetterAuthSessionCookieName(env);
-  const sig = await makeSignature(token, options?.secret ?? SECRET);
-  const encoded = encodeURIComponent(`${token}.${sig}`);
-  return new Headers({ cookie: `${cookieName}=${encoded}` });
+  return createSignedSessionHeaders(env, token, {
+    cookieName: options?.cookieName,
+    secret: options?.secret ?? SECRET,
+  });
 }
 
 describe("Registration single-batch preload fast path", () => {

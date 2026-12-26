@@ -27,17 +27,7 @@ import {
   listNewsCategoriesAdminFn,
   updateNewsPostFn,
 } from "@/features/pages/server-fns";
-import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
-
-function parseHelsinkiDateTime(value: string): string | null {
-  try {
-    const iso = helsinkiLocalToIso(value);
-    if (!iso) return null;
-    return Number.isNaN(new Date(iso).getTime()) ? null : iso;
-  } catch {
-    return null;
-  }
-}
+import { parseHelsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 
 type NewsPostDetail = NonNullable<Awaited<ReturnType<typeof getNewsPostAdminFn>>>;
 type NewsDetailPermissions = {
@@ -172,7 +162,7 @@ function NewsPostDetailView({
     let publishedAtIso: string | null | undefined;
     if (permissions.canPublishPost) {
       if (draft.publishedAt.trim()) {
-        const converted = parseHelsinkiDateTime(draft.publishedAt);
+        const converted = parseHelsinkiLocalToIso(draft.publishedAt);
         if (!converted) {
           setNotice({
             tone: "error",

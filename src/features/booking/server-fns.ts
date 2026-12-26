@@ -18,6 +18,7 @@ import {
 } from "@/platform/env";
 import { helsinkiDateKey } from "@/platform/i18n/helsinki-time";
 import { hasPermission } from "@/platform/permissions";
+import { getClientIp } from "@/platform/security/headers";
 import { verifyTurnstile } from "@/platform/security/turnstile";
 import {
   adminSetBookingStatus,
@@ -51,17 +52,9 @@ import {
 const CANCEL_CODE_RATE_LIMIT = 20;
 const CANCEL_CODE_RATE_WINDOW_SECONDS = 15 * 60;
 
-function getClientIp(): string {
-  const headers = getRequestHeaders();
-  const direct = headers.get("cf-connecting-ip")?.trim();
-  if (direct) return direct;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "unknown";
-}
-
 async function consumeCancelCodeRateLimit(env: PlatformEnv) {
   return consumeD1RateLimit(env, {
-    key: `booking:cancel-code:${getClientIp()}`,
+    key: `booking:cancel-code:${getClientIp(getRequestHeaders())}`,
     limit: CANCEL_CODE_RATE_LIMIT,
     windowSeconds: CANCEL_CODE_RATE_WINDOW_SECONDS,
   });

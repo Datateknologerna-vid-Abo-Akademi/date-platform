@@ -297,28 +297,40 @@ function loadWorkerPurge(): Promise<PurgeCache | null> {
 /**
  * Purges Workers Caching entries by tag across all data centers. Outside the Workers
  * runtime (for example, Node unit tests) this is a no-op.
+ * When `options.waitUntil` is provided, schedules the purge asynchronously so the
+ * response is not delayed by cache invalidation.
  */
-export async function purgePublicCache(tags: readonly string[]): Promise<void> {
+export function purgePublicCache(
+  tags: readonly string[],
+  options?: { waitUntil?: ((promise: Promise<unknown>) => void) | null },
+): Promise<void> {
   const uniqueTags = Array.from(new Set(tags.filter((tag) => tag.trim().length > 0)));
   if (uniqueTags.length === 0) {
-    return;
+    return Promise.resolve();
   }
-  const purge = await loadWorkerPurge();
-  if (!purge) {
-    return;
-  }
-  try {
-    const result = await purge({ tags: uniqueTags });
-    if (!result.success) {
+  const work = (async () => {
+    const purge = await loadWorkerPurge();
+    if (!purge) {
+      return;
+    }
+    try {
+      const result = await purge({ tags: uniqueTags });
+      if (!result.success) {
+        console.error("Public cache purge failed", {
+          tags: uniqueTags,
+          errors: result.errors,
+        });
+      }
+    } catch (error) {
       console.error("Public cache purge failed", {
         tags: uniqueTags,
-        errors: result.errors,
+        error: String(error),
       });
     }
-  } catch (error) {
-    console.error("Public cache purge failed", {
-      tags: uniqueTags,
-      error: String(error),
-    });
+  })();
+  if (options?.waitUntil) {
+    options.waitUntil(work);
+    return Promise.resolve();
   }
+  return work;
 }

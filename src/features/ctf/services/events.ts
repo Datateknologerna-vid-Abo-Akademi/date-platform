@@ -1,7 +1,7 @@
 import { and, count, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { ctfEvents, ctfFlags, ctfPostMortems } from "../schema";
 import { buildCtfIdBySlugSubquery, buildPublishedCtfDetail } from "./preload";
@@ -100,16 +100,10 @@ export async function listCtfEventsAdminPage(env: PlatformEnv, params: CtfAdminL
       .limit(limit)
       .offset(offset);
 
-  const result = await runBatchedPaginatedQuery({
+  const result = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(ctfEvents).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(ctfEvents).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 
   return {

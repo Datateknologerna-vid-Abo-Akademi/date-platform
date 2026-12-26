@@ -1,5 +1,5 @@
 import { resolveAssociationConfig } from "@associations/index";
-import { hashPassword, makeSignature } from "better-auth/crypto";
+import { hashPassword } from "better-auth/crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { publicationsApiRoutes } from "@/api/routes/publications";
 import { archiveCollections, archiveDocuments } from "@/features/archive/schema";
@@ -53,101 +53,30 @@ import {
 } from "@/features/publications/services/public";
 import { createAuth } from "@/platform/auth";
 import { account, session, user } from "@/platform/auth/schema";
-import { resolveBetterAuthSessionCookieName } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import type { AuthActor } from "@/platform/permissions";
 import { signAccessGrantToken } from "@/platform/security/grants";
 import { buildAssociationSitemapXml } from "@/platform/seo/crawl";
-import { testEnv } from "./setup";
+import {
+  createCountingD1Env,
+  createSignedSessionHeaders,
+  makeTestPlatformEnv,
+} from "./test-helpers";
 
 const SECRET = "public-reads-fast-path-secret-32-bytes";
 const ORIGINAL_FETCH = globalThis.fetch;
 
 function makeEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
-  return {
-    ...(testEnv as unknown as PlatformEnv),
+  return makeTestPlatformEnv({
     BETTER_AUTH_SECRET: SECRET,
-    BETTER_AUTH_URL: "https://date.example.org",
-    PUBLIC_SITE_URL: "https://date.example.org",
     SIGNING_SECRET: "public-reads-fast-path-signing-secret",
     ...overrides,
-  };
-}
-
-interface D1CallMetrics {
-  batchCalls: number;
-  batchSizes: number[];
-  standaloneCalls: number;
-}
-
-function createCountingD1Env(baseEnv: PlatformEnv): {
-  env: PlatformEnv;
-  metrics: D1CallMetrics;
-  reset: () => void;
-} {
-  const baseDb = baseEnv.DB;
-  const rawStatements = new WeakMap<object, D1PreparedStatement>();
-  const metrics: D1CallMetrics = {
-    batchCalls: 0,
-    batchSizes: [],
-    standaloneCalls: 0,
-  };
-
-  const wrapStatement = (raw: D1PreparedStatement): D1PreparedStatement => {
-    const proxy = new Proxy(raw, {
-      get(target, prop, receiver) {
-        if (prop === "bind") {
-          return (...values: unknown[]) => wrapStatement(target.bind(...values));
-        }
-        if (prop === "all" || prop === "first" || prop === "run" || prop === "raw") {
-          return (...args: unknown[]) => {
-            metrics.standaloneCalls += 1;
-            const fn = Reflect.get(target, prop, target) as (...fnArgs: unknown[]) => unknown;
-            return fn.apply(target, args);
-          };
-        }
-        const value = Reflect.get(target, prop, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-    rawStatements.set(proxy, raw);
-    return proxy;
-  };
-
-  const wrappedDb = new Proxy(baseDb, {
-    get(target, prop, receiver) {
-      if (prop === "prepare") {
-        return (query: string) => wrapStatement(target.prepare(query));
-      }
-      if (prop === "batch") {
-        return <T = unknown>(statements: D1PreparedStatement[]) => {
-          metrics.batchCalls += 1;
-          metrics.batchSizes.push(statements.length);
-          const unwrapped = statements.map((stmt) => rawStatements.get(stmt) ?? stmt);
-          return target.batch<T>(unwrapped);
-        };
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
   });
-
-  return {
-    env: { ...baseEnv, DB: wrappedDb },
-    metrics,
-    reset() {
-      metrics.batchCalls = 0;
-      metrics.batchSizes = [];
-      metrics.standaloneCalls = 0;
-    },
-  };
 }
 
-async function buildSignedCookieHeader(env: PlatformEnv, token: string): Promise<Headers> {
-  const cookieName = resolveBetterAuthSessionCookieName(env);
-  const sig = await makeSignature(token, SECRET);
-  return new Headers({ cookie: `${cookieName}=${encodeURIComponent(`${token}.${sig}`)}` });
+function buildSignedCookieHeader(env: PlatformEnv, token: string): Promise<Headers> {
+  return createSignedSessionHeaders(env, token, { secret: SECRET });
 }
 
 function makeActor(overrides: Partial<AuthActor> = {}): AuthActor {

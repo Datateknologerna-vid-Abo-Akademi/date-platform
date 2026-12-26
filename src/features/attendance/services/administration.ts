@@ -3,7 +3,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { pollQuestions } from "@/features/polls/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage, runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import type { PlatformEnv } from "@/platform/env";
 import {
   attendanceChanges,
@@ -144,16 +144,10 @@ export async function listAttendanceNonMembersAdminPage(
       .orderBy(asc(attendanceNonMembers.name), asc(attendanceNonMembers.id))
       .limit(limit)
       .offset(offset);
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(attendanceNonMembers).where(whereClause),
-        buildItemsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(attendanceNonMembers).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
 }
 
@@ -378,21 +372,15 @@ export async function listAttendancePollLinksAdminPage(
       .orderBy(desc(attendanceEvents.startAt), desc(pollQuestions.createdAt))
       .limit(limit)
       .offset(offset);
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db
-          .select({ total: count() })
-          .from(attendancePolls)
-          .innerJoin(attendanceEvents, eventJoin)
-          .innerJoin(pollQuestions, pollJoin)
-          .where(whereClause),
-        buildItemsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+    countQuery: db
+      .select({ total: count() })
+      .from(attendancePolls)
+      .innerJoin(attendanceEvents, eventJoin)
+      .innerJoin(pollQuestions, pollJoin)
+      .where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
 }
 

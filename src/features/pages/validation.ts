@@ -4,7 +4,13 @@ import {
   resolveBackgroundImageUrlFromConfig,
   toSafeCssBackgroundUrl,
 } from "@/platform/security/css-url";
-import { type B2StorageConfig, buildPublicMediaUrl, isSafeStorageKey } from "@/platform/storage";
+import { hasControlChar, isSafeOptionalHttpOrRelativeUrl } from "@/platform/security/safe-input";
+import {
+  type B2StorageConfig,
+  buildPublicMediaUrl,
+  extractPublicMediaStorageKey,
+  isSafeStorageKey,
+} from "@/platform/storage";
 import { isValidNavTarget } from "./public-navigation";
 
 export {
@@ -14,40 +20,9 @@ export {
   type NavItemLike,
   type NavigationNode,
 } from "./public-navigation";
-export { toSafeCssBackgroundUrl };
+export { extractPublicMediaStorageKey, isSafeOptionalHttpOrRelativeUrl, toSafeCssBackgroundUrl };
 
 const SCHEME_PREFIX_RE = /^[a-z][a-z0-9+.-]*:/i;
-
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
-
-/**
- * Validates optional URL fields that accept an empty string, an absolute `http(s)://` URL,
- * or a safe root-relative path starting with `/`. Rejects `//`, backslashes, and control chars.
- */
-export function isSafeOptionalHttpOrRelativeUrl(val: string): boolean {
-  if (hasControlChar(val)) return false;
-  const trimmed = val.trim();
-  if (trimmed === "") return true;
-  if (trimmed.includes("\\")) return false;
-  if (trimmed.startsWith("/")) {
-    return !trimmed.startsWith("//");
-  }
-  if (!/^https?:\/\//i.test(trimmed)) return false;
-  try {
-    const parsed = new URL(trimmed);
-    return (
-      (parsed.protocol === "http:" || parsed.protocol === "https:") && Boolean(parsed.hostname)
-    );
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Strictly validates `static_pages.background_image_key`.
@@ -64,51 +39,6 @@ export function resolveStaticPageBackgroundImageUrlFromConfig(
   key: string | null | undefined,
 ): string | null {
   return resolveBackgroundImageUrlFromConfig(env, key);
-}
-
-/**
- * Extracts a safe relative B2 object key from either a stored logical key (e.g. `pages/...`)
- * or a public media URL belonging to this association's B2 bucket/custom domain.
- */
-export function extractPublicMediaStorageKey(
-  env: B2StorageConfig,
-  value: string | null | undefined,
-  requiredPrefix?: string,
-): string | null {
-  if (!value) return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith("/")) {
-    return isSafeStorageKey(trimmed, requiredPrefix) ? trimmed : null;
-  }
-  if (!/^https?:\/\//i.test(trimmed)) return null;
-  try {
-    const parsed = new URL(trimmed);
-    const publicPrefix = env.B2_PUBLIC_PREFIX.replace(/^\/+|\/+$/g, "");
-    const customDomain = (env.B2_PUBLIC_CUSTOM_DOMAIN ?? "").replace(/^\/+|\/+$/g, "");
-    let candidatePath: string | null = null;
-    if (customDomain && parsed.protocol === "https:" && parsed.host === customDomain) {
-      candidatePath = parsed.pathname.replace(/^\/+/, "");
-    } else if (env.B2_ENDPOINT_URL && env.B2_PUBLIC_BUCKET) {
-      const endpoint = new URL(env.B2_ENDPOINT_URL);
-      const bucketPrefix = `/${encodeURIComponent(env.B2_PUBLIC_BUCKET)}/`;
-      if (parsed.origin === endpoint.origin && parsed.pathname.startsWith(bucketPrefix)) {
-        candidatePath = parsed.pathname.slice(bucketPrefix.length);
-      }
-    }
-    if (!candidatePath) return null;
-    const decoded = candidatePath
-      .split("/")
-      .map((segment) => decodeURIComponent(segment))
-      .join("/");
-    const stripped =
-      publicPrefix && decoded.startsWith(`${publicPrefix}/`)
-        ? decoded.slice(publicPrefix.length + 1)
-        : decoded;
-    return isSafeStorageKey(stripped, requiredPrefix) ? stripped : null;
-  } catch {
-    return null;
-  }
 }
 
 export const StaticPageInputSchema = z.object({

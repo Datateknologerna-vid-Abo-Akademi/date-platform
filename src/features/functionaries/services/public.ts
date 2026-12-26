@@ -173,12 +173,7 @@ export async function getOwnFunctionaries(env: PlatformEnv, userId: string) {
 function scheduleFunctionaryCachePurge(
   waitUntil?: ((promise: Promise<unknown>) => void) | null,
 ): Promise<void> {
-  const work = purgePublicCache([PUBLIC_CACHE_TAGS.functionaries]);
-  if (waitUntil) {
-    waitUntil(work);
-    return Promise.resolve();
-  }
-  return work;
+  return purgePublicCache([PUBLIC_CACHE_TAGS.functionaries], { waitUntil });
 }
 
 export async function addOwnFunctionary(

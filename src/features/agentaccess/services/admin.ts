@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, or, sql } from "
 import { user as authUsers, verification } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage, runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { randomHex } from "@/platform/security/encoding";
 import { isDynamicOauthClientId, isSafeOauthRedirectUri, parseAgentScope } from "../policy";
@@ -110,16 +110,10 @@ export async function listOauthClientsAdminPage(
       .limit(limit)
       .offset(offset);
 
-  const paged = await runBatchedPaginatedQuery({
+  const paged = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(agentOauthClients).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(agentOauthClients).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
   return { ...paged, items: paged.items.map(mapOauthClientAdminRow) };
 }

@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { runBatchedDbPage } from "@/platform/database/pagination";
 import { buildHarassmentAdminNotificationEmail } from "@/platform/email/templates";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
@@ -130,16 +130,10 @@ export async function listHarassmentReportsAdminPage(
       .orderBy(desc(harassmentReports.createdAt), asc(harassmentReports.id))
       .limit(limit)
       .offset(offset);
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(harassmentReports).where(whereClause),
-        buildItemsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(harassmentReports).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
 }
 
@@ -175,16 +169,10 @@ export async function listHarassmentRecipientsAdminPage(
       .orderBy(asc(harassmentRecipients.email))
       .limit(limit)
       .offset(offset);
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(harassmentRecipients).where(whereClause),
-        buildItemsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildItemsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(harassmentRecipients).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildItemsQuery(limit, offset),
   });
 }
 

@@ -28,24 +28,20 @@ import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { memberPermissions, permissions } from "@/platform/permissions/schema";
 import { testEnv } from "./setup";
+import { createSignedSessionHeaders, makeTestPlatformEnv } from "./test-helpers";
 
 const SECRET = "attendance-fast-path-better-auth-secret-32b";
 
 function makeEnv(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
-  return {
-    ...(testEnv as unknown as PlatformEnv),
+  return makeTestPlatformEnv({
     BETTER_AUTH_SECRET: SECRET,
-    BETTER_AUTH_URL: "https://date.example.org",
-    PUBLIC_SITE_URL: "https://date.example.org",
     SIGNING_SECRET: "attendance-fast-path-signing-secret",
     ...overrides,
-  };
+  });
 }
 
-async function buildSignedCookieHeader(env: PlatformEnv, token: string): Promise<Headers> {
-  const cookieName = resolveBetterAuthSessionCookieName(env);
-  const sig = await makeSignature(token, SECRET);
-  return new Headers({ cookie: `${cookieName}=${encodeURIComponent(`${token}.${sig}`)}` });
+function buildSignedCookieHeader(env: PlatformEnv, token: string): Promise<Headers> {
+  return createSignedSessionHeaders(env, token, { secret: SECRET });
 }
 
 describe("Attendance two-round-trip check-in and single-batch detail fast path", () => {

@@ -5,7 +5,12 @@ import { isPlaceholderEmail } from "@/platform/email";
 import { getAssociationConfig, type PlatformEnv, resolveTrustedSiteOrigin } from "@/platform/env";
 import { type PreparedOutboxEntry, prepareOutboxEntry } from "@/platform/jobs/outbox";
 import { adminAuditLog } from "@/platform/permissions/schema";
-import { deleteMediaObject, getMediaObject, isSafeStorageKey } from "@/platform/storage";
+import {
+  deleteMediaObject,
+  getMediaObject,
+  hasB2Credentials,
+  isSafeStorageKey,
+} from "@/platform/storage";
 import { buildExpenseDecisionEmail } from "../emails";
 import { detectEmbeddableImageMime, type ExpensePdfSignatureImage } from "../pdf";
 import type { expenseClaims } from "../schema";
@@ -15,10 +20,9 @@ export type ExpenseClaimRecord = typeof expenseClaims.$inferSelect;
 const nativeFetchReference = globalThis.fetch;
 
 export function canUsePrivateB2(env: PlatformEnv): boolean {
-  const hasB2Credentials = Boolean(env.B2_ACCESS_KEY_ID && env.B2_SECRET_ACCESS_KEY);
   const skipB2InDefaultTest =
     import.meta.env.MODE === "test" && globalThis.fetch === nativeFetchReference;
-  return hasB2Credentials && !skipB2InDefaultTest;
+  return hasB2Credentials(env) && !skipB2InDefaultTest;
 }
 
 export async function writeExpenseAuditLog(

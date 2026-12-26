@@ -25,7 +25,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "../lib/parse-args.mjs";
-import { benchRequest, parseIntList, summarizeLatency } from "./bench-utils.mjs";
+import {
+  benchRequest,
+  hasValidLatencySample,
+  isStressCell,
+  parseIntList,
+  retryTransient,
+  runCellWithRetry,
+  summarizeLatency,
+} from "./bench-utils.mjs";
 import { provisionBenchWorker } from "./deploy-bench-worker.mjs";
 
 const BENCH_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -90,23 +98,6 @@ function generateTotp(secret, stepSeconds = 30, timestampMs = Date.now(), stepOf
 
 function generateWrongTotp(validCode) {
   return validCode === "000000" ? "999999" : "000000";
-}
-
-async function retryTransient(fn, label, maxAttempts = 5) {
-  let lastRes = null;
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const res = await fn();
-    if (res.ok && res.data && (res.data.ok !== undefined || res.data.invariants)) {
-      if (res.data.ok !== false || label === "Verify") return res.data;
-    }
-    lastRes = res;
-    if (res.status === 404 || res.status === 500 || res.status === 502 || res.status === 503) {
-      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
-      continue;
-    }
-    break;
-  }
-  throw new Error(`${label} failed (HTTP ${lastRes?.status}): ${JSON.stringify(lastRes?.data)}`);
 }
 
 async function seedCell(baseUrl, token, options) {
@@ -377,30 +368,6 @@ async function runAttendanceControls(baseUrl, token, suite) {
   };
 }
 
-async function runCellWithRetry(name, runner) {
-  let retried = false;
-  let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const cell = await runner();
-      return { name, ...cell, retried, stopReason: "completed" };
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
-      retried = attempt === 0;
-      if (attempt === 0) {
-        console.warn(`  [retry] ${name} threw transient error (${lastError}); retrying once...`);
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-      }
-    }
-  }
-  return {
-    name,
-    retried,
-    stopReason: "errored",
-    error: lastError ?? "unknown error",
-  };
-}
-
 async function runDirectCheckinCell(baseUrl, token, concurrency) {
   const runId = `dc${concurrency}_${crypto.randomBytes(2).toString("hex")}`;
   const seed = await seedCell(baseUrl, token, {
@@ -564,22 +531,6 @@ async function runProdDetailCell(baseUrl, token, concurrency) {
     ...summary,
     verify,
   };
-}
-
-function hasValidLatencySample(summary) {
-  return (
-    summary !== null &&
-    typeof summary === "object" &&
-    typeof summary.count === "number" &&
-    summary.count > 0 &&
-    typeof summary.p95 === "number" &&
-    Number.isFinite(summary.p95) &&
-    summary.p95 > 0
-  );
-}
-
-function isStressCell(cell) {
-  return typeof cell.concurrency === "number" && cell.concurrency > 100;
 }
 
 export function evaluateAttendanceSuiteVerdict(armResult) {

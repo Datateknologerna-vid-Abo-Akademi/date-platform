@@ -28,17 +28,7 @@ import {
   getLuciaCandidateAdminFn,
   saveLuciaCandidateFn,
 } from "@/features/lucia/server-fns";
-import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
-
-function parseHelsinkiDateTime(value: string): string | null {
-  try {
-    const iso = helsinkiLocalToIso(value);
-    if (!iso) return null;
-    return Number.isNaN(new Date(iso).getTime()) ? null : iso;
-  } catch {
-    return null;
-  }
-}
+import { parseHelsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 
 function luciaCandidateStatus(publishedAt: Date | null, nowMs: number) {
   if (publishedAt === null) return "draft" as const;
@@ -152,7 +142,7 @@ function LuciaCandidateDetailView({
     clearMessages();
     let publishedAtIso: string | null | undefined;
     if (draft.publishedAt.trim()) {
-      const converted = parseHelsinkiDateTime(draft.publishedAt);
+      const converted = parseHelsinkiLocalToIso(draft.publishedAt);
       if (!converted) {
         setError("Choose a valid publish date and time, or clear it to save as a draft.");
         return;

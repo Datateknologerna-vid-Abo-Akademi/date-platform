@@ -3,7 +3,7 @@ import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { getD1CacheText, setD1CacheText } from "@/platform/cache/d1-cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { resolvePaginationBounds, runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import { resolvePaginationBounds, runBatchedDbPage } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { renderMarkdownToHtml } from "@/platform/security/render-markdown";
@@ -147,16 +147,10 @@ export async function listStaticPagesAdminPage(
       .limit(limit)
       .offset(offset);
 
-  return runBatchedPaginatedQuery({
+  return runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(staticPages).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(staticPages).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
 }
 

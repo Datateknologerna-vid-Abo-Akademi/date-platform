@@ -1,4 +1,4 @@
-import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
+import { parseHelsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 import type { getCtfEventAdminFn, listCtfGuessesAdminPageFn } from "../server-fns";
 
 export type CtfDetail = NonNullable<Awaited<ReturnType<typeof getCtfEventAdminFn>>>;
@@ -23,13 +23,7 @@ export type CtfAdminNotice = { tone: "success" | "error"; message: string };
 export type SetCtfAdminNotice = (notice: CtfAdminNotice | null) => void;
 
 export function parseCtfHelsinkiDateTime(value: string): string | null {
-  try {
-    const iso = helsinkiLocalToIso(value);
-    if (!iso) return null;
-    return Number.isNaN(new Date(iso).getTime()) ? null : iso;
-  } catch {
-    return null;
-  }
+  return parseHelsinkiLocalToIso(value);
 }
 
 export function getCtfPublishStatus(publishedAt: Date | null, nowMs: number) {

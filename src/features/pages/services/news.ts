@@ -3,7 +3,11 @@ import { user } from "@/platform/auth/schema";
 import { newsCacheTag, PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { isUniqueConstraintError } from "@/platform/database/errors";
-import { normalizePagination, runBatchedPaginatedQuery } from "@/platform/database/pagination";
+import {
+  normalizePagination,
+  runBatchedDbPage,
+  runBatchedPaginatedQuery,
+} from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { assertFeatureEnabled } from "@/platform/features";
 import { newsCategories, newsPosts } from "../schema";
@@ -448,16 +452,10 @@ export async function listNewsAdminPage(env: PlatformEnv, params: NewsAdminListP
       .limit(limit)
       .offset(offset);
 
-  const paged = await runBatchedPaginatedQuery({
+  const paged = await runBatchedDbPage(db, {
     ...params,
-    fetchInitial: async ({ limit, offset }) => {
-      const [countRows, items] = await db.batch([
-        db.select({ total: count() }).from(newsPosts).where(whereClause),
-        buildRowsQuery(limit, offset),
-      ]);
-      return { totalCount: Number(countRows[0]?.total ?? 0), items };
-    },
-    fetchPage: ({ limit, offset }) => buildRowsQuery(limit, offset),
+    countQuery: db.select({ total: count() }).from(newsPosts).where(whereClause),
+    buildRowsQuery: ({ limit, offset }) => buildRowsQuery(limit, offset),
   });
   return {
     ...paged,

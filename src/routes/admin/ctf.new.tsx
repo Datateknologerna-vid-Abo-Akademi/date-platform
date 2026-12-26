@@ -12,17 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminCancelLabel, translateAdminPhrase } from "@/features/admin/copy";
 import { createCtfEventFn } from "@/features/ctf/server-fns";
-import { helsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
-
-function parseHelsinkiDateTime(value: string): string | null {
-  try {
-    const iso = helsinkiLocalToIso(value);
-    if (!iso) return null;
-    return Number.isNaN(new Date(iso).getTime()) ? null : iso;
-  } catch {
-    return null;
-  }
-}
+import { parseHelsinkiLocalToIso } from "@/platform/i18n/helsinki-time";
 
 export const Route = createFileRoute("/admin/ctf/new")({
   loader: async ({ context }) => {
@@ -88,15 +78,15 @@ function AdminCtfNewPage() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    const startIso = parseHelsinkiDateTime(startDate);
-    const endIso = parseHelsinkiDateTime(endDate);
+    const startIso = parseHelsinkiLocalToIso(startDate);
+    const endIso = parseHelsinkiLocalToIso(endDate);
     if (!startIso || !endIso || new Date(endIso).getTime() <= new Date(startIso).getTime()) {
       setError("Choose a valid start and end time. The end must be after the start.");
       return;
     }
     let publishedAtIso: string | undefined;
     if (publishedAt.trim()) {
-      const converted = parseHelsinkiDateTime(publishedAt);
+      const converted = parseHelsinkiLocalToIso(publishedAt);
       if (!converted) {
         setError("Choose a valid publish date and time, or leave it blank.");
         return;

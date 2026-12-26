@@ -26,6 +26,7 @@ import {
   type PermissionKey,
 } from "@/platform/permissions";
 import { readCookieValue } from "@/platform/security/cookies";
+import { getClientIp } from "@/platform/security/headers";
 import {
   buildPublicMediaUrl,
   createPresignedUploadUrl,
@@ -110,13 +111,6 @@ function isUploadScopeEnabled(
 ): boolean {
   const feature = UPLOAD_SCOPE_FEATURES[scope as UploadScope];
   return !feature || association.features[feature];
-}
-
-function getClientIp(headers: Headers): string {
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "unknown";
 }
 
 async function storageKeyExistsInD1(

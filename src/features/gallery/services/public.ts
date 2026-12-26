@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, isNotNull, lte, type SQL, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
+import { runChunkedBatch } from "@/platform/database/batch";
 import {
   normalizePagination,
   resolvePaginationBounds,
@@ -417,19 +418,8 @@ export async function createPublicGalleryAlbum(
         createdAt: now,
       }),
     );
-    for (let i = 0; i < statements.length; i += 40) {
-      const chunk = statements.slice(i, i + 40);
-      if (chunk.length > 0) {
-        const [first, ...rest] = chunk;
-        if (first) await db.batch([first, ...rest]);
-      }
-    }
-    const purgeWork = purgePublicCache([PUBLIC_CACHE_TAGS.gallery]);
-    if (options?.waitUntil) {
-      options.waitUntil(purgeWork);
-    } else {
-      await purgeWork;
-    }
+    await runChunkedBatch(db, statements, 40);
+    await purgePublicCache([PUBLIC_CACHE_TAGS.gallery], { waitUntil: options?.waitUntil });
     return { ok: true, id, slug };
   }
   return { ok: false, code: "slug_conflict" };

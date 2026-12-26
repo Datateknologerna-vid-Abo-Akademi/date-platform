@@ -1,4 +1,5 @@
 import { AwsClient } from "aws4fetch";
+import { hasControlChar } from "@/platform/security/safe-input";
 
 export type StorageVisibility = "public" | "private";
 
@@ -70,14 +71,6 @@ function getBucketAndPrefix(
 
 const UNSAFE_ENCODED_SEGMENT_RE = /%(?:2e|2f|5c|00)/i;
 
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
-
 /**
  * Validates that a logical Backblaze B2 object key cannot traverse directories
  * (`..`, `.`), inject backslashes/query/fragment delimiters, or escape a required prefix.
@@ -147,6 +140,51 @@ export function hasB2Credentials(
   env: Pick<B2StorageConfig, "B2_ACCESS_KEY_ID" | "B2_SECRET_ACCESS_KEY">,
 ): boolean {
   return Boolean(env.B2_ACCESS_KEY_ID && env.B2_SECRET_ACCESS_KEY);
+}
+
+/**
+ * Extracts a safe relative B2 object key from either a stored logical key (e.g. `pages/...`)
+ * or a public media URL belonging to this association's B2 bucket or custom domain.
+ */
+export function extractPublicMediaStorageKey(
+  env: B2StorageConfig,
+  value: string | null | undefined,
+  requiredPrefix?: string,
+): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith("/")) {
+    return isSafeStorageKey(trimmed, requiredPrefix) ? trimmed : null;
+  }
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const publicPrefix = trimSlashes(env.B2_PUBLIC_PREFIX);
+    const customDomain = normalizeCustomDomain(env.B2_PUBLIC_CUSTOM_DOMAIN);
+    let candidatePath: string | null = null;
+    if (customDomain && parsed.protocol === "https:" && parsed.host === customDomain) {
+      candidatePath = parsed.pathname.replace(/^\/+/, "");
+    } else if (env.B2_ENDPOINT_URL && env.B2_PUBLIC_BUCKET) {
+      const endpoint = new URL(env.B2_ENDPOINT_URL);
+      const bucketPrefix = `/${encodeURIComponent(env.B2_PUBLIC_BUCKET)}/`;
+      if (parsed.origin === endpoint.origin && parsed.pathname.startsWith(bucketPrefix)) {
+        candidatePath = parsed.pathname.slice(bucketPrefix.length);
+      }
+    }
+    if (!candidatePath) return null;
+    const decoded = candidatePath
+      .split("/")
+      .map((segment) => decodeURIComponent(segment))
+      .join("/");
+    const stripped =
+      publicPrefix && decoded.startsWith(`${publicPrefix}/`)
+        ? decoded.slice(publicPrefix.length + 1)
+        : decoded;
+    return isSafeStorageKey(stripped, requiredPrefix) ? stripped : null;
+  } catch {
+    return null;
+  }
 }
 
 function createB2Client(env: B2StorageConfig): AwsClient {
@@ -411,5 +449,27 @@ export async function deleteMediaObjectsBestEffort(
   for (let i = 0; i < uniqueObjects.length; i += concurrency) {
     const batch = uniqueObjects.slice(i, i + concurrency);
     await Promise.allSettled(batch.map((obj) => deleteMediaObject(env, obj.visibility, obj.key)));
+  }
+}
+
+/**
+ * Deletes a single public media object (referenced by logical key or public URL)
+ * on a best-effort basis, validating the required prefix before calling B2.
+ */
+export async function deletePublicMediaBestEffort(
+  env: B2StorageConfig,
+  value: string | null | undefined,
+  label: string,
+  requiredPrefix: string,
+): Promise<void> {
+  if (!hasB2Credentials(env)) return;
+  const key = extractPublicMediaStorageKey(env, value, requiredPrefix);
+  if (!key || !isSafeStorageKey(key, requiredPrefix)) return;
+  try {
+    await deleteMediaObject(env, "public", key);
+  } catch (error) {
+    console.error(`Failed to delete ${label} storage object`, {
+      message: error instanceof Error ? error.message : String(error),
+    });
   }
 }

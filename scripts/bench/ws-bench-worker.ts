@@ -9,7 +9,8 @@ import { getPublishedEventBySlug } from "@/features/events/services/publication"
 import { session as authSessions, user as authUsers } from "@/platform/auth/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
-import { constantTimeEqualHashedStrings, sha256Hex } from "@/platform/security/encoding";
+import { sha256Hex } from "@/platform/security/encoding";
+import { authorizeBenchRequest, jsonResponse } from "./bench-worker-common";
 
 interface WsBenchEnv extends Omit<PlatformEnv, "EVENT_ROOM"> {
   EVENT_ROOM: DurableObjectNamespace<EventRegistrationRoom>;
@@ -230,42 +231,6 @@ export class EventRegistrationRoom extends BaseEventRegistrationRoom {
     }
     return closed;
   }
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
-async function authorizeBenchRequest(
-  request: Request,
-  env: WsBenchEnv,
-  allowQueryToken = false,
-): Promise<Response | null> {
-  const expectedToken = env.BENCH_TOKEN?.trim();
-  if (!expectedToken) {
-    return jsonResponse({ ok: false, error: "BENCH_TOKEN is not configured" }, 503);
-  }
-  let candidateToken = "";
-  const authHeader = request.headers.get("authorization") ?? "";
-  if (authHeader.startsWith("Bearer ")) {
-    candidateToken = authHeader.slice("Bearer ".length).trim();
-  } else if (allowQueryToken) {
-    candidateToken = new URL(request.url).searchParams.get("token")?.trim() ?? "";
-  }
-  if (!candidateToken) {
-    return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-  }
-  const valid = await constantTimeEqualHashedStrings(candidateToken, expectedToken);
-  if (!valid) {
-    return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-  }
-  return null;
 }
 
 interface SeedBody {
@@ -669,7 +634,7 @@ export default {
     const url = new URL(request.url);
     const wsMatch = WS_EVENT_RE.exec(url.pathname);
     if (request.method === "GET" && wsMatch?.[1]) {
-      const authError = await authorizeBenchRequest(request, env, true);
+      const authError = await authorizeBenchRequest(request, env, { allowQueryToken: true });
       if (authError) {
         return authError;
       }
@@ -682,7 +647,7 @@ export default {
       return handleWsUpgrade(request, env, slug);
     }
 
-    const authError = await authorizeBenchRequest(request, env, false);
+    const authError = await authorizeBenchRequest(request, env, { allowQueryToken: false });
     if (authError) {
       return authError;
     }
