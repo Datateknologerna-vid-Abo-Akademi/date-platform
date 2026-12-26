@@ -211,17 +211,25 @@ export async function buildAssociationSitemapXml(
 
   const [firstQuery, ...restQueries] = batchQueries;
   if (firstQuery) {
+    const assignResults = (results: unknown[]) => {
+      let idx = 0;
+      if (pageQuery) pageRows = (results[idx++] as typeof pageRows) ?? [];
+      if (newsQuery) newsRows = (results[idx++] as typeof newsRows) ?? [];
+      if (eventQuery) eventRows = (results[idx++] as typeof eventRows) ?? [];
+      if (albumQuery) albumRows = (results[idx++] as typeof albumRows) ?? [];
+      if (pubQuery) pubRows = (results[idx++] as typeof pubRows) ?? [];
+      if (pollQuery) pollRows = (results[idx++] as typeof pollRows) ?? [];
+    };
     try {
       const results = await db.batch([firstQuery, ...restQueries]);
-      let idx = 0;
-      if (pageQuery) pageRows = results[idx++] as typeof pageRows;
-      if (newsQuery) newsRows = results[idx++] as typeof newsRows;
-      if (eventQuery) eventRows = results[idx++] as typeof eventRows;
-      if (albumQuery) albumRows = results[idx++] as typeof albumRows;
-      if (pubQuery) pubRows = results[idx++] as typeof pubRows;
-      if (pollQuery) pollRows = results[idx++] as typeof pollRows;
+      assignResults(results);
     } catch {
-      // Keep sitemap resilient if a minimal database is missing an optional table.
+      // Fall back to independent queries so a single failing or unmigrated
+      // feature table only omits its own entries rather than emptying the sitemap.
+      const fallbackResults = await Promise.all(
+        batchQueries.map((query) => Promise.resolve(query).catch(() => [])),
+      );
+      assignResults(fallbackResults);
     }
   }
 

@@ -1127,5 +1127,34 @@ describe("Public reads fast paths, PDF streaming auth, and single-batch paginati
     expect(scheduledPromises).toHaveLength(3);
 
     await Promise.all(scheduledPromises);
+
+    // 7. Sitemap falls back to independent queries when db.batch fails so one
+    //    failing table does not erase every other feature's dynamic URLs.
+    const partialFailDb = new Proxy(env.DB, {
+      get(target, prop, receiver) {
+        if (prop === "batch") {
+          return async () => {
+            throw new Error("Simulated missing optional table in batch");
+          };
+        }
+        if (prop === "prepare") {
+          return (query: string) => {
+            if (query.includes("poll_questions")) {
+              const badStmt = target.prepare("SELECT * FROM __nonexistent_sitemap_table");
+              return badStmt;
+            }
+            return target.prepare(query);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const resilientSitemap = await buildAssociationSitemapXml(
+      { ...env, DB: partialFailDb } as unknown as PlatformEnv,
+      resolveAssociationConfig(env.ASSOCIATION_ID),
+      "https://date.example.org",
+    );
+    expect(resilientSitemap).toContain(`/events/${parentSlug}`);
   });
 });

@@ -81,6 +81,9 @@ export async function listAdminEventsPage(env: PlatformEnv, params: EventAdminLi
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
+  // Paginate events first and evaluate attendee counts only for the page's
+  // rows via an indexed correlated subquery so large attendee tables are never
+  // scanned and grouped before LIMIT/OFFSET.
   const selectEventRows = (limit: number, offset: number) =>
     db
       .select({
@@ -95,12 +98,14 @@ export async function listAdminEventsPage(env: PlatformEnv, params: EventAdminLi
         signUpEnabled: events.signUpEnabled,
         signUpMaxParticipants: events.signUpMaxParticipants,
         createdAt: events.createdAt,
-        attendeeCount: sql<number>`COUNT(${eventAttendees.id})`.as("attendee_count"),
+        attendeeCount: sql<number>`(
+          SELECT COUNT(*)
+          FROM event_attendees
+          WHERE event_attendees.event_id = events.id
+        )`.as("attendee_count"),
       })
       .from(events)
-      .leftJoin(eventAttendees, eq(eventAttendees.eventId, events.id))
       .where(whereClause)
-      .groupBy(events.id)
       .orderBy(desc(events.eventDateStart), desc(events.createdAt), desc(events.id))
       .limit(limit)
       .offset(offset);

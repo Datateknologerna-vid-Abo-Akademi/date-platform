@@ -1,11 +1,12 @@
-import { and, eq, gte, lte, sql } from "drizzle-orm";
-import { memberProfiles, membershipTypes } from "@/features/members/schema";
-import { session, user } from "@/platform/auth/schema";
-import { verifyBetterAuthSessionCookieToken } from "@/platform/auth/session";
-import { normalizePermissionProfile } from "@/platform/auth/session-preload";
+import { and, eq, lte, sql } from "drizzle-orm";
+import { membershipTypes } from "@/features/members/schema";
+import {
+  buildSessionMembershipActorBatchQuery,
+  parseSessionMembershipActor,
+  verifyBetterAuthSessionCookieToken,
+} from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
-import type { AuthActor } from "@/platform/permissions";
 import { publicationCollectionAllowedTypes, publicationCollections, publications } from "../schema";
 import { evaluatePublicationCollectionAccess, isSafePublicationFileKey } from "../validation";
 
@@ -67,30 +68,7 @@ export async function resolvePublicationIssueFileAccessForRequest(
     )
     .where(eq(publicationCollectionAllowedTypes.collectionId, collectionIdSubquery));
   const actorQuery = sessionToken
-    ? db
-        .select({
-          id: sql<string>`${user.id}`.as("pub_actor_user_id"),
-          isActive: sql<number | boolean>`${user.isActive}`.as("pub_actor_is_active"),
-          isSuperuser: sql<number | boolean>`${user.isSuperuser}`.as("pub_actor_is_superuser"),
-          permissionProfile: sql<string | null>`${membershipTypes.permissionProfile}`.as(
-            "pub_actor_permission_profile",
-          ),
-          membershipTypeId: sql<string | null>`${memberProfiles.membershipTypeId}`.as(
-            "pub_actor_membership_type_id",
-          ),
-        })
-        .from(session)
-        .innerJoin(user, eq(user.id, session.userId))
-        .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
-        .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
-        .where(
-          and(
-            eq(session.token, sessionToken),
-            gte(session.expiresAt, now),
-            eq(user.isActive, true),
-          ),
-        )
-        .limit(1)
+    ? buildSessionMembershipActorBatchQuery(db, sessionToken, now)
     : null;
 
   const batchResults = await db.batch([
@@ -107,22 +85,11 @@ export async function resolvePublicationIssueFileAccessForRequest(
   const actorRow = actorQuery
     ? (batchResults[3] as Awaited<NonNullable<typeof actorQuery>>)[0]
     : undefined;
-  const actor: AuthActor | null = actorRow?.id
-    ? {
-        id: actorRow.id,
-        isActive: Boolean(actorRow.isActive),
-        isSuperuser: Boolean(actorRow.isSuperuser),
-        staffGroups: [],
-        permissionProfile: normalizePermissionProfile(actorRow.permissionProfile),
-        hasActiveSubscription: false,
-        archiveAccessEligible: false,
-        twoFactorVerified: false,
-      }
-    : null;
+  const { actor, membershipTypeId } = parseSessionMembershipActor(actorRow);
 
   const decision = evaluatePublicationCollectionAccess({
     actor,
-    actorMembershipTypeId: actorRow?.membershipTypeId ?? null,
+    actorMembershipTypeId: membershipTypeId,
     accessMode: collection.accessMode,
     isActive: collection.isActive,
     passwordHash: collection.passwordHash,
