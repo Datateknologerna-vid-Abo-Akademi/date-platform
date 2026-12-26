@@ -1,8 +1,10 @@
-import { and, eq, gte, or, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { authRateLimit, session as authSessions, user as authUsers } from "@/platform/auth/schema";
+import { authRateLimit, user as authUsers } from "@/platform/auth/schema";
 import {
   buildActiveSessionUserIdSubquery,
+  buildSessionUserBatchQuery,
+  type SessionUserActorRow,
   verifyBetterAuthSessionCookieToken,
 } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
@@ -83,23 +85,7 @@ export async function preloadAttendanceCheckinContext(
   let actorIdx: number | null = null;
   if (sessionToken) {
     actorIdx = batchItems.length;
-    batchItems.push(
-      db
-        .select({
-          userId: sql<string>`${authUsers.id}`.as("att_actor_user_id"),
-          name: sql<string>`${authUsers.name}`.as("att_actor_name"),
-        })
-        .from(authSessions)
-        .innerJoin(authUsers, eq(authUsers.id, authSessions.userId))
-        .where(
-          and(
-            eq(authSessions.token, sessionToken),
-            gte(authSessions.expiresAt, now),
-            eq(authUsers.isActive, true),
-          ),
-        )
-        .limit(1),
-    );
+    batchItems.push(buildSessionUserBatchQuery(db, sessionToken, now));
   }
 
   let lockoutIdx: number | null = null;
@@ -162,7 +148,7 @@ export async function preloadAttendanceCheckinContext(
 
   let actor: PreloadedAttendanceCheckinActor | null = null;
   if (actorIdx !== null) {
-    const actorRow = (batchResults[actorIdx] as Array<{ userId: string; name: string }>)[0];
+    const actorRow = (batchResults[actorIdx] as SessionUserActorRow[])[0];
     if (actorRow?.userId) {
       actor = { id: actorRow.userId, name: actorRow.name };
     }
@@ -190,8 +176,8 @@ export async function preloadAttendanceCheckinContext(
   }
 
   let existingNonMember: { id: string; name: string } | null = null;
-  const nonMemberChecked = nonMemberIdx !== null;
-  if (nonMemberIdx !== null) {
+  const nonMemberChecked = !actor && nonMemberIdx !== null;
+  if (!actor && nonMemberIdx !== null) {
     const guestRow = (batchResults[nonMemberIdx] as Array<{ id: string; name: string }>)[0];
     if (guestRow?.id) {
       existingNonMember = { id: guestRow.id, name: guestRow.name };

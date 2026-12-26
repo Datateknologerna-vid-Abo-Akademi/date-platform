@@ -1,20 +1,89 @@
-import { verifyBetterAuthSessionCookieToken } from "@/platform/auth/session";
+import { and, asc, desc, eq, gt, gte, isNotNull, isNull, or } from "drizzle-orm";
+import { user as authUsers } from "@/platform/auth/schema";
+import {
+  buildSessionUserPermissionHintStatement,
+  getCurrentActor,
+  type RawSessionUserPermissionHintRow,
+  verifyBetterAuthSessionCookieToken,
+} from "@/platform/auth/session";
+import { createDb } from "@/platform/database";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { type AuthActor, canAccessAdmin, hasPermission } from "@/platform/permissions";
+import { attendanceChanges, attendanceEvents, attendanceNonMembers } from "../schema";
 import { attendeeKey, generateAttendanceTotp, timeUntilNextAttendanceCode } from "../validation";
-import { getAttendanceEventBySlug } from "./checkin";
 import {
   ATTENDANCE_ENTER,
   type AttendanceSnapshotEntry,
   type AttendanceTimelineRow,
+  attendanceListingWindow,
   buildLatestAttendanceSnapshotStatement,
   buildRecentAttendanceChangesStatement,
   mapRawSnapshotRow,
   mapRawTimelineRow,
   type PublicAttendanceEvent,
+  projectPublicAttendanceEvent,
   type RawAttendanceSnapshotRow,
   type RawAttendanceTimelineRow,
 } from "./shared";
+
+const attendanceTimelineSelect = {
+  id: attendanceChanges.id,
+  changeType: attendanceChanges.changeType,
+  timestamp: attendanceChanges.timestamp,
+  userId: attendanceChanges.userId,
+  userName: authUsers.name,
+  nonMemberId: attendanceChanges.nonMemberId,
+  nonMemberName: attendanceNonMembers.name,
+};
+
+export async function listListedAttendanceEvents(
+  env: PlatformEnv,
+  now = new Date(),
+): Promise<PublicAttendanceEvent[]> {
+  const association = getAssociationConfig(env);
+  if (!association.features.attendance) {
+    return [];
+  }
+  const db = createDb(env.DB);
+  const { cutoff } = attendanceListingWindow(now);
+  const rows = await db
+    .select()
+    .from(attendanceEvents)
+    .where(
+      or(
+        and(isNotNull(attendanceEvents.endAt), gte(attendanceEvents.endAt, now)),
+        and(isNull(attendanceEvents.endAt), gt(attendanceEvents.startAt, cutoff)),
+      ),
+    )
+    .orderBy(asc(attendanceEvents.startAt));
+  return rows.map(projectPublicAttendanceEvent);
+}
+
+export async function getAttendanceEventBySlug(env: PlatformEnv, slug: string) {
+  const association = getAssociationConfig(env);
+  if (!association.features.attendance) return null;
+  const db = createDb(env.DB);
+  return (
+    (await db.query.attendanceEvents.findFirst({ where: eq(attendanceEvents.slug, slug) })) ?? null
+  );
+}
+
+export async function listAttendanceChangesForEvent(
+  env: PlatformEnv,
+  eventId: string,
+  limit = 100,
+) {
+  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 2000);
+  const db = createDb(env.DB);
+  return db
+    .select(attendanceTimelineSelect)
+    .from(attendanceChanges)
+    .leftJoin(authUsers, eq(attendanceChanges.userId, authUsers.id))
+    .leftJoin(attendanceNonMembers, eq(attendanceChanges.nonMemberId, attendanceNonMembers.id))
+    .where(eq(attendanceChanges.eventId, eventId))
+    .orderBy(desc(attendanceChanges.timestamp), desc(attendanceChanges.id))
+    .limit(safeLimit);
+}
 
 export interface AttendanceVisitorDetail {
   event: PublicAttendanceEvent;
@@ -36,27 +105,6 @@ interface RawPublicAttendanceEventRow {
   allow_non_members: number;
   code_validity_seconds: number;
   created_at: number;
-}
-
-interface RawDetailActorRow {
-  att_detail_user_id: string;
-  att_detail_is_superuser: number;
-  att_detail_two_factor_enabled: number;
-  att_detail_session_id: string;
-  att_detail_has_view_perm: number;
-}
-
-interface StoredSessionAmr {
-  mfaVerified?: boolean;
-}
-
-function parseSessionAmr(raw: string | undefined): StoredSessionAmr | null {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as StoredSessionAmr;
-  } catch {
-    return null;
-  }
 }
 
 function mapRawPublicAttendanceEvent(row: RawPublicAttendanceEventRow): PublicAttendanceEvent {
@@ -189,27 +237,12 @@ export async function getAttendanceDetailForRequest(
     return nonOverviewDetail(event, false, Number(countRow?.present_count ?? 0), null);
   }
 
-  const actorStmt = env.DB.prepare(
-    `SELECT
-       u.id AS att_detail_user_id,
-       u.is_superuser AS att_detail_is_superuser,
-       u.two_factor_enabled AS att_detail_two_factor_enabled,
-       s.id AS att_detail_session_id,
-       EXISTS (
-         SELECT 1
-         FROM member_permissions AS mp
-         WHERE mp.user_id = u.id AND mp.permission_key = ?
-         UNION ALL
-         SELECT 1
-         FROM staff_group_members AS sgm
-         INNER JOIN staff_group_permissions AS sgp ON sgp.group_id = sgm.group_id
-         WHERE sgm.user_id = u.id AND sgp.permission_key = ?
-       ) AS att_detail_has_view_perm
-     FROM session AS s
-     INNER JOIN user AS u ON u.id = s.user_id
-     WHERE s.token = ? AND s.expires_at >= ? AND u.is_active = 1
-     LIMIT 1`,
-  ).bind("attendance.event.view", "attendance.event.view", sessionToken, nowMs);
+  const actorStmt = buildSessionUserPermissionHintStatement(
+    env.DB,
+    sessionToken,
+    "attendance.event.view",
+    nowMs,
+  );
 
   const authCountStmt = env.DB.prepare(
     `WITH actor AS (
@@ -248,7 +281,7 @@ export async function getAttendanceDetailForRequest(
   if (!rawEvent) return null;
 
   const event = mapRawPublicAttendanceEvent(rawEvent);
-  const actorRow = (actorRes?.results?.[0] ?? null) as RawDetailActorRow | null;
+  const actorRow = (actorRes?.results?.[0] ?? null) as RawSessionUserPermissionHintRow | null;
   const countRow = (countRes?.results?.[0] ?? null) as {
     present_count?: number;
     actor_present?: number;
@@ -261,76 +294,37 @@ export async function getAttendanceDetailForRequest(
 
   const presentCount = Number(countRow?.present_count ?? 0);
   const isPresent = Number(countRow?.actor_present ?? 0) === 1;
-  const hasStaffViewPermission =
-    Boolean(actorRow.att_detail_is_superuser) || Boolean(actorRow.att_detail_has_view_perm);
+  const hasStaffViewCandidate =
+    Boolean(actorRow.session_actor_is_superuser) || Boolean(actorRow.session_actor_has_perm_hint);
 
-  if (!hasStaffViewPermission) {
+  if (!hasStaffViewCandidate) {
     return nonOverviewDetail(event, true, presentCount, isPresent);
   }
 
-  // Staff operator with attendance.event.view: fetch overview + enforce staff MFA policy in Batch 2.
-  const staffBatch: D1PreparedStatement[] = [
-    buildLatestAttendanceSnapshotStatement(env, { eventId: event.id }, { asOf, presentOnly: true }),
-    buildRecentAttendanceChangesStatement(env, { eventId: event.id }, 100),
-  ];
-
-  let totpIdx: number | null = null;
-  let passkeyIdx: number | null = null;
-  let amrIdx: number | null = null;
-  if (association.requireStaffMfa) {
-    totpIdx = staffBatch.length;
-    staffBatch.push(
-      env.DB.prepare("SELECT id FROM two_factor WHERE user_id = ? AND verified = 1 LIMIT 1").bind(
-        actorRow.att_detail_user_id,
+  // Staff operator candidate: authorize via canonical `getCurrentActor` (full
+  // permissions + staff MFA/AMR policy) in parallel with the overview snapshot
+  // so staff detail still completes in 2 D1 round trips without duplicating auth logic.
+  const [current, staffResults] = await Promise.all([
+    getCurrentActor(env, headers),
+    env.DB.batch([
+      buildLatestAttendanceSnapshotStatement(
+        env,
+        { eventId: event.id },
+        { asOf, presentOnly: true },
       ),
-    );
-    passkeyIdx = staffBatch.length;
-    staffBatch.push(
-      env.DB.prepare("SELECT id FROM passkey WHERE user_id = ? LIMIT 1").bind(
-        actorRow.att_detail_user_id,
-      ),
-    );
-    if (actorRow.att_detail_session_id) {
-      amrIdx = staffBatch.length;
-      staffBatch.push(
-        env.DB.prepare("SELECT value FROM verification WHERE id = ? LIMIT 1").bind(
-          `session_amr:${actorRow.att_detail_session_id}`,
-        ),
-      );
-    }
-  }
+      buildRecentAttendanceChangesStatement(env, { eventId: event.id }, 100),
+    ]),
+  ]);
 
-  const staffResults = await env.DB.batch(staffBatch);
-  let staffMfaSatisfied = true;
-  if (association.requireStaffMfa) {
-    const hasSecondaryMfaFactor =
-      (totpIdx !== null && (staffResults[totpIdx]?.results?.length ?? 0) > 0) ||
-      (passkeyIdx !== null && (staffResults[passkeyIdx]?.results?.length ?? 0) > 0);
-    const hasEnrolledMfa = Boolean(actorRow.att_detail_two_factor_enabled) || hasSecondaryMfaFactor;
-    const rawAmr =
-      amrIdx !== null
-        ? ((staffResults[amrIdx]?.results?.[0] as { value?: string } | undefined)?.value ??
-          undefined)
-        : undefined;
-    const sessionAmr = parseSessionAmr(rawAmr);
-    const sessionMfaVerified = sessionAmr ? sessionAmr.mfaVerified === true : hasEnrolledMfa;
-    staffMfaSatisfied =
-      hasEnrolledMfa &&
-      (!association.requireStaffMfaVerifiedSession ||
-        !actorRow.att_detail_session_id ||
-        sessionMfaVerified);
-  }
-
-  if (!staffMfaSatisfied) {
+  if (
+    !current ||
+    !canAccessAdmin(current.actor) ||
+    !hasPermission(current.actor, "attendance.event.view")
+  ) {
     return nonOverviewDetail(event, true, presentCount, isPresent);
   }
 
-  return buildVisitorOverviewResult(
-    event,
-    actorRow.att_detail_user_id,
-    staffResults[0],
-    staffResults[1],
-  );
+  return buildVisitorOverviewResult(event, current.actor.id, staffResults[0], staffResults[1]);
 }
 
 export async function getAttendanceDetailForVisitor(

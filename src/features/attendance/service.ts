@@ -21,9 +21,6 @@ export {
 export {
   correctAttendanceChange,
   deleteAttendanceChange,
-  getAttendanceEventBySlug,
-  listAttendanceChangesForEvent,
-  listListedAttendanceEvents,
   recordAttendanceChange,
 } from "./services/checkin";
 export {
@@ -38,7 +35,10 @@ export {
   getAttendanceCurrentCodeForStaff,
   getAttendanceDetailForRequest,
   getAttendanceDetailForVisitor,
+  getAttendanceEventBySlug,
   getAttendanceOverviewForStaff,
+  listAttendanceChangesForEvent,
+  listListedAttendanceEvents,
 } from "./services/public-detail";
 export {
   type AttendanceMeetingReport,

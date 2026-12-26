@@ -1,6 +1,11 @@
 import { hashPassword, makeSignature } from "better-auth/crypto";
 import { describe, expect, it } from "vitest";
-import { attendanceChanges, attendanceEvents, attendancePolls } from "@/features/attendance/schema";
+import {
+  attendanceChanges,
+  attendanceEvents,
+  attendanceNonMembers,
+  attendancePolls,
+} from "@/features/attendance/schema";
 import {
   generateAttendancePollsReportCsv,
   getAttendanceDetailForRequest,
@@ -716,8 +721,21 @@ describe("Attendance two-round-trip check-in and single-batch detail fast path",
     });
     expect(dupSkewed).toEqual({ ok: false, status: 409, code: "already_present" });
 
-    // Isolate C arrives to LEAVE with an earlier clock (t+10ms): must succeed with monotonic timestamp > t+50ms.
-    const leaveSkewed = await recordAttendanceChange(testEnv, {
+    // Isolate C arrives to LEAVE with an earlier clock (t+10ms): must succeed with monotonic timestamp > t+50ms
+    // AND broadcast the exact committed monotonic timestamp over WebSocket.
+    const broadcastedPayloads: Array<{ timestamp?: string; type?: string }> = [];
+    const broadcastCaptureEnv = {
+      ...testEnv,
+      EVENT_ROOM: {
+        getByName: () => ({
+          broadcastAttendanceChange: async (payload: { timestamp?: string; type?: string }) => {
+            broadcastedPayloads.push(payload);
+          },
+        }),
+      },
+    } as unknown as PlatformEnv;
+
+    const leaveSkewed = await recordAttendanceChange(broadcastCaptureEnv, {
       eventSlug: slug,
       code,
       type: "LEAVE",
@@ -737,5 +755,158 @@ describe("Attendance two-round-trip check-in and single-batch detail fast path",
     expect(Number(rows.results?.[1]?.timestamp)).toBeGreaterThan(
       Number(rows.results?.[0]?.timestamp),
     );
+    expect(broadcastedPayloads).toHaveLength(1);
+    expect(broadcastedPayloads[0]?.timestamp).toBe(
+      new Date(Number(rows.results?.[1]?.timestamp)).toISOString(),
+    );
+  });
+
+  it("prevents member/guest identity corruption and enforces concurrent lockouts atomically in Batch 2", async () => {
+    const env = makeEnv();
+    const db = createDb(env.DB);
+    const runId = crypto.randomUUID().slice(0, 8);
+    const now = new Date();
+    const eventId = `afp_guard_${runId}`;
+    const slug = `afp-guard-${runId}`;
+    const secret = "AFPGUARDSECRET234567234567234567";
+    const memberId = `afp_guard_member_${runId}`;
+    const guestId = `afp_guard_guest_${runId}`;
+    const guestName = `Existing Guest ${runId}`;
+    const sessionToken = `afp_guard_tok_${runId}`;
+
+    await db.batch([
+      db.insert(user).values({
+        id: memberId,
+        name: "Authenticated Member",
+        email: `afp-guard-${runId}@example.org`,
+        username: `afp_guard_${runId}`,
+        emailVerified: true,
+        isActive: true,
+        isSuperuser: false,
+        createdAt: now,
+        updatedAt: now,
+      }),
+      db.insert(session).values({
+        id: `afp_guard_sess_${runId}`,
+        token: sessionToken,
+        userId: memberId,
+        expiresAt: new Date(now.getTime() + 86_400_000),
+        createdAt: now,
+        updatedAt: now,
+      }),
+      db.insert(attendanceEvents).values({
+        id: eventId,
+        slug,
+        title: "Guard Regression Meeting",
+        description: "",
+        startAt: new Date(now.getTime() - 60_000),
+        allowNonMembers: true,
+        codeSecret: secret,
+        codeValiditySeconds: 30,
+        createdAt: now,
+      }),
+      db.insert(attendanceNonMembers).values({
+        id: guestId,
+        name: guestName,
+        normalizedName: guestName.toLowerCase(),
+      }),
+    ]);
+
+    const cookieName = resolveBetterAuthSessionCookieName(env);
+    const sig = await makeSignature(sessionToken, SECRET);
+    const headers = new Headers({
+      cookie: `${cookieName}=${encodeURIComponent(`${sessionToken}.${sig}`)}`,
+    });
+    const validCode = await generateAttendanceTotp(secret, 30, now.getTime());
+
+    // 1. Authenticated member submits a request that also carries an existing guest's name.
+    const preloadedWithGuest = await preloadAttendanceCheckinContext(env, headers, slug, {
+      nonMemberName: guestName,
+      now,
+    });
+    expect(preloadedWithGuest.actor?.id).toBe(memberId);
+    expect(preloadedWithGuest.prefetched.existingNonMember).toBeNull();
+
+    const memberRes = await recordAttendanceChange(env, {
+      eventSlug: slug,
+      code: validCode,
+      type: "ENTER",
+      userId: memberId,
+      nonMemberName: guestName,
+      prefetchedContext: preloadedWithGuest.prefetched,
+      now,
+    });
+    expect(memberRes.ok).toBe(true);
+
+    const memberChangeRow = await env.DB.prepare(
+      "SELECT user_id, non_member_id FROM attendance_changes WHERE event_id = ? AND user_id = ?",
+    )
+      .bind(eventId, memberId)
+      .first<{ user_id: string | null; non_member_id: string | null }>();
+    expect(memberChangeRow).toEqual({ user_id: memberId, non_member_id: null });
+
+    // Guest can still check in independently, and deleting the guest must not cascade-delete the member's check-in.
+    const guestRes = await recordAttendanceChange(env, {
+      eventSlug: slug,
+      code: validCode,
+      type: "ENTER",
+      nonMemberName: guestName,
+      now,
+    });
+    expect(guestRes.ok).toBe(true);
+
+    await env.DB.prepare("DELETE FROM attendance_non_members WHERE id = ?").bind(guestId).run();
+    const memberAfterGuestDelete = await env.DB.prepare(
+      "SELECT id FROM attendance_changes WHERE event_id = ? AND user_id = ?",
+    )
+      .bind(eventId, memberId)
+      .first<{ id: string }>();
+    expect(memberAfterGuestDelete?.id).toBeTruthy();
+
+    // 2. Concurrent lockout established between Batch 1 preload and Batch 2 write:
+    //    stale preloaded context with a valid TOTP must be rejected with 429 and MUST NOT clear the lockout.
+    const stalePreload = await preloadAttendanceCheckinContext(env, headers, slug, { now });
+    expect(stalePreload.prefetched.lockoutBucket).toBeNull();
+
+    const wrongCode = validCode === "000000" ? "999999" : "000000";
+    for (let i = 0; i < 5; i++) {
+      await recordAttendanceChange(env, {
+        eventSlug: slug,
+        code: wrongCode,
+        type: "LEAVE",
+        userId: memberId,
+        now,
+      });
+    }
+
+    const racedValidLeave = await recordAttendanceChange(env, {
+      eventSlug: slug,
+      code: validCode,
+      type: "LEAVE",
+      userId: memberId,
+      prefetchedContext: stalePreload.prefetched,
+      now,
+    });
+    expect(racedValidLeave.ok).toBe(false);
+    if (!racedValidLeave.ok) {
+      expect(racedValidLeave.status).toBe(429);
+      expect(racedValidLeave.code).toBe("rate_limited");
+    }
+
+    // Lockout row must still be intact in auth_rate_limits and member must still only have 1 ENTER row.
+    const lockoutRow = await env.DB.prepare(
+      "SELECT count, reset_at FROM auth_rate_limits WHERE key = ?",
+    )
+      .bind(`attendance:lockout:${eventId}:user:${memberId}`)
+      .first<{ count: number; reset_at: number }>();
+    expect(Number(lockoutRow?.count ?? 0)).toBeGreaterThanOrEqual(5);
+    expect(Number(lockoutRow?.reset_at ?? 0)).toBeGreaterThan(now.getTime());
+
+    const memberChangesCount = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM attendance_changes WHERE event_id = ? AND user_id = ?",
+    )
+      .bind(eventId, memberId)
+      .first<{ total: number }>();
+    expect(Number(memberChangesCount?.total ?? 0)).toBe(1);
   });
 });
