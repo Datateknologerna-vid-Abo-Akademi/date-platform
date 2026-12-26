@@ -10,12 +10,11 @@ import { z } from "zod";
 import { listHomepageUpcomingBookings } from "@/features/booking/service";
 import {
   filterPreloadedNavigationForVisitor,
-  getAlbinsAngelsNewsHref,
   listActiveAdBanners,
   listPublishedNews,
   listRecentInstagramEmbeds,
-  loadNavigationItemsForVisitor,
 } from "@/features/pages/service";
+import { loadPublicShellData } from "@/features/pages/services/navigation";
 import { adminHandler } from "@/platform/auth/admin-server-fn";
 import { consumeD1RateLimitsBatch } from "@/platform/auth/rate-limit";
 import { ForbiddenError, getCurrentActor } from "@/platform/auth/session";
@@ -108,18 +107,22 @@ export const getPublicSiteContextFn = createServerFn({ method: "GET" })
     const association = getAssociationConfig(previewEnv);
 
     const isAdminRoute = Boolean(data?.pathname?.startsWith("/admin"));
-    const [current, albinsAngelsHref, preloadedNavigation] = await Promise.all([
+    const fallbackPartnerHref = association.branding.partnerBadge?.href ?? "/news";
+    const includeAlbinsAngelsHref =
+      !isAdminRoute && association.branding.partnerBadge?.label === "Albins Angels";
+    const [current, shell] = await Promise.all([
       getCurrentActor(env, headers).catch(() => null),
-      !isAdminRoute && association.branding.partnerBadge?.label === "Albins Angels"
-        ? getAlbinsAngelsNewsHref(env).catch(
-            () => association.branding.partnerBadge?.href ?? "/news",
-          )
-        : Promise.resolve(association.branding.partnerBadge?.href ?? "/news"),
-      isAdminRoute ? Promise.resolve([]) : loadNavigationItemsForVisitor(env).catch(() => []),
+      isAdminRoute
+        ? Promise.resolve({ albinsAngelsHref: fallbackPartnerHref, navigationItems: [] })
+        : loadPublicShellData(env, { includeAlbinsAngelsHref, fallbackPartnerHref }).catch(() => ({
+            albinsAngelsHref: fallbackPartnerHref,
+            navigationItems: [],
+          })),
     ]);
+    const albinsAngelsHref = shell.albinsAngelsHref;
     const navItems = isAdminRoute
       ? []
-      : filterPreloadedNavigationForVisitor(env, preloadedNavigation, Boolean(current));
+      : filterPreloadedNavigationForVisitor(env, shell.navigationItems, Boolean(current));
     cachePublicServerFnResponse({
       ttlSeconds: 60,
       staleWhileRevalidateSeconds: 300,

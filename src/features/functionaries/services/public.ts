@@ -170,10 +170,22 @@ export async function getOwnFunctionaries(env: PlatformEnv, userId: string) {
   return { roles, history, currentYear: functionaryYear() };
 }
 
+function scheduleFunctionaryCachePurge(
+  waitUntil?: ((promise: Promise<unknown>) => void) | null,
+): Promise<void> {
+  const work = purgePublicCache([PUBLIC_CACHE_TAGS.functionaries]);
+  if (waitUntil) {
+    waitUntil(work);
+    return Promise.resolve();
+  }
+  return work;
+}
+
 export async function addOwnFunctionary(
   env: PlatformEnv,
   userId: string,
   input: z.infer<typeof MemberAssignmentSchema>,
+  options?: { waitUntil?: ((promise: Promise<unknown>) => void) | null },
 ) {
   const { year, roleId } = MemberAssignmentSchema.parse(input);
   const id = crypto.randomUUID();
@@ -185,18 +197,23 @@ export async function addOwnFunctionary(
       .bind(id, year, Date.now(), roleId, userId)
       .run();
   if (result.meta.changes === 1) {
-    await purgePublicCache([PUBLIC_CACHE_TAGS.functionaries]);
+    await scheduleFunctionaryCachePurge(options?.waitUntil);
   }
   return { ok: result.meta.changes === 1 };
 }
 
-export async function deleteOwnFunctionary(env: PlatformEnv, userId: string, id: string) {
+export async function deleteOwnFunctionary(
+  env: PlatformEnv,
+  userId: string,
+  id: string,
+  options?: { waitUntil?: ((promise: Promise<unknown>) => void) | null },
+) {
   const deleted = await createDb(env.DB)
     .delete(functionaryAssignments)
     .where(and(eq(functionaryAssignments.id, id), eq(functionaryAssignments.userId, userId)))
     .returning({ id: functionaryAssignments.id });
   if (deleted.length === 1) {
-    await purgePublicCache([PUBLIC_CACHE_TAGS.functionaries]);
+    await scheduleFunctionaryCachePurge(options?.waitUntil);
   }
   return { ok: deleted.length === 1 };
 }
