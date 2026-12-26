@@ -4,7 +4,7 @@ import { isUniqueConstraintError } from "@/platform/database/errors";
 import { runBatchedPaginatedQuery } from "@/platform/database/pagination";
 import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
 import { ctfEvents, ctfFlags, ctfPostMortems } from "../schema";
-import { isCtfEnded, isCtfOpen, isCtfPublished, isPostMortemVisible } from "../validation";
+import { buildCtfIdBySlugSubquery, buildPublishedCtfDetail } from "./preload";
 import { CTF_FLAG_CREATION_ORDER, CtfDuplicateSlugError, selectCtfFlagsAdmin } from "./shared";
 
 export async function listPublishedCtfEvents(env: PlatformEnv, limit = 50, now = new Date()) {
@@ -23,22 +23,9 @@ export async function getPublishedCtfBySlug(env: PlatformEnv, slug: string, now 
   const association = getAssociationConfig(env);
   if (!association.features.ctf) return null;
   const db = createDb(env.DB);
-  const ctf = await db.query.ctfEvents.findFirst({ where: eq(ctfEvents.slug, slug) });
-  if (!ctf || !isCtfPublished(ctf, now)) return null;
-
-  const isOpen = isCtfOpen(ctf, now);
-  const isEnded = isCtfEnded(ctf, now);
-  if (!isOpen) {
-    return {
-      ctf,
-      flags: [],
-      isOpen: false,
-      isEnded: false,
-      hasVisiblePostMortem: false,
-    };
-  }
-
-  const [flags, pm] = await Promise.all([
+  const ctfIdSubquery = buildCtfIdBySlugSubquery(slug);
+  const [ctfRows, flags, pmRows] = await db.batch([
+    db.select().from(ctfEvents).where(eq(ctfEvents.slug, slug)).limit(1),
     db
       .select({
         id: ctfFlags.id,
@@ -49,16 +36,16 @@ export async function getPublishedCtfBySlug(env: PlatformEnv, slug: string, now 
         solvedAt: ctfFlags.solvedAt,
       })
       .from(ctfFlags)
-      .where(eq(ctfFlags.ctfId, ctf.id))
+      .where(sql`${ctfFlags.ctfId} = ${ctfIdSubquery}`)
       .orderBy(...CTF_FLAG_CREATION_ORDER),
-    db.query.ctfPostMortems.findFirst({ where: eq(ctfPostMortems.ctfId, ctf.id) }),
+    db
+      .select()
+      .from(ctfPostMortems)
+      .where(sql`${ctfPostMortems.ctfId} = ${ctfIdSubquery}`)
+      .limit(1),
   ]);
 
-  const hasVisiblePostMortem = Boolean(
-    pm && isPostMortemVisible({ isAuthenticated: true, ctf, postMortem: pm, now }),
-  );
-
-  return { ctf, flags, isOpen, isEnded, hasVisiblePostMortem };
+  return buildPublishedCtfDetail(ctfRows[0] ?? null, flags, pmRows[0] ?? null, now);
 }
 
 export type CtfAdminListParams = {
