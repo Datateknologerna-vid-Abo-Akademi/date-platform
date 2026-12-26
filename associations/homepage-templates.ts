@@ -185,6 +185,18 @@ export function isSafeHomepageRedirectTarget(value: string): boolean {
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
     return false;
   }
+  const lower = normalized.toLowerCase();
+  if (lower === "/admin" || lower.startsWith("/admin/")) {
+    return false;
+  }
+  try {
+    const decodedLower = decodeURIComponent(normalized).toLowerCase();
+    if (decodedLower === "/admin" || decodedLower.startsWith("/admin/")) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
   return true;
 }
 

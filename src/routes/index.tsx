@@ -32,10 +32,10 @@ const HOMEPAGE_LAYOUTS: Record<HomepageLayoutVariant, ComponentType<HomepageLayo
 const rootRouteApi = getRouteApi("__root__");
 
 export const Route = createFileRoute("/")({
-  loader: async () => {
+  loader: async ({ location }) => {
     const data = await getHomepageDataFn();
     if (data.redirectTo) {
-      throw redirect({ href: data.redirectTo });
+      throw redirect({ href: `${data.redirectTo}${location.searchStr ?? ""}` });
     }
     return data;
   },

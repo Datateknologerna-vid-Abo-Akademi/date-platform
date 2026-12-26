@@ -1,6 +1,7 @@
 import { defaultAssociationConfig } from "@associations/default";
 import {
   AssociationConfigSchema,
+  type AssociationFeatures,
   hasAssociationHomepage,
   isSafeHomepageRedirectTarget,
   normalizeHomepageRedirectTarget,
@@ -17,37 +18,46 @@ import {
 } from "@/components/layout/site-chrome-helpers";
 import { buildRootRedirectResponse, resolveRootRedirectPath } from "@/platform/features";
 
+const ALL_FEATURES_OFF: Record<keyof AssociationFeatures, false> = {
+  news: false,
+  events: false,
+  registrationTerms: false,
+  polls: false,
+  pages: false,
+  navigation: false,
+  ads: false,
+  gallery: false,
+  exambank: false,
+  archive: false,
+  publications: false,
+  billing: false,
+  booking: false,
+  expenses: false,
+  alumni: false,
+  attendance: false,
+  ctf: false,
+  klotterplanket: false,
+  lucia: false,
+  harassment: false,
+  feedback: false,
+  functionaries: false,
+  instagram: false,
+  lunchWidget: false,
+  membersSignup: false,
+  titleShine: false,
+  aprilFools: false,
+  archiveRequiresEligibility: false,
+  functionariesAnonymousFilters: false,
+};
+
 function buildSingleAppConfig(overrides: {
   redirectTo?: string;
   footerStyle?: "full" | "minimal" | "none";
   enabledFeature: "ctf" | "events";
   includeAddress?: boolean;
 }) {
-  const allFeaturesOff = {
-    events: false,
-    members: false,
-    alumni: false,
-    pages: false,
-    news: false,
-    ads: false,
-    instagram: false,
-    gallery: false,
-    polls: false,
-    publications: false,
-    booking: false,
-    archive: false,
-    exambank: false,
-    ctf: false,
-    functionaries: false,
-    feedback: false,
-    harassment: false,
-    expenses: false,
-    billing: false,
-    klotterplanket: false,
-    lucia: false,
-    aprilFools: false,
-    attendance: false,
-    agentAccess: false,
+  const features: AssociationFeatures = {
+    ...ALL_FEATURES_OFF,
     [overrides.enabledFeature]: true,
   };
 
@@ -72,7 +82,7 @@ function buildSingleAppConfig(overrides: {
     palette: defaultAssociationConfig.palette,
     homepage: overrides.redirectTo ? { redirectTo: overrides.redirectTo } : {},
     footer: overrides.footerStyle ? { style: overrides.footerStyle } : {},
-    features: allFeaturesOff,
+    features,
   });
 }
 
@@ -88,6 +98,11 @@ describe("optional homepage and footer configuration", () => {
     expect(ctfOnly.hero).toBeUndefined();
     expect(ctfOnly.homepage.redirectTo).toBe("/ctf");
     expect(ctfOnly.footer.style).toBe("none");
+    expect(ctfOnly.features.membersSignup).toBe(false);
+    expect(ctfOnly.features.navigation).toBe(false);
+    expect(Object.entries(ctfOnly.features).filter(([, enabled]) => enabled)).toEqual([
+      ["ctf", true],
+    ]);
     expect(hasAssociationHomepage(ctfOnly)).toBe(false);
     expect(resolveAssociationHomePath(ctfOnly)).toBe("/ctf");
     expect(resolveRootRedirectPath(ctfOnly)).toBe("/ctf");
@@ -113,6 +128,10 @@ describe("optional homepage and footer configuration", () => {
     const unsafeTargets = [
       "",
       "/",
+      "/admin",
+      "/admin/",
+      "/admin/events",
+      "/ADMIN",
       "//evil.example",
       "https://evil.example/events",
       "events",
@@ -134,7 +153,7 @@ describe("optional homepage and footer configuration", () => {
     }
   });
 
-  it("fails safe to null when homepage.redirectTo targets a disabled public feature", () => {
+  it("fails safe to null for disabled features, /admin, and legacy redirects that loop back to /", () => {
     const misconfigured = buildSingleAppConfig({
       enabledFeature: "ctf",
       redirectTo: "/events",
@@ -144,11 +163,48 @@ describe("optional homepage and footer configuration", () => {
     expect(resolveRootRedirectPath(misconfigured)).toBeNull();
     expect(resolveHeaderHomePath(misconfigured)).toBe("/");
 
-    const adminRedirect = buildSingleAppConfig({
+    // Legacy routes that redirect back to `/` (/lunch, /ads, encoded variants) must never loop
+    for (const loopingTarget of ["/lunch", "/ads", "/%6cunch", "/%61ds"]) {
+      const loopingConfig = {
+        ...defaultAssociationConfig,
+        homepage: { ...defaultAssociationConfig.homepage, redirectTo: loopingTarget },
+      };
+      expect(resolveRootRedirectPath(loopingConfig), loopingTarget).toBeNull();
+      const rootUrl = new URL("https://example.org/");
+      expect(
+        buildRootRedirectResponse(new Request(rootUrl, { method: "GET" }), rootUrl, loopingConfig),
+        loopingTarget,
+      ).toBeNull();
+    }
+
+    // Legacy route targeting a disabled feature (/archive/pictures -> /gallery, /members/signup -> /signup)
+    const legacyDisabledGallery = buildSingleAppConfig({
       enabledFeature: "ctf",
-      redirectTo: "/admin",
+      redirectTo: "/archive/pictures",
     });
-    expect(resolveRootRedirectPath(adminRedirect)).toBe("/admin");
+    expect(resolveRootRedirectPath(legacyDisabledGallery)).toBeNull();
+
+    const legacyDisabledSignup = buildSingleAppConfig({
+      enabledFeature: "ctf",
+      redirectTo: "/members/signup",
+    });
+    expect(resolveRootRedirectPath(legacyDisabledSignup)).toBeNull();
+
+    // Defensive check if /admin or encoded /admin bypasses schema parsing
+    for (const adminTarget of ["/admin", "/admin/events", "/%61dmin"]) {
+      const adminConfig = {
+        ...defaultAssociationConfig,
+        homepage: { ...defaultAssociationConfig.homepage, redirectTo: adminTarget },
+      };
+      expect(resolveRootRedirectPath(adminConfig), adminTarget).toBeNull();
+    }
+
+    // Safe non-feature-gated public path still works
+    const loginRedirect = buildSingleAppConfig({
+      enabledFeature: "ctf",
+      redirectTo: "/login",
+    });
+    expect(resolveRootRedirectPath(loginRedirect)).toBe("/login");
   });
 
   it("builds 302 root redirect responses for GET/HEAD / while preserving query strings", () => {

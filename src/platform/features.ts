@@ -1,6 +1,7 @@
 import type { AssociationConfig } from "@associations/schema";
 import { FEATURE_REGISTRY_ENTRIES, type FeatureKey } from "@/platform/feature-registry";
 import type { PermissionKey } from "@/platform/permissions";
+import { getLegacyRedirect, safeDecodeUriComponent } from "@/platform/routing/legacy-redirects";
 
 export type { FeatureKey } from "@/platform/feature-registry";
 export { FEATURE_REGISTRY, FEATURE_REGISTRY_ENTRIES } from "@/platform/feature-registry";
@@ -101,17 +102,38 @@ export function isPublicFeaturePathEnabled(
   return feature === null || association.features[feature];
 }
 
+function isAdminOrRootPath(pathname: string): boolean {
+  const normalized = normalizePath(pathname).toLowerCase();
+  return normalized === "/" || normalized === "/admin" || normalized.startsWith("/admin/");
+}
+
 /**
  * Resolves the effective root (`/`) redirect path when an association disables
  * its editorial homepage via `homepage.redirectTo`. Fails safe to `null` if the
- * configured target points at a disabled public feature so `/` never redirects
- * into a 404.
+ * configured target points at `/`, `/admin` (which redirects non-staff users
+ * back to `/`), a legacy redirect resolving back to `/` or `/admin` (such as
+ * `/lunch` or `/ads`), or a disabled public feature so `/` never loops or
+ * redirects into a 404.
  */
 export function resolveRootRedirectPath(
   association: Pick<AssociationConfig, "features" | "homepage">,
 ): string | null {
   const target = association.homepage.redirectTo;
   if (!target) return null;
+  if (isAdminOrRootPath(target)) {
+    return null;
+  }
+  const decodedTarget = safeDecodeUriComponent(target);
+  if (!decodedTarget || isAdminOrRootPath(decodedTarget)) {
+    return null;
+  }
+  const legacyTarget = getLegacyRedirect(target);
+  if (legacyTarget) {
+    const legacyPath = legacyTarget.split(/[?#]/, 1)[0] || "/";
+    if (isAdminOrRootPath(legacyPath) || !isPublicFeaturePathEnabled(association, legacyPath)) {
+      return null;
+    }
+  }
   if (!isPublicFeaturePathEnabled(association, target)) {
     return null;
   }

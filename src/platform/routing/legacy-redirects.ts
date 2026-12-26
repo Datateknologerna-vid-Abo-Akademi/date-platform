@@ -46,7 +46,7 @@ const TRAILING_SLASH_CANONICAL_PATHS = new Set([
   "/admin",
 ]);
 
-function safeDecodeUriComponent(raw: string): string | null {
+export function safeDecodeUriComponent(raw: string): string | null {
   try {
     return decodeURIComponent(raw);
   } catch {
