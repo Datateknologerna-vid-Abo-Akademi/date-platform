@@ -168,6 +168,154 @@ describe("Batched outbox drainer, pagination, and composite indexes", () => {
     expect(sampleDispatched[0]?.recipientEmail).toBeNull();
   });
 
+  it("splits sendBatch by 256 KB wire byte budget and isolates individually oversized messages", async () => {
+    await testEnv.DB.prepare("DELETE FROM job_outbox").run();
+    const now = new Date();
+    const dueAt = new Date(now.getTime() - 10_000);
+    const db = createDb(testEnv.DB);
+    const encoder = new TextEncoder();
+
+    // 1. Reproduce 100 synthetic emails with 3 KB body each (~320 KB total > 256 KB limit).
+    const body3Kb = "x".repeat(3072);
+    const entries = Array.from({ length: 100 }, (_, index) =>
+      prepareOutboxEntry(
+        {
+          type: "email.send",
+          to: `sized-outbox-${index}@example.org`,
+          subject: `Sized #${index}`,
+          textBody: body3Kb,
+          locale: "sv",
+        },
+        { id: `sized_outbox_${index}`, now: dueAt, initialDelayMs: 0 },
+      ),
+    );
+    for (let i = 0; i < entries.length; i += 8) {
+      await db.insert(jobOutbox).values(
+        entries.slice(i, i + 8).map((entry) => ({
+          id: entry.id,
+          jobType: entry.jobType,
+          payloadJson: entry.payloadJson,
+          recipientEmail: entry.recipientEmail,
+          subjectEmail: entry.subjectEmail,
+          status: "pending" as const,
+          attempts: 0,
+          nextAttemptAt: dueAt,
+          createdAt: dueAt,
+          updatedAt: dueAt,
+        })),
+      );
+    }
+
+    const batchByteSizes: number[] = [];
+    const batchCounts: number[] = [];
+    const dispatchedPayloads: PlatformJob[] = [];
+    const strictQueueEnv = {
+      ...testEnv,
+      JOBS: {
+        send: async (job: PlatformJob) => {
+          const bytes = encoder.encode(JSON.stringify(job)).byteLength;
+          if (bytes > 128 * 1024) {
+            throw new Error("Queue message exceeds 128 KB limit");
+          }
+          dispatchedPayloads.push(job);
+        },
+        sendBatch: async (batch: Iterable<{ body: PlatformJob }>) => {
+          const arr = Array.from(batch);
+          if (arr.length > 100) {
+            throw new Error("Queue sendBatch exceeds 100 message limit");
+          }
+          const totalBytes = arr.reduce(
+            (sum, item) => sum + encoder.encode(JSON.stringify(item.body)).byteLength,
+            0,
+          );
+          if (totalBytes > 256 * 1024) {
+            throw new Error(`Queue sendBatch payload size ${totalBytes} exceeds 256 KB limit`);
+          }
+          batchCounts.push(arr.length);
+          batchByteSizes.push(totalBytes);
+          for (const item of arr) dispatchedPayloads.push(item.body);
+        },
+      },
+    } as unknown as PlatformEnv;
+
+    const sizedSummary = await drainJobOutbox(strictQueueEnv, undefined, { limit: 100, now });
+    expect(sizedSummary).toEqual({
+      scanned: 100,
+      claimed: 100,
+      dispatched: 100,
+      retried: 0,
+      failed: 0,
+    });
+    expect(dispatchedPayloads).toHaveLength(100);
+    expect(batchCounts.length).toBeGreaterThanOrEqual(2);
+    expect(batchByteSizes.every((bytes) => bytes <= 256 * 1024)).toBe(true);
+
+    // 2. Mix 5 healthy messages with 1 individually oversized (>128 KB) message:
+    //    the 5 healthy messages must dispatch while only the oversized message retries.
+    await testEnv.DB.prepare("DELETE FROM job_outbox").run();
+    const healthyEntries = Array.from({ length: 5 }, (_, index) =>
+      prepareOutboxEntry(
+        {
+          type: "email.send",
+          to: `healthy-${index}@example.org`,
+          subject: `Healthy #${index}`,
+          textBody: "Normal body",
+          locale: "sv",
+        },
+        { id: `healthy_outbox_${index}`, now: dueAt, initialDelayMs: 0 },
+      ),
+    );
+    const oversizedJob: PlatformJob = {
+      type: "email.send",
+      to: "oversized@example.org",
+      subject: "Huge attachment",
+      textBody: "a".repeat(140 * 1024),
+      locale: "sv",
+      outboxId: "oversized_outbox_1",
+    };
+    await db.insert(jobOutbox).values([
+      ...healthyEntries.map((entry) => ({
+        id: entry.id,
+        jobType: entry.jobType,
+        payloadJson: entry.payloadJson,
+        recipientEmail: entry.recipientEmail,
+        subjectEmail: entry.subjectEmail,
+        status: "pending" as const,
+        attempts: 0,
+        nextAttemptAt: dueAt,
+        createdAt: dueAt,
+        updatedAt: dueAt,
+      })),
+      {
+        id: "oversized_outbox_1",
+        jobType: "email.send",
+        payloadJson: JSON.stringify(oversizedJob),
+        recipientEmail: "oversized@example.org",
+        subjectEmail: null,
+        status: "pending" as const,
+        attempts: 0,
+        nextAttemptAt: dueAt,
+        createdAt: dueAt,
+        updatedAt: dueAt,
+      },
+    ]);
+
+    const mixedSummary = await drainJobOutbox(strictQueueEnv, undefined, { limit: 20, now });
+    expect(mixedSummary).toEqual({
+      scanned: 6,
+      claimed: 6,
+      dispatched: 5,
+      retried: 1,
+      failed: 0,
+    });
+    const oversizedRow = await db
+      .select()
+      .from(jobOutbox)
+      .where(eq(jobOutbox.id, "oversized_outbox_1"));
+    expect(oversizedRow[0]?.status).toBe("pending");
+    expect(oversizedRow[0]?.attempts).toBe(1);
+  });
+
   it("creates the five composite performance indexes in D1", async () => {
     const result = await testEnv.DB.prepare(
       `SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (

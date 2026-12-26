@@ -17,7 +17,26 @@ export const OUTBOX_FAILED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const OUTBOX_SQL_CHUNK_SIZE = 50;
 const OUTBOX_QUEUE_BATCH_SIZE = 100;
+/**
+ * Conservative total UTF-8 byte budget per Cloudflare Queues `sendBatch` call.
+ * Cloudflare caps `sendBatch` at 256 KB total and 128 KB per individual message;
+ * reserving 16 KB headroom and 128 B per-message framing overhead keeps batches
+ * safely below the wire limit.
+ */
+export const OUTBOX_QUEUE_MAX_BATCH_BYTES = 240 * 1024;
+export const OUTBOX_QUEUE_MAX_MESSAGE_BYTES = 128 * 1024;
+const OUTBOX_QUEUE_MESSAGE_OVERHEAD_BYTES = 128;
 const OUTBOX_FALLBACK_SEND_CONCURRENCY = 25;
+const TEXT_ENCODER = new TextEncoder();
+
+function estimateQueueMessageBytes(job: PlatformJob): number {
+  return TEXT_ENCODER.encode(JSON.stringify(job)).byteLength + OUTBOX_QUEUE_MESSAGE_OVERHEAD_BYTES;
+}
+
+function isQueuePayloadSizeError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /size|limit|too large|payload|exceeded|256\s*k?b|128\s*k?b/i.test(message);
+}
 
 export function computeOutboxBackoffMs(attempts: number): number {
   const exponent = Math.max(0, attempts - 1);
@@ -255,31 +274,11 @@ export async function drainJobOutbox(
   const dispatchedIds: string[] = [];
   const hasSendBatch = typeof env.JOBS.sendBatch === "function";
 
-  if (validEntries.length === 1 && validEntries[0]) {
-    const entry = validEntries[0];
-    try {
-      await enqueueJob(env, entry.parsedJob);
-      dispatchedIds.push(entry.row.id);
-    } catch (error) {
-      recordDispatchFailure(entry.row, error);
-    }
-  } else if (validEntries.length > 1 && hasSendBatch) {
-    for (let i = 0; i < validEntries.length; i += OUTBOX_QUEUE_BATCH_SIZE) {
-      const chunk = validEntries.slice(i, i + OUTBOX_QUEUE_BATCH_SIZE);
-      try {
-        await env.JOBS.sendBatch(chunk.map((entry) => ({ body: entry.parsedJob })));
-        for (const entry of chunk) {
-          dispatchedIds.push(entry.row.id);
-        }
-      } catch (error) {
-        for (const entry of chunk) {
-          recordDispatchFailure(entry.row, error);
-        }
-      }
-    }
-  } else if (validEntries.length > 1) {
-    for (let i = 0; i < validEntries.length; i += OUTBOX_FALLBACK_SEND_CONCURRENCY) {
-      const chunk = validEntries.slice(i, i + OUTBOX_FALLBACK_SEND_CONCURRENCY);
+  const dispatchIndividually = async (
+    entries: ReadonlyArray<{ row: OutboxPendingRow; parsedJob: PlatformJob }>,
+  ) => {
+    for (let i = 0; i < entries.length; i += OUTBOX_FALLBACK_SEND_CONCURRENCY) {
+      const chunk = entries.slice(i, i + OUTBOX_FALLBACK_SEND_CONCURRENCY);
       const outcomes = await Promise.all(
         chunk.map(async (entry) => {
           try {
@@ -298,6 +297,79 @@ export async function drainJobOutbox(
         }
       }
     }
+  };
+
+  if (validEntries.length === 1 && validEntries[0]) {
+    const entry = validEntries[0];
+    try {
+      await enqueueJob(env, entry.parsedJob);
+      dispatchedIds.push(entry.row.id);
+    } catch (error) {
+      recordDispatchFailure(entry.row, error);
+    }
+  } else if (validEntries.length > 1 && hasSendBatch) {
+    // Partition by both message count (<= 100) and serialized UTF-8 byte budget
+    // (<= 240 KiB) so large payloads never fail Cloudflare Queues' 256 KB cap.
+    // Individually oversized messages (> 128 KiB) are isolated so they cannot
+    // poison otherwise healthy messages in a batch.
+    const sendBatches: Array<Array<{ row: OutboxPendingRow; parsedJob: PlatformJob }>> = [];
+    const isolatedOversized: Array<{ row: OutboxPendingRow; parsedJob: PlatformJob }> = [];
+    let currentBatch: Array<{ row: OutboxPendingRow; parsedJob: PlatformJob }> = [];
+    let currentBatchBytes = 0;
+
+    for (const entry of validEntries) {
+      const msgBytes = estimateQueueMessageBytes(entry.parsedJob);
+      if (msgBytes > OUTBOX_QUEUE_MAX_MESSAGE_BYTES) {
+        isolatedOversized.push(entry);
+        continue;
+      }
+      if (
+        currentBatch.length >= OUTBOX_QUEUE_BATCH_SIZE ||
+        (currentBatch.length > 0 && currentBatchBytes + msgBytes > OUTBOX_QUEUE_MAX_BATCH_BYTES)
+      ) {
+        sendBatches.push(currentBatch);
+        currentBatch = [];
+        currentBatchBytes = 0;
+      }
+      currentBatch.push(entry);
+      currentBatchBytes += msgBytes;
+    }
+    if (currentBatch.length > 0) {
+      sendBatches.push(currentBatch);
+    }
+
+    for (const chunk of sendBatches) {
+      if (chunk.length === 1 && chunk[0]) {
+        try {
+          await enqueueJob(env, chunk[0].parsedJob);
+          dispatchedIds.push(chunk[0].row.id);
+        } catch (error) {
+          recordDispatchFailure(chunk[0].row, error);
+        }
+        continue;
+      }
+      try {
+        await env.JOBS.sendBatch(chunk.map((entry) => ({ body: entry.parsedJob })));
+        for (const entry of chunk) {
+          dispatchedIds.push(entry.row.id);
+        }
+      } catch (error) {
+        if (isQueuePayloadSizeError(error)) {
+          // Isolate whichever entry pushed the batch over Cloudflare's limit.
+          await dispatchIndividually(chunk);
+        } else {
+          for (const entry of chunk) {
+            recordDispatchFailure(entry.row, error);
+          }
+        }
+      }
+    }
+
+    if (isolatedOversized.length > 0) {
+      await dispatchIndividually(isolatedOversized);
+    }
+  } else if (validEntries.length > 1) {
+    await dispatchIndividually(validEntries);
   }
 
   summary.dispatched = dispatchedIds.length;
