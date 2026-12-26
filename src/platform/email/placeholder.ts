@@ -50,3 +50,20 @@ export function getDisplayEmail(email: string | null | undefined): string | null
   if (!email || isPlaceholderEmail(email)) return null;
   return email;
 }
+
+const ROUTABLE_EMAIL_RE =
+  /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+
+/**
+ * Returns the trimmed, lowercased email address when it is syntactically valid
+ * and non-placeholder (routable), or `null` when it is missing, malformed, or
+ * uses the reserved `.invalid` TLD (e.g. `@no-email.invalid`, `@legacy.invalid`).
+ */
+export function getValidAccountEmail(email: string | null | undefined): string | null {
+  if (!email) return null;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || normalized.length > 254 || isPlaceholderEmail(normalized)) {
+    return null;
+  }
+  return ROUTABLE_EMAIL_RE.test(normalized) ? normalized : null;
+}

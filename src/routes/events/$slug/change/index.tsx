@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { formatRegistrationDeadline } from "@/features/events/display";
 import { getEventManagementRequestFn, requestManagementLinkFn } from "@/features/events/server-fns";
 import { m } from "@/paraglide/messages";
+import { getValidAccountEmail } from "@/platform/email/placeholder";
 import { getActiveLocale, pickLocalizedText } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
@@ -40,13 +41,15 @@ export const Route = createFileRoute("/events/$slug/change/")({
 function EventManagementRequestPage() {
   const context = Route.useLoaderData();
   const { slug } = Route.useParams();
-  const { turnstileSiteKey } = rootRouteApi.useLoaderData();
+  const { currentUser, turnstileSiteKey } = rootRouteApi.useLoaderData();
   const locale = getActiveLocale();
   const event = context.event;
   const eventTitle = event
     ? pickLocalizedText({ sv: event.titleSv, en: event.titleEn, fi: event.titleFi }, locale)
     : "";
-  const [email, setEmail] = React.useState("");
+  const [email, setEmail] = React.useState(
+    currentUser ? (getValidAccountEmail(currentUser.email) ?? "") : "",
+  );
   const [sent, setSent] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = React.useState("");

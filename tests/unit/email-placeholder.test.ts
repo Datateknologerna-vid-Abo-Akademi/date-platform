@@ -3,6 +3,7 @@ import { MemberSignupSchema, RealEmailSchema } from "@/features/members/validati
 import {
   generatePlaceholderEmail,
   getDisplayEmail,
+  getValidAccountEmail,
   isPlaceholderEmail,
   NO_EMAIL_PLACEHOLDER_DOMAIN,
 } from "@/platform/email/placeholder";
@@ -41,6 +42,22 @@ describe("Placeholder email helpers", () => {
     expect(getDisplayEmail("missing-email-1@legacy.invalid")).toBeNull();
     expect(getDisplayEmail("no-email-1@no-email.invalid")).toBeNull();
     expect(getDisplayEmail("ada@abo.fi")).toBe("ada@abo.fi");
+  });
+
+  it("validates and normalizes routable account emails in getValidAccountEmail", () => {
+    expect(getValidAccountEmail("  Ada.Lovelace+tag@Abo.FI  ")).toBe("ada.lovelace+tag@abo.fi");
+    expect(getValidAccountEmail("member@example.org")).toBe("member@example.org");
+    expect(getValidAccountEmail(null)).toBeNull();
+    expect(getValidAccountEmail(undefined)).toBeNull();
+    expect(getValidAccountEmail("")).toBeNull();
+    expect(getValidAccountEmail("   ")).toBeNull();
+    expect(getValidAccountEmail("no-email-1@no-email.invalid")).toBeNull();
+    expect(getValidAccountEmail("missing-email-1@legacy.invalid")).toBeNull();
+    expect(getValidAccountEmail("deleted-1@anonymized.invalid")).toBeNull();
+    expect(getValidAccountEmail("not-an-email")).toBeNull();
+    expect(getValidAccountEmail("alice@localhost")).toBeNull();
+    expect(getValidAccountEmail("alice..bob@example.org")).toBeNull();
+    expect(getValidAccountEmail("alice @example.org")).toBeNull();
   });
 
   it("blocks .invalid placeholder emails in RealEmailSchema and MemberSignupSchema", () => {
