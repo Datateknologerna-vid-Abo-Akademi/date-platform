@@ -34,12 +34,20 @@ The repository itself ships only the schema, reusable homepage/hero presets, and
 
 ## Quick start
 
-Requirements: Node.js 22+ and pnpm 10+.
+Requirements: Node.js 22+ and pnpm 10+ (see [`.nvmrc`](./.nvmrc)).
 
 ```bash
 pnpm install
 pnpm dev
 ```
+
+On a fresh WSL Ubuntu or Linux machine without Node/pnpm installed yet, you can bootstrap everything in one idempotent command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Datateknologerna-vid-Abo-Akademi/date-platform/main/scripts/setup-dev.sh | bash
+```
+
+(If you have SSH access to the private `infra` repository, pass `--infra` to also clone `infra` and link all association configs automatically: `... | bash -s -- --infra`.)
 
 `pnpm dev` automatically bootstraps a fresh checkout on first run: it creates `.dev.vars` from `.dev.vars.example` with fresh local secrets, generates Cloudflare Worker types, compiles Paraglide messages, and applies local D1 migrations (subsequent runs skip already-completed steps in a few milliseconds). It works out of the box with the built-in `default` demo association.
 

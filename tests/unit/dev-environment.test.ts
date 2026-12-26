@@ -550,4 +550,24 @@ describe("Local dev email preview and media store", () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("ships a valid, executable setup-dev.sh script with clean help and option validation", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const scriptPath = path.resolve(import.meta.dirname, "../../scripts/setup-dev.sh");
+    expect(fs.existsSync(scriptPath)).toBe(true);
+
+    const syntax = spawnSync("bash", ["-n", scriptPath], { encoding: "utf8" });
+    expect(syntax.status, syntax.stderr).toBe(0);
+
+    const help = spawnSync("bash", [scriptPath, "--help"], { encoding: "utf8" });
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("--infra");
+    expect(help.stdout).toContain("--assoc");
+
+    const invalidAssoc = spawnSync("bash", [scriptPath, "--assoc", "INVALID_UPPER"], {
+      encoding: "utf8",
+    });
+    expect(invalidAssoc.status).toBe(1);
+    expect(invalidAssoc.stderr).toContain("Invalid --assoc value");
+  });
 });
