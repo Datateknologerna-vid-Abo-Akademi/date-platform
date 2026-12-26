@@ -6,6 +6,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { m } from "@/paraglide/messages";
+import { resolveRootRedirectPath } from "@/platform/features";
 import { getActiveLocale } from "@/platform/i18n";
 
 function SocialPlatformIcon({ platform }: { platform: string }) {
@@ -74,8 +75,15 @@ export function SiteFooter({
   useEffect(() => {
     setYear(new Date().getFullYear());
   }, []);
+  if (association.footer.style === "none") {
+    return null;
+  }
+  const isMinimal = association.footer.style === "minimal";
+  const homePath = resolveRootRedirectPath(association) ?? "/";
   const resolvedPartnerBadgeHref =
-    partnerBadgeHref ?? association.branding.partnerBadge?.href ?? "/news";
+    partnerBadgeHref ??
+    association.branding.partnerBadge?.href ??
+    (association.features.news ? "/news" : homePath);
 
   return (
     <footer className={`mt-auto w-full px-5 pb-4 pt-6 ${isLight ? "text-zinc-900" : "text-white"}`}>
@@ -108,90 +116,99 @@ export function SiteFooter({
         ) : null}
 
         {/* Legacy 3-column (col-md-4) branded footer row: logo left, contact centered, optional partner right */}
-        <div className="grid grid-cols-1 items-center gap-6 py-4 text-center md:grid-cols-3 md:text-left">
-          <div className="flex justify-center">
-            {association.branding.footerLogoUrl ? (
-              <img
-                src={association.branding.footerLogoUrl}
-                alt={`${resolvedFullName} logo`}
-                className={`max-h-[120px] w-auto object-contain md:max-h-[200px] ${
-                  association.branding.invertFooterLogo ? "brightness-0 invert" : ""
-                } ${isLight ? "drop-shadow-[0_4px_12px_rgba(0,0,0,0.22)]" : ""}`}
-              />
-            ) : (
-              <span className="text-2xl font-bold tracking-wider">{association.shortName}</span>
-            )}
-          </div>
-
-          <div className="mx-auto max-w-[22rem] space-y-5 text-base leading-relaxed md:mx-0 md:max-w-none">
-            <p>
-              {m.footer_board_contact({ association: resolvedFullName }, { locale: activeLocale })}
-            </p>
-            <p>
-              {m.footer_email_heading({}, { locale: activeLocale })}:
-              <br />
-              <a href={`mailto:${association.email}`} className="hover:underline">
-                {association.email}
-              </a>
-              {association.address.officeHours ? (
-                <>
-                  <br />
-                  {association.address.officeHours}
-                </>
-              ) : null}
-            </p>
-            <p>
-              {m.footer_address_heading({}, { locale: activeLocale })}:
-              <br />
-              {resolvedAddressLine1}
-              {association.address.line2 ? (
-                <>
-                  <br />
-                  {association.address.line2}
-                </>
-              ) : null}
-              <br />
-              {association.address.postalCode}
-            </p>
-          </div>
-
-          {association.branding.partnerBadge ? (
+        {!isMinimal ? (
+          <div className="grid grid-cols-1 items-center gap-6 py-4 text-center md:grid-cols-3 md:text-left">
             <div className="flex justify-center">
-              {resolvedPartnerBadgeHref.startsWith("/") &&
-              !resolvedPartnerBadgeHref.startsWith("//") ? (
-                <Link
-                  to={resolvedPartnerBadgeHref as string}
-                  className="inline-block transition-transform hover:scale-[1.03] hover:opacity-85"
-                  aria-label={association.branding.partnerBadge.label}
-                >
-                  <img
-                    src={association.branding.partnerBadge.imageUrl}
-                    alt={association.branding.partnerBadge.label}
-                    className="max-h-[160px] w-auto object-contain md:max-h-[200px]"
-                  />
-                </Link>
+              {association.branding.footerLogoUrl ? (
+                <img
+                  src={association.branding.footerLogoUrl}
+                  alt={`${resolvedFullName} logo`}
+                  className={`max-h-[120px] w-auto object-contain md:max-h-[200px] ${
+                    association.branding.invertFooterLogo ? "brightness-0 invert" : ""
+                  } ${isLight ? "drop-shadow-[0_4px_12px_rgba(0,0,0,0.22)]" : ""}`}
+                />
               ) : (
-                <a
-                  href={resolvedPartnerBadgeHref}
-                  target={resolvedPartnerBadgeHref.startsWith("http") ? "_blank" : undefined}
-                  rel={
-                    resolvedPartnerBadgeHref.startsWith("http") ? "noopener noreferrer" : undefined
-                  }
-                  className="inline-block transition-transform hover:scale-[1.03] hover:opacity-85"
-                  aria-label={association.branding.partnerBadge.label}
-                >
-                  <img
-                    src={association.branding.partnerBadge.imageUrl}
-                    alt={association.branding.partnerBadge.label}
-                    className="max-h-[160px] w-auto object-contain md:max-h-[200px]"
-                  />
-                </a>
+                <span className="text-2xl font-bold tracking-wider">{association.shortName}</span>
               )}
             </div>
-          ) : (
-            <div className="hidden md:block" aria-hidden="true" />
-          )}
-        </div>
+
+            <div className="mx-auto max-w-[22rem] space-y-5 text-base leading-relaxed md:mx-0 md:max-w-none">
+              <p>
+                {m.footer_board_contact(
+                  { association: resolvedFullName },
+                  { locale: activeLocale },
+                )}
+              </p>
+              <p>
+                {m.footer_email_heading({}, { locale: activeLocale })}:
+                <br />
+                <a href={`mailto:${association.email}`} className="hover:underline">
+                  {association.email}
+                </a>
+                {association.address?.officeHours ? (
+                  <>
+                    <br />
+                    {association.address.officeHours}
+                  </>
+                ) : null}
+              </p>
+              {association.address ? (
+                <p>
+                  {m.footer_address_heading({}, { locale: activeLocale })}:
+                  <br />
+                  {resolvedAddressLine1}
+                  {association.address.line2 ? (
+                    <>
+                      <br />
+                      {association.address.line2}
+                    </>
+                  ) : null}
+                  <br />
+                  {association.address.postalCode}
+                </p>
+              ) : null}
+            </div>
+
+            {association.branding.partnerBadge ? (
+              <div className="flex justify-center">
+                {resolvedPartnerBadgeHref.startsWith("/") &&
+                !resolvedPartnerBadgeHref.startsWith("//") ? (
+                  <Link
+                    to={resolvedPartnerBadgeHref as string}
+                    className="inline-block transition-transform hover:scale-[1.03] hover:opacity-85"
+                    aria-label={association.branding.partnerBadge.label}
+                  >
+                    <img
+                      src={association.branding.partnerBadge.imageUrl}
+                      alt={association.branding.partnerBadge.label}
+                      className="max-h-[160px] w-auto object-contain md:max-h-[200px]"
+                    />
+                  </Link>
+                ) : (
+                  <a
+                    href={resolvedPartnerBadgeHref}
+                    target={resolvedPartnerBadgeHref.startsWith("http") ? "_blank" : undefined}
+                    rel={
+                      resolvedPartnerBadgeHref.startsWith("http")
+                        ? "noopener noreferrer"
+                        : undefined
+                    }
+                    className="inline-block transition-transform hover:scale-[1.03] hover:opacity-85"
+                    aria-label={association.branding.partnerBadge.label}
+                  >
+                    <img
+                      src={association.branding.partnerBadge.imageUrl}
+                      alt={association.branding.partnerBadge.label}
+                      className="max-h-[160px] w-auto object-contain md:max-h-[200px]"
+                    />
+                  </a>
+                )}
+              </div>
+            ) : (
+              <div className="hidden md:block" aria-hidden="true" />
+            )}
+          </div>
+        ) : null}
 
         {association.branding.showDateCredit ? (
           <p className="mb-2 mt-4 text-center text-sm">

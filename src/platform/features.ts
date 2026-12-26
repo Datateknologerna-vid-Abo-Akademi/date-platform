@@ -100,3 +100,40 @@ export function isPublicFeaturePathEnabled(
   const feature = getPublicFeatureForPath(path);
   return feature === null || association.features[feature];
 }
+
+/**
+ * Resolves the effective root (`/`) redirect path when an association disables
+ * its editorial homepage via `homepage.redirectTo`. Fails safe to `null` if the
+ * configured target points at a disabled public feature so `/` never redirects
+ * into a 404.
+ */
+export function resolveRootRedirectPath(
+  association: Pick<AssociationConfig, "features" | "homepage">,
+): string | null {
+  const target = association.homepage.redirectTo;
+  if (!target) return null;
+  if (!isPublicFeaturePathEnabled(association, target)) {
+    return null;
+  }
+  return target;
+}
+
+/**
+ * Builds a `302 Found` redirect response for `GET`/`HEAD` requests to `/` when
+ * the association disables its editorial homepage via `homepage.redirectTo`.
+ */
+export function buildRootRedirectResponse(
+  request: Request,
+  url: URL,
+  association: Pick<AssociationConfig, "features" | "homepage">,
+): Response | null {
+  if ((request.method !== "GET" && request.method !== "HEAD") || url.pathname !== "/") {
+    return null;
+  }
+  const target = resolveRootRedirectPath(association);
+  if (!target) return null;
+  return new Response(null, {
+    status: 302,
+    headers: { Location: `${target}${url.search}` },
+  });
+}

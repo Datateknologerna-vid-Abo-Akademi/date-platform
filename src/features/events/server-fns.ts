@@ -28,7 +28,11 @@ import {
   isLanguageFeaturesEnabled,
   resolvePreviewEnv,
 } from "@/platform/env";
-import { assertFeatureEnabled, getPublicFeatureForPath } from "@/platform/features";
+import {
+  assertFeatureEnabled,
+  getPublicFeatureForPath,
+  resolveRootRedirectPath,
+} from "@/platform/features";
 import { resolveAssociationLocale, SITE_LOCALE_COOKIE } from "@/platform/i18n";
 import { loadAssociationLunchMenu } from "@/platform/lunch";
 import {
@@ -105,7 +109,9 @@ export const getPublicSiteContextFn = createServerFn({ method: "GET" })
     const association = getAssociationConfig(previewEnv);
 
     const isAdminRoute = Boolean(data?.pathname?.startsWith("/admin"));
-    const fallbackPartnerHref = association.branding.partnerBadge?.href ?? "/news";
+    const fallbackPartnerHref =
+      association.branding.partnerBadge?.href ??
+      (association.features.news ? "/news" : (resolveRootRedirectPath(association) ?? "/"));
     const includeAlbinsAngelsHref =
       !isAdminRoute && association.branding.partnerBadge?.label === "Albins Angels";
     const [current, shell] = await Promise.all([
@@ -117,7 +123,6 @@ export const getPublicSiteContextFn = createServerFn({ method: "GET" })
             navigationItems: [],
           })),
     ]);
-    const albinsAngelsHref = shell.albinsAngelsHref;
     const navItems = isAdminRoute
       ? []
       : filterPreloadedNavigationForVisitor(env, shell.navigationItems, Boolean(current));
@@ -142,7 +147,7 @@ export const getPublicSiteContextFn = createServerFn({ method: "GET" })
       currentUser: current?.summary ?? null,
       adminPermissions,
       navItems,
-      albinsAngelsHref,
+      albinsAngelsHref: shell.albinsAngelsHref,
       publicFeatureDisabled: Boolean(publicFeature && !association.features[publicFeature]),
       turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null,
     };
@@ -151,49 +156,53 @@ export const getPublicSiteContextFn = createServerFn({ method: "GET" })
 export const getHomepageDataFn = createServerFn({ method: "GET" }).handler(async () => {
   const env = getEnv();
   const association = getAssociationConfig(env);
-  const { homepage } = association;
+  const redirectTo = resolveRootRedirectPath(association);
   const visibility = resolveHomepageVisibility(association);
-  const headers = getRequestHeaders();
   const locale = resolveAssociationLocale(
     association,
     isLanguageFeaturesEnabled(env),
-    readCookieValue(headers.get("cookie"), SITE_LOCALE_COOKIE),
+    readCookieValue(getRequestHeaders().get("cookie"), SITE_LOCALE_COOKIE),
   );
   const nowMs = Date.now();
   const [events, news, ads, instagram, bookings, lunchMenu] = await Promise.all([
-    visibility.showEvents ? listPublishedEvents(env).catch(() => []) : Promise.resolve([]),
-    visibility.showNews
-      ? listPublishedNews(env, { includeCategorized: false, limit: homepage.newsCount }).catch(
-          () => [],
-        )
-      : Promise.resolve([]),
-    visibility.partnersPlacement !== "none"
+    !redirectTo && visibility.showEvents ? listPublishedEvents(env).catch(() => []) : [],
+    !redirectTo && visibility.showNews
+      ? listPublishedNews(env, {
+          includeCategorized: false,
+          limit: association.homepage.newsCount,
+        }).catch(() => [])
+      : [],
+    !redirectTo && visibility.partnersPlacement !== "none"
       ? listActiveAdBanners(env).catch(() => [])
-      : Promise.resolve([]),
-    visibility.instagramPlacement !== "none"
-      ? listRecentInstagramEmbeds(env, homepage.instagram.limit).catch(() => [])
-      : Promise.resolve([]),
-    visibility.showBookings
+      : [],
+    !redirectTo && visibility.instagramPlacement !== "none"
+      ? listRecentInstagramEmbeds(env, association.homepage.instagram.limit).catch(() => [])
+      : [],
+    !redirectTo && visibility.showBookings
       ? listHomepageUpcomingBookings(env, { now: new Date(nowMs) }).catch(() => [])
-      : Promise.resolve([]),
-    visibility.lunchPlacement !== "none"
+      : [],
+    !redirectTo && visibility.lunchPlacement !== "none"
       ? loadAssociationLunchMenu(env, association, locale, {
           waitUntil: getRequestWaitUntil(),
         }).catch(() => null)
-      : Promise.resolve(null),
+      : null,
   ]);
-  cachePublicServerFnResponse({
-    ttlSeconds: 30,
-    staleWhileRevalidateSeconds: 120,
-    tags: [
-      PUBLIC_CACHE_TAGS.events,
-      PUBLIC_CACHE_TAGS.news,
-      PUBLIC_CACHE_TAGS.ads,
-      PUBLIC_CACHE_TAGS.instagram,
-      PUBLIC_CACHE_TAGS.bookingRooms,
-    ],
-  });
-  return { events, news, ads, instagram, bookings, nowMs, lunchMenu };
+  if (redirectTo) {
+    setResponseHeader("Cache-Control", "private, no-store");
+  } else {
+    cachePublicServerFnResponse({
+      ttlSeconds: 30,
+      staleWhileRevalidateSeconds: 120,
+      tags: [
+        PUBLIC_CACHE_TAGS.events,
+        PUBLIC_CACHE_TAGS.news,
+        PUBLIC_CACHE_TAGS.ads,
+        PUBLIC_CACHE_TAGS.instagram,
+        PUBLIC_CACHE_TAGS.bookingRooms,
+      ],
+    });
+  }
+  return { redirectTo, events, news, ads, instagram, bookings, nowMs, lunchMenu };
 });
 
 export const listPublishedEventsFn = createServerFn({ method: "GET" }).handler(async () => {

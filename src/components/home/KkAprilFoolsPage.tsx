@@ -485,13 +485,17 @@ export function KkAprilFoolsPage({
         <footer className="mt-4 flex flex-col items-center justify-between gap-3 bg-white px-4 py-3 text-xs text-black sm:flex-row">
           <div className="text-center sm:text-left">
             <div>{association.fullName}</div>
-            <div>{association.address.line1}</div>
-            {association.address.line2 ? <div>{association.address.line2}</div> : null}
-            <div>{association.address.postalCode}</div>
+            {association.address ? (
+              <>
+                <div>{association.address.line1}</div>
+                {association.address.line2 ? <div>{association.address.line2}</div> : null}
+                <div>{association.address.postalCode}</div>
+              </>
+            ) : null}
           </div>
           <div className="text-center text-[11px] font-semibold text-zinc-700">Glad 1 April!</div>
           <div className="text-center sm:text-right">
-            {association.address.officeHours ? <div>{association.address.officeHours}</div> : null}
+            {association.address?.officeHours ? <div>{association.address.officeHours}</div> : null}
             <div>E-post: {association.email.replace("@", "(at)")}</div>
           </div>
         </footer>

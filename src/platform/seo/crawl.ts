@@ -11,6 +11,7 @@ import { pollQuestions } from "@/features/polls/schema";
 import { publicationCollections } from "@/features/publications/schema";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
+import { resolveRootRedirectPath } from "@/platform/features";
 
 function escapeXml(value: string): string {
   return value
@@ -101,7 +102,7 @@ export async function buildAssociationSitemapXml(
   const now = new Date();
   const { features } = association;
 
-  const entries: SitemapEntry[] = [{ path: "/" }];
+  const entries: SitemapEntry[] = resolveRootRedirectPath(association) ? [] : [{ path: "/" }];
   if (features.news) entries.push({ path: "/news" });
   if (features.events) entries.push({ path: "/events" });
   if (features.gallery) entries.push({ path: "/gallery" });

@@ -27,7 +27,7 @@ import {
   type PlatformEnv,
   runWithRequestEnv,
 } from "@/platform/env";
-import { isPublicFeaturePathEnabled } from "@/platform/features";
+import { buildRootRedirectResponse, isPublicFeaturePathEnabled } from "@/platform/features";
 import {
   ADMIN_LOCALE_COOKIE,
   isAdminPathname,
@@ -317,6 +317,10 @@ async function handleRequest(
         headers: { "Content-Type": "text/plain; charset=utf-8" },
       }),
     );
+  }
+  const rootRedirect = buildRootRedirectResponse(request, url, association);
+  if (rootRedirect) {
+    return ensureNoStore(rootRedirect);
   }
   const isAdminRoute = isAdminPathname(url.pathname);
   const siteCookieLocale = readCookieValue(request.headers.get("cookie"), SITE_LOCALE_COOKIE);

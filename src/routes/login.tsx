@@ -3,6 +3,7 @@ import * as React from "react";
 import { m } from "@/paraglide/messages";
 import { authClient } from "@/platform/auth/client";
 import { getLoginOptionsFn } from "@/platform/auth/server-fns";
+import { resolveRootRedirectPath } from "@/platform/features";
 import { getActiveLocale } from "@/platform/i18n";
 import { buildLocalizedRouteHead } from "@/platform/seo/og-meta";
 
@@ -25,7 +26,7 @@ function isSafeRedirectPath(value: unknown): value is string {
 const rootRouteApi = getRouteApi("__root__");
 export const Route = createFileRoute("/login")({
   validateSearch: (search: Record<string, unknown>) => ({
-    redirect: isSafeRedirectPath(search.redirect) ? search.redirect : "/",
+    redirect: isSafeRedirectPath(search.redirect) ? search.redirect : undefined,
   }),
   loader: async () => getLoginOptionsFn(),
   head: ({ matches }) =>
@@ -38,9 +39,10 @@ export const Route = createFileRoute("/login")({
 type Stage = "credentials" | "two-factor";
 
 function LoginPage() {
-  const { redirect: redirectTarget } = Route.useSearch();
+  const { redirect: requestedRedirect } = Route.useSearch();
   const { githubEnabled } = Route.useLoaderData();
   const { association } = rootRouteApi.useLoaderData();
+  const redirectTarget = requestedRedirect ?? resolveRootRedirectPath(association) ?? "/";
   const [supportsPasskeys, setSupportsPasskeys] = React.useState(false);
   React.useEffect(() => {
     setSupportsPasskeys(

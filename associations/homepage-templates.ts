@@ -159,11 +159,53 @@ export const HOMEPAGE_TEMPLATES: Record<HomepageTemplateId, HomepageTemplateDefi
 
 export interface AssociationHomepage extends HomepageTemplateDefinition {
   template?: HomepageTemplateId;
+  /**
+   * Optional internal non-root path (e.g. `"/events"` or `"/ctf"`) to redirect `/`
+   * to when an association runs without an editorial homepage.
+   */
+  redirectTo?: string;
+}
+
+/**
+ * Validates that `homepage.redirectTo` is a safe, non-root internal path
+ * (starts with a single `/`, has no `..`, backslashes, query/fragment, or
+ * control characters, and is not `"/"` itself to prevent redirect loops).
+ */
+export function isSafeHomepageRedirectTarget(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return false;
+  if (trimmed.includes("\\") || trimmed.includes("?") || trimmed.includes("#")) return false;
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
+  const normalized = trimmed.replace(/\/+$/, "");
+  if (!normalized || normalized === "/") return false;
+  const segments = normalized.slice(1).split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    return false;
+  }
+  return true;
+}
+
+export function normalizeHomepageRedirectTarget(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim().replace(/\/+$/, "");
+  return trimmed && isSafeHomepageRedirectTarget(trimmed) ? trimmed : undefined;
 }
 
 const AssociationHomepageInputSchema = z.object({
   /** Optional named template from `HOMEPAGE_TEMPLATES`; any fields below override the template defaults. */
   template: HomepageTemplateIdSchema.optional(),
+  /** Optional internal non-root route (e.g. `"/events"`, `"/ctf"`) that `/` redirects to when no homepage is used. */
+  redirectTo: z
+    .string()
+    .trim()
+    .refine(
+      isSafeHomepageRedirectTarget,
+      "homepage.redirectTo must be a safe non-root internal path such as /events or /ctf",
+    )
+    .optional(),
   layout: HomepageLayoutVariantSchema.optional(),
   sections: HomepageSectionsSchema.partial().optional(),
   sidebarOrder: z.array(HomepageSidebarSectionKeySchema).optional(),
@@ -197,8 +239,10 @@ export type AssociationHomepageInput = z.input<typeof AssociationHomepageInputSc
  */
 export function resolveHomepageConfig(input: AssociationHomepageInput = {}): AssociationHomepage {
   const base = input.template ? HOMEPAGE_TEMPLATES[input.template] : BASE_TEMPLATE;
+  const redirectTo = normalizeHomepageRedirectTarget(input.redirectTo);
   return {
     ...(input.template ? { template: input.template } : {}),
+    ...(redirectTo ? { redirectTo } : {}),
     layout: input.layout ?? base.layout,
     sections: {
       ...base.sections,

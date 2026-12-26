@@ -29,10 +29,29 @@ export function resolveAssociationFullName(
 }
 
 export function resolveAssociationAddressLine1(
-  address: Pick<AssociationConfig["address"], "line1" | "line1ByLocale">,
+  address: AssociationConfig["address"] | undefined,
   locale: SupportedLocale,
 ): string {
+  if (!address) return "";
   return address.line1ByLocale?.[locale]?.trim() || address.line1;
+}
+
+/**
+ * Returns true when the association serves an editorial homepage at `/`,
+ * or false when `/` redirects directly to an app route via `homepage.redirectTo`.
+ */
+export function hasAssociationHomepage(association: Pick<AssociationConfig, "homepage">): boolean {
+  return !association.homepage.redirectTo;
+}
+
+/**
+ * Resolves the canonical public landing path for the association:
+ * `homepage.redirectTo` when configured (e.g. `"/events"` or `"/ctf"`), else `"/"`.
+ */
+export function resolveAssociationHomePath(
+  association: Pick<AssociationConfig, "homepage">,
+): string {
+  return association.homepage.redirectTo || "/";
 }
 
 export interface ResolvedHeaderVisibility {

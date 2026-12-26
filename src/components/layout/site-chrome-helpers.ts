@@ -2,6 +2,7 @@ import type { AssociationConfig } from "@associations/schema";
 import { resolveHeaderVisibility } from "@associations/visibility";
 import type { CSSProperties } from "react";
 import type { SessionActorSummary } from "@/platform/auth/session";
+import { resolveRootRedirectPath } from "@/platform/features";
 
 export interface HeaderControlVisibility {
   showLogin: boolean;
@@ -213,6 +214,16 @@ export interface HeaderSignOutResult {
  * same-origin `POST /api/auth/sign-out` when the dynamic chunk fails to load
  * (for example, on a stale tab open across a deployment).
  */
+export function resolveHeaderHomePath(
+  association: Pick<AssociationConfig, "features" | "homepage">,
+): string {
+  return resolveRootRedirectPath(association) ?? "/";
+}
+
+export function resolveLoginRedirectTarget(currentHref: string, homePath: string): string {
+  return currentHref.startsWith("/login") ? homePath : currentHref || homePath;
+}
+
 export async function performHeaderSignOut({
   loadAuthClient,
   fetchSignOut = fetch,

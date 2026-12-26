@@ -19,6 +19,8 @@ import {
   performHeaderSignOut,
   resolveHeaderBrandAriaLabel,
   resolveHeaderControlVisibility,
+  resolveHeaderHomePath,
+  resolveLoginRedirectTarget,
 } from "./site-chrome-helpers";
 
 export function SiteHeader({
@@ -41,6 +43,7 @@ export function SiteHeader({
   const currentPathname = useLocation({ select: (location) => location.pathname });
   const routeMatches = useRouterState({ select: (state) => state.matches });
   const headerVisibility = resolveHeaderVisibility(association);
+  const homePath = resolveHeaderHomePath(association);
   const pageAdminTarget = useMemo(
     () =>
       headerVisibility.showPageAdminEdit && currentUser?.isStaff
@@ -195,7 +198,7 @@ export function SiteHeader({
       >
         <div className="mx-auto flex min-h-16 w-full items-center gap-1 px-2 sm:gap-2 sm:px-4 xl:px-5">
           <Link
-            to="/"
+            to={homePath as string}
             className={`me-auto flex shrink-0 items-center rounded px-1 py-1 hover:opacity-90 focus-visible:outline-2 ${navigation.length ? "order-1 lg:order-none lg:me-2" : ""}`}
             aria-label={resolveHeaderBrandAriaLabel(association)}
           >
@@ -317,9 +320,7 @@ export function SiteHeader({
                   ) : controls.showLogin ? (
                     <Link
                       to="/login"
-                      search={{
-                        redirect: currentHref.startsWith("/login") ? "/" : currentHref || "/",
-                      }}
+                      search={{ redirect: resolveLoginRedirectTarget(currentHref, homePath) }}
                       className={headerActionClass}
                     >
                       <LogIn aria-hidden="true" className="size-4" />

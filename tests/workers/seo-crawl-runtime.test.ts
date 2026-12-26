@@ -85,4 +85,56 @@ describe("Dynamic sitemap.xml runtime filtering", () => {
     expect(pulteritXml).not.toContain("/archive");
     expect(pulteritXml).toContain("https://pulterit.org/events/open-sitz");
   });
+
+  it("omits root '/' from sitemap.xml when homepage.redirectTo targets an enabled app", async () => {
+    const base = resolveAssociationConfig("date");
+    const ctfOnly = {
+      ...base,
+      homepage: { ...base.homepage, redirectTo: "/ctf" },
+      equalityPlan: undefined,
+      features: {
+        ...base.features,
+        events: false,
+        members: false,
+        alumni: false,
+        pages: false,
+        news: false,
+        ads: false,
+        instagram: false,
+        gallery: false,
+        polls: false,
+        publications: false,
+        booking: false,
+        archive: false,
+        exambank: false,
+        ctf: true,
+        functionaries: false,
+        feedback: false,
+        harassment: false,
+        expenses: false,
+        billing: false,
+        klotterplanket: false,
+        lucia: false,
+        aprilFools: false,
+        attendance: false,
+        agentAccess: false,
+      },
+    };
+
+    const xml = await buildAssociationSitemapXml(testEnv, ctfOnly, "https://ctf.example.org");
+    expect(xml).not.toContain("<loc>https://ctf.example.org/</loc>");
+    expect(xml).toContain("<loc>https://ctf.example.org/ctf</loc>");
+
+    // If homepage.redirectTo points at a disabled feature, root redirect fails safe so '/' stays in sitemap
+    const disabledTarget = {
+      ...ctfOnly,
+      homepage: { ...ctfOnly.homepage, redirectTo: "/events" },
+    };
+    const fallbackXml = await buildAssociationSitemapXml(
+      testEnv,
+      disabledTarget,
+      "https://ctf.example.org",
+    );
+    expect(fallbackXml).toContain("<loc>https://ctf.example.org/</loc>");
+  });
 });
