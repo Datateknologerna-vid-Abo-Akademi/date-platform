@@ -2,9 +2,9 @@ import { and, asc, count, desc, eq, isNotNull, lte, or, sql } from "drizzle-orm"
 import type { BatchItem } from "drizzle-orm/batch";
 import { attendanceChanges, attendanceEvents, attendancePolls } from "@/features/attendance/schema";
 import { ATTENDANCE_ENTER } from "@/features/attendance/services/shared";
-import { session, user } from "@/platform/auth/schema";
 import {
   buildActiveSessionUserIdSubquery,
+  buildSessionUserBatchQuery,
   verifyBetterAuthSessionCookieToken,
 } from "@/platform/auth/session";
 import { createDb } from "@/platform/database";
@@ -113,20 +113,7 @@ async function loadPollDetailSingleBatch(
   let sessionUserIdx: number | null = null;
   if (sessionToken) {
     sessionUserIdx = batchItems.length;
-    batchItems.push(
-      db
-        .select({ userId: sql<string>`${user.id}`.as("poll_detail_user_id") })
-        .from(session)
-        .innerJoin(user, eq(user.id, session.userId))
-        .where(
-          and(
-            eq(session.token, sessionToken),
-            sql`${session.expiresAt} >= ${nowMs}`,
-            eq(user.isActive, true),
-          ),
-        )
-        .limit(1),
-    );
+    batchItems.push(buildSessionUserBatchQuery(db, sessionToken, now));
   }
 
   let existingVoteIdx: number | null = null;

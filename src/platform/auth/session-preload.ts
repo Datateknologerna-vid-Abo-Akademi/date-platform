@@ -2,10 +2,17 @@ import type { PermissionProfile } from "@associations/schema";
 import { and, eq, gte, inArray, or, type SQL, sql } from "drizzle-orm";
 import { memberProfiles, membershipTypes, subscriptionPayments } from "@/features/members/schema";
 import type { createDb } from "@/platform/database";
-import { getAssociationConfig, type PlatformEnv } from "@/platform/env";
+import type { AuthActor, PermissionKey } from "@/platform/permissions";
 import { staffGroupMembers, staffGroups } from "@/platform/permissions/schema";
-import { readCookieValue } from "@/platform/security/cookies";
 import { authRateLimit, session, user } from "./schema";
+
+export {
+  hasBetterAuthDontRememberCookie,
+  resolveBetterAuthCookieName,
+  resolveBetterAuthSessionCookieName,
+  verifyBetterAuthSessionCookieToken,
+  verifyBetterAuthSignedCookie,
+} from "./cookies";
 
 const VALID_PROFILES = new Set<PermissionProfile>([
   "freshman",
@@ -35,76 +42,46 @@ export interface PollVoteActor {
   hasActiveSubscription: boolean;
 }
 
-const HMAC_SHA256_ALGORITHM = { name: "HMAC", hash: "SHA-256" } as const;
-const TEXT_ENCODER = new TextEncoder();
+export interface SessionUserActorRow {
+  userId: string;
+  name: string;
+  email: string;
+  isSuperuser: boolean | number;
+}
 
-/**
- * Resolves the exact session cookie name Better Auth uses for the current
- * environment (`__Secure-better-auth.session_token` for HTTPS origins,
- * `better-auth.session_token` for local HTTP origins).
- */
-export function resolveBetterAuthSessionCookieName(env: PlatformEnv): string {
-  const association = getAssociationConfig(env);
-  const baseUrl = env.BETTER_AUTH_URL ?? association.siteUrl;
-  const useSecureCookies = new URL(baseUrl).origin.startsWith("https://");
-  return useSecureCookies ? "__Secure-better-auth.session_token" : "better-auth.session_token";
+export interface SessionMembershipActorRow {
+  userId: string;
+  isActive: boolean | number;
+  isSuperuser: boolean | number;
+  membershipTypeId: string | null;
+  permissionProfile: string | null;
+}
+
+export interface RawSessionUserPermissionHintRow {
+  session_actor_user_id: string;
+  session_actor_is_superuser: number;
+  session_actor_has_perm_hint: number;
 }
 
 /**
- * Cryptographically verifies Better Auth's HMAC-SHA256 signed session cookie
- * locally via Web Crypto without incurring a D1 round trip. Callers MUST still
- * verify live `session.expires_at >= now` and `user.is_active = 1` in D1.
+ * Single authoritative Drizzle predicate enforcing a live, unexpired Better Auth
+ * session for an active user.
  */
-export async function verifyBetterAuthSessionCookieToken(
-  env: PlatformEnv,
-  headers: Headers,
-): Promise<string | null> {
-  const secret = env.BETTER_AUTH_SECRET;
-  if (!secret) return null;
+export function buildActiveSessionUserWhere(sessionToken: string, now: Date) {
+  return and(eq(session.token, sessionToken), gte(session.expiresAt, now), eq(user.isActive, true));
+}
 
-  const cookieName = resolveBetterAuthSessionCookieName(env);
-  const signedCookie = readCookieValue(headers.get("cookie"), cookieName);
-  if (!signedCookie) return null;
-
-  const signatureStartPos = signedCookie.lastIndexOf(".");
-  if (signatureStartPos < 1) return null;
-
-  const token = signedCookie.slice(0, signatureStartPos);
-  const base64Signature = signedCookie.slice(signatureStartPos + 1);
-  if (base64Signature.length !== 44 || !base64Signature.endsWith("=")) {
-    return null;
-  }
-
-  let signatureBytes: Uint8Array<ArrayBuffer>;
-  try {
-    const binStr = atob(base64Signature);
-    if (binStr.length !== 32) return null;
-    signatureBytes = new Uint8Array(32);
-    for (let i = 0; i < 32; i++) {
-      signatureBytes[i] = binStr.charCodeAt(i);
-    }
-  } catch {
-    return null;
-  }
-
-  try {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      TEXT_ENCODER.encode(secret),
-      HMAC_SHA256_ALGORITHM,
-      false,
-      ["verify"],
-    );
-    const valid = await crypto.subtle.verify(
-      HMAC_SHA256_ALGORITHM,
-      key,
-      signatureBytes,
-      TEXT_ENCODER.encode(token),
-    );
-    return valid ? token : null;
-  } catch {
-    return null;
-  }
+/**
+ * Single authoritative SQL expression checking whether `user.id` has a live
+ * (unexpired or lifetime) membership subscription payment at `nowMs`.
+ */
+export function buildActiveSubscriptionExistsExpr(nowMs: number) {
+  return sql<number>`EXISTS (
+    SELECT 1
+    FROM ${subscriptionPayments}
+    WHERE ${subscriptionPayments.userId} = ${user.id}
+      AND (${subscriptionPayments.dateExpires} IS NULL OR ${subscriptionPayments.dateExpires} >= ${nowMs})
+  )`;
 }
 
 /**
@@ -126,6 +103,113 @@ export function buildActiveSessionUserIdSubquery(sessionToken: string, now: Date
 }
 
 /**
+ * Shared lightweight session-user batch query for feature preloaders (booking,
+ * CTF, polls detail, attendance check-in). Enforces live `session.expires_at >= now`
+ * and `user.is_active = 1` with explicit column aliases safe inside `db.batch`.
+ */
+export function buildSessionUserBatchQuery(
+  db: ReturnType<typeof createDb>,
+  sessionToken: string,
+  now: Date,
+) {
+  return db
+    .select({
+      userId: sql<string>`${user.id}`.as("session_actor_user_id"),
+      name: sql<string>`${user.name}`.as("session_actor_name"),
+      email: sql<string>`${user.email}`.as("session_actor_email"),
+      isSuperuser: sql<number | boolean>`${user.isSuperuser}`.as("session_actor_is_superuser"),
+    })
+    .from(session)
+    .innerJoin(user, eq(user.id, session.userId))
+    .where(buildActiveSessionUserWhere(sessionToken, now))
+    .limit(1);
+}
+
+/**
+ * Shared session + membership-type batch query for features that authorize
+ * against membership type or permission profile (e.g., publications streaming).
+ */
+export function buildSessionMembershipActorBatchQuery(
+  db: ReturnType<typeof createDb>,
+  sessionToken: string,
+  now: Date,
+) {
+  return db
+    .select({
+      userId: sql<string>`${user.id}`.as("session_actor_user_id"),
+      isActive: sql<number | boolean>`${user.isActive}`.as("session_actor_is_active"),
+      isSuperuser: sql<number | boolean>`${user.isSuperuser}`.as("session_actor_is_superuser"),
+      membershipTypeId: sql<string | null>`${memberProfiles.membershipTypeId}`.as(
+        "session_actor_membership_type_id",
+      ),
+      permissionProfile: sql<string | null>`${membershipTypes.permissionProfile}`.as(
+        "session_actor_permission_profile",
+      ),
+    })
+    .from(session)
+    .innerJoin(user, eq(user.id, session.userId))
+    .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
+    .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
+    .where(buildActiveSessionUserWhere(sessionToken, now))
+    .limit(1);
+}
+
+export function parseSessionMembershipActor(row: SessionMembershipActorRow | undefined): {
+  actor: AuthActor | null;
+  membershipTypeId: string | null;
+} {
+  if (!row?.userId) return { actor: null, membershipTypeId: null };
+  return {
+    actor: {
+      id: row.userId,
+      isActive: Boolean(row.isActive),
+      isSuperuser: Boolean(row.isSuperuser),
+      staffGroups: [],
+      permissionProfile: normalizePermissionProfile(row.permissionProfile),
+      hasActiveSubscription: false,
+      archiveAccessEligible: false,
+      twoFactorVerified: false,
+    },
+    membershipTypeId: row.membershipTypeId ?? null,
+  };
+}
+
+/**
+ * Builds a raw `D1PreparedStatement` resolving an active session user plus a
+ * boolean hint indicating whether the user may hold `permissionKey` (directly
+ * or via any staff group). Callers that need staff/MFA authorization MUST follow
+ * up with canonical `getCurrentActor` whenever `is_superuser || has_perm_hint` is set.
+ */
+export function buildSessionUserPermissionHintStatement(
+  d1: D1Database,
+  sessionToken: string,
+  permissionKey: PermissionKey,
+  nowMs: number,
+): D1PreparedStatement {
+  return d1
+    .prepare(
+      `SELECT
+         u.id AS session_actor_user_id,
+         u.is_superuser AS session_actor_is_superuser,
+         EXISTS (
+           SELECT 1
+           FROM member_permissions AS mp
+           WHERE mp.user_id = u.id AND mp.permission_key = ?
+           UNION ALL
+           SELECT 1
+           FROM staff_group_members AS sgm
+           INNER JOIN staff_group_permissions AS sgp ON sgp.group_id = sgm.group_id
+           WHERE sgm.user_id = u.id AND sgp.permission_key = ?
+         ) AS session_actor_has_perm_hint
+       FROM session AS s
+       INNER JOIN user AS u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at >= ? AND u.is_active = 1
+       LIMIT 1`,
+    )
+    .bind(permissionKey, permissionKey, sessionToken, nowMs);
+}
+
+/**
  * Builds the minimal indexed D1 read queries required to resolve a verified
  * Better Auth session token into a `RegistrationActor` inside a caller's
  * `db.batch([...])` round trip. Checks live session expiry and `user.is_active`.
@@ -136,22 +220,16 @@ export function buildRegistrationActorBatchQueries(
   now: Date,
 ) {
   const nowMs = now.getTime();
+  const activeWhere = buildActiveSessionUserWhere(sessionToken, now);
   const sessionUserQuery = db
     .select({
       userId: user.id,
       email: user.email,
-      hasActiveSubscription: sql<number>`EXISTS (
-        SELECT 1
-        FROM ${subscriptionPayments}
-        WHERE ${subscriptionPayments.userId} = ${user.id}
-          AND (${subscriptionPayments.dateExpires} IS NULL OR ${subscriptionPayments.dateExpires} >= ${nowMs})
-      )`.as("has_active_subscription"),
+      hasActiveSubscription: buildActiveSubscriptionExistsExpr(nowMs).as("has_active_subscription"),
     })
     .from(session)
     .innerJoin(user, eq(user.id, session.userId))
-    .where(
-      and(eq(session.token, sessionToken), gte(session.expiresAt, now), eq(user.isActive, true)),
-    )
+    .where(activeWhere)
     .limit(1);
 
   const staffGroupsQuery = db
@@ -160,9 +238,7 @@ export function buildRegistrationActorBatchQueries(
     .innerJoin(user, eq(user.id, session.userId))
     .innerJoin(staffGroupMembers, eq(staffGroupMembers.userId, user.id))
     .innerJoin(staffGroups, eq(staffGroups.id, staffGroupMembers.groupId))
-    .where(
-      and(eq(session.token, sessionToken), gte(session.expiresAt, now), eq(user.isActive, true)),
-    );
+    .where(activeWhere);
 
   return { sessionUserQuery, staffGroupsQuery };
 }
@@ -190,10 +266,6 @@ export function parseRegistrationActorBatchResults(
  * token into a `PollVoteActor` (`id`, `permissionProfile`, and
  * `hasActiveSubscription`) inside a caller's `db.batch([...])` round trip.
  * Enforces live `session.expires_at >= now` and `user.is_active = 1`.
- *
- * Optional correlated SQL expressions (`extraSelect`) run against the same
- * matched `user.id` row so callers avoid repeating `session INNER JOIN user`
- * lookups for per-poll vote or attendance checks.
  */
 export function buildPollActorBatchQuery(
   db: ReturnType<typeof createDb>,
@@ -211,12 +283,9 @@ export function buildPollActorBatchQuery(
       permissionProfile: sql<string | null>`${membershipTypes.permissionProfile}`.as(
         "poll_actor_permission_profile",
       ),
-      hasActiveSubscription: sql<number>`EXISTS (
-        SELECT 1
-        FROM ${subscriptionPayments}
-        WHERE ${subscriptionPayments.userId} = ${user.id}
-          AND (${subscriptionPayments.dateExpires} IS NULL OR ${subscriptionPayments.dateExpires} >= ${nowMs})
-      )`.as("poll_actor_has_active_subscription"),
+      hasActiveSubscription: buildActiveSubscriptionExistsExpr(nowMs).as(
+        "poll_actor_has_active_subscription",
+      ),
       hasVoted: options?.hasVotedExpr
         ? options.hasVotedExpr(user.id)
         : sql<number>`0`.as("poll_actor_has_voted"),
@@ -228,9 +297,7 @@ export function buildPollActorBatchQuery(
     .innerJoin(user, eq(user.id, session.userId))
     .leftJoin(memberProfiles, eq(memberProfiles.userId, user.id))
     .leftJoin(membershipTypes, eq(membershipTypes.id, memberProfiles.membershipTypeId))
-    .where(
-      and(eq(session.token, sessionToken), gte(session.expiresAt, now), eq(user.isActive, true)),
-    )
+    .where(buildActiveSessionUserWhere(sessionToken, now))
     .limit(1);
 }
 
