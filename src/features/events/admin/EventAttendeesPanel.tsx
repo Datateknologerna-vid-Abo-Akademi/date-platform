@@ -1,5 +1,4 @@
-import { Link } from "@tanstack/react-router";
-import { Download, Printer, Search, UserPlus, Users } from "lucide-react";
+import { Search, Users } from "lucide-react";
 import * as React from "react";
 import {
   AdminFilterBar,
@@ -10,14 +9,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
-import { downloadCsvFile } from "@/lib/csv-download";
 import {
   adminDeleteEventAttendeeFn,
   adminUpdateEventAttendeeFn,
-  exportAdminEventAttendeesCsvFn,
   reorderEventAttendeeAdminFn,
 } from "../server-fns";
 import { parseStoredPreferenceRecord } from "../validation";
+import {
+  EventAttendeeCopyEmailsPanel,
+  EventAttendeeToolbarActions,
+  useEventAttendeeCopyEmails,
+} from "./EventAttendeeCopyEmails";
 import {
   type AttendeeEditDraft,
   type AttendeePageResponse,
@@ -52,6 +54,7 @@ export function EventAttendeesPanel({
   const [notice, setNotice] = React.useState<PanelNotice | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [adding, setAdding] = React.useState(false);
+  const copyEmails = useEventAttendeeCopyEmails({ eventId, onNotice: setNotice });
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editDraft, setEditDraft] = React.useState<AttendeeEditDraft>({
     firstName: "",
@@ -219,29 +222,6 @@ export function EventAttendeesPanel({
     }
   }
 
-  async function exportCsv() {
-    setNotice(null);
-    setBusy(true);
-    try {
-      const csv = await exportAdminEventAttendeesCsvFn({ data: { eventId } });
-      if (!csv) {
-        setNotice({
-          tone: "error",
-          message: translateAdminPhrase("Could not export attendee CSV."),
-        });
-        return;
-      }
-      downloadCsvFile(csv, `attendees-${eventId}.csv`);
-    } catch {
-      setNotice({
-        tone: "error",
-        message: translateAdminPhrase("Could not export attendee CSV."),
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div data-admin-tour="event-attendees" className="space-y-5">
       <AdminFilterBar
@@ -295,48 +275,38 @@ export function EventAttendeesPanel({
           .replace("{max}", String(maxParticipants))}
         description="View, add, edit, or remove registrations. Changes sync with the live room seat count."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {directory.totalCount > 0 ? (
-              <>
-                <Link
-                  to="/admin/events/$eventId/list"
-                  params={{ eventId }}
-                  className="admin-secondary-button h-8 px-3 text-xs"
-                >
-                  <Printer className="h-3.5 w-3.5" /> {translateAdminPhrase("Print list")}
-                </Link>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void exportCsv()}
-                >
-                  <Download className="h-3.5 w-3.5" /> {translateAdminPhrase("Export CSV")}
-                </Button>
-              </>
-            ) : null}
-            {canAdd && !adding ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setAdding(true);
-                  setEditingId(null);
-                  setNotice(null);
-                }}
-              >
-                <UserPlus className="h-3.5 w-3.5" /> {translateAdminPhrase("Add attendee")}
-              </Button>
-            ) : null}
-          </div>
+          <EventAttendeeToolbarActions
+            eventId={eventId}
+            hasAttendees={directory.totalCount > 0}
+            canAdd={canAdd}
+            adding={adding}
+            busy={busy}
+            copyLoading={copyEmails.loading}
+            onBusyChange={setBusy}
+            onNotice={setNotice}
+            onCopyEmails={() => void copyEmails.triggerCopy()}
+            onStartAdding={() => {
+              setAdding(true);
+              setEditingId(null);
+              setNotice(null);
+            }}
+          />
         }
       >
         {notice ? (
           <AdminNotice tone={notice.tone} onDismiss={() => setNotice(null)}>
             {notice.message}
           </AdminNotice>
+        ) : null}
+
+        {copyEmails.panelOpen && copyEmails.data ? (
+          <EventAttendeeCopyEmailsPanel
+            data={copyEmails.data}
+            copiedGroup={copyEmails.copiedGroup}
+            fallbackText={copyEmails.fallbackText}
+            onCopyGroup={(group) => void copyEmails.copyGroup(group)}
+            onClose={copyEmails.closePanel}
+          />
         ) : null}
 
         {adding ? (
