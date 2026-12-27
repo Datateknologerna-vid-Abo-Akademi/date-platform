@@ -153,7 +153,7 @@ function EventAttendeeSheetView({ sheet }: { sheet: AdminEventAttendeeSheetData 
         </div>
       ) : null}
 
-      <section className="admin-section p-5 sm:p-6 print:border-0 print:p-0 print:shadow-none">
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xs sm:p-6 print:break-inside-auto print:border-0 print:bg-white print:p-0 print:shadow-none">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
           <div className="min-w-0 flex-1 space-y-1">
             <h1 className="text-xl font-bold text-stone-900 sm:text-2xl">

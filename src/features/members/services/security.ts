@@ -162,27 +162,34 @@ export async function removeMemberPasskeyAdmin(
   if (!existing[0]) {
     return { ok: false, code: "not_found" };
   }
-  const now = new Date();
-  const [deleted] = await db.batch([
-    db
-      .delete(passkey)
-      .where(and(eq(passkey.id, passkeyId), eq(passkey.userId, memberUserId)))
-      .returning({ id: passkey.id }),
-    db.insert(adminAuditLog).values({
-      id: crypto.randomUUID(),
+  const nowMs = Date.now();
+  const auditId = crypto.randomUUID();
+  const summary = `Removed passkey "${existing[0].name || "Passkey"}" for member`;
+  const detailsJson = JSON.stringify({
+    passkeyId,
+    passkeyName: existing[0].name || null,
+  });
+  const results = await env.DB.batch([
+    env.DB.prepare("DELETE FROM passkey WHERE id = ? AND user_id = ?").bind(
+      passkeyId,
+      memberUserId,
+    ),
+    env.DB.prepare(
+      `INSERT INTO admin_audit_log (id, actor_user_id, action, target_type, target_id, summary, details_json, created_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE changes() > 0`,
+    ).bind(
+      auditId,
       actorUserId,
-      action: "member.passkey.remove",
-      targetType: "member",
-      targetId: memberUserId,
-      summary: `Removed passkey "${existing[0].name || "Passkey"}" for member`,
-      detailsJson: JSON.stringify({
-        passkeyId,
-        passkeyName: existing[0].name || null,
-      }),
-      createdAt: now,
-    }),
+      "member.passkey.remove",
+      "member",
+      memberUserId,
+      summary,
+      detailsJson,
+      nowMs,
+    ),
   ]);
-  if (deleted.length === 0) {
+  if ((results[0]?.meta?.changes ?? 0) === 0) {
     return { ok: false, code: "not_found" };
   }
   return { ok: true };

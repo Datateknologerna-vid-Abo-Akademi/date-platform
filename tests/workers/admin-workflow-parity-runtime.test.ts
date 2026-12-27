@@ -99,6 +99,74 @@ describe("Admin workflow parity Workers runtime checks (D1)", () => {
       isReserve: true,
       avecForName: "Ada Lovelace",
     });
+
+    // Child event scoping: child attendees live on the parent with originalEventId = childId
+    const childEventId = crypto.randomUUID();
+    const siblingChildEventId = crypto.randomUUID();
+    await db.insert(events).values([
+      {
+        id: childEventId,
+        slug: `sheet-child-${crypto.randomUUID().slice(0, 8)}`,
+        titleSv: "Årsfest (Gulisar)",
+        contentSv: "",
+        eventDateStart: new Date("2026-12-10T18:00:00.000Z"),
+        eventDateEnd: new Date("2026-12-10T23:00:00.000Z"),
+        parentEventId: eventId,
+        signUpEnabled: true,
+        avecAllowed: true,
+        signUpMaxParticipants: 5,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: siblingChildEventId,
+        slug: `sheet-sibling-${crypto.randomUUID().slice(0, 8)}`,
+        titleSv: "Årsfest (Alumner)",
+        contentSv: "",
+        eventDateStart: new Date("2026-12-10T18:00:00.000Z"),
+        eventDateEnd: new Date("2026-12-10T23:00:00.000Z"),
+        parentEventId: eventId,
+        signUpEnabled: true,
+        avecAllowed: false,
+        signUpMaxParticipants: 5,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    await db.insert(eventAttendees).values([
+      {
+        id: crypto.randomUUID(),
+        eventId,
+        originalEventId: childEventId,
+        email: "child-avec@example.com",
+        firstName: "Grace",
+        lastName: "Hopper",
+        anonymous: false,
+        attendeeNr: 30,
+        avecForId: primaryId,
+        preferencesJson: JSON.stringify({ diet: "Gluten-free" }),
+        createdAt: new Date(now.getTime() + 2000),
+        updatedAt: new Date(now.getTime() + 2000),
+      },
+      {
+        id: crypto.randomUUID(),
+        eventId,
+        originalEventId: siblingChildEventId,
+        email: "sibling@example.com",
+        firstName: "Alan",
+        lastName: "Turing",
+        anonymous: false,
+        attendeeNr: 40,
+        preferencesJson: "{}",
+        createdAt: new Date(now.getTime() + 3000),
+        updatedAt: new Date(now.getTime() + 3000),
+      },
+    ]);
+
+    const childSheet = await getAdminEventAttendeeSheet(testEnv, childEventId);
+    expect(childSheet?.attendees.map((a) => a.firstName)).toEqual(["Grace"]);
+    expect(childSheet?.attendees[0]?.avecForName).toBe("Ada Lovelace");
   });
 
   it("supports admin manual booking create/delete and global room closures filtering", async () => {
@@ -160,6 +228,40 @@ describe("Admin workflow parity Workers runtime checks (D1)", () => {
     });
     expect(filteredByRoom.items).toHaveLength(1);
     expect(filteredByRoom.items[0]?.roomName).toBe("Klubblokalen");
+
+    // Past scope includes closures ending on or before `now`
+    const pastPage = await listRoomClosuresAdminPage(testEnv, { scope: "past", now });
+    expect(pastPage.items.some((c) => c.roomId === roomA && c.description === "Cleaning")).toBe(
+      true,
+    );
+    expect(pastPage.items.some((c) => c.roomId === roomB && c.description === "Renovation")).toBe(
+      false,
+    );
+
+    // Invalid time window rejected
+    expect(
+      await adminCreateRoomBooking(testEnv, {
+        roomId: roomA,
+        title: "Invalid window",
+        bookerName: "Board",
+        bookerEmail: "board@example.com",
+        startsAt: new Date("2026-12-06T18:00:00.000Z"),
+        endsAt: new Date("2026-12-06T16:00:00.000Z"),
+        status: "confirmed",
+      }),
+    ).toEqual({ ok: false, code: "invalid_window" });
+
+    // Cancelled booking is allowed even during a closure
+    const cancelledDuringClosure = await adminCreateRoomBooking(testEnv, {
+      roomId: roomB,
+      title: "Historical cancelled",
+      bookerName: "Board",
+      bookerEmail: "board@example.com",
+      startsAt: new Date("2026-12-05T12:00:00.000Z"),
+      endsAt: new Date("2026-12-05T14:00:00.000Z"),
+      status: "cancelled",
+    });
+    expect(cancelledDuringClosure.ok).toBe(true);
 
     // Admin booking blocked by closure
     const blockedByClosure = await adminCreateRoomBooking(testEnv, {
@@ -284,10 +386,19 @@ describe("Admin workflow parity Workers runtime checks (D1)", () => {
       },
     ]);
 
-    // Non-superuser cannot remove superuser's devices
+    // Non-superuser cannot remove superuser's devices (TOTP or passkey)
     await expect(removeMemberTotpAdmin(testEnv, staffId, superuserId)).rejects.toThrow(
       /superuser/i,
     );
+    await expect(removeMemberPasskeyAdmin(testEnv, staffId, superuserId, pk1)).rejects.toThrow(
+      /superuser/i,
+    );
+
+    // Cross-user passkey isolation: cannot remove member's passkey using another target userId
+    expect(await removeMemberPasskeyAdmin(testEnv, superuserId, staffId, pk1)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
 
     // Removing single passkey preserves the other passkey and TOTP
     expect(await removeMemberPasskeyAdmin(testEnv, staffId, memberId, pk1)).toEqual({ ok: true });
@@ -382,13 +493,23 @@ describe("Admin workflow parity Workers runtime checks (D1)", () => {
     const key1 = `expenses/receipts/${crypto.randomUUID()}.pdf`;
     const key2 = `expenses/receipts/${crypto.randomUUID()}.jpg`;
     const signedReceiptId = crypto.randomUUID();
-    await db.insert(expenseReceipts).values({
-      id: signedReceiptId,
-      claimId: signedClaimId,
-      storageKey: `expenses/receipts/${crypto.randomUUID()}.pdf`,
-      sizeBytes: 1024,
-      createdAt: now,
-    });
+    const paidReceiptId = crypto.randomUUID();
+    await db.insert(expenseReceipts).values([
+      {
+        id: signedReceiptId,
+        claimId: signedClaimId,
+        storageKey: `expenses/receipts/${crypto.randomUUID()}.pdf`,
+        sizeBytes: 1024,
+        createdAt: now,
+      },
+      {
+        id: paidReceiptId,
+        claimId: paidClaimId,
+        storageKey: `expenses/receipts/${crypto.randomUUID()}.pdf`,
+        sizeBytes: 1024,
+        createdAt: now,
+      },
+    ]);
 
     // Reject invalid storage key prefix
     expect(
@@ -441,5 +562,33 @@ describe("Admin workflow parity Workers runtime checks (D1)", () => {
         { storageKey: `expenses/receipts/${crypto.randomUUID()}.pdf`, sizeBytes: 1000 },
       ]),
     ).toEqual({ ok: false, code: "paid_claim_locked" });
+    expect(await adminDeleteExpenseReceipt(testEnv, paidClaimId, paidReceiptId, actorId)).toEqual({
+      ok: false,
+      code: "paid_claim_locked",
+    });
+
+    // Reject exceeding MAX_RECEIPTS_PER_CLAIM (10 total; claim currently has 1)
+    const tooMany = Array.from({ length: 10 }, () => ({
+      storageKey: `expenses/receipts/${crypto.randomUUID()}.pdf`,
+      sizeBytes: 512,
+    }));
+    expect(await adminAddExpenseReceipts(testEnv, unsignedClaimId, actorId, tooMany)).toEqual({
+      ok: false,
+      code: "too_many_receipts",
+    });
+
+    // Audit log written for unsigned claim add/delete, and NOT written for locked claims
+    const unsignedLogs = await db
+      .select({ action: adminAuditLog.action })
+      .from(adminAuditLog)
+      .where(eq(adminAuditLog.targetId, unsignedClaimId));
+    expect(unsignedLogs.map((l) => l.action)).toEqual(
+      expect.arrayContaining(["expenses.receipt.added", "expenses.receipt.deleted"]),
+    );
+    const lockedLogs = await db
+      .select({ action: adminAuditLog.action })
+      .from(adminAuditLog)
+      .where(eq(adminAuditLog.targetId, signedClaimId));
+    expect(lockedLogs).toHaveLength(0);
   });
 });

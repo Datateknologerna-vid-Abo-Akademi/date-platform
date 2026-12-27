@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, lt, lte, sql } from "drizzle-orm";
 import { PUBLIC_CACHE_TAGS, purgePublicCache } from "@/platform/cache";
 import { createDb } from "@/platform/database";
 import { runBatchedDbPage } from "@/platform/database/pagination";
@@ -201,7 +201,7 @@ export async function listRoomClosuresAdminPage(
   if (params.scope === "upcoming") {
     conditions.push(gt(roomClosures.endsAt, now));
   } else if (params.scope === "past") {
-    conditions.push(lt(roomClosures.endsAt, now));
+    conditions.push(lte(roomClosures.endsAt, now));
   }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const join = eq(bookableRooms.id, roomClosures.roomId);

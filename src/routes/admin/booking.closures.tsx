@@ -182,7 +182,11 @@ function AdminBookingClosuresPage() {
       {adding ? (
         <GlobalClosureAddForm
           rooms={rooms}
-          initialRoomId={search.roomId ?? rooms[0]?.id ?? ""}
+          initialRoomId={
+            search.roomId && rooms.some((room) => room.id === search.roomId)
+              ? search.roomId
+              : (rooms[0]?.id ?? "")
+          }
           onAdded={async () => {
             setAdding(false);
             await router.invalidate();

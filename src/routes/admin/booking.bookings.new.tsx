@@ -39,7 +39,7 @@ function AdminBookingNewPage() {
   const [purpose, setPurpose] = React.useState("");
   const [startsAt, setStartsAt] = React.useState("");
   const [endsAt, setEndsAt] = React.useState("");
-  const { error, setError, busy, run } = useAdminFormAction();
+  const { notice, setNotice, error, setError, busy, run } = useAdminFormAction();
 
   if (!data) {
     return (
@@ -55,6 +55,7 @@ function AdminBookingNewPage() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setNotice(null);
     setError(null);
     if (!roomId) {
       setError("Choose a room.");
@@ -101,10 +102,21 @@ function AdminBookingNewPage() {
           );
           return;
         }
-        await navigate({
-          to: "/admin/booking/bookings/$bookingId",
-          params: { bookingId: result.id },
-        });
+        if (bookingAccess.canViewBookings) {
+          await navigate({
+            to: "/admin/booking/bookings/$bookingId",
+            params: { bookingId: result.id },
+          });
+          return;
+        }
+        setTitle("");
+        setBookerName("");
+        setBookerEmail("");
+        setPurpose("");
+        setStartsAt("");
+        setEndsAt("");
+        setStatus("confirmed");
+        setNotice({ tone: "success", message: "Booking saved." });
       },
       { errorMessage: "Could not create booking." },
     );
@@ -120,6 +132,12 @@ function AdminBookingNewPage() {
         back={<AdminBackLink to="/admin/booking/bookings" label="All bookings" />}
       />
       <BookingSectionNav active="bookings" {...bookingAccess} />
+
+      {notice ? (
+        <AdminNotice tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.message}
+        </AdminNotice>
+      ) : null}
 
       {error ? (
         <AdminNotice tone="error" onDismiss={() => setError(null)}>

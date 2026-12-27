@@ -60,7 +60,8 @@ export const listRoomClosuresAdminPageFn = createServerFn({ method: "GET" })
   );
 
 export const listClosureRoomOptionsAdminFn = createServerFn({ method: "GET" }).handler(
-  adminAnyHandler(["booking.closure.view", "booking.booking.view"], ({ env }) =>
-    listBookingRoomOptionsAdmin(env),
+  adminAnyHandler(
+    ["booking.closure.view", "booking.booking.view", "booking.booking.change"],
+    ({ env }) => listBookingRoomOptionsAdmin(env),
   ),
 );
