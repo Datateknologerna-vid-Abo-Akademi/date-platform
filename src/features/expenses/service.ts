@@ -19,6 +19,12 @@ export {
   listExpenseClaimsForMemberPage,
   listExpenseClaimsForReviewAdminPage,
 } from "./services/queries";
+export {
+  type AdminAddExpenseReceiptsErrorCode,
+  type AdminDeleteExpenseReceiptErrorCode,
+  adminAddExpenseReceipts,
+  adminDeleteExpenseReceipt,
+} from "./services/receipts";
 export type { ExpenseClaimRecord } from "./services/shared";
 export {
   createExpenseSignatureAdmin,

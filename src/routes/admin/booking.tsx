@@ -6,6 +6,7 @@ export const Route = createFileRoute("/admin/booking")({
     return {
       canViewRooms: perms.includes("booking.room.view") || perms.includes("booking.closure.view"),
       canViewBookings: perms.includes("booking.booking.view"),
+      canViewClosures: perms.includes("booking.closure.view"),
       canViewSettings: perms.includes("booking.settings.view"),
     };
   },

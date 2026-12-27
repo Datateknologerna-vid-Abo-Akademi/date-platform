@@ -81,6 +81,7 @@ import { Route as AdminBillingInvoicesRouteImport } from './routes/admin/billing
 import { Route as AdminBillingNewRouteImport } from './routes/admin/billing.new'
 import { Route as AdminBookingIndexRouteImport } from './routes/admin/booking.index'
 import { Route as AdminBookingRoomIdRouteImport } from './routes/admin/booking.$roomId'
+import { Route as AdminBookingClosuresRouteImport } from './routes/admin/booking.closures'
 import { Route as AdminBookingNewRouteImport } from './routes/admin/booking.new'
 import { Route as AdminBookingSettingsRouteImport } from './routes/admin/booking.settings'
 import { Route as AdminCtfIndexRouteImport } from './routes/admin/ctf.index'
@@ -164,6 +165,8 @@ import { Route as AdminAlumniSubmissionsIndexRouteImport } from './routes/admin/
 import { Route as AdminAlumniSubmissionsSubmissionIdRouteImport } from './routes/admin/alumni.submissions.$submissionId'
 import { Route as AdminBookingBookingsIndexRouteImport } from './routes/admin/booking.bookings.index'
 import { Route as AdminBookingBookingsBookingIdRouteImport } from './routes/admin/booking.bookings.$bookingId'
+import { Route as AdminBookingBookingsNewRouteImport } from './routes/admin/booking.bookings.new'
+import { Route as AdminEventsEventIdListRouteImport } from './routes/admin/events.$eventId_.list'
 import { Route as AdminExpensesSignaturesIndexRouteImport } from './routes/admin/expenses.signatures.index'
 import { Route as AdminExpensesSignaturesSignatureIdRouteImport } from './routes/admin/expenses.signatures.$signatureId'
 import { Route as AdminExpensesSignaturesNewRouteImport } from './routes/admin/expenses.signatures.new'
@@ -545,6 +548,11 @@ const AdminBookingIndexRoute = AdminBookingIndexRouteImport.update({
 const AdminBookingRoomIdRoute = AdminBookingRoomIdRouteImport.update({
   id: '/$roomId',
   path: '/$roomId',
+  getParentRoute: () => AdminBookingRoute,
+} as any)
+const AdminBookingClosuresRoute = AdminBookingClosuresRouteImport.update({
+  id: '/closures',
+  path: '/closures',
   getParentRoute: () => AdminBookingRoute,
 } as any)
 const AdminBookingNewRoute = AdminBookingNewRouteImport.update({
@@ -979,6 +987,16 @@ const AdminBookingBookingsBookingIdRoute =
     path: '/bookings/$bookingId',
     getParentRoute: () => AdminBookingRoute,
   } as any)
+const AdminBookingBookingsNewRoute = AdminBookingBookingsNewRouteImport.update({
+  id: '/bookings/new',
+  path: '/bookings/new',
+  getParentRoute: () => AdminBookingRoute,
+} as any)
+const AdminEventsEventIdListRoute = AdminEventsEventIdListRouteImport.update({
+  id: '/events/$eventId_/list',
+  path: '/events/$eventId/list',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminExpensesSignaturesIndexRoute =
   AdminExpensesSignaturesIndexRouteImport.update({
     id: '/signatures/',
@@ -1168,6 +1186,7 @@ export interface FileRoutesByFullPath {
   '/admin/billing/invoices': typeof AdminBillingInvoicesRoute
   '/admin/billing/new': typeof AdminBillingNewRoute
   '/admin/booking/$roomId': typeof AdminBookingRoomIdRoute
+  '/admin/booking/closures': typeof AdminBookingClosuresRoute
   '/admin/booking/new': typeof AdminBookingNewRoute
   '/admin/booking/settings': typeof AdminBookingSettingsRoute
   '/admin/ctf/$ctfId': typeof AdminCtfCtfIdRoute
@@ -1255,6 +1274,8 @@ export interface FileRoutesByFullPath {
   '/events/$slug/': typeof EventsSlugIndexRoute
   '/admin/alumni/submissions/$submissionId': typeof AdminAlumniSubmissionsSubmissionIdRoute
   '/admin/booking/bookings/$bookingId': typeof AdminBookingBookingsBookingIdRoute
+  '/admin/booking/bookings/new': typeof AdminBookingBookingsNewRoute
+  '/admin/events/$eventId/list': typeof AdminEventsEventIdListRoute
   '/admin/expenses/signatures/$signatureId': typeof AdminExpensesSignaturesSignatureIdRoute
   '/admin/expenses/signatures/new': typeof AdminExpensesSignaturesNewRoute
   '/admin/functionaries/assignments/new': typeof AdminFunctionariesAssignmentsNewRoute
@@ -1338,6 +1359,7 @@ export interface FileRoutesByTo {
   '/admin/billing/invoices': typeof AdminBillingInvoicesRoute
   '/admin/billing/new': typeof AdminBillingNewRoute
   '/admin/booking/$roomId': typeof AdminBookingRoomIdRoute
+  '/admin/booking/closures': typeof AdminBookingClosuresRoute
   '/admin/booking/new': typeof AdminBookingNewRoute
   '/admin/booking/settings': typeof AdminBookingSettingsRoute
   '/admin/ctf/$ctfId': typeof AdminCtfCtfIdRoute
@@ -1425,6 +1447,8 @@ export interface FileRoutesByTo {
   '/events/$slug': typeof EventsSlugIndexRoute
   '/admin/alumni/submissions/$submissionId': typeof AdminAlumniSubmissionsSubmissionIdRoute
   '/admin/booking/bookings/$bookingId': typeof AdminBookingBookingsBookingIdRoute
+  '/admin/booking/bookings/new': typeof AdminBookingBookingsNewRoute
+  '/admin/events/$eventId/list': typeof AdminEventsEventIdListRoute
   '/admin/expenses/signatures/$signatureId': typeof AdminExpensesSignaturesSignatureIdRoute
   '/admin/expenses/signatures/new': typeof AdminExpensesSignaturesNewRoute
   '/admin/functionaries/assignments/new': typeof AdminFunctionariesAssignmentsNewRoute
@@ -1517,6 +1541,7 @@ export interface FileRoutesById {
   '/admin/billing/invoices': typeof AdminBillingInvoicesRoute
   '/admin/billing/new': typeof AdminBillingNewRoute
   '/admin/booking/$roomId': typeof AdminBookingRoomIdRoute
+  '/admin/booking/closures': typeof AdminBookingClosuresRoute
   '/admin/booking/new': typeof AdminBookingNewRoute
   '/admin/booking/settings': typeof AdminBookingSettingsRoute
   '/admin/ctf/$ctfId': typeof AdminCtfCtfIdRoute
@@ -1604,6 +1629,8 @@ export interface FileRoutesById {
   '/events/$slug/': typeof EventsSlugIndexRoute
   '/admin/alumni/submissions/$submissionId': typeof AdminAlumniSubmissionsSubmissionIdRoute
   '/admin/booking/bookings/$bookingId': typeof AdminBookingBookingsBookingIdRoute
+  '/admin/booking/bookings/new': typeof AdminBookingBookingsNewRoute
+  '/admin/events/$eventId_/list': typeof AdminEventsEventIdListRoute
   '/admin/expenses/signatures/$signatureId': typeof AdminExpensesSignaturesSignatureIdRoute
   '/admin/expenses/signatures/new': typeof AdminExpensesSignaturesNewRoute
   '/admin/functionaries/assignments/new': typeof AdminFunctionariesAssignmentsNewRoute
@@ -1697,6 +1724,7 @@ export interface FileRouteTypes {
     | '/admin/billing/invoices'
     | '/admin/billing/new'
     | '/admin/booking/$roomId'
+    | '/admin/booking/closures'
     | '/admin/booking/new'
     | '/admin/booking/settings'
     | '/admin/ctf/$ctfId'
@@ -1784,6 +1812,8 @@ export interface FileRouteTypes {
     | '/events/$slug/'
     | '/admin/alumni/submissions/$submissionId'
     | '/admin/booking/bookings/$bookingId'
+    | '/admin/booking/bookings/new'
+    | '/admin/events/$eventId/list'
     | '/admin/expenses/signatures/$signatureId'
     | '/admin/expenses/signatures/new'
     | '/admin/functionaries/assignments/new'
@@ -1867,6 +1897,7 @@ export interface FileRouteTypes {
     | '/admin/billing/invoices'
     | '/admin/billing/new'
     | '/admin/booking/$roomId'
+    | '/admin/booking/closures'
     | '/admin/booking/new'
     | '/admin/booking/settings'
     | '/admin/ctf/$ctfId'
@@ -1954,6 +1985,8 @@ export interface FileRouteTypes {
     | '/events/$slug'
     | '/admin/alumni/submissions/$submissionId'
     | '/admin/booking/bookings/$bookingId'
+    | '/admin/booking/bookings/new'
+    | '/admin/events/$eventId/list'
     | '/admin/expenses/signatures/$signatureId'
     | '/admin/expenses/signatures/new'
     | '/admin/functionaries/assignments/new'
@@ -2045,6 +2078,7 @@ export interface FileRouteTypes {
     | '/admin/billing/invoices'
     | '/admin/billing/new'
     | '/admin/booking/$roomId'
+    | '/admin/booking/closures'
     | '/admin/booking/new'
     | '/admin/booking/settings'
     | '/admin/ctf/$ctfId'
@@ -2132,6 +2166,8 @@ export interface FileRouteTypes {
     | '/events/$slug/'
     | '/admin/alumni/submissions/$submissionId'
     | '/admin/booking/bookings/$bookingId'
+    | '/admin/booking/bookings/new'
+    | '/admin/events/$eventId_/list'
     | '/admin/expenses/signatures/$signatureId'
     | '/admin/expenses/signatures/new'
     | '/admin/functionaries/assignments/new'
@@ -2730,6 +2766,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminBookingRoomIdRouteImport
       parentRoute: typeof AdminBookingRoute
     }
+    '/admin/booking/closures': {
+      id: '/admin/booking/closures'
+      path: '/closures'
+      fullPath: '/admin/booking/closures'
+      preLoaderRoute: typeof AdminBookingClosuresRouteImport
+      parentRoute: typeof AdminBookingRoute
+    }
     '/admin/booking/new': {
       id: '/admin/booking/new'
       path: '/new'
@@ -3311,6 +3354,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminBookingBookingsBookingIdRouteImport
       parentRoute: typeof AdminBookingRoute
     }
+    '/admin/booking/bookings/new': {
+      id: '/admin/booking/bookings/new'
+      path: '/bookings/new'
+      fullPath: '/admin/booking/bookings/new'
+      preLoaderRoute: typeof AdminBookingBookingsNewRouteImport
+      parentRoute: typeof AdminBookingRoute
+    }
+    '/admin/events/$eventId_/list': {
+      id: '/admin/events/$eventId_/list'
+      path: '/events/$eventId/list'
+      fullPath: '/admin/events/$eventId/list'
+      preLoaderRoute: typeof AdminEventsEventIdListRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/expenses/signatures/': {
       id: '/admin/expenses/signatures/'
       path: '/signatures'
@@ -3500,19 +3557,23 @@ const AdminAttendanceRouteWithChildren = AdminAttendanceRoute._addFileChildren(
 
 interface AdminBookingRouteChildren {
   AdminBookingRoomIdRoute: typeof AdminBookingRoomIdRoute
+  AdminBookingClosuresRoute: typeof AdminBookingClosuresRoute
   AdminBookingNewRoute: typeof AdminBookingNewRoute
   AdminBookingSettingsRoute: typeof AdminBookingSettingsRoute
   AdminBookingIndexRoute: typeof AdminBookingIndexRoute
   AdminBookingBookingsBookingIdRoute: typeof AdminBookingBookingsBookingIdRoute
+  AdminBookingBookingsNewRoute: typeof AdminBookingBookingsNewRoute
   AdminBookingBookingsIndexRoute: typeof AdminBookingBookingsIndexRoute
 }
 
 const AdminBookingRouteChildren: AdminBookingRouteChildren = {
   AdminBookingRoomIdRoute: AdminBookingRoomIdRoute,
+  AdminBookingClosuresRoute: AdminBookingClosuresRoute,
   AdminBookingNewRoute: AdminBookingNewRoute,
   AdminBookingSettingsRoute: AdminBookingSettingsRoute,
   AdminBookingIndexRoute: AdminBookingIndexRoute,
   AdminBookingBookingsBookingIdRoute: AdminBookingBookingsBookingIdRoute,
+  AdminBookingBookingsNewRoute: AdminBookingBookingsNewRoute,
   AdminBookingBookingsIndexRoute: AdminBookingBookingsIndexRoute,
 }
 
@@ -3664,6 +3725,7 @@ interface AdminRouteRouteChildren {
   AdminPollsIndexRoute: typeof AdminPollsIndexRoute
   AdminPublicationsIndexRoute: typeof AdminPublicationsIndexRoute
   AdminSubscriptionsIndexRoute: typeof AdminSubscriptionsIndexRoute
+  AdminEventsEventIdListRoute: typeof AdminEventsEventIdListRoute
   AdminNewsCategoriesCategoryIdRoute: typeof AdminNewsCategoriesCategoryIdRoute
   AdminNewsCategoriesNewRoute: typeof AdminNewsCategoriesNewRoute
   AdminSettingsAgentAccessAuditRoute: typeof AdminSettingsAgentAccessAuditRoute
@@ -3748,6 +3810,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminPollsIndexRoute: AdminPollsIndexRoute,
   AdminPublicationsIndexRoute: AdminPublicationsIndexRoute,
   AdminSubscriptionsIndexRoute: AdminSubscriptionsIndexRoute,
+  AdminEventsEventIdListRoute: AdminEventsEventIdListRoute,
   AdminNewsCategoriesCategoryIdRoute: AdminNewsCategoriesCategoryIdRoute,
   AdminNewsCategoriesNewRoute: AdminNewsCategoriesNewRoute,
   AdminSettingsAgentAccessAuditRoute: AdminSettingsAgentAccessAuditRoute,

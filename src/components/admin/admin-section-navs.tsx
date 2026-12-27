@@ -52,17 +52,19 @@ export function AttendanceSectionNav({
   );
 }
 
-export type BookingSection = "rooms" | "bookings" | "settings";
+export type BookingSection = "rooms" | "bookings" | "closures" | "settings";
 
 export function BookingSectionNav({
   active,
   canViewRooms,
   canViewBookings,
+  canViewClosures = false,
   canViewSettings,
 }: {
   active: BookingSection;
   canViewRooms: boolean;
   canViewBookings: boolean;
+  canViewClosures?: boolean;
   canViewSettings: boolean;
 }) {
   return (
@@ -76,6 +78,12 @@ export function BookingSectionNav({
           to: "/admin/booking/bookings",
           label: "Bookings",
           show: canViewBookings,
+        },
+        {
+          key: "closures",
+          to: "/admin/booking/closures",
+          label: "Closures",
+          show: canViewClosures,
         },
         {
           key: "settings",

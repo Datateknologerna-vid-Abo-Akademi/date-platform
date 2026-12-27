@@ -1,4 +1,5 @@
-import { Download, Search, UserPlus, Users } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Download, Printer, Search, UserPlus, Users } from "lucide-react";
 import * as React from "react";
 import {
   AdminFilterBar,
@@ -296,15 +297,24 @@ export function EventAttendeesPanel({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {directory.totalCount > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void exportCsv()}
-              >
-                <Download className="h-3.5 w-3.5" /> {translateAdminPhrase("Export CSV")}
-              </Button>
+              <>
+                <Link
+                  to="/admin/events/$eventId/list"
+                  params={{ eventId }}
+                  className="admin-secondary-button h-8 px-3 text-xs"
+                >
+                  <Printer className="h-3.5 w-3.5" /> {translateAdminPhrase("Print list")}
+                </Link>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void exportCsv()}
+                >
+                  <Download className="h-3.5 w-3.5" /> {translateAdminPhrase("Export CSV")}
+                </Button>
+              </>
             ) : null}
             {canAdd && !adding ? (
               <Button

@@ -1,4 +1,11 @@
-import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  getRouteApi,
+  Link,
+  notFound,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { CalendarDays } from "lucide-react";
 import * as React from "react";
 import {
@@ -9,6 +16,8 @@ import {
 import { formatAdminDateTime, toAdminDateTimeInput } from "@/components/admin/admin-format";
 import { BookingSectionNav } from "@/components/admin/admin-section-navs";
 import {
+  AdminDangerZone,
+  AdminDeleteAction,
   AdminNotice,
   AdminPageHeader,
   AdminSection,
@@ -19,6 +28,7 @@ import { DateTimePicker } from "@/components/forms/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
+import { adminDeleteRoomBookingFn } from "@/features/booking/admin-bookings-server-fns";
 import {
   adminSetBookingStatusFn,
   adminUpdateRoomBookingFn,
@@ -76,6 +86,7 @@ function BookingDetailView({ data }: { data: BookingDetailData }) {
   const { booking, rooms, permissions } = data;
   const bookingAccess = bookingRouteApi.useLoaderData();
   const router = useRouter();
+  const navigate = useNavigate();
   const [draft, setDraft] = React.useState(() => ({
     roomId: booking.roomId,
     title: booking.title,
@@ -179,6 +190,20 @@ function BookingDetailView({ data }: { data: BookingDetailData }) {
         errorMessage: "Could not update booking status.",
         onAfter: () => setStatusBusy(false),
       },
+    );
+  }
+
+  async function deleteBooking() {
+    await run(
+      async () => {
+        const result = await adminDeleteRoomBookingFn({ data: { bookingId: booking.id } });
+        if (!result.ok) {
+          setError("Booking not found.");
+          return;
+        }
+        await navigate({ to: "/admin/booking/bookings" });
+      },
+      { errorMessage: "Could not delete booking." },
     );
   }
 
@@ -343,6 +368,21 @@ function BookingDetailView({ data }: { data: BookingDetailData }) {
           </fieldset>
         </AdminSection>
       </form>
+
+      {permissions.canChangeBooking ? (
+        <AdminDangerZone
+          description="Permanently delete this booking record instead of keeping it as cancelled."
+          action={
+            <AdminDeleteAction
+              label="Delete booking"
+              confirmLabel="Delete booking"
+              prompt="Permanently delete this booking? This cannot be undone."
+              disabled={busy || statusBusy}
+              onConfirm={deleteBooking}
+            />
+          }
+        />
+      ) : null}
     </div>
   );
 }
