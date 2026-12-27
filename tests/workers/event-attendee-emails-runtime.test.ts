@@ -57,6 +57,36 @@ describe("Event admin copy attendee emails (D1)", () => {
       {
         id: crypto.randomUUID(),
         eventId,
+        email: "ada@example.com",
+        firstName: "Ada",
+        lastName: "DuplicateInReserve",
+        attendeeNr: 35,
+        createdAt: new Date(now.getTime() + 2500),
+        updatedAt: new Date(now.getTime() + 2500),
+      },
+      {
+        id: crypto.randomUUID(),
+        eventId,
+        email: "GRACE@EXAMPLE.COM",
+        firstName: "Grace",
+        lastName: "DuplicateCase",
+        attendeeNr: 38,
+        createdAt: new Date(now.getTime() + 2800),
+        updatedAt: new Date(now.getTime() + 2800),
+      },
+      {
+        id: crypto.randomUUID(),
+        eventId,
+        email: "reserve-legacy@legacy.invalid",
+        firstName: "Reserve",
+        lastName: "Placeholder",
+        attendeeNr: 39,
+        createdAt: new Date(now.getTime() + 2900),
+        updatedAt: new Date(now.getTime() + 2900),
+      },
+      {
+        id: crypto.randomUUID(),
+        eventId,
         email: "alan@example.com",
         firstName: "Alan",
         lastName: "Turing",
@@ -71,8 +101,10 @@ describe("Event admin copy attendee emails (D1)", () => {
       confirmedEmails: ["ada@example.com"],
       reserveEmails: ["grace@example.com", "alan@example.com"],
       allEmails: ["ada@example.com", "grace@example.com", "alan@example.com"],
-      totalAttendeeCount: 4,
-      skippedPlaceholderCount: 1,
+      totalAttendeeCount: 7,
+      skippedPlaceholderCount: 2,
+      skippedConfirmedPlaceholderCount: 1,
+      skippedReservePlaceholderCount: 1,
     });
   });
 
@@ -105,7 +137,7 @@ describe("Event admin copy attendee emails (D1)", () => {
         eventDateEnd: new Date("2026-12-10T23:00:00.000Z"),
         parentEventId: parentId,
         signUpEnabled: true,
-        signUpMaxParticipants: 10,
+        signUpMaxParticipants: 1,
         createdAt: now,
         updatedAt: now,
       },
@@ -139,6 +171,17 @@ describe("Event admin copy attendee emails (D1)", () => {
       {
         id: crypto.randomUUID(),
         eventId: parentId,
+        originalEventId: childAId,
+        email: "child-a-second@example.com",
+        firstName: "A",
+        lastName: "Two",
+        attendeeNr: 15,
+        createdAt: new Date(now.getTime() + 500),
+        updatedAt: new Date(now.getTime() + 500),
+      },
+      {
+        id: crypto.randomUUID(),
+        eventId: parentId,
         originalEventId: childBId,
         email: "child-b@example.com",
         firstName: "B",
@@ -149,17 +192,24 @@ describe("Event admin copy attendee emails (D1)", () => {
       },
     ]);
 
+    // Child events do not produce a child-scoped reserve split even if over cap
     const childAResult = await getAdminEventAttendeeEmails(testEnv, childAId);
     expect(childAResult).toEqual({
-      confirmedEmails: ["child-a@example.com"],
+      confirmedEmails: ["child-a@example.com", "child-a-second@example.com"],
       reserveEmails: [],
-      allEmails: ["child-a@example.com"],
-      totalAttendeeCount: 1,
+      allEmails: ["child-a@example.com", "child-a-second@example.com"],
+      totalAttendeeCount: 2,
       skippedPlaceholderCount: 0,
+      skippedConfirmedPlaceholderCount: 0,
+      skippedReservePlaceholderCount: 0,
     });
 
     const parentResult = await getAdminEventAttendeeEmails(testEnv, parentId);
-    expect(parentResult?.allEmails).toEqual(["child-a@example.com", "child-b@example.com"]);
+    expect(parentResult?.allEmails).toEqual([
+      "child-a@example.com",
+      "child-a-second@example.com",
+      "child-b@example.com",
+    ]);
     expect(parentResult?.reserveEmails).toEqual([]);
 
     expect(await getAdminEventAttendeeEmails(testEnv, "missing-event-id")).toBeNull();

@@ -11,6 +11,8 @@ export interface AdminEventAttendeeEmailsData {
   allEmails: string[];
   totalAttendeeCount: number;
   skippedPlaceholderCount: number;
+  skippedConfirmedPlaceholderCount: number;
+  skippedReservePlaceholderCount: number;
 }
 
 /**
@@ -55,22 +57,26 @@ export async function getAdminEventAttendeeEmails(
 
   const confirmedSet = new Set<string>();
   const reserveSet = new Set<string>();
-  let skippedPlaceholderCount = 0;
+  let skippedConfirmedPlaceholderCount = 0;
+  let skippedReservePlaceholderCount = 0;
 
   rows.forEach((row, index) => {
+    const isReserve = hasReserveSplit && index >= maxParticipants;
     const normalized = row.email.trim().toLowerCase();
     if (!normalized || isPlaceholderEmail(normalized)) {
-      skippedPlaceholderCount += 1;
+      if (isReserve) {
+        skippedReservePlaceholderCount += 1;
+      } else {
+        skippedConfirmedPlaceholderCount += 1;
+      }
       return;
     }
-    const isReserve = hasReserveSplit && index >= maxParticipants;
     if (isReserve) {
       if (!confirmedSet.has(normalized)) {
         reserveSet.add(normalized);
       }
     } else {
       confirmedSet.add(normalized);
-      reserveSet.delete(normalized);
     }
   });
 
@@ -83,6 +89,8 @@ export async function getAdminEventAttendeeEmails(
     reserveEmails,
     allEmails,
     totalAttendeeCount: rows.length,
-    skippedPlaceholderCount,
+    skippedPlaceholderCount: skippedConfirmedPlaceholderCount + skippedReservePlaceholderCount,
+    skippedConfirmedPlaceholderCount,
+    skippedReservePlaceholderCount,
   };
 }

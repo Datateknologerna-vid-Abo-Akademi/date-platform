@@ -36,6 +36,18 @@ export function useEventAttendeeCopyEmails({
   const [copiedGroup, setCopiedGroup] = React.useState<EmailGroupKey | null>(null);
   const [fallbackText, setFallbackText] = React.useState<string | null>(null);
 
+  const reset = React.useCallback(() => {
+    setData(null);
+    setPanelOpen(false);
+    setCopiedGroup(null);
+    setFallbackText(null);
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clear cached emails when switching events
+  React.useEffect(() => {
+    reset();
+  }, [eventId, reset]);
+
   async function copyList(emails: string[], group: EmailGroupKey, skippedPlaceholderCount: number) {
     if (emails.length === 0) {
       onNotice({
@@ -88,20 +100,22 @@ export function useEventAttendeeCopyEmails({
     try {
       const result = await getAdminEventAttendeeEmailsFn({ data: { eventId } });
       if (!result) {
+        reset();
         onNotice({
           tone: "error",
           message: translateAdminPhrase("Could not load attendee emails."),
         });
         return;
       }
-      setData(result);
       if (result.allEmails.length === 0) {
+        reset();
         onNotice({
           tone: "error",
           message: translateAdminPhrase("No valid attendee emails to copy."),
         });
         return;
       }
+      setData(result);
       if (result.reserveEmails.length > 0) {
         setPanelOpen(true);
         return;
@@ -109,6 +123,7 @@ export function useEventAttendeeCopyEmails({
       setPanelOpen(false);
       await copyList(result.allEmails, "all", result.skippedPlaceholderCount);
     } catch {
+      reset();
       onNotice({
         tone: "error",
         message: translateAdminPhrase("Could not load attendee emails."),
@@ -130,6 +145,7 @@ export function useEventAttendeeCopyEmails({
     copiedGroup,
     fallbackText,
     triggerCopy,
+    reset,
     copyGroup: async (group: EmailGroupKey) => {
       if (!data) return;
       const list =
@@ -138,7 +154,13 @@ export function useEventAttendeeCopyEmails({
           : group === "reserve"
             ? data.reserveEmails
             : data.allEmails;
-      await copyList(list, group, data.skippedPlaceholderCount);
+      const skipped =
+        group === "confirmed"
+          ? data.skippedConfirmedPlaceholderCount
+          : group === "reserve"
+            ? data.skippedReservePlaceholderCount
+            : data.skippedPlaceholderCount;
+      await copyList(list, group, skipped);
     },
     closePanel,
   };
@@ -260,17 +282,25 @@ export function EventAttendeeCopyEmailsPanel({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={() => onCopyGroup("confirmed")}>
-          {copiedGroup === "confirmed" ? (
-            <Check className="h-3.5 w-3.5" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}{" "}
-          {translateAdminPhrase("Copy confirmed ({count})").replace(
-            "{count}",
-            String(data.confirmedEmails.length),
-          )}
-        </Button>
+        {data.reserveEmails.length > 0 ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={data.confirmedEmails.length === 0}
+            onClick={() => onCopyGroup("confirmed")}
+          >
+            {copiedGroup === "confirmed" ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}{" "}
+            {translateAdminPhrase("Copy confirmed ({count})").replace(
+              "{count}",
+              String(data.confirmedEmails.length),
+            )}
+          </Button>
+        ) : null}
         <Button type="button" size="sm" variant="outline" onClick={() => onCopyGroup("all")}>
           {copiedGroup === "all" ? (
             <Check className="h-3.5 w-3.5" />

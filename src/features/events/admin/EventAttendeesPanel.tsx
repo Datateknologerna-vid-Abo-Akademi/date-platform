@@ -55,6 +55,11 @@ export function EventAttendeesPanel({
   const [busy, setBusy] = React.useState(false);
   const [adding, setAdding] = React.useState(false);
   const copyEmails = useEventAttendeeCopyEmails({ eventId, onNotice: setNotice });
+
+  const handleAttendeesChanged = React.useCallback(async () => {
+    copyEmails.reset();
+    await onChanged();
+  }, [copyEmails.reset, onChanged]);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editDraft, setEditDraft] = React.useState<AttendeeEditDraft>({
     firstName: "",
@@ -121,7 +126,7 @@ export function EventAttendeesPanel({
         });
         return;
       }
-      await onChanged();
+      await handleAttendeesChanged();
     } catch (error) {
       setNotice({
         tone: "error",
@@ -166,7 +171,7 @@ export function EventAttendeesPanel({
         return;
       }
       setEditingId(null);
-      await onChanged();
+      await handleAttendeesChanged();
       setNotice({ tone: "success", message: translateAdminPhrase("Attendee updated.") });
     } catch (error) {
       setNotice({
@@ -201,7 +206,7 @@ export function EventAttendeesPanel({
         return;
       }
       if (editingId === attendeeId) setEditingId(null);
-      await onChanged();
+      await handleAttendeesChanged();
       setNotice({
         tone: "success",
         message:
@@ -317,7 +322,7 @@ export function EventAttendeesPanel({
             onNotice={setNotice}
             onAdded={async () => {
               setAdding(false);
-              await onChanged();
+              await handleAttendeesChanged();
             }}
             onCancel={() => setAdding(false)}
           />
@@ -341,7 +346,7 @@ export function EventAttendeesPanel({
             editDraft={editDraft}
             onBusyChange={setBusy}
             onNotice={setNotice}
-            onChanged={onChanged}
+            onChanged={handleAttendeesChanged}
             onClearSearch={clearSearch}
             onStartAdding={() => setAdding(true)}
             onStartEdit={startEdit}
