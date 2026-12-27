@@ -80,11 +80,14 @@ export function AdminHelpGuidePanel({
   const accessSummary = entry ? summarizeAdminHelpAccess(entry.prefix, permissions, locale) : null;
   const HeadingTag = isModal ? "h1" : "h2";
 
-  // Live on-page tour targets (skip the generic step 0 intro header when there are specific spots).
-  const jumpSpots =
-    isCurrentPage && pageSpotSteps.length > 1
-      ? pageSpotSteps.slice(1).map((step, offset) => ({ step, index: offset + 1 }))
-      : [];
+  // Live on-page tour targets (when a catalog entry is present, index 0 is the intro card).
+  const jumpSpots = !isCurrentPage
+    ? []
+    : entry
+      ? pageSpotSteps.length > 1
+        ? pageSpotSteps.slice(1).map((step, offset) => ({ step, index: offset + 1 }))
+        : []
+      : pageSpotSteps.map((step, index) => ({ step, index }));
 
   return (
     <div
@@ -151,7 +154,7 @@ export function AdminHelpGuidePanel({
             ) : null}
           </div>
 
-          {entry ? (
+          {entry || (isCurrentPage && pageSpotSteps.length > 0) ? (
             <div className="flex flex-wrap items-center gap-2">
               {isCurrentPage ? (
                 <button
@@ -162,7 +165,7 @@ export function AdminHelpGuidePanel({
                   <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                   {uiCopy.guide.startTour}
                 </button>
-              ) : (
+              ) : entry ? (
                 <>
                   <button
                     type="button"
@@ -181,7 +184,7 @@ export function AdminHelpGuidePanel({
                     {uiCopy.guide.openAppOnly}
                   </button>
                 </>
-              )}
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -366,9 +369,13 @@ export function AdminHelpGuidePanel({
           </section>
         ) : null}
 
-        <section className="border-t border-[var(--border)] pt-4">
-          <h3 className="text-xs font-semibold text-stone-500">{uiCopy.guide.basicsHeading}</h3>
-          <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-600">
+        <section className={entry ? "border-t border-[var(--border)] pt-4" : ""}>
+          {entry ? (
+            <h3 className="text-xs font-semibold text-stone-500">{uiCopy.guide.basicsHeading}</h3>
+          ) : null}
+          <ul
+            className={`${entry ? "mt-2 " : ""}space-y-1.5 text-xs leading-relaxed text-stone-600`}
+          >
             {uiCopy.guide.basicsItems.map((item) => (
               <li key={item} className="flex items-start gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-stone-400" />

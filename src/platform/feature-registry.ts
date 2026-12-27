@@ -1,6 +1,6 @@
 import type { AssociationFeatures } from "@associations/schema";
 import { deriveFeatureAdminRoutes, deriveFeaturePermissionPrefixes } from "@/features/manifest";
-import { FEATURE_MANIFESTS } from "@/features/registry";
+import { FEATURE_MANIFESTS, type RegisteredFeatureManifest } from "@/features/registry";
 
 export type FeatureKey = keyof AssociationFeatures;
 
@@ -24,7 +24,7 @@ export interface FeatureRegistryEntry {
  * Lightweight route-only and UI/policy flags that do not own a full vertical
  * feature slice under `src/features/`.
  */
-const PLATFORM_FLAG_ENTRIES: Partial<Record<FeatureKey, FeatureRegistryEntry>> = {
+const PLATFORM_FLAG_ENTRIES = {
   registrationTerms: {
     kind: "app",
     publicRoutes: ["/registration-terms"],
@@ -67,11 +67,19 @@ const PLATFORM_FLAG_ENTRIES: Partial<Record<FeatureKey, FeatureRegistryEntry>> =
     adminRoutes: [],
     permissionPrefixes: [],
   },
-};
+} as const satisfies Partial<Record<FeatureKey, FeatureRegistryEntry>>;
+
+type CoveredFeatureKeys = RegisteredFeatureManifest["key"] | keyof typeof PLATFORM_FLAG_ENTRIES;
+type MissingFeatureKeys = Exclude<FeatureKey, CoveredFeatureKeys>;
+const _assertAllFeatureFlagsRegistered: MissingFeatureKeys extends never ? true : never = true;
+void _assertAllFeatureFlagsRegistered;
 
 function buildFeatureRegistry(): Readonly<Record<FeatureKey, FeatureRegistryEntry>> {
   const entries: Record<string, FeatureRegistryEntry> = { ...PLATFORM_FLAG_ENTRIES };
   for (const manifest of FEATURE_MANIFESTS) {
+    if (Object.hasOwn(entries, manifest.key)) {
+      throw new Error(`Duplicate FEATURE_REGISTRY entry for key "${manifest.key}".`);
+    }
     entries[manifest.key] = {
       kind: "app",
       publicRoutes: manifest.publicRoutes ?? [],

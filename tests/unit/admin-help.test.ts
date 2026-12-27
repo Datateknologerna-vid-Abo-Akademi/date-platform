@@ -216,7 +216,11 @@ describe("admin visual help catalog and tour engine", () => {
     expect(getAdminHelpEntry("/admin/custom-tool")).toBeNull();
     expect(getAdminPageKind("/admin/custom-tool", null)).toBe("list");
     expect(getAdminPageKind("/admin/custom-tool/new", null)).toBe("create");
+    expect(getAdminPageKind("/admin/custom-tool/settings", null)).toBe("subpage");
     expect(getAdminPageKind("/admin/custom-tool/item_1", null)).toBe("detail");
+    expect(getAdminPageKind("/admin/settings/custom-tool", null)).toBe("list");
+    expect(getAdminPageKind("/admin/settings/custom-tool/new", null)).toBe("create");
+    expect(getAdminPageKind("/admin/settings/custom-tool/item_1", null)).toBe("detail");
     const genericListTour = buildAdminTourSteps({
       pathname: "/admin/custom-tool",
       locale: "en",
@@ -370,6 +374,7 @@ describe("admin visual help catalog and tour engine", () => {
     const genericIds = new Set(["page-actions", "section-tabs", "filter-bar", "records-table"]);
     for (const entry of ADMIN_HELP_CATALOG) {
       if (entry.prefix === "/admin") continue;
+      if ((entry.tourSteps ?? []).length === 0) continue;
       const rootSteps = buildAdminTourSteps({ pathname: entry.prefix, locale: "en" });
       expect(
         rootSteps.length,

@@ -44,9 +44,12 @@ This creates a self-contained slice under `src/features/<slug>/` plus starter ro
 - **PII / GDPR:** If any new table has a `user.id` FK or `*email*` column, classify it in `GDPR_TABLE_MANIFEST` (`tests/unit/gdpr-coverage.test.ts`) and add `src/features/<slug>/gdpr.ts` if it holds exportable or erasable PII.
 - **Unauthenticated public POST:** If a public route submits an unauthenticated or optional-auth `POST` server function, add its name to `PUBLIC_POST_SERVER_FNS` in `tests/unit/guard-coverage.test.ts` after adding feature-flag, validation, and rate-limit/Turnstile checks.
 
-### 4. Verify
+### 4. Regenerate routes and verify
+
+When adding new files under `src/routes/`, regenerate `src/routeTree.gen.ts` first (and run `pnpm lint:fix` if needed):
 
 ```bash
+pnpm build
 pnpm verify
 ```
 
@@ -62,7 +65,7 @@ Only touch what your feature actually needs (or leave these for a follow-up poli
   - Upgrade `adminApp.label` in `feature.ts` from `"Widgets"` to `{ en: "Widgets", sv: "...", fi: "..." }`.
   - Run `pnpm i18n:audit` to list any untranslated admin UI phrases (add `sv`/`fi` pairs to `src/features/admin/copy/phrases.json`). Use `pnpm i18n:audit -- --strict` to verify 100% coverage.
 - **Public-page "Edit in admin" button:** Add `publicAdminLinks` right inside your feature's `feature.ts` manifest (accepts either a plain `[label, title]` tuple or `{ en, sv, fi }`).
-- **Interactive admin help & guided tours:** Add an entry to `src/features/admin/help/catalog-data.json` and optional tour steps under `src/features/admin/help/tours/`. Apps without a catalog entry automatically get generic page help and common form/list spotlight steps.
+- **Interactive admin help & guided tours:** Add an entry to `src/features/admin/help/catalog-data.json` and optional tour steps under `src/features/admin/help/tours/` (registered in `src/features/admin/help/app-tours.ts`). Apps without a catalog entry automatically get generic page help and common form/list spotlight steps.
 - **Trilingual public copy:** Add keys to `messages/{en,sv,fi}.json` and run `pnpm i18n:compile`.
 - **Admin overview stats:** Add aggregate counts in `src/features/admin-overview/service.ts`, `server-fns.ts`, and `src/routes/admin/index.tsx`.
 - **Caching & sitemap:** Register public GET cache rules/tags in `src/platform/cache/index.ts` (purge after mutations) and add indexable URLs to `src/platform/seo/crawl.ts`.

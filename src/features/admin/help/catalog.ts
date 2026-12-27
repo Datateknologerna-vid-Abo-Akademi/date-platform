@@ -102,8 +102,13 @@ export function getAdminPageKind(pathname: string, entry: AdminHelpEntry | null)
   if (!entry) {
     if (!normalized.startsWith("/admin/")) return "list";
     const segments = normalized.slice("/admin/".length).split("/").filter(Boolean);
-    if (segments.length <= 1) return "list";
-    if (segments[segments.length - 1] === "new") return "create";
+    const appDepth = segments[0] === "settings" ? 2 : 1;
+    const tail = segments.slice(appDepth);
+    if (tail.length === 0) return "list";
+    if (tail[tail.length - 1] === "new") return "create";
+    if (tail.length === 1 && KNOWN_SUBPAGE_SEGMENTS.has(tail[0] ?? "")) {
+      return "subpage";
+    }
     return "detail";
   }
   if (normalized === entry.prefix) return "list";

@@ -134,8 +134,13 @@ export interface PermissionDefinition {
 
 function buildPermissionCatalogue(): readonly PermissionDefinition[] {
   const entries: PermissionDefinition[] = [];
+  const seen = new Set<string>();
   const appendMap = (map: Readonly<Record<string, PermissionSpec>>) => {
     for (const [key, [label, description, kind]] of Object.entries(map)) {
+      if (seen.has(key)) {
+        throw new Error(`Duplicate permission key "${key}" in PERMISSION_CATALOGUE.`);
+      }
+      seen.add(key);
       const [area, resource, action] = key.split(".") as [string, string, PermissionAction];
       entries.push({
         key: key as PermissionKey,
