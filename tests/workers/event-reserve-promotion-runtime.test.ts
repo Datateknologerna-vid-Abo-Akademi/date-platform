@@ -6,6 +6,10 @@ import {
   cancelManagedRegistration,
   signSignupManagementToken,
 } from "@/features/events/service";
+import {
+  captureReserveWaitlistSnapshot,
+  notifyPromotedReserveAttendees,
+} from "@/features/events/services/reserve-promotion";
 import { createDb } from "@/platform/database";
 import type { PlatformEnv } from "@/platform/env";
 import { handleQueueBatch } from "@/platform/jobs/consumer";
@@ -473,5 +477,190 @@ describe("Event reserve-list promotion emails (D1 + Queue)", () => {
     const job = queued[0] as SendEmailJob;
     expect(job.to).toBe("parent-reserve@example.com");
     expect(job.subject).toContain("Årsfest");
+  });
+
+  it("isolates malformed emails in a batch, deduplicates concurrent promotions, and respects child publication", async () => {
+    const db = createDb(baseEnv.DB);
+    const { env, queued } = envWithQueueCapture();
+    const futureStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const futureEnd = new Date(futureStart.getTime() + 4 * 60 * 60 * 1000);
+    const now = new Date();
+    const parentId = crypto.randomUUID();
+    const publishedChildId = crypto.randomUUID();
+    const draftChildId = crypto.randomUUID();
+    const parentSlug = `reserve-iso-parent-${crypto.randomUUID().slice(0, 8)}`;
+    const publishedChildSlug = `reserve-iso-pub-child-${crypto.randomUUID().slice(0, 8)}`;
+
+    await db.insert(events).values([
+      {
+        id: parentId,
+        slug: parentSlug,
+        titleSv: "Parent Event",
+        contentSv: "",
+        eventDateStart: futureStart,
+        eventDateEnd: futureEnd,
+        publishedAt: new Date(Date.now() - 60_000),
+        signUpEnabled: true,
+        signUpMaxParticipants: 3,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: publishedChildId,
+        slug: publishedChildSlug,
+        titleSv: "Published Sub-Event",
+        contentSv: "",
+        eventDateStart: futureStart,
+        eventDateEnd: futureEnd,
+        publishedAt: new Date(Date.now() - 60_000),
+        parentEventId: parentId,
+        signUpEnabled: true,
+        signUpMaxParticipants: 5,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: draftChildId,
+        slug: `reserve-iso-draft-child-${crypto.randomUUID().slice(0, 8)}`,
+        titleSv: "Unpublished Sub-Event",
+        contentSv: "",
+        eventDateStart: futureStart,
+        eventDateEnd: futureEnd,
+        publishedAt: null,
+        parentEventId: parentId,
+        signUpEnabled: true,
+        signUpMaxParticipants: 5,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    const c1 = crypto.randomUUID();
+    const c2 = crypto.randomUUID();
+    const c3 = crypto.randomUUID();
+    const rBad = crypto.randomUUID();
+    const rPubChild = crypto.randomUUID();
+    const rDraftChild = crypto.randomUUID();
+
+    await db.insert(eventAttendees).values([
+      {
+        id: c1,
+        eventId: parentId,
+        email: "c1@example.com",
+        firstName: "C",
+        lastName: "1",
+        attendeeNr: 10,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: c2,
+        eventId: parentId,
+        email: "c2@example.com",
+        firstName: "C",
+        lastName: "2",
+        attendeeNr: 20,
+        createdAt: new Date(now.getTime() + 1000),
+        updatedAt: new Date(now.getTime() + 1000),
+      },
+      {
+        id: c3,
+        eventId: parentId,
+        email: "c3@example.com",
+        firstName: "C",
+        lastName: "3",
+        attendeeNr: 30,
+        createdAt: new Date(now.getTime() + 2000),
+        updatedAt: new Date(now.getTime() + 2000),
+      },
+      {
+        id: rBad,
+        eventId: parentId,
+        email: "malformed@localhost",
+        firstName: "Bad",
+        lastName: "Mail",
+        attendeeNr: 40,
+        createdAt: new Date(now.getTime() + 3000),
+        updatedAt: new Date(now.getTime() + 3000),
+      },
+      {
+        id: rPubChild,
+        eventId: parentId,
+        originalEventId: publishedChildId,
+        email: "pub-child@example.com",
+        firstName: "Pub",
+        lastName: "Child",
+        attendeeNr: 50,
+        createdAt: new Date(now.getTime() + 4000),
+        updatedAt: new Date(now.getTime() + 4000),
+      },
+      {
+        id: rDraftChild,
+        eventId: parentId,
+        originalEventId: draftChildId,
+        email: "draft-child@example.com",
+        firstName: "Draft",
+        lastName: "Child",
+        attendeeNr: 60,
+        createdAt: new Date(now.getTime() + 5000),
+        updatedAt: new Date(now.getTime() + 5000),
+      },
+    ]);
+
+    const snapshotBefore = await captureReserveWaitlistSnapshot(env, parentId, now);
+    expect(snapshotBefore).not.toBeNull();
+
+    // Removing all 3 confirmed seats promotes rBad (skipped), rPubChild (published child title/link),
+    // and rDraftChild (falls back to published parent title/link instead of 404 child URL).
+    await adminBulkDeleteEventAttendees(env, parentId, [c1, c2, c3]);
+
+    expect(queued).toHaveLength(2);
+    const pubJob = queued[0] as SendEmailJob;
+    const draftJob = queued[1] as SendEmailJob;
+    expect(pubJob.to).toBe("pub-child@example.com");
+    expect(pubJob.subject).toContain("Published Sub-Event");
+    expect(pubJob.textBody).toContain(`/events/${publishedChildSlug}`);
+    expect(draftJob.to).toBe("draft-child@example.com");
+    expect(draftJob.subject).toContain("Parent Event");
+    expect(draftJob.textBody).toContain(`/events/${parentSlug}`);
+
+    // Re-running promotion notification with the same pre-delete snapshot is idempotent (0 duplicates)
+    const replay = await notifyPromotedReserveAttendees(env, snapshotBefore, { now });
+    expect(replay).toEqual({ promotedAttendeeIds: [], queuedCount: 0 });
+    expect(queued).toHaveLength(2);
+
+    // Unpublished and unlimited events produce null snapshots
+    const draftEventId = crypto.randomUUID();
+    const unlimitedEventId = crypto.randomUUID();
+    await db.insert(events).values([
+      {
+        id: draftEventId,
+        slug: `reserve-draft-${crypto.randomUUID().slice(0, 8)}`,
+        titleSv: "Draft",
+        contentSv: "",
+        eventDateStart: futureStart,
+        eventDateEnd: futureEnd,
+        publishedAt: null,
+        signUpEnabled: true,
+        signUpMaxParticipants: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: unlimitedEventId,
+        slug: `reserve-unlimited-${crypto.randomUUID().slice(0, 8)}`,
+        titleSv: "Unlimited",
+        contentSv: "",
+        eventDateStart: futureStart,
+        eventDateEnd: futureEnd,
+        publishedAt: new Date(Date.now() - 60_000),
+        signUpEnabled: true,
+        signUpMaxParticipants: 0,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    expect(await captureReserveWaitlistSnapshot(env, draftEventId, now)).toBeNull();
+    expect(await captureReserveWaitlistSnapshot(env, unlimitedEventId, now)).toBeNull();
   });
 });

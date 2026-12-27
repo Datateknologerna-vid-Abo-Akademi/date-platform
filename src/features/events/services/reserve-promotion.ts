@@ -2,7 +2,7 @@ import { resolveAssociationConfig } from "@associations/index";
 import type { SupportedLocale } from "@associations/schema";
 import { eq, inArray } from "drizzle-orm";
 import { createDb } from "@/platform/database";
-import { isPlaceholderEmail } from "@/platform/email/placeholder";
+import { getValidAccountEmail } from "@/platform/email/placeholder";
 import type { PlatformEnv } from "@/platform/env";
 import { pickLocalizedText } from "@/platform/i18n";
 import {
@@ -12,6 +12,7 @@ import {
   prepareOutboxEntry,
 } from "@/platform/jobs/outbox";
 import { scrubPiiFromAlertText } from "@/platform/observability/alerts";
+import { resolveTrustedSiteOrigin } from "@/platform/security/origin";
 import { events } from "../schema";
 import { getRegistrationCancelDeadline, isEventPublished } from "../validation";
 import { buildEventReservePromotedEmail } from "./reserve-promotion-email";
@@ -195,25 +196,28 @@ export async function notifyPromotedReserveAttendees(
           signUpCancelling: events.signUpCancelling,
           signUpCancellingDeadline: events.signUpCancellingDeadline,
           signUpDeadline: events.signUpDeadline,
+          publishedAt: events.publishedAt,
         })
         .from(events)
         .where(inArray(events.id, chunk));
       for (const child of childRows) {
-        childEventMap.set(child.id, child);
+        if (isEventPublished(child, now)) {
+          childEventMap.set(child.id, child);
+        }
       }
     }
   }
 
   const association = resolveAssociationConfig(env.ASSOCIATION_ID, env.ASSOCIATION_CONFIG);
   const locale = options?.locale ?? association.defaultLocale;
-  const siteUrl = association.siteUrl.replace(/\/+$/, "");
+  const siteUrl = resolveTrustedSiteOrigin(env, association.siteUrl).replace(/\/+$/, "");
 
   const insertedEntries: PreparedOutboxEntry[] = [];
   const promotedAttendeeIds: string[] = [];
 
   for (const row of promotedRows) {
-    const normalizedEmail = row.email.trim().toLowerCase();
-    if (!normalizedEmail || isPlaceholderEmail(normalizedEmail)) {
+    const normalizedEmail = getValidAccountEmail(row.email);
+    if (!normalizedEmail) {
       continue;
     }
 
@@ -228,33 +232,48 @@ export async function notifyPromotedReserveAttendees(
     const eventUrl = `${siteUrl}/events/${encodeURIComponent(displayEvent.slug)}`;
     const cancellingDeadline = getRegistrationCancelDeadline(displayEvent);
 
-    const rendered = buildEventReservePromotedEmail({
-      association,
-      locale,
-      eventTitle,
-      eventDate: displayEvent.eventDateStart,
-      eventUrl,
-      attendeeName,
-      cancellingDeadline,
-    });
+    try {
+      const rendered = buildEventReservePromotedEmail({
+        association,
+        locale,
+        eventTitle,
+        eventDate: displayEvent.eventDateStart,
+        eventUrl,
+        attendeeName,
+        cancellingDeadline,
+      });
 
-    const outboxId = buildReservePromotionOutboxId(storageEvent.id, row.id);
-    const entry = prepareOutboxEntry(
-      {
-        type: "email.send",
-        to: normalizedEmail,
-        subject: rendered.subject,
-        textBody: rendered.textBody,
-        htmlBody: rendered.htmlBody,
-        locale: rendered.locale,
-      },
-      { id: outboxId, now, subjectEmail: normalizedEmail },
-    );
+      const outboxId = buildReservePromotionOutboxId(storageEvent.id, row.id);
+      const entry = prepareOutboxEntry(
+        {
+          type: "email.send",
+          to: normalizedEmail,
+          subject: rendered.subject,
+          textBody: rendered.textBody,
+          htmlBody: rendered.htmlBody,
+          locale: rendered.locale,
+        },
+        { id: outboxId, now, subjectEmail: normalizedEmail },
+      );
 
-    const inserted = await insertOutboxEntryStandalone(env, entry);
-    if (inserted) {
-      insertedEntries.push(entry);
-      promotedAttendeeIds.push(row.id);
+      const inserted = await insertOutboxEntryStandalone(env, entry);
+      if (inserted) {
+        insertedEntries.push(entry);
+        promotedAttendeeIds.push(row.id);
+      }
+    } catch (rowError) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "events.reserve_promotion_row_failed",
+          association: env.ASSOCIATION_ID,
+          storageEventId: storageEvent.id,
+          attendeeId: row.id,
+          error: scrubPiiFromAlertText(
+            rowError instanceof Error ? rowError.message : String(rowError),
+          ),
+        }),
+      );
     }
   }
 

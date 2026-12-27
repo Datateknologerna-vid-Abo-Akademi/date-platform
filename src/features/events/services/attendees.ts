@@ -852,6 +852,9 @@ export async function adminBulkDeleteEventAttendees(
   assertFeatureFlag(env, "events");
   const deleteInvoice = options?.deleteInvoice ?? false;
   const uniqueIds = Array.from(new Set(attendeeIds.filter(Boolean))).slice(0, 100);
+  if (uniqueIds.length === 0) {
+    return { deletedCount: 0, skippedInvoicedCount: 0, skippedMissingCount: 0 };
+  }
   const reserveSnapshot = await captureReserveWaitlistSnapshotForEvent(env, eventId);
   let deletedCount = 0;
   let skippedInvoicedCount = 0;
