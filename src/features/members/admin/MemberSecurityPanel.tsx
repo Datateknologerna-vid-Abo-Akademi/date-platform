@@ -2,9 +2,11 @@ import { useRouter } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
 import * as React from "react";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
+import { AdminDeleteAction } from "@/components/admin/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { translateAdminPhrase } from "@/features/admin/copy";
+import { removeMemberPasskeyAdminFn, removeMemberTotpAdminFn } from "../security-server-fns";
 import {
   disableMemberTwoFactorAdminFn,
   type getAdminMemberFn,
@@ -65,6 +67,42 @@ export function MemberSecurityPanel({
     }
   }
 
+  async function handleRemoveTotp() {
+    onBusyChange(true);
+    onError(null);
+    onNotice(null);
+    try {
+      await removeMemberTotpAdminFn({ data: { memberId: member.id } });
+      onNotice("Authenticator app and backup codes have been removed.");
+      await router.invalidate();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not remove authenticator app.");
+    } finally {
+      onBusyChange(false);
+    }
+  }
+
+  async function handleRemovePasskey(passkeyId: string) {
+    onBusyChange(true);
+    onError(null);
+    onNotice(null);
+    try {
+      const result = await removeMemberPasskeyAdminFn({
+        data: { memberId: member.id, passkeyId },
+      });
+      if (!result.ok) {
+        onError("Passkey not found.");
+        return;
+      }
+      onNotice("Passkey removed.");
+      await router.invalidate();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not remove passkey.");
+    } finally {
+      onBusyChange(false);
+    }
+  }
+
   async function handleResetPassword() {
     onError(null);
     onNotice(null);
@@ -95,11 +133,12 @@ export function MemberSecurityPanel({
     }
   }
 
-  const hasTwoFactorCredentials =
+  const hasTotp =
     member.twoFactorEnabled ||
     (twoFactorSummary?.totpDevices.length ?? 0) > 0 ||
-    (twoFactorSummary?.passkeys.length ?? 0) > 0 ||
     (twoFactorSummary?.activeBackupCodeCount ?? 0) > 0;
+  const hasPasskeys = (twoFactorSummary?.passkeys.length ?? 0) > 0;
+  const hasTwoFactorCredentials = hasTotp || hasPasskeys;
 
   return (
     <>
@@ -132,11 +171,23 @@ export function MemberSecurityPanel({
               {member.twoFactorEnabled ? "Enabled" : "Not enabled"}
             </span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span>TOTP devices</span>
-            <span className="font-medium text-stone-700">
-              {twoFactorSummary?.totpDevices.length ?? 0}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-stone-700">
+                {twoFactorSummary?.totpDevices.length ?? 0}
+              </span>
+              {canDisable2fa && hasTotp ? (
+                <AdminDeleteAction
+                  layout="inline"
+                  label="Remove TOTP"
+                  confirmLabel="Confirm"
+                  prompt="Remove TOTP?"
+                  disabled={busy}
+                  onConfirm={handleRemoveTotp}
+                />
+              ) : null}
+            </div>
           </div>
           <div className="flex items-center justify-between">
             <span>Active backup codes</span>
@@ -151,10 +202,25 @@ export function MemberSecurityPanel({
             </span>
           </div>
           {twoFactorSummary?.passkeys.map((key) => (
-            <div key={key.id} className="space-y-1 break-words text-xs">
-              <p className="font-medium">{key.name || "Passkey"}</p>
-              {key.createdAt && <p>Added {formatAdminDateTime(key.createdAt)}</p>}
-              {key.lastUsedAt && <p>Last used {formatAdminDateTime(key.lastUsedAt)}</p>}
+            <div
+              key={key.id}
+              className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-stone-200/80 bg-stone-50/70 px-2.5 py-2 text-xs"
+            >
+              <div className="min-w-0 flex-1 space-y-0.5 break-words">
+                <p className="font-medium text-stone-800">{key.name || "Passkey"}</p>
+                {key.createdAt && <p>Added {formatAdminDateTime(key.createdAt)}</p>}
+                {key.lastUsedAt && <p>Last used {formatAdminDateTime(key.lastUsedAt)}</p>}
+              </div>
+              {canDisable2fa ? (
+                <AdminDeleteAction
+                  layout="inline"
+                  label="Remove"
+                  confirmLabel="Confirm"
+                  prompt="Remove?"
+                  disabled={busy}
+                  onConfirm={() => handleRemovePasskey(key.id)}
+                />
+              ) : null}
             </div>
           ))}
           <div className="flex items-center justify-between">

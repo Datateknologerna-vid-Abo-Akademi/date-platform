@@ -19,6 +19,12 @@ export {
   updateEventRegistrationField,
 } from "./services/administration";
 export {
+  type AdminEventAttendeeSheetData,
+  type AdminEventAttendeeSheetField,
+  type AdminEventAttendeeSheetRow,
+  getAdminEventAttendeeSheet,
+} from "./services/attendee-sheet";
+export {
   adminAddEventAttendee,
   adminBulkDeleteEventAttendees,
   adminDeleteEventAttendee,

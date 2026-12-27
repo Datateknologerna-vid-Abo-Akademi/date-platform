@@ -17,6 +17,7 @@ import { useAdminFormAction } from "@/components/admin/use-admin-form-action";
 import { Button } from "@/components/ui/button";
 import { translateAdminPhrase } from "@/features/admin/copy";
 import { ExpenseClaimEditForm } from "@/features/expenses/admin/ExpenseClaimEditForm";
+import { ExpenseClaimReceiptsSection } from "@/features/expenses/admin/ExpenseClaimReceiptsSection";
 import { ExpenseClaimSummarySection } from "@/features/expenses/admin/ExpenseClaimSummarySection";
 import {
   ExpenseClaimNextStepSection,
@@ -304,6 +305,16 @@ function ExpenseClaimDetailView({ data }: { data: ClaimDetailData }) {
       ) : null}
 
       <ExpenseClaimSummarySection data={data} isSigned={isSigned} />
+
+      <ExpenseClaimReceiptsSection
+        claimId={claim.id}
+        receipts={data.receipts}
+        canEditReceipts={permissions.canChange && !isSigned && !isPaid}
+        busy={busy}
+        onBusyChange={setBusy}
+        onNotice={setNotice}
+        onError={setError}
+      />
 
       {permissions.canChange && !isSigned && !isPaid ? (
         <ExpenseClaimEditForm

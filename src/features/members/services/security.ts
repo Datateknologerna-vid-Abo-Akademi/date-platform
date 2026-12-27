@@ -57,7 +57,7 @@ export async function getMemberTwoFactorSummaryAdmin(env: PlatformEnv, memberUse
   };
 }
 
-export async function disableMemberTwoFactorAdmin(
+async function assertSuperuserTargetGuard(
   env: PlatformEnv,
   actorUserId: string,
   memberUserId: string,
@@ -81,6 +81,15 @@ export async function disableMemberTwoFactorAdmin(
       "Only a superuser can disable 2FA for a superuser.",
     );
   }
+  return db;
+}
+
+export async function disableMemberTwoFactorAdmin(
+  env: PlatformEnv,
+  actorUserId: string,
+  memberUserId: string,
+) {
+  const db = await assertSuperuserTargetGuard(env, actorUserId, memberUserId);
   const now = new Date();
   await db.batch([
     db.delete(twoFactor).where(eq(twoFactor.userId, memberUserId)),
@@ -105,6 +114,78 @@ export async function disableMemberTwoFactorAdmin(
     }),
   ]);
   return { ok: true as const };
+}
+
+export async function removeMemberTotpAdmin(
+  env: PlatformEnv,
+  actorUserId: string,
+  memberUserId: string,
+): Promise<{ ok: true }> {
+  const db = await assertSuperuserTargetGuard(env, actorUserId, memberUserId);
+  const now = new Date();
+  await db.batch([
+    db.delete(twoFactor).where(eq(twoFactor.userId, memberUserId)),
+    db
+      .update(user)
+      .set({ twoFactorEnabled: false, updatedAt: now })
+      .where(eq(user.id, memberUserId)),
+    db.insert(adminAuditLog).values({
+      id: crypto.randomUUID(),
+      actorUserId,
+      action: "member.2fa.remove_totp",
+      targetType: "member",
+      targetId: memberUserId,
+      summary: "Removed authenticator app (TOTP) and backup codes for member",
+      detailsJson: JSON.stringify({
+        clearedTotp: true,
+        clearedBackupCodes: true,
+        clearedPasskeys: false,
+      }),
+      createdAt: now,
+    }),
+  ]);
+  return { ok: true };
+}
+
+export async function removeMemberPasskeyAdmin(
+  env: PlatformEnv,
+  actorUserId: string,
+  memberUserId: string,
+  passkeyId: string,
+): Promise<{ ok: true } | { ok: false; code: "not_found" }> {
+  const db = await assertSuperuserTargetGuard(env, actorUserId, memberUserId);
+  const existing = await db
+    .select({ id: passkey.id, name: passkey.name })
+    .from(passkey)
+    .where(and(eq(passkey.id, passkeyId), eq(passkey.userId, memberUserId)))
+    .limit(1);
+  if (!existing[0]) {
+    return { ok: false, code: "not_found" };
+  }
+  const now = new Date();
+  const [deleted] = await db.batch([
+    db
+      .delete(passkey)
+      .where(and(eq(passkey.id, passkeyId), eq(passkey.userId, memberUserId)))
+      .returning({ id: passkey.id }),
+    db.insert(adminAuditLog).values({
+      id: crypto.randomUUID(),
+      actorUserId,
+      action: "member.passkey.remove",
+      targetType: "member",
+      targetId: memberUserId,
+      summary: `Removed passkey "${existing[0].name || "Passkey"}" for member`,
+      detailsJson: JSON.stringify({
+        passkeyId,
+        passkeyName: existing[0].name || null,
+      }),
+      createdAt: now,
+    }),
+  ]);
+  if (deleted.length === 0) {
+    return { ok: false, code: "not_found" };
+  }
+  return { ok: true };
 }
 
 export async function bulkDisableMembersTwoFactorAdmin(

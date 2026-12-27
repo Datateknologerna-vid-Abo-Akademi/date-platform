@@ -6,6 +6,13 @@ export {
   unlockRoom,
 } from "./services/access";
 export {
+  type AdminCreateRoomBookingResult,
+  adminCreateRoomBooking,
+  adminDeleteRoomBooking,
+  listRoomClosuresAdminPage,
+  type RoomClosureAdminListParams,
+} from "./services/admin-bookings";
+export {
   adminSetBookingStatus,
   adminUpdateRoomBooking,
   type BookableRoomAdminListParams,

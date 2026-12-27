@@ -1,5 +1,5 @@
 import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { CalendarDays, RotateCcw, XCircle } from "lucide-react";
+import { CalendarDays, Plus, RotateCcw, XCircle } from "lucide-react";
 import * as React from "react";
 import { AdminAccessDenied, AdminBackLink, AdminSearchForm } from "@/components/admin/admin-chrome";
 import { formatAdminDateTime } from "@/components/admin/admin-format";
@@ -166,6 +166,13 @@ function AdminBookingListPage() {
         title="Bookings"
         description="Review room bookings, resolve overlaps, and cancel or restore reservations."
         back={<AdminBackLink to="/admin/booking" label="Booking" />}
+        actions={
+          canChange ? (
+            <Link to="/admin/booking/bookings/new" className="admin-primary-button">
+              <Plus className="h-4 w-4" /> {translateAdminPhrase("New booking")}
+            </Link>
+          ) : null
+        }
       />
       <BookingSectionNav active="bookings" {...bookingAccess} />
 

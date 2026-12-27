@@ -38,6 +38,8 @@ export {
   bulkDisableMembersTwoFactorAdmin,
   disableMemberTwoFactorAdmin,
   getMemberTwoFactorSummaryAdmin,
+  removeMemberPasskeyAdmin,
+  removeMemberTotpAdmin,
   setAdminMemberPassword,
 } from "./services/security";
 export {
