@@ -149,4 +149,24 @@ describe("architecture import boundaries", () => {
     expect(unapprovedImports.sort()).toEqual([]);
     expect(unapprovedMutations.sort()).toEqual([]);
   });
+
+  it("keeps feature manifests pure metadata free of schema, service, or UI imports", () => {
+    const violations: string[] = [];
+    for (const file of walkTsFiles(FEATURES_DIR)) {
+      const rel = toPosixRelative(file);
+      if (!/^src\/features\/[^/]+\/feature\.ts$/.test(rel)) continue;
+      const content = fs.readFileSync(file, "utf8");
+      for (const match of content.matchAll(/from\s+["']([^"']+)["']/g)) {
+        const spec = match[1] ?? "";
+        const allowed =
+          spec === "@/features/manifest" ||
+          spec === "@associations/schema" ||
+          spec === "@/platform/permissions/types";
+        if (!allowed) {
+          violations.push(`${rel} -> ${spec}`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

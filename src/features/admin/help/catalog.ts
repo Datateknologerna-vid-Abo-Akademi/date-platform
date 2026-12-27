@@ -99,7 +99,13 @@ export function getAdminSubpageIntro(
 export function getAdminPageKind(pathname: string, entry: AdminHelpEntry | null): AdminPageKind {
   const normalized = normalizePathname(pathname);
   if (normalized === "/admin") return "overview";
-  if (!entry) return "list";
+  if (!entry) {
+    if (!normalized.startsWith("/admin/")) return "list";
+    const segments = normalized.slice("/admin/".length).split("/").filter(Boolean);
+    if (segments.length <= 1) return "list";
+    if (segments[segments.length - 1] === "new") return "create";
+    return "detail";
+  }
   if (normalized === entry.prefix) return "list";
   const tail = normalized.slice(entry.prefix.length + 1);
   const segments = tail.split("/").filter(Boolean);

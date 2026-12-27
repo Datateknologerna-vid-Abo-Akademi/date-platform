@@ -1,60 +1,72 @@
 # Adding a New Feature
 
-End-to-end checklist for adding a vertical feature slice and wiring it into D1, permissions, feature flags, and `/admin`. Review [`AGENTS.md`](../AGENTS.md) and `.agents/skills/date-platform-{guardrails,modularity}/SKILL.md` for Workers, D1, and security rules.
+How to add a vertical feature slice to `date-platform`. This guide is split in two:
 
-## 1. Create the feature slice
+- **Part A (Minimum to ship):** the small set of steps needed for a working, safe, CI-passing feature. You do not need translations, interactive help tours, public-admin shortcuts, or MCP to ship.
+- **Part B (Optional platform polish & integrations):** additive upgrades you (or an AI assistant in a follow-up pass) can layer on when a feature needs them.
 
-Standard layout under `src/features/<name>/`:
+Review [`AGENTS.md`](../AGENTS.md) and `.agents/skills/date-platform-guardrails/SKILL.md` for Workers, D1, and security rules.
 
-- `schema.ts`: Drizzle SQLite tables with explicit indexes on every FK and lookup/sort column.
-- `validation.ts`: Zod schemas and allowlisted parsers.
-- `service.ts` (or `services/*.ts` re-exported from `service.ts`): Pure business logic taking `PlatformEnv`.
-- `server-fns.ts`: `createServerFn` entrypoints calling `requirePermission` / `requireAnyPermission` and validating input with Zod.
-- `admin/` (optional): Feature-owned admin panels/fieldsets (`*Fields.tsx`, `*Panel.tsx`) to keep route files under ~450 lines.
-- `jobs.ts` / `gdpr.ts` (optional): Queue handlers dispatched from `src/platform/jobs/consumer.ts`, and GDPR export/erasure helpers orchestrated by `src/features/members/services/gdpr-{export,erasure}.ts`.
+---
 
-## 2. Wire the database schema
+## Part A: Minimum to ship
 
-1. Re-export `src/features/<name>/schema.ts` from `src/platform/database/schema.ts`.
-2. Run `pnpm db:generate` and `pnpm db:migrate:local`. Never edit an applied migration.
-3. If any table has a `user.id` FK or `*email*` column, classify it in `GDPR_TABLE_MANIFEST` in `tests/unit/gdpr-coverage.test.ts` and implement `src/features/<name>/gdpr.ts` if it holds exportable or erasable PII.
+### 1. Scaffold the slice (or create the files)
 
-## 3. Register the feature flag and permissions
+```bash
+pnpm scaffold:feature -- --name widgets --title "Widgets" --group Community
+# Add --public to also generate a starter public route under src/routes/widgets.tsx
+# Add --dry-run to preview without writing
+```
 
-1. **Feature flag**: Add the boolean default to `AssociationFeaturesSchema` in `associations/schema.ts` (and enable it in `associations/default.ts` or external configs as needed).
-2. **Feature registry**: Register it in `FEATURE_REGISTRY` (`src/platform/feature-registry.ts`) with `publicRoutes`, `adminRoutes`, and `permissionPrefixes`. `src/platform/features.ts` derives public 404 gating, admin `/admin/feature-disabled` redirects, and permission checks from this entry.
-3. **Permissions**: Add `<area>.<resource>.<action>` entries to `PERMISSION_CATALOGUE` (`src/platform/permissions/catalogue.ts`) using `defineResourcePermissions` / `definePermission`. Keep `view`, `add`, `change`, `publish`, and `delete` distinct.
+This creates a self-contained slice under `src/features/<slug>/` plus starter routes:
 
-## 4. Hook up the Admin workbench
+- `feature.ts`: declarative manifest (`defineFeature`) holding the feature key, optional `publicRoutes`, `permissions`, and `adminApp` (sidebar group, icon, label, required permission). A plain English `label: "Widgets"` works out of the box across all locales.
+- `schema.ts`: Drizzle SQLite table(s) with indexes on every FK and lookup/sort column.
+- `service.ts`: Zod validation and business logic taking `PlatformEnv`.
+- `server-fns.ts`: `createServerFn` entrypoints guarded with `adminHandler` / `requirePermission` / `requireAnyPermission`.
+- `src/routes/admin/<slug>.*.tsx`: flat TanStack routes (`index`, `new`, `$<id>` with `remountDeps: ({ params }) => params`).
 
-1. **App registration**: Add one entry to `ADMIN_APP_GROUPS` in `src/features/admin/apps.ts` (route, icon name, permissions, feature flag, and trilingual `{ en, sv, fi }` label). Sidebar navigation (`nav.ts`), nav labels, and top-level breadcrumb segments (`copy/shell.ts`) derive from it automatically.
-2. **Contextual help & translations**:
-   - Add the app's contextual help entry under `src/features/admin/help/`.
-   - Register the feature's `src/features/admin/lexicon/<name>.ts` (`defineAdminPhrases` / `splitAdminPhrases`) in `src/features/admin/lexicon/index.ts`.
-3. **Admin routes**: Add flat TanStack routes under `src/routes/admin/`:
-   - `<name>.index.tsx` (list using `admin-ui.tsx` + `useAdminListSearch`)
-   - `<name>.new.tsx` (create using `useAdminFormAction`)
-   - `<name>.$<id>.tsx` (detail/edit using `useAdminFormAction` and **`remountDeps: ({ params }) => params`**)
-4. **Admin overview (optional)**: Add aggregate counts to `src/features/admin-overview/service.ts`, `server-fns.ts`, and `src/routes/admin/index.tsx`.
+### 2. Wire the 3 central touchpoints
 
-## 5. Optional platform integrations
+1. **Feature flag:** Add `<camelKey>: z.boolean().default(false)` to `AssociationFeaturesSchema` in `associations/schema.ts` (and set `<camelKey>: true` in `associations/default.ts` for local dev).
+2. **Manifest registration:** Import `<camelKey>Feature` and add it to `FEATURE_MANIFESTS` in `src/features/registry.ts`.
+   - This single line automatically populates `FEATURE_REGISTRY` (public 404 + admin disabled-feature gating), `PERMISSION_CATALOGUE` + `PermissionKey`, `ADMIN_APP_GROUPS` (sidebar, labels, breadcrumbs), and any `publicAdminLinks`.
+3. **Database schema (if your feature adds tables):** Re-export `src/features/<slug>/schema.ts` from `src/platform/database/schema.ts`, then run:
+   ```bash
+   pnpm db:generate
+   pnpm db:migrate:local
+   ```
+   Never edit an already-applied migration.
 
-Only touch what your feature uses:
+### 3. Safety checks (when applicable)
 
-- **Public routes & copy**: Add routes under `src/routes/<name>/` (with localized `head` metadata and `remountDeps` on dynamic forms). Add public UI keys to `messages/{en,sv,fi}.json` and run `pnpm i18n:compile`. Unauthenticated/optional-auth `POST` server functions must be listed in `PUBLIC_POST_SERVER_FNS` (`tests/unit/guard-coverage.test.ts`) with feature-flag, validation, and rate-limit/Turnstile checks.
-- **Caching & sitemap**: Register public GET cache rules/tags in `src/platform/cache/index.ts` (purge after mutations) and add indexable URLs to `src/platform/seo/crawl.ts`.
-- **Uploads**: Add a scope policy in `src/platform/storage/uploads.ts` and validate keys with prefixed `isSafeStorageKey` / `assertSafeStorageKey`.
-- **Async jobs**: Add the job schema in `src/platform/jobs/types.ts`, handle it in `src/features/<name>/jobs.ts`, and dispatch from `src/platform/jobs/consumer.ts`. Enqueue only after D1 commits (or via `job_outbox`).
-- **External API & MCP**: Mount a Hono sub-router in `src/api/app.ts` if needed. For MCP exposure, register the app in `src/features/agentaccess/policy/scopes.ts`, add tool descriptors in `policy/mcp-tools-*.ts` (scope permissions derive automatically from the tool catalog), and add handlers under `services/mcp/`. Add sensitive apps to `FORBIDDEN_MCP_APPS`.
-- **Django migration**: Add `legacyId` columns and mappers in `scripts/migrate-from-django/`.
+- **PII / GDPR:** If any new table has a `user.id` FK or `*email*` column, classify it in `GDPR_TABLE_MANIFEST` (`tests/unit/gdpr-coverage.test.ts`) and add `src/features/<slug>/gdpr.ts` if it holds exportable or erasable PII.
+- **Unauthenticated public POST:** If a public route submits an unauthenticated or optional-auth `POST` server function, add its name to `PUBLIC_POST_SERVER_FNS` in `tests/unit/guard-coverage.test.ts` after adding feature-flag, validation, and rate-limit/Turnstile checks.
 
-## 6. Tests and verification
-
-1. Document any non-obvious domain invariants in short comments in `src/features/<name>/service.ts` (or `policy.ts`) and lock them in with unit/parity tests under `tests/unit/` or `tests/parity/` plus Workers runtime tests under `tests/workers/`.
-2. Run full verification:
+### 4. Verify
 
 ```bash
 pnpm verify
 ```
 
-Mechanical checks in `pnpm verify` enforce feature-registry alignment, admin server-fn guards, `remountDeps`, cross-feature import boundaries, FK indexes / migration drift, GDPR manifest coverage, thin queue dispatch, and `en`/`sv`/`fi` translation parity.
+`pnpm verify` enforces safety invariants (feature-registry alignment, auth/permission guards, `remountDeps`, cross-feature import boundaries, FK indexes / migration drift, and GDPR manifest coverage). Untranslated admin UI strings fall back cleanly to English, and admin apps without a custom help entry fall back to generic page tours.
+
+---
+
+## Part B: Optional platform polish & integrations
+
+Only touch what your feature actually needs (or leave these for a follow-up polish pass):
+
+- **Trilingual admin UI copy & nav labels:**
+  - Upgrade `adminApp.label` in `feature.ts` from `"Widgets"` to `{ en: "Widgets", sv: "...", fi: "..." }`.
+  - Run `pnpm i18n:audit` to list any untranslated admin UI phrases (add `sv`/`fi` pairs to `src/features/admin/copy/phrases.json`). Use `pnpm i18n:audit -- --strict` to verify 100% coverage.
+- **Public-page "Edit in admin" button:** Add `publicAdminLinks` right inside your feature's `feature.ts` manifest (accepts either a plain `[label, title]` tuple or `{ en, sv, fi }`).
+- **Interactive admin help & guided tours:** Add an entry to `src/features/admin/help/catalog-data.json` and optional tour steps under `src/features/admin/help/tours/`. Apps without a catalog entry automatically get generic page help and common form/list spotlight steps.
+- **Trilingual public copy:** Add keys to `messages/{en,sv,fi}.json` and run `pnpm i18n:compile`.
+- **Admin overview stats:** Add aggregate counts in `src/features/admin-overview/service.ts`, `server-fns.ts`, and `src/routes/admin/index.tsx`.
+- **Caching & sitemap:** Register public GET cache rules/tags in `src/platform/cache/index.ts` (purge after mutations) and add indexable URLs to `src/platform/seo/crawl.ts`.
+- **Uploads:** Add a scope policy in `src/platform/storage/uploads.ts` and validate keys with prefixed `isSafeStorageKey` / `assertSafeStorageKey`.
+- **Async jobs:** Add the job schema in `src/platform/jobs/types.ts`, handle it in `src/features/<slug>/jobs.ts`, and dispatch from `src/platform/jobs/consumer.ts`. Enqueue only after D1 commits (or via `job_outbox`).
+- **External API & MCP:** Mount a Hono sub-router in `src/api/app.ts` if needed. For MCP exposure, register the app in `src/features/agentaccess/policy/scopes.ts`, add tool descriptors in `policy/mcp-tool-catalog.ts` (scope permissions derive automatically from the tool catalog), and add handlers under `services/mcp/`. Add sensitive apps to `FORBIDDEN_MCP_APPS`.
+- **Django migration:** Add `legacyId` columns and mappers in `scripts/migrate-from-django/`.

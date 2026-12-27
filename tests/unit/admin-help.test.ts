@@ -46,21 +46,20 @@ const ALL_FEATURES_ON = {
 };
 
 describe("admin visual help catalog and tour engine", () => {
-  it("covers every ADMIN_NAV_GROUPS item with thorough trilingual content", () => {
-    for (const group of ADMIN_NAV_GROUPS) {
-      for (const item of group.items) {
-        const entry = getAdminHelpEntry(item.to);
-        expect(entry, `missing help entry for ${item.to}`).not.toBeNull();
-        expect(entry?.prefix).toBe(item.to);
-      }
-    }
+  it("validates every registered ADMIN_HELP_CATALOG entry with thorough trilingual content", () => {
+    // Custom help entries are opt-in: apps without a catalog entry fall back to generic
+    // help and common page tours (run `pnpm i18n:audit` to list apps without custom help).
+    const knownNavPrefixes = new Set(
+      ADMIN_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.to)),
+    );
+    expect(ADMIN_HELP_CATALOG.length).toBeGreaterThan(0);
 
     for (const entry of ADMIN_HELP_CATALOG) {
-      expect(entry.tasks.length, `${entry.prefix} tasks`).toBeGreaterThan(0);
       expect(
-        (entry.tourSteps ?? []).length,
-        `${entry.prefix} must define domain-specific tourSteps instead of relying on generic fallbacks`,
-      ).toBeGreaterThan(0);
+        knownNavPrefixes.has(entry.prefix),
+        `help entry ${entry.prefix} does not match any ADMIN_NAV_GROUPS route`,
+      ).toBe(true);
+      expect(entry.tasks.length, `${entry.prefix} tasks`).toBeGreaterThan(0);
 
       const seenStepIds = new Set<string>();
       for (const tourStep of entry.tourSteps ?? []) {
@@ -212,6 +211,22 @@ describe("admin visual help catalog and tour engine", () => {
         getAdminHelpEntry("/admin/settings/groups/new"),
       ),
     ).toBe("create");
+
+    // Apps without a custom catalog entry still resolve page kinds and generic tours.
+    expect(getAdminHelpEntry("/admin/custom-tool")).toBeNull();
+    expect(getAdminPageKind("/admin/custom-tool", null)).toBe("list");
+    expect(getAdminPageKind("/admin/custom-tool/new", null)).toBe("create");
+    expect(getAdminPageKind("/admin/custom-tool/item_1", null)).toBe("detail");
+    const genericListTour = buildAdminTourSteps({
+      pathname: "/admin/custom-tool",
+      locale: "en",
+    });
+    expect(genericListTour.length).toBeGreaterThan(0);
+    const genericCreateTour = buildAdminTourSteps({
+      pathname: "/admin/custom-tool/new",
+      locale: "en",
+    });
+    expect(genericCreateTour.some((step) => step.id === "save-footer")).toBe(true);
   });
 
   it("builds context-appropriate and tab-aware visual tour steps per route and scope", () => {

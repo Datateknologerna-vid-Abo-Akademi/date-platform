@@ -1,41 +1,16 @@
 import type { AssociationConfig, SupportedLocale } from "@associations/schema";
+import {
+  type AdminAppIconName,
+  type AdminGroupName,
+  type AdminLocalizedLabel,
+  normalizeAdminLabel,
+} from "@/features/manifest";
+import { FEATURE_MANIFESTS } from "@/features/registry";
 import type { PermissionKey } from "@/platform/permissions";
 
+export type { AdminAppIconName, AdminLocalizedLabel } from "@/features/manifest";
+
 type FeatureKey = keyof AssociationConfig["features"];
-
-export type AdminLocalizedLabel = Readonly<Record<SupportedLocale, string>>;
-
-export type AdminAppIconName =
-  | "Archive"
-  | "Award"
-  | "BarChart3"
-  | "BookOpen"
-  | "Calendar"
-  | "CalendarDays"
-  | "Camera"
-  | "ClipboardCheck"
-  | "CreditCard"
-  | "FileSpreadsheet"
-  | "FileText"
-  | "Flag"
-  | "GraduationCap"
-  | "IdCard"
-  | "Images"
-  | "KeyRound"
-  | "LayoutDashboard"
-  | "Megaphone"
-  | "Menu"
-  | "MessageSquare"
-  | "Newspaper"
-  | "Receipt"
-  | "Repeat"
-  | "ScrollText"
-  | "Shield"
-  | "ShieldAlert"
-  | "ShieldCheck"
-  | "Sparkles"
-  | "StickyNote"
-  | "Users";
 
 export interface AdminAppDefinition {
   readonly to: string;
@@ -60,18 +35,22 @@ export interface AdminAppGroupDefinition {
   readonly items: readonly AdminAppDefinition[];
 }
 
+interface CoreGroupDefinition {
+  readonly name: AdminGroupName;
+  readonly label: AdminLocalizedLabel;
+  readonly coreItems: readonly AdminAppDefinition[];
+}
+
 /**
- * Single declarative registry of all admin sidebar groups, apps, trilingual
- * navigation labels, and top-level breadcrumb segments.
- *
- * `src/features/admin/nav.ts` and `src/features/admin/copy/shell.ts` both
- * derive from this file so adding or renaming an admin app requires updating
- * only one entry here instead of four separate dictionaries.
+ * Always-on sidebar groups and core admin apps (Overview, Members, Settings).
+ * Toggleable feature apps are appended into their declared `group` directly
+ * from `FEATURE_MANIFESTS` (`src/features/registry.ts`).
  */
-export const ADMIN_APP_GROUPS: readonly AdminAppGroupDefinition[] = [
+const CORE_ADMIN_GROUPS: readonly CoreGroupDefinition[] = [
   {
+    name: "Workspace",
     label: { en: "Workspace", sv: "Arbetsyta", fi: "Työtila" },
-    items: [
+    coreItems: [
       {
         to: "/admin",
         label: { en: "Overview", sv: "Översikt", fi: "Yleiskuva" },
@@ -79,115 +58,17 @@ export const ADMIN_APP_GROUPS: readonly AdminAppGroupDefinition[] = [
         exact: true,
         permissions: [],
       },
-      {
-        to: "/admin/events",
-        label: { en: "Events", sv: "Evenemang", fi: "Tapahtumat" },
-        icon: "Calendar",
-        permissions: ["events.event.view"],
-        feature: "events",
-      },
-      {
-        to: "/admin/booking",
-        label: { en: "Booking", sv: "Bokning", fi: "Tilavaraus" },
-        icon: "CalendarDays",
-        permissions: ["booking.room.view", "booking.closure.view", "booking.booking.view"],
-        feature: "booking",
-      },
-      {
-        to: "/admin/attendance",
-        label: { en: "Attendance", sv: "Närvaro", fi: "Läsnäolo" },
-        icon: "ClipboardCheck",
-        permissions: ["attendance.event.view"],
-        feature: "attendance",
-      },
     ],
   },
   {
+    name: "Content",
     label: { en: "Content", sv: "Innehåll", fi: "Sisältö" },
-    items: [
-      {
-        to: "/admin/news",
-        label: { en: "News", sv: "Nyheter", fi: "Uutiset" },
-        icon: "Newspaper",
-        permissions: ["news.post.view"],
-        feature: "news",
-      },
-      {
-        to: "/admin/pages",
-        label: { en: "Pages", sv: "Sidor", fi: "Sivut" },
-        icon: "FileText",
-        permissions: ["pages.page.view"],
-        feature: "pages",
-      },
-      {
-        to: "/admin/navigation",
-        label: { en: "Navigation", sv: "Navigering", fi: "Navigaatio" },
-        icon: "Menu",
-        permissions: ["pages.navigation.view"],
-        feature: "navigation",
-      },
-      {
-        to: "/admin/ads",
-        label: { en: "Sponsors", sv: "Sponsorer", fi: "Sponsorit" },
-        icon: "Megaphone",
-        navAliases: ["Ad banners"],
-        permissions: ["ads.banner.view"],
-        feature: "ads",
-      },
-      {
-        to: "/admin/instagram",
-        label: { en: "Instagram", sv: "Instagram", fi: "Instagram" },
-        icon: "Camera",
-        permissions: ["instagram.embed.view"],
-        feature: "instagram",
-      },
-      {
-        to: "/admin/gallery",
-        label: { en: "Gallery", sv: "Galleri", fi: "Galleria" },
-        icon: "Images",
-        permissions: ["gallery.album.view"],
-        feature: "gallery",
-      },
-      {
-        to: "/admin/archive",
-        label: { en: "Archive", sv: "Arkiv", fi: "Arkisto" },
-        icon: "Archive",
-        permissions: ["archive.collection.view"],
-        feature: "archive",
-      },
-      {
-        to: "/admin/exams",
-        label: { en: "Exam bank", sv: "Tentbank", fi: "Tenttipankki" },
-        icon: "FileText",
-        permissions: ["exambank.archive.view"],
-        feature: "exambank",
-      },
-      {
-        to: "/admin/publications",
-        label: { en: "Publications", sv: "Publikationer", fi: "Julkaisut" },
-        icon: "BookOpen",
-        permissions: ["publications.collection.view"],
-        feature: "publications",
-      },
-      {
-        to: "/admin/ctf",
-        label: { en: "CTF", sv: "CTF", fi: "CTF" },
-        icon: "Flag",
-        permissions: ["ctf.event.view", "ctf.post_mortem.view"],
-        feature: "ctf",
-      },
-      {
-        to: "/admin/polls",
-        label: { en: "Polls", sv: "Omröstningar", fi: "Äänestykset" },
-        icon: "BarChart3",
-        permissions: ["polls.poll.view"],
-        feature: "polls",
-      },
-    ],
+    coreItems: [],
   },
   {
+    name: "Community",
     label: { en: "Community", sv: "Gemenskap", fi: "Yhteisö" },
-    items: [
+    coreItems: [
       {
         to: "/admin/members",
         label: { en: "Members", sv: "Medlemmar", fi: "Jäsenet" },
@@ -212,72 +93,17 @@ export const ADMIN_APP_GROUPS: readonly AdminAppGroupDefinition[] = [
         icon: "CreditCard",
         permissions: ["members.payment.view"],
       },
-      {
-        to: "/admin/functionaries",
-        label: { en: "Functionaries", sv: "Funktionärer", fi: "Toimihenkilöt" },
-        icon: "Award",
-        permissions: ["functionaries.role.view", "functionaries.assignment.view"],
-        feature: "functionaries",
-      },
-      {
-        to: "/admin/alumni",
-        label: { en: "Alumni", sv: "Alumner", fi: "Alumnit" },
-        icon: "GraduationCap",
-        permissions: ["alumni.recipient.view", "alumni.submission.view"],
-        feature: "alumni",
-      },
-      {
-        to: "/admin/feedback",
-        label: { en: "Feedback", sv: "Feedback", fi: "Palaute" },
-        icon: "MessageSquare",
-        permissions: ["feedback.submission.view", "feedback.settings.change"],
-        feature: "feedback",
-      },
-      {
-        to: "/admin/harassment",
-        label: { en: "Harassment", sv: "Trakasserier", fi: "Häirintä" },
-        icon: "ShieldAlert",
-        permissions: ["harassment.report.view", "harassment.recipient.change"],
-        feature: "harassment",
-      },
-      {
-        to: "/admin/klotterplanket",
-        label: { en: "Klotterplanket", sv: "Klotterplanket", fi: "Klotterplanket" },
-        icon: "StickyNote",
-        permissions: ["klotterplanket.post.view"],
-        feature: "klotterplanket",
-      },
-      {
-        to: "/admin/lucia",
-        label: { en: "Lucia", sv: "Lucia", fi: "Lucia" },
-        icon: "Sparkles",
-        permissions: ["lucia.candidate.view"],
-        feature: "lucia",
-      },
     ],
   },
   {
+    name: "Finance",
     label: { en: "Finance", sv: "Ekonomi", fi: "Talous" },
-    items: [
-      {
-        to: "/admin/expenses",
-        label: { en: "Expenses", sv: "Utlägg", fi: "Kulukorvaukset" },
-        icon: "Receipt",
-        permissions: ["expenses.claim.view", "expenses.signature.view"],
-        feature: "expenses",
-      },
-      {
-        to: "/admin/billing",
-        label: { en: "Billing", sv: "Fakturering", fi: "Laskutus" },
-        icon: "FileSpreadsheet",
-        permissions: ["billing.config.view", "billing.invoice.view"],
-        feature: "billing",
-      },
-    ],
+    coreItems: [],
   },
   {
+    name: "Settings",
     label: { en: "Settings", sv: "Inställningar", fi: "Asetukset" },
-    items: [
+    coreItems: [
       {
         to: "/admin/settings/groups",
         label: { en: "Groups", sv: "Grupper", fi: "Ryhmät" },
@@ -309,6 +135,44 @@ export const ADMIN_APP_GROUPS: readonly AdminAppGroupDefinition[] = [
     ],
   },
 ];
+
+function buildAdminAppGroups(): readonly AdminAppGroupDefinition[] {
+  const byGroup = new Map<AdminGroupName, AdminAppDefinition[]>();
+  for (const group of CORE_ADMIN_GROUPS) {
+    byGroup.set(group.name, [...group.coreItems]);
+  }
+
+  for (const manifest of FEATURE_MANIFESTS) {
+    const app = manifest.adminApp;
+    if (!app) continue;
+    const bucket = byGroup.get(app.group);
+    if (!bucket) continue;
+    bucket.push({
+      to: app.to,
+      label: normalizeAdminLabel(app.label),
+      icon: app.icon,
+      ...(app.exact !== undefined ? { exact: app.exact } : {}),
+      ...(app.segment !== undefined ? { segment: app.segment } : {}),
+      ...(app.navAliases !== undefined ? { navAliases: app.navAliases } : {}),
+      permissions: app.permissions as readonly PermissionKey[],
+      feature: manifest.key,
+    });
+  }
+
+  return CORE_ADMIN_GROUPS.map((group) => ({
+    label: group.label,
+    items: byGroup.get(group.name) ?? [],
+  }));
+}
+
+/**
+ * Single derived registry of all admin sidebar groups, apps, trilingual
+ * navigation labels, and top-level breadcrumb segments.
+ *
+ * `src/features/admin/nav.ts` and `src/features/admin/copy/shell.ts` both
+ * derive from this file; toggleable feature apps come from `FEATURE_MANIFESTS`.
+ */
+export const ADMIN_APP_GROUPS: readonly AdminAppGroupDefinition[] = buildAdminAppGroups();
 
 /**
  * Extra eyebrow group labels used on page headers (not top-level sidebar groups).
