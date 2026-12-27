@@ -1,174 +1,20 @@
-export type PermissionAction =
-  | "view"
-  | "add"
-  | "change"
-  | "delete"
-  | "publish"
-  | "review"
-  | "sign"
-  | "manage"
-  | "manage_lifetime"
-  | "manage_groups"
-  | "disable_2fa"
-  | "gdpr_export"
-  | "gdpr_erase"
-  | "revoke";
+import { FEATURE_MANIFESTS, type FeaturePermissionKey } from "@/features/registry";
+import type {
+  PermissionAction,
+  PermissionKeyTemplate,
+  PermissionKind,
+  PermissionSpec,
+} from "./types";
 
-export type PermissionKind = "action" | "scope";
+export type { PermissionAction, PermissionKind } from "./types";
 
-type PermissionSpec = readonly [string, string] | readonly [string, string, PermissionKind];
-
-const PERMISSION_MAP = {
-  "events.event.view": ["View events", "View events in the admin workbench."],
-  "events.event.add": ["Add events", "Create new events."],
-  "events.event.change": ["Edit events", "Edit existing events and their settings."],
-  "events.event.publish": ["Publish events", "Publish and unpublish events."],
-  "events.event.delete": ["Delete events", "Permanently delete events and their registrations."],
-  "events.registration.view": [
-    "View event registrations",
-    "View event registration fields and attendee lists.",
-  ],
-  "events.registration.add": [
-    "Add event registration fields",
-    "Add registration fields and attendees to events.",
-  ],
-  "events.registration.delete": [
-    "Delete event registration fields",
-    "Delete registration fields and attendees from events.",
-  ],
-  "booking.room.view": ["View bookable rooms", "View bookable rooms in the admin workbench."],
-  "booking.room.add": ["Add bookable rooms", "Create new bookable rooms."],
-  "booking.room.change": ["Edit bookable rooms", "Edit bookable room configuration."],
-  "booking.closure.view": ["View room closures", "View scheduled room closures."],
-  "booking.closure.add": ["Add room closures", "Create room closure windows."],
-  "booking.closure.delete": ["Delete room closures", "Remove scheduled room closures."],
-  "booking.booking.view": ["View room bookings", "View all room bookings in the admin workbench."],
-  "booking.booking.change": [
-    "Manage room bookings",
-    "Cancel or restore room bookings from the admin workbench.",
-  ],
-  "booking.settings.view": [
-    "View booking settings",
-    "View public instructions for obtaining the room booking code.",
-  ],
-  "booking.settings.change": [
-    "Change booking settings",
-    "Edit public instructions for obtaining the room booking code.",
-  ],
-  "pages.page.view": ["View static pages", "View static pages in the admin workbench."],
-  "pages.page.add": ["Add static pages", "Create static pages."],
-  "pages.page.change": ["Edit static pages", "Edit and publish static pages."],
-  "pages.page.delete": ["Delete static pages", "Permanently delete static pages."],
-  "pages.navigation.view": ["View navigation", "View site navigation items."],
-  "pages.navigation.add": ["Add navigation items", "Create site navigation items."],
-  "pages.navigation.change": ["Edit navigation items", "Edit and reorder site navigation items."],
-  "pages.navigation.delete": ["Delete navigation items", "Delete site navigation items."],
-  "news.post.view": ["View news posts", "View news posts in the admin workbench."],
-  "news.post.add": ["Add news posts", "Create news posts."],
-  "news.post.change": ["Edit news posts", "Edit news posts."],
-  "news.post.publish": ["Publish news posts", "Publish and unpublish news posts."],
-  "news.post.delete": ["Delete news posts", "Permanently delete news posts."],
-  "news.category.view": ["View news categories", "View news categories."],
-  "news.category.add": ["Add news categories", "Create news categories."],
-  "news.category.change": ["Edit news categories", "Edit news categories."],
-  "news.category.delete": ["Delete news categories", "Delete news categories."],
-  "ads.banner.view": ["View sponsor banners", "View sponsor banners in the admin workbench."],
-  "ads.banner.change": [
-    "Manage sponsor banners",
-    "Create, edit, reorder, and delete sponsor banners.",
-  ],
-  "instagram.embed.view": [
-    "View Instagram embeds",
-    "View Instagram post embeds in the admin workbench.",
-  ],
-  "instagram.embed.change": [
-    "Manage Instagram embeds",
-    "Create, edit, and delete Instagram post embeds.",
-  ],
-  "gallery.album.view": ["View gallery albums", "View gallery albums in the admin workbench."],
-  "gallery.album.add": ["Add gallery albums", "Create new gallery albums."],
-  "gallery.album.change": ["Edit gallery albums", "Edit gallery album details and cover photos."],
-  "gallery.album.delete": [
-    "Delete gallery albums",
-    "Delete gallery albums and their photo records.",
-  ],
-  "gallery.photo.view": ["View gallery photos", "View gallery photos in the admin workbench."],
-  "gallery.photo.add": ["Add gallery photos", "Upload and add photos to gallery albums."],
-  "gallery.photo.change": ["Edit gallery photos", "Edit gallery photo captions and ordering."],
-  "gallery.photo.delete": ["Delete gallery photos", "Delete photos from gallery albums."],
-  "archive.collection.view": [
-    "View archive collections",
-    "View archive collections in the admin workbench.",
-  ],
-  "archive.collection.add": ["Add archive collections", "Create archive collections."],
-  "archive.collection.change": [
-    "Edit archive collections",
-    "Edit archive collection titles, type, visibility, and publish state.",
-  ],
-  "archive.collection.delete": ["Delete archive collections", "Delete archive collections."],
-  "archive.document.view": [
-    "View archive documents",
-    "View archive documents in the admin workbench.",
-  ],
-  "archive.document.add": [
-    "Add archive documents",
-    "Upload and attach documents to archive collections.",
-  ],
-  "archive.document.delete": [
-    "Delete archive documents",
-    "Delete documents from archive collections.",
-  ],
-  "exambank.archive.view": ["View exam archives", "View exam bank course archives."],
-  "exambank.archive.add": ["Add exam archives", "Create exam bank course archives."],
-  "exambank.archive.change": ["Edit exam archives", "Edit exam bank course archives."],
-  "exambank.archive.delete": ["Delete exam archives", "Delete exam bank course archives."],
-  "exambank.file.view": ["View exam files", "View files inside exam bank archives."],
-  "exambank.file.add": ["Add exam files", "Upload and attach exam files."],
-  "exambank.file.delete": ["Delete exam files", "Delete exam files from archives."],
-  "exambank.settings.view": [
-    "View exam bank settings",
-    "View exam bank sign-in and password policy.",
-  ],
-  "exambank.settings.change": [
-    "Edit exam bank settings",
-    "Change exam bank sign-in and password policy.",
-  ],
-  "publications.collection.view": [
-    "View publication collections",
-    "View publication collections in the admin workbench.",
-  ],
-  "publications.collection.add": [
-    "Add publication collections",
-    "Create new publication collections.",
-  ],
-  "publications.collection.change": [
-    "Edit publication collections",
-    "Edit publication collections, access modes, and passwords.",
-  ],
-  "publications.collection.delete": [
-    "Delete publication collections",
-    "Delete publication collections.",
-  ],
-  "publications.file.view": [
-    "View publication issues",
-    "View publication issues inside collections.",
-  ],
-  "publications.file.add": [
-    "Add publication issues",
-    "Add PDF issues or links to publication collections.",
-  ],
-  "publications.file.change": [
-    "Change publication issues",
-    "Edit publication issues inside collections.",
-  ],
-  "publications.file.delete": [
-    "Delete publication issues",
-    "Delete publication issues from collections.",
-  ],
-  "polls.poll.view": ["View polls", "View polls and results in the admin workbench."],
-  "polls.poll.add": ["Add polls", "Create new polls."],
-  "polls.poll.change": ["Edit polls", "Publish, close, and update polls."],
-  "polls.poll.delete": ["Delete polls", "Delete polls."],
+/**
+ * Always-on core permissions not owned by a toggleable feature manifest
+ * (member registry, agent access OAuth/tokens, and system RBAC/audit).
+ *
+ * Feature permissions live in each slice's `src/features/<name>/feature.ts`.
+ */
+const CORE_PERMISSION_MAP = {
   "members.member.view": ["View members", "View the member registry and member profiles."],
   "members.member.add": ["Add members", "Create member accounts in the admin."],
   "members.member.change": [
@@ -229,149 +75,6 @@ const PERMISSION_MAP = {
     "Delete subscription payments",
     "Delete recorded member subscription payments.",
   ],
-  "alumni.submission.view": ["View alumni submissions", "View alumni registry submissions."],
-  "alumni.submission.change": ["Edit alumni submissions", "Edit alumni registry submissions."],
-  "alumni.recipient.view": ["View alumni recipients", "View alumni notification email recipients."],
-  "alumni.recipient.add": ["Add alumni recipients", "Add alumni notification email recipients."],
-  "alumni.recipient.delete": [
-    "Delete alumni recipients",
-    "Delete alumni notification email recipients.",
-  ],
-  "ctf.event.view": ["View CTF events", "View CTF events in the admin workbench."],
-  "ctf.event.add": ["Add CTF events", "Create new CTF events."],
-  "ctf.event.change": ["Edit CTF events", "Edit CTF events."],
-  "ctf.flag.view": ["View CTF flags", "View CTF flags."],
-  "ctf.flag.add": ["Add CTF flags", "Create CTF flags."],
-  "ctf.flag.change": ["Edit CTF flags", "Edit CTF flags, clues, and solutions."],
-  "ctf.flag.delete": ["Delete CTF flags", "Delete CTF flags."],
-  "ctf.post_mortem.view": ["View CTF post-mortems", "View CTF post-mortem writeups."],
-  "ctf.post_mortem.change": [
-    "Edit CTF post-mortems",
-    "Create and update CTF post-mortem writeups.",
-  ],
-  "ctf.post_mortem.delete": ["Delete CTF post-mortems", "Delete CTF post-mortem writeups."],
-  "expenses.claim.view": ["View expense claims", "View submitted expense claims."],
-  "expenses.claim.change": ["Edit expense claims", "Edit expense claim records."],
-  "expenses.claim.review": ["Review expense claims", "Approve or reject expense claims."],
-  "expenses.claim.sign": [
-    "Sign expense claims",
-    "Sign approved expense claims for reimbursement and mark them paid.",
-  ],
-  "expenses.claim.delete": [
-    "Delete expense claims",
-    "Delete expense claims and their stored receipt files.",
-  ],
-  "expenses.signature.view": [
-    "View treasurer signatures",
-    "View uploaded treasurer signature images used on expense claim PDFs.",
-  ],
-  "expenses.signature.change": [
-    "Manage treasurer signatures",
-    "Upload, resize, preview, activate, and delete unused treasurer signatures.",
-  ],
-  "feedback.submission.view": [
-    "View feedback submissions",
-    "View feedback submissions in the admin workbench.",
-  ],
-  "feedback.settings.change": [
-    "Manage feedback settings and recipients",
-    "Edit feedback intro copy and recipient addresses.",
-  ],
-  "harassment.report.view": ["View harassment reports", "View confidential harassment reports."],
-  "harassment.report.change": [
-    "Update harassment reports",
-    "Update the status or handling notes of harassment reports.",
-  ],
-  "harassment.recipient.change": [
-    "Manage harassment contact recipients",
-    "Add, toggle, and remove confidential harassment notification recipients.",
-  ],
-  "klotterplanket.post.view": [
-    "View Klotterplanket moderation",
-    "View Klotterplanket posts in the admin moderation workbench.",
-  ],
-  "klotterplanket.post.change": [
-    "Edit Klotterplanket posts",
-    "Edit Klotterplanket posts in moderation.",
-  ],
-  "klotterplanket.post.delete": ["Delete Klotterplanket posts", "Delete Klotterplanket posts."],
-  "lucia.candidate.view": ["View Lucia candidates", "View Lucia candidates in admin."],
-  "lucia.candidate.change": [
-    "Manage Lucia candidates",
-    "Create, edit, publish, and delete Lucia candidates.",
-  ],
-  "attendance.event.view": [
-    "View attendance overview",
-    "View live attendance overviews and export attendance CSV reports.",
-  ],
-  "attendance.event.add": ["Add attendance events", "Create new attendance check-in events."],
-  "attendance.event.change": [
-    "Edit attendance events",
-    "Edit attendance event configuration and guest settings.",
-  ],
-  "attendance.event.delete": ["Delete attendance events", "Delete attendance check-in events."],
-  "attendance.non_member.view": [
-    "View attendance non-members",
-    "View guest non-member records used for meeting check-in.",
-  ],
-  "attendance.non_member.delete": [
-    "Delete attendance non-members",
-    "Remove guest non-member attendance records.",
-  ],
-  "attendance.change.change": [
-    "Correct attendance entries",
-    "Correct member check-in and check-out timestamps and states.",
-  ],
-  "attendance.change.delete": [
-    "Delete attendance entries",
-    "Delete erroneous attendance log entries.",
-  ],
-  "attendance.poll.view": ["View attendance polls", "View polls linked to attendance events."],
-  "attendance.poll.add": ["Add attendance polls", "Create polls linked to attendance events."],
-  "attendance.poll.change": ["Edit attendance polls", "Edit polls linked to attendance events."],
-  "attendance.poll.delete": [
-    "Delete attendance polls",
-    "Delete polls linked to attendance events.",
-  ],
-  "functionaries.role.view": [
-    "View functionary roles",
-    "View board, tutor, and committee functionary roles.",
-  ],
-  "functionaries.role.add": ["Add functionary roles", "Create new functionary roles."],
-  "functionaries.role.change": [
-    "Edit functionary roles",
-    "Edit functionary role titles, board/tutor flags, and sort order.",
-  ],
-  "functionaries.role.delete": ["Delete functionary roles", "Delete functionary roles."],
-  "functionaries.assignment.view": [
-    "View functionary assignments",
-    "View yearly functionary assignments and member history.",
-  ],
-  "functionaries.assignment.add": [
-    "Add functionary assignments",
-    "Assign members or officers to functionary roles for a year.",
-  ],
-  "functionaries.assignment.delete": [
-    "Delete functionary assignments",
-    "Remove functionary assignments.",
-  ],
-  "billing.config.view": [
-    "View event billing configs",
-    "View event billing configurations and pricing.",
-  ],
-  "billing.config.add": [
-    "Add event billing configs",
-    "Create new event billing configurations and pricing tiers.",
-  ],
-  "billing.config.change": [
-    "Change event billing configs",
-    "Update existing event billing configurations and pricing tiers.",
-  ],
-  "billing.config.delete": [
-    "Delete event billing configs",
-    "Remove billing configuration from an event.",
-  ],
-  "billing.invoice.view": ["View event invoices", "View and export event billing invoices."],
   "agentaccess.client.view": [
     "View OAuth clients",
     "View registered OAuth 2.1 clients and dynamic client registration settings.",
@@ -413,9 +116,11 @@ const PERMISSION_MAP = {
     "View admin audit log",
     "View audit log entries for group, permission, and member changes.",
   ],
-} as const satisfies Record<`${string}.${string}.${PermissionAction}`, PermissionSpec>;
+} as const satisfies Record<PermissionKeyTemplate, PermissionSpec>;
 
-export type PermissionKey = keyof typeof PERMISSION_MAP;
+type CorePermissionKey = keyof typeof CORE_PERMISSION_MAP;
+
+export type PermissionKey = FeaturePermissionKey | CorePermissionKey;
 
 export interface PermissionDefinition {
   readonly key: PermissionKey;
@@ -427,12 +132,39 @@ export interface PermissionDefinition {
   readonly kind: PermissionKind;
 }
 
-export const PERMISSION_CATALOGUE: readonly PermissionDefinition[] = (
-  Object.entries(PERMISSION_MAP) as Array<[PermissionKey, PermissionSpec]>
-).map(([key, [label, description, kind]]) => {
-  const [area, resource, action] = key.split(".") as [string, string, PermissionAction];
-  return { key, area, resource, action, label, description, kind: kind ?? "action" };
-});
+function buildPermissionCatalogue(): readonly PermissionDefinition[] {
+  const entries: PermissionDefinition[] = [];
+  const seen = new Set<string>();
+  const appendMap = (map: Readonly<Record<string, PermissionSpec>>) => {
+    for (const [key, [label, description, kind]] of Object.entries(map)) {
+      if (seen.has(key)) {
+        throw new Error(`Duplicate permission key "${key}" in PERMISSION_CATALOGUE.`);
+      }
+      seen.add(key);
+      const [area, resource, action] = key.split(".") as [string, string, PermissionAction];
+      entries.push({
+        key: key as PermissionKey,
+        area,
+        resource,
+        action,
+        label,
+        description,
+        kind: kind ?? "action",
+      });
+    }
+  };
+
+  for (const manifest of FEATURE_MANIFESTS) {
+    if (manifest.permissions) {
+      appendMap(manifest.permissions);
+    }
+  }
+  appendMap(CORE_PERMISSION_MAP);
+
+  return entries;
+}
+
+export const PERMISSION_CATALOGUE: readonly PermissionDefinition[] = buildPermissionCatalogue();
 
 export const ALL_PERMISSION_KEYS: readonly PermissionKey[] = PERMISSION_CATALOGUE.map(
   (entry) => entry.key,

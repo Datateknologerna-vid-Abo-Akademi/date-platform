@@ -184,7 +184,7 @@ export function AdminHelpOverlay({
               closeRef={closeBtnRef}
               accessibleEntries={accessibleEntries}
               completedTours={state.completedTours}
-              currentPrefix={currentEntry?.prefix ?? null}
+              currentPrefix={currentEntry?.prefix ?? pathname}
               isModal={useModalDialog}
               locale={locale}
               uiCopy={uiCopy}

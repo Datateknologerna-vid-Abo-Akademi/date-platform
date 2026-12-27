@@ -4,6 +4,13 @@ import { AssociationFeaturesSchema } from "@associations/schema";
 import { describe, expect, it } from "vitest";
 import { ADMIN_NAV_GROUPS } from "@/features/admin/nav";
 import {
+  deriveFeatureAdminRoutes,
+  deriveFeaturePermissionPrefixes,
+  normalizeAdminLabel,
+  normalizePublicAdminLinkLabels,
+} from "@/features/manifest";
+import { FEATURE_MANIFESTS } from "@/features/registry";
+import {
   ADMIN_FEATURE_ROUTES,
   FEATURE_REGISTRY,
   FEATURE_REGISTRY_ENTRIES,
@@ -110,5 +117,32 @@ describe("feature registry invariants", () => {
       (prefix) => !navRoutes.has(prefix),
     );
     expect(missingFromNav).toEqual([]);
+  });
+
+  it("keeps FEATURE_MANIFESTS unique and supports minimal single-locale manifest helpers", () => {
+    const keys = FEATURE_MANIFESTS.map((manifest) => manifest.key);
+    expect(new Set(keys).size).toBe(keys.length);
+
+    expect(normalizeAdminLabel("Widgets")).toEqual({
+      en: "Widgets",
+      sv: "Widgets",
+      fi: "Widgets",
+    });
+    expect(normalizePublicAdminLinkLabels(["Edit", "Edit in admin"])).toEqual({
+      en: ["Edit", "Edit in admin"],
+      sv: ["Edit", "Edit in admin"],
+      fi: ["Edit", "Edit in admin"],
+    });
+    expect(
+      deriveFeaturePermissionPrefixes({
+        permissions: {
+          "widgets.widget.view": ["View", "View widgets"],
+          "widgets.widget.add": ["Add", "Add widgets"],
+        },
+      }),
+    ).toEqual(["widgets."]);
+    expect(deriveFeatureAdminRoutes({ adminApp: { to: "/admin/widgets" } })).toEqual([
+      "/admin/widgets",
+    ]);
   });
 });

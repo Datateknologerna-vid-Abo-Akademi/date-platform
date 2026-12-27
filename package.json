@@ -31,6 +31,8 @@
     "format": "biome format --write .",
     "cf-typegen": "cf workers types",
     "i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide",
+    "i18n:audit": "tsx scripts/audit-i18n.ts",
+    "scaffold:feature": "tsx scripts/scaffold-feature.ts",
     "db:generate": "node scripts/db-generate.mjs",
     "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
     "db:migrate:remote": "cf d1 migrations apply",
