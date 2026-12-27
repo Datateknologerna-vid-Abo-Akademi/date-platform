@@ -5,6 +5,10 @@ import type { PlatformEnv } from "@/platform/env";
 import { getFeatureFlags } from "@/platform/features-server";
 import { eventAttendees } from "../schema";
 import { eventRequiresAuthForManagement, getManagedRegistration } from "./management";
+import {
+  captureReserveWaitlistSnapshot,
+  notifyPromotedReserveAttendeesBestEffort,
+} from "./reserve-promotion";
 import { getEventSlugById, notifyEventRoomInvalidated, purgeEventPublicCache } from "./shared";
 
 export async function cancelManagedRegistration(
@@ -40,6 +44,7 @@ export async function cancelManagedRegistration(
 
   const db = createDb(env.DB);
   const storageEventId = state.event.parentEventId ?? state.event.id;
+  const reserveSnapshot = await captureReserveWaitlistSnapshot(env, storageEventId, now);
 
   let deletedRows: Array<{ id: string; email: string }>;
   try {
@@ -66,6 +71,7 @@ export async function cancelManagedRegistration(
   const parentSlug = state.event.parentEventId
     ? await getEventSlugById(env, state.event.parentEventId)
     : null;
+  await notifyPromotedReserveAttendeesBestEffort(env, reserveSnapshot, { now });
   await purgeEventPublicCache(env, [slug, parentSlug], false);
   await notifyEventRoomInvalidated(env, storageEventId, [slug, parentSlug]);
   return { ok: true };

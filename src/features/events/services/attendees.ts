@@ -10,6 +10,11 @@ import { escapeCsvCell } from "@/platform/security/csv";
 import { eventAttendees, eventRegistrationFields, events } from "../schema";
 import { parseStoredPreferenceRecord, validateDynamicRegistrationAnswers } from "../validation";
 import {
+  captureReserveWaitlistSnapshot,
+  captureReserveWaitlistSnapshotForEvent,
+  notifyPromotedReserveAttendeesBestEffort,
+} from "./reserve-promotion";
+import {
   EVENT_IN_CHUNK_SIZE,
   getEventSlugById,
   notifyEventRoomInvalidated,
@@ -713,7 +718,7 @@ export async function adminDeleteEventAttendee(
   eventId: string,
   attendeeId: string,
   actorUserId?: string,
-  options?: { deleteInvoice?: boolean },
+  options?: { deleteInvoice?: boolean; skipReservePromotion?: boolean },
 ): Promise<
   | { ok: true; deletedCount: number; deletedInvoiceCount?: number }
   | { ok: false; code: "not_found" | "has_invoice" }
@@ -735,6 +740,10 @@ export async function adminDeleteEventAttendee(
       : and(eq(eventAttendees.id, attendeeId), eq(eventAttendees.eventId, storageEventId)),
   });
   if (!existing) return { ok: false, code: "not_found" };
+
+  const reserveSnapshot = options?.skipReservePromotion
+    ? null
+    : await captureReserveWaitlistSnapshot(env, storageEventId);
 
   const linkedAvecs = await db
     .select({ id: eventAttendees.id })
@@ -817,6 +826,9 @@ export async function adminDeleteEventAttendee(
   }
 
   const parentSlug = event.parentEventId ? await getEventSlugById(env, event.parentEventId) : null;
+  if (!options?.skipReservePromotion) {
+    await notifyPromotedReserveAttendeesBestEffort(env, reserveSnapshot);
+  }
   await purgeEventPublicCache(env, [event.slug, parentSlug], false);
   await notifyEventRoomInvalidated(env, storageEventId, [event.slug, parentSlug]);
   return {
@@ -840,12 +852,14 @@ export async function adminBulkDeleteEventAttendees(
   assertFeatureFlag(env, "events");
   const deleteInvoice = options?.deleteInvoice ?? false;
   const uniqueIds = Array.from(new Set(attendeeIds.filter(Boolean))).slice(0, 100);
+  const reserveSnapshot = await captureReserveWaitlistSnapshotForEvent(env, eventId);
   let deletedCount = 0;
   let skippedInvoicedCount = 0;
   let skippedMissingCount = 0;
   for (const attendeeId of uniqueIds) {
     const res = await adminDeleteEventAttendee(env, eventId, attendeeId, actorUserId, {
       deleteInvoice,
+      skipReservePromotion: true,
     });
     if (res.ok) {
       deletedCount += res.deletedCount;
@@ -854,6 +868,9 @@ export async function adminBulkDeleteEventAttendees(
     } else {
       skippedMissingCount += 1;
     }
+  }
+  if (deletedCount > 0) {
+    await notifyPromotedReserveAttendeesBestEffort(env, reserveSnapshot);
   }
   return { deletedCount, skippedInvoicedCount, skippedMissingCount };
 }
