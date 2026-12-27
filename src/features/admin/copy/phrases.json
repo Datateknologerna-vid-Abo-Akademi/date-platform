@@ -3209,5 +3209,47 @@
   "You have view access to this room.": [
     "Du har läsbehörighet till det här rummet.",
     "Sinulla on lukuoikeus tähän tilaan."
+  ],
+  "Attendee emails": ["Deltagarnas e-postadresser", "Osallistujien sähköpostiosoitteet"],
+  "Clipboard access was blocked. Copy the addresses from the box below.": [
+    "Urklipp blockerades. Kopiera adresserna från rutan nedan.",
+    "Leikepöydän käyttö estettiin. Kopioi osoitteet alla olevasta kentästä."
+  ],
+  "Close": ["Stäng", "Sulje"],
+  "Copied {count} email to clipboard. Paste into BCC so attendees do not see each other's addresses.": [
+    "Kopierade {count} e-postadress till urklipp. Klistra in i hemlig kopia (BCC) så att deltagarna inte ser varandras adresser.",
+    "Kopioitiin {count} sähköpostiosoite leikepöydälle. Liitä se piilokopio-kenttään (BCC), jotta osallistujat eivät näe toistensa osoitteita."
+  ],
+  "Copied {count} emails to clipboard. Paste into BCC so attendees do not see each other's addresses.": [
+    "Kopierade {count} e-postadresser till urklipp. Klistra in i hemlig kopia (BCC) så att deltagarna inte ser varandras adresser.",
+    "Kopioitiin {count} sähköpostiosoitetta leikepöydälle. Liitä ne piilokopio-kenttään (BCC), jotta osallistujat eivät näe toistensa osoitteita."
+  ],
+  "Copy all ({count})": ["Kopiera alla ({count})", "Kopioi kaikki ({count})"],
+  "Copy attendee emails": [
+    "Kopiera deltagarnas e-postadresser",
+    "Kopioi osallistujien sähköpostit"
+  ],
+  "Copy confirmed ({count})": ["Kopiera bekräftade ({count})", "Kopioi vahvistetut ({count})"],
+  "Copy emails": ["Kopiera e-postadresser", "Kopioi sähköpostit"],
+  "Copy reserve ({count})": ["Kopiera reserver ({count})", "Kopioi varasijat ({count})"],
+  "Could not load attendee emails.": [
+    "Kunde inte ladda deltagarnas e-postadresser.",
+    "Osallistujien sähköpostiosoitteita ei voitu ladata."
+  ],
+  "No valid attendee emails to copy.": [
+    "Inga giltiga deltagaradresser att kopiera.",
+    "Ei kelvollisia osallistujien sähköpostiosoitteita kopioitavaksi."
+  ],
+  "Paste into BCC so attendees do not see each other's addresses.": [
+    "Klistra in i hemlig kopia (BCC) så att deltagarna inte ser varandras adresser.",
+    "Liitä piilokopio-kenttään (BCC), jotta osallistujat eivät näe toistensa osoitteita."
+  ],
+  "{count} placeholder address excluded.": [
+    "{count} platshållaradress utelämnad.",
+    "{count} paikkamerkkiosoite jätettiin pois."
+  ],
+  "{count} placeholder addresses excluded.": [
+    "{count} platshållaradresser utelämnade.",
+    "{count} paikkamerkkiosoitetta jätettiin pois."
   ]
 }
