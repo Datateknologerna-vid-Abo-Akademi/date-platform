@@ -50,7 +50,7 @@
     "verify": "pnpm i18n:compile && pnpm cf-typegen && pnpm typecheck && pnpm lint && pnpm test && pnpm test:workers && pnpm build && git diff --exit-code -- src/routeTree.gen.ts"
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.30",
+    "@better-auth/passkey": "1.7.32",
     "@ckeditor/ckeditor5-react": "^12.0.0",
     "@inlang/paraglide-js": "^3.5.1",
     "@noble/hashes": "2.5.1",
